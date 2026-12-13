@@ -24,7 +24,11 @@ use crate::motion::{self, Spring};
 use crate::pressable::{self, OutlineTransition, child_id};
 use crate::tailwind::TailwindText;
 use crate::tailwind::{ROSE_400, ROSE_500};
+use crate::text::TrackedText;
 use crate::theme::ActiveTheme;
+
+/// Tailwind's `tracking-tight`, in em.
+const TRACKING_TIGHT: f32 = -0.025;
 
 /// A choice in a [`SpringSelect`].
 #[derive(Clone)]
@@ -594,7 +598,7 @@ impl Render for SpringSelect {
                     .tw_text_xs()
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(theme.text_primary)
-                    .child(label)
+                    .child(TrackedText::new(label, TRACKING_TIGHT))
             }))
             .child(div().relative().w_full().child(trigger).children(list))
             .children(error)
