@@ -10,7 +10,11 @@
 //! - 縁の光り（`inset` の `box-shadow`）は、内側へ少しずつ薄くなる角丸の枠を重ねて代えた
 //! - `source`（React の ref）は [`WaveSource`] で受ける。波が出る要素の中に [`WaveSource::marker`] を置く
 //! - 2 つの画面は CSS grid で重なる。ここでは、元の画面が大きさを決め、次の画面はその上に同じ大きさで重ねる
-//! - `inert` と `aria-hidden` は無い。次の画面が出ている間は、元の画面にポインターが届かない
+//! - `inert` は、フォーカスとポインターだけを写す。Tab は inert の画面の中で止まらず、inert になった画面の中にあった
+//!   フォーカスは、ページの代わりに Wave Transition の箱に移る（GPUI は描かれた要素にしかキーを送らないので、箱が
+//!   受けて窓へ送る）。次の画面が出ている間は、元の画面にポインターが届かない。戻る途中の次の画面は、inert でも
+//!   ポインターを受け、その下の元の画面には届かない
+//! - `aria-hidden` は読み上げ用で、GPUI には読み上げが無いので使わない
 //! - `prefers-reduced-motion` で短くなる動きは無い
 
 use std::cell::Cell;
@@ -18,10 +22,11 @@ use std::rc::Rc;
 use std::time::Instant;
 
 use gpui::{
-    AnyElement, App, Bounds, ElementId, Hsla, InteractiveElement, IntoElement, ParentElement, Pixels, Refineable,
-    RenderOnce, Rgba, StyleRefinement, Styled, Window, canvas, div, px,
+    AnyElement, App, Bounds, ElementId, FocusHandle, Hsla, InteractiveElement, IntoElement, ParentElement, Pixels,
+    Refineable, RenderOnce, Rgba, StyleRefinement, Styled, Window, canvas, div, px,
 };
 
+use crate::focus;
 use crate::motion::{Easing, lerp};
 use crate::vector::{self, P, Paint};
 
@@ -335,6 +340,43 @@ impl Wave {
     }
 }
 
+/// The focus handles of the box and its two views, which no Tab stops at: they tell where the focus is.
+#[derive(Clone)]
+struct Panels {
+    root: FocusHandle,
+    base: FocusHandle,
+    cover: FocusHandle,
+}
+
+/// Takes the focus out of an `inert` view as a browser does: Tab passes over the view (`passing`), and a focus that was
+/// in it when it turned inert goes to the page, which is the box here (GPUI sends keys only to an element that is
+/// drawn, and the box sends them on to the window).
+fn leave_inert(inert: &FocusHandle, root: &FocusHandle, passing: bool, window: &mut Window, cx: &mut App) {
+    if !inert.contains_focused(window, cx) {
+        return;
+    }
+    if passing {
+        let back = window.modifiers().shift;
+        let start = window.focused(cx);
+        for _ in 0..512 {
+            if back {
+                window.focus_prev();
+            } else {
+                window.focus_next();
+            }
+            let Some(focused) = window.focused(cx) else { break };
+            if Some(&focused) == start.as_ref() {
+                break;
+            }
+            if !inert.contains_focused(window, cx) {
+                focus::focus_from_key(&focused, window, cx);
+                return;
+            }
+        }
+    }
+    window.focus(root);
+}
+
 impl RenderOnce for WaveTransition {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let revealed = self.revealed;
@@ -359,8 +401,9 @@ impl RenderOnce for WaveTransition {
         let now = Instant::now();
         let source = self.source.as_ref().and_then(|source| source.0.get());
         let (wave_type, duration) = (self.wave_type, self.duration);
-        let (progress, fade, geometry, root, finished) = state.update(cx, |wave, _| {
-            if wave.revealed != revealed {
+        let (progress, fade, geometry, root, finished, flipped) = state.update(cx, |wave, _| {
+            let flipped = wave.revealed != revealed;
+            if flipped {
                 wave.revealed = revealed;
                 let target = if revealed { 1. } else { 0. };
                 let current = wave.progress(now);
@@ -396,6 +439,7 @@ impl RenderOnce for WaveTransition {
                 wave.geometry,
                 wave.root,
                 finished,
+                flipped,
             )
         });
         let (progress, animating) = progress;
@@ -404,6 +448,28 @@ impl RenderOnce for WaveTransition {
         }
         if finished && let Some(on_finish) = self.on_finish.clone() {
             window.defer(cx, move |window, cx| on_finish(&revealed, window, cx));
+        }
+
+        // `inert` on the view that is not `revealed`: the focus has no place in it.
+        let panels = window
+            .with_id(self.id.clone(), |window| {
+                window.use_keyed_state("focus", cx, |_, cx| Panels {
+                    root: cx.focus_handle(),
+                    base: cx.focus_handle(),
+                    cover: cx.focus_handle(),
+                })
+            })
+            .read(cx)
+            .clone();
+        let inert = if revealed { &panels.base } else { &panels.cover };
+        if inert.contains_focused(window, cx) {
+            // Tab moved the focus in while it was inert, or it was there when the view turned inert.
+            let passing = !flipped
+                && window
+                    .focused(cx)
+                    .is_some_and(|focused| focus::is_focus_visible(&focused, window, cx));
+            let (inert, root) = (inert.clone(), panels.root.clone());
+            window.defer(cx, move |window, cx| leave_inert(&inert, &root, passing, window, cx));
         }
 
         let liquid = if progress <= 0. || progress >= 1. {
@@ -427,7 +493,11 @@ impl RenderOnce for WaveTransition {
             .collect();
 
         let revealed_view = (progress > 0.).then(|| {
-            let content = div().size_full().children(self.revealed_content);
+            let content = div()
+                .id("revealed")
+                .size_full()
+                .track_focus(&panels.cover)
+                .children(self.revealed_content);
             match root.map(vector::size_of) {
                 Some((w, h)) if progress < 1. => {
                     let (x0, y0, x1, y1) = reveal_rect(geometry, progress);
@@ -467,12 +537,25 @@ impl RenderOnce for WaveTransition {
         .absolute()
         .inset_0();
 
-        let mut root = div().id(self.id).relative().flex().flex_col().overflow_hidden();
+        let mut root = div()
+            .id(self.id)
+            .relative()
+            .flex()
+            .flex_col()
+            .overflow_hidden()
+            .track_focus(&panels.root);
         root.style().refine(&self.style);
-        root.child(div().flex_grow().w_full().children(self.children))
-            .children(revealed_view)
-            .child(effects)
-            .children(self.overlay.map(|overlay| div().absolute().inset_0().child(overlay)))
+        root.child(
+            div()
+                .id("base")
+                .flex_grow()
+                .w_full()
+                .track_focus(&panels.base)
+                .children(self.children),
+        )
+        .children(revealed_view)
+        .child(effects)
+        .children(self.overlay.map(|overlay| div().absolute().inset_0().child(overlay)))
     }
 }
 
