@@ -43,7 +43,10 @@
 //!   handler on the panel; Escape is the [`Dialog`]'s. They work while the focus is in the panel, where it stays
 //!   while the menu is open.
 //! - The search field takes the focus the frame after the menu opens (`autoFocus`), once the [`Dialog`] has moved
-//!   the focus to its panel.
+//!   the focus to its panel. Tab from it goes to the [`Dialog`], which keeps the focus inside the panel.
+//! - Enter picks an item and closes the menu on its press, as in EasyUI; the [`Dialog`] then gives the focus back to
+//!   what had it before. GPUI clicks a focused button when Enter comes up, where a browser clicks on the press: if the
+//!   focus goes back to a button, Enter's release clicks it.
 //! - `GithubIcon` is drawn from its SVG path in a `canvas` (GPUI's `svg` draws only files of the asset source).
 //! - The `role`, `aria-*` and `id` attributes are left out: GPUI has no accessibility tree. The dialog's differences
 //!   are [`Dialog`]'s (no backdrop blur).
@@ -59,13 +62,12 @@ use gpui::{
 
 use crate::catalog;
 use crate::dialog::{Dialog, DialogPlacement};
-use crate::expandable_search::SM;
-use crate::focus::outline;
+use crate::focus::{self, outline};
 use crate::icon::{Icon, IconName};
 use crate::motion;
 use crate::motion::Tween;
 use crate::path_icon::PathIcon;
-use crate::tailwind::TailwindText;
+use crate::tailwind::{BREAKPOINT_SM, TailwindText};
 use crate::text_input::{TextInput, TextInputEvent};
 use crate::theme::{ActiveTheme, shadow};
 
@@ -78,11 +80,18 @@ pub(crate) const GITHUB_ICON: &[&str] = &[
     "M9 18c-4.51 2-5-2-7-2",
 ];
 
+/// Makes the element that Tab moved the focus to from a [`TextInput`] match `:focus-visible`: the field moves the focus
+/// (or leaves it to a dialog) without [`focus::tab`], which marks it.
+pub(crate) fn focus_after_tab(window: &mut Window, cx: &mut App) {
+    window.defer(cx, |window, cx| {
+        if let Some(focused) = window.focused(cx) {
+            focus::focus_from_key(&focused, window, cx);
+        }
+    });
+}
+
 /// The command the CLI entry copies.
 const CLI_ADD_COMMAND: &str = "npx shadcn@latest add Surajmaurya1/easyui/magnetic-button";
-
-/// The line height of Tailwind's `text-xs`, a ratio that the children inherit.
-const LEADING_XS: f32 = 4. / 3.;
 
 type Handler = Rc<dyn Fn(&mut Window, &mut App) + 'static>;
 type ComponentHandler = Rc<dyn Fn(&SharedString, &mut Window, &mut App) + 'static>;
@@ -218,7 +227,12 @@ pub struct CommandMenu {
 impl CommandMenu {
     /// A closed menu.
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let query = cx.new(|cx| TextInput::new(window, cx).placeholder("Type a command or search components, docs..."));
+        // Tab goes on to the dialog, which keeps the focus inside it.
+        let query = cx.new(|cx| {
+            TextInput::new(window, cx)
+                .placeholder("Type a command or search components, docs...")
+                .tab_navigation(false)
+        });
         let subscriptions = vec![cx.subscribe_in(&query, window, Self::on_query)];
         Self {
             open: false,
@@ -326,6 +340,7 @@ impl CommandMenu {
             TextInputEvent::Down => self.step(1, cx),
             TextInputEvent::Up => self.step(-1, cx),
             TextInputEvent::Enter => self.run(self.selected, window, cx),
+            TextInputEvent::Tab { .. } => focus_after_tab(window, cx),
             _ => {}
         }
     }
@@ -386,7 +401,7 @@ impl Render for CommandMenu {
         let selected = self.selected;
         let query_text = SharedString::from(self.query.read(cx).value().to_owned());
         let query_focused = self.query.read(cx).is_focused(window);
-        let wide = f32::from(window.viewport_size().width) >= SM;
+        let wide = window.viewport_size().width >= BREAKPOINT_SM;
 
         let search = div()
             .flex()
@@ -420,7 +435,6 @@ impl Render for CommandMenu {
                 .py_8()
                 .text_center()
                 .tw_text_xs()
-                .line_height(relative(LEADING_XS))
                 .text_color(theme.text_subtle)
                 .child(format!("No commands or documentation matching \"{query_text}\""))
                 .into_any_element()
@@ -435,7 +449,7 @@ impl Render for CommandMenu {
                     if is_selected { 1. } else { 0. },
                     Tween::TAILWIND,
                 );
-                let text = motion::mix(theme.text_secondary, theme.text_primary, lit);
+                let text = motion::mix_css(theme.text_secondary, theme.text_primary, lit);
                 let ground = theme.surface_hover.opacity(lit);
                 let icon = match command.icon {
                     CommandIcon::Lucide(name) => Icon::new(name)
@@ -457,7 +471,6 @@ impl Render for CommandMenu {
                     .py_2()
                     .rounded(theme.rounded_md())
                     .tw_text_xs()
-                    .line_height(relative(LEADING_XS))
                     .text_color(text)
                     .bg(ground)
                     .cursor_pointer()

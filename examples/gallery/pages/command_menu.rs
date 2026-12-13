@@ -1,6 +1,6 @@
 use egpui::TailwindText;
 use egpui::{ActiveTheme, CommandMenu};
-use gpui::{AnyView, App, Context, Entity, Subscription, Window, div, prelude::*, px, relative};
+use gpui::{AnyView, App, Context, Entity, Subscription, Window, div, prelude::*, px};
 
 pub fn build(window: &mut Window, cx: &mut App) -> AnyView {
     cx.new(|cx| CommandMenuPage {
@@ -47,7 +47,6 @@ impl Render for CommandMenuPage {
                     .items_center()
                     .gap_1()
                     .tw_text_xs()
-                    .line_height(relative(4. / 3.))
                     .text_color(theme.text_secondary)
                     .child("Press")
                     .child(
