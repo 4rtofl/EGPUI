@@ -144,6 +144,7 @@ impl Render for ShootingStarsPage {
                                     .flex_col()
                                     .items_center()
                                     .justify_center()
+                                    .text_center()
                                     .child(
                                         label_chip(theme.font_mono.clone(), "CELESTIAL SHOOTING STARS")
                                             .mb_3()
