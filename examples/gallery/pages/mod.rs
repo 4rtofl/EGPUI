@@ -11,6 +11,7 @@ mod button;
 mod directional_tooltip;
 mod loader;
 mod morphing_dialog;
+mod morphing_shape_loader;
 mod notification_bell;
 mod notification_stack;
 mod orbital_loading_ring;
@@ -48,6 +49,11 @@ pub const PAGES: &[Page] = &[
         name: "Morphing Dialog",
         slug: "morphing-dialog",
         build: morphing_dialog::build,
+    },
+    Page {
+        name: "Morphing Shape Loader",
+        slug: "morphing-shape-loader",
+        build: morphing_shape_loader::build,
     },
     Page {
         name: "Notification Bell",
