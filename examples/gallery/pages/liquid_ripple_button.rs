@@ -1,3 +1,4 @@
+use egpui::text::TrackedText;
 use egpui::{LiquidRippleButton, LiquidRippleButtonVariant};
 use gpui::{AnyView, App, Context, Window, div, prelude::*};
 
@@ -18,12 +19,12 @@ impl Render for LiquidRippleButtonPage {
             .child(
                 LiquidRippleButton::new("generate")
                     .variant(LiquidRippleButtonVariant::Secondary)
-                    .child("Generate preview"),
+                    .child(TrackedText::new("Generate preview", -0.025)),
             )
             .child(
                 LiquidRippleButton::new("sync")
                     .variant(LiquidRippleButtonVariant::Primary)
-                    .child("Run sync"),
+                    .child(TrackedText::new("Run sync", -0.025)),
             )
     }
 }

@@ -5,7 +5,6 @@
 //! - framer-motion の `scale`（hover の 1.01 と押した 0.975）は、ボタンの中のすべての長さ（カプセルの位置・文字の大きさ・
 //!   アイコン・フォーカスの枠）に掛けて、中心を保って大きさを変えています
 //! - 電話のアイコンの `scale` と `rotate` は、`canvas` で点を回して描いています
-//! - 文字の `tracking-[-0.045em]`（字の間を詰める）は、GPUI に無いので付けていません
 //! - 根の `box-shadow: inset 0 0 0 3px #111` は、EasyUI でも上に重なる黒い層に隠れて見えないので、描いていません
 //! - `prefers-reduced-motion` はありません
 
@@ -18,6 +17,7 @@ use gpui::{
 use crate::focus::{self, keyed_focus};
 use crate::motion::{self, Spring};
 use crate::pressable::{self, TAP_KEYS, child_id};
+use crate::text::TrackedText;
 use crate::theme::ActiveTheme;
 
 const PILL_WIDTH: f32 = 306.;
@@ -186,7 +186,7 @@ impl RenderOnce for BookCallButton {
                     .text_size(px(31. * k))
                     .line_height(relative(1.))
                     .text_color(hsla(FOREGROUND))
-                    .child(self.label),
+                    .child(TrackedText::new(self.label, -0.045)),
             );
 
         let phone = div()

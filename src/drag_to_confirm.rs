@@ -29,7 +29,11 @@ use crate::motion::{self, Spring, Transition};
 use crate::pointer::{self, Pointer};
 use crate::pressable::{self, child_id};
 use crate::tailwind::*;
+use crate::text::TrackedText;
 use crate::theme::{ActiveTheme, shadow};
+
+/// Tailwind's `tracking-tight`, in em.
+const TRACKING_TIGHT: f32 = -0.025;
 
 /// What a [`DragToConfirm`] confirms: it picks the icon, and the tone when no [`DragConfirmVariant`] is given.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -721,7 +725,7 @@ impl Render for DragToConfirm {
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(tone.confirmed_text)
                 .opacity(enter.clamp(0., 1.))
-                .child(self.confirmed_label.clone())
+                .child(TrackedText::new(self.confirmed_label.clone(), TRACKING_TIGHT))
         });
 
         div()
@@ -770,7 +774,7 @@ impl Render for DragToConfirm {
                             .font_weight(FontWeight::MEDIUM)
                             .text_color(hsla(if dark { NEUTRAL_400 } else { NEUTRAL_500 }))
                             .opacity(if confirmed { 0. } else { 1. - label_fade })
-                            .child(self.label.clone()),
+                            .child(TrackedText::new(self.label.clone(), TRACKING_TIGHT)),
                     )
                     .children(confirmed_label)
                     .child(thumb)
