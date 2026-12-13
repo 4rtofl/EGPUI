@@ -182,7 +182,6 @@ impl RenderOnce for Loader {
                             .flex()
                             .items_center()
                             .justify_center()
-                            .child(div().size_full().flex_none().rounded_full().bg(current))
                             .with_animation(
                                 child_id(&id, ["dot-0", "dot-1", "dot-2"][i]),
                                 repeat(1.4),
