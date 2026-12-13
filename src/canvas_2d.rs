@@ -1,6 +1,6 @@
-//! What the effects' `<canvas>` code draws, for GPUI: random numbers as `Math.random()` gives them, a clock that
-//! steps a simulation at 60 frames a second, shapes made of triangles, gradients drawn as bands of solid color, and
-//! framer-motion's keyframes.
+//! What the effects' `<canvas>` code draws, for GPUI: random numbers as `Math.random()` gives them, shapes made of
+//! triangles, gradients drawn as bands of solid color, and framer-motion's keyframes. A simulation that EasyUI steps on
+//! each `requestAnimationFrame` steps on each draw.
 //!
 //! GPUI draws a frame from scratch each time and fills a path with one color, so a canvas gradient becomes many
 //! thin bands, each a path of one color, and a round-capped line becomes a rectangle and two half discs.
