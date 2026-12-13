@@ -7,22 +7,24 @@
 //! - `locale` is not offered: month and weekday names are English (`en-US`), as the gallery's page shows them.
 //! - The selected day's `layoutId` pill slides between the days of one month; it does not follow the selection
 //!   across months.
-//! - `focus-visible` is the keyboard's: the ring shows on the focused day after arrow keys, Home, End, Page Up or
-//!   Page Down, and not after a click. Enter or Space picks the focused day, as on a focused `<button>`.
+//! - The days are one tab stop, as EasyUI's roving `tabIndex` makes them, and the grid keeps the focus while the keys
+//!   move it from day to day. Enter and Space pick the focused day on key down.
 //! - `tabular-nums` is not followed: GPUI has no font features in its styles.
 
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, BoxShadow, ElementId, Entity, FontWeight, Hsla, IntoElement, KeyDownEvent, MouseButton,
-    ParentElement, RenderOnce, SharedString, Styled, Window, div, point, prelude::*, px, relative,
+    AnyElement, App, ElementId, Entity, FontWeight, Hsla, IntoElement, KeyDownEvent, MouseButton, ParentElement,
+    RenderOnce, SharedString, Styled, Window, div, prelude::*, px, relative,
 };
 
-use crate::card_canvas::{TextSize, flag, hex, hexa, indexed_key, key};
+use crate::card_canvas::{flag, hex, hexa, indexed_key, key};
+use crate::focus::{focus_visible, is_focus_visible, outline};
 use crate::icon::{Icon, IconName};
-use crate::motion::{self, Easing, Spring, Tween};
+use crate::motion::{self, Spring, Tween};
 use crate::tailwind::{
     NEUTRAL_100, NEUTRAL_200, NEUTRAL_400, NEUTRAL_500, NEUTRAL_600, NEUTRAL_700, NEUTRAL_800, NEUTRAL_900,
+    TailwindText,
 };
 use crate::theme::ActiveTheme;
 
@@ -383,8 +385,6 @@ impl Calendar {
 
 /// `{ type: "spring", stiffness: 460, damping: 38, mass: 0.7 }`
 const SPRING: Spring = Spring::new(460., 38., 0.7);
-/// Tailwind's `transition` and `transition-colors` (150ms).
-const FAST: Tween = Tween::new(0.15, Easing::CubicBezier(0.4, 0., 0.2, 1.));
 const CELL: f32 = 36.;
 const LG: f32 = 14.;
 
@@ -403,6 +403,9 @@ struct CalendarState {
     /// The day the mouse is held down on (CSS's `:active`).
     pressed: Option<CalendarDate>,
     keyboard: bool,
+    /// Whether a day was clicked since the grid took the focus: the clicked day's `<button>` does not match
+    /// `:focus-visible`, though the grid's one focus handle was reached by Tab.
+    clicked: bool,
     /// Months sliding out, by their first day.
     leaving: Vec<CalendarDate>,
     /// The month shown when the calendar appeared, which does not slide in (`initial={false}`).
@@ -556,12 +559,13 @@ impl RenderOnce for Calendar {
                 pointer: None,
                 pressed: None,
                 keyboard: false,
+                clicked: false,
                 leaving: Vec::new(),
                 first_view: Some(view),
             }
         });
         let focus_handle = window
-            .use_keyed_state(key(&id, "focus"), cx, |_, cx| cx.focus_handle())
+            .use_keyed_state(key(&id, "focus"), cx, |_, cx| cx.focus_handle().tab_stop(true))
             .read(cx)
             .clone();
         let snapshot = state.read(cx).clone();
@@ -575,6 +579,12 @@ impl RenderOnce for Calendar {
         });
         let selected = core.selected(cx);
         let focused = focus_handle.is_focused(window);
+        if !focused && snapshot.clicked {
+            state.update(cx, |state, _| state.clicked = false);
+        }
+        // The focused day's `focus-visible:ring-2` and the page's outline.
+        let ring = focused && (snapshot.keyboard || (!snapshot.clicked && is_focus_visible(&focus_handle, window, cx)));
+        let indicator = cx.theme().indicator_active;
 
         let view = snapshot.view;
         let can_prev = self
@@ -674,7 +684,8 @@ impl RenderOnce for Calendar {
                 snapshot: &snapshot,
                 core: &core,
                 focus_handle: &focus_handle,
-                focused,
+                ring,
+                indicator,
                 dark,
             };
             grids.push(
@@ -746,7 +757,8 @@ struct MonthLook<'a> {
     snapshot: &'a CalendarState,
     core: &'a Rc<CalendarCore>,
     focus_handle: &'a gpui::FocusHandle,
-    focused: bool,
+    ring: bool,
+    indicator: Hsla,
     dark: bool,
 }
 
@@ -828,7 +840,7 @@ impl MonthLook<'_> {
                 } else {
                     0.
                 },
-                FAST,
+                Tween::TAILWIND,
             );
             if !day.in_band && light == 0. {
                 continue;
@@ -898,7 +910,7 @@ impl MonthLook<'_> {
                 } else {
                     1.
                 },
-                FAST,
+                Tween::TAILWIND,
             );
             let color = match (day.picked.is_some(), dark) {
                 (true, true) => hex(NEUTRAL_900),
@@ -942,6 +954,7 @@ impl MonthLook<'_> {
                     update(&press_state, cx, |s| {
                         s.pressed = Some(date);
                         s.keyboard = false;
+                        s.clicked = true;
                     });
                 })
                 .on_click(move |_, window, cx| pick.pick(date, window, cx));
@@ -959,13 +972,10 @@ impl MonthLook<'_> {
                         .bg(hex(if dark { NEUTRAL_500 } else { NEUTRAL_400 })),
                 );
             }
-            if self.focused && self.snapshot.keyboard && date == tab_date {
-                cell = cell.shadow(vec![BoxShadow {
-                    color: ring,
-                    offset: point(px(0.), px(0.)),
-                    blur_radius: px(0.),
-                    spread_radius: px(2.),
-                }]);
+            if self.ring && date == tab_date {
+                cell = cell
+                    .child(outline(px(LG), 2., 0., ring))
+                    .child(focus_visible(px(LG), self.indicator));
             }
             numbers.push(cell.into_any_element());
         }
@@ -998,14 +1008,14 @@ fn nav_button(
         cx,
         indexed_key(id, "nav-light", index),
         if hovered && enabled { 1. } else { 0. },
-        FAST,
+        Tween::TAILWIND,
     );
     let scale = motion::animate(
         window,
         cx,
         indexed_key(id, "nav-scale", index),
         if pressed && enabled { 0.95 } else { 1. },
-        FAST,
+        Tween::TAILWIND,
     );
     let (rest, lit): (Hsla, Hsla) = if dark {
         (hex(NEUTRAL_400), hex(0xffffff))
@@ -1014,6 +1024,21 @@ fn nav_button(
     };
     let ground = hex(if dark { NEUTRAL_800 } else { NEUTRAL_100 });
     let inset = relative(-(scale - 1.) / 2.);
+    // A `<button>`, a tab stop unless disabled, with `focus-visible:ring-2` and the page's outline, which
+    // `active:scale-95` scales with it.
+    let focus = window
+        .use_keyed_state(indexed_key(id, "nav-focus", index), cx, |_, cx| cx.focus_handle())
+        .read(cx)
+        .clone()
+        .tab_stop(enabled);
+    let ring = (enabled && is_focus_visible(&focus, window, cx)).then(|| {
+        let color = if dark { hex(NEUTRAL_600) } else { hexa(NEUTRAL_400, 0.6) };
+        let radius = px(LG * scale);
+        [
+            outline(radius, 2. * scale, 0., color),
+            outline(radius, 2. * scale, 2. * scale, cx.theme().indicator_active),
+        ]
+    });
     let button = div()
         .id(indexed_key(id, "nav", index))
         .relative()
@@ -1031,15 +1056,17 @@ fn nav_button(
                 .left(inset)
                 .right(inset)
                 .rounded(px(LG * scale))
-                .bg(ground.opacity(light)),
+                .bg(ground.opacity(light))
+                .children(ring.into_iter().flatten()),
         )
-        .child(Icon::new(icon).color(motion::mix(rest, lit, light)).scale(scale));
+        .child(Icon::new(icon).color(motion::mix_css(rest, lit, light)).scale(scale));
     if !enabled {
         return button.into_any_element();
     }
     let release = press.clone();
     let leave = press.clone();
     button
+        .track_focus(&focus)
         .on_hover(move |hovered, _, cx| {
             hover.set(*hovered, cx);
             if !hovered {
