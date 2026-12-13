@@ -12,6 +12,7 @@ mod directional_tooltip;
 mod morphing_dialog;
 mod notification_bell;
 mod notification_stack;
+mod peek_card;
 mod settle_modal;
 mod sheet;
 mod undo_toast;
@@ -50,6 +51,11 @@ pub const PAGES: &[Page] = &[
         name: "Notification Stack",
         slug: "notification-stack",
         build: notification_stack::build,
+    },
+    Page {
+        name: "Peek Card",
+        slug: "peek-card",
+        build: peek_card::build,
     },
     Page {
         name: "SettleModal",
