@@ -1,10 +1,13 @@
 use std::{f32::consts::TAU, sync::Arc, time::Duration};
 
+use egpui::focus::is_focus_visible;
 use egpui::{AIImageReveal, ActiveTheme, Icon, IconName, tailwind};
 use gpui::{
     Animation, AnimationExt, AnyView, App, Context, Image, ImageFormat, ImageSource, Task, Window, div, prelude::*, px,
     rgb,
 };
+
+use super::effect_controls::{focus_handle, outline};
 
 pub fn build(window: &mut Window, cx: &mut App) -> AnyView {
     cx.new(|cx| {
@@ -61,7 +64,7 @@ impl AIImageRevealPage {
 }
 
 impl Render for AIImageRevealPage {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let dark = cx.theme().is_dark();
         let busy = self.busy;
         let icon_color = if dark {
@@ -69,24 +72,32 @@ impl Render for AIImageRevealPage {
         } else {
             rgb(0xffffff)
         };
-        let icon = div().child(Icon::new(IconName::RefreshCw).size(px(16.)).color(icon_color));
         let icon = if busy {
-            icon.with_animation(
-                "spin",
-                Animation::new(Duration::from_secs(1)).repeat(),
-                move |icon, delta| {
-                    icon.child(
-                        Icon::new(IconName::RefreshCw)
-                            .size(px(16.))
-                            .color(icon_color)
-                            .rotate(gpui::radians(delta * TAU)),
-                    )
-                },
-            )
-            .into_any_element()
+            div()
+                .with_animation(
+                    "spin",
+                    Animation::new(Duration::from_secs(1)).repeat(),
+                    move |icon, delta| {
+                        icon.child(
+                            Icon::new(IconName::RefreshCw)
+                                .size(px(16.))
+                                .color(icon_color)
+                                .rotate(gpui::radians(delta * TAU)),
+                        )
+                    },
+                )
+                .into_any_element()
         } else {
-            icon.into_any_element()
+            Icon::new(IconName::RefreshCw)
+                .size(px(16.))
+                .color(icon_color)
+                .into_any_element()
         };
+        // The `<button>`: a tab stop unless disabled, with `focus-visible:ring-2 focus-visible:ring-neutral-400
+        // focus-visible:ring-offset-2` (the offset white, black when dark). Disabled, it keeps the focus and the ring.
+        let focus = focus_handle("generate", window, cx);
+        let focus_visible = is_focus_visible(&focus, window, cx);
+        let offset = if dark { rgb(0x000000) } else { rgb(0xffffff) };
         div()
             .flex()
             .min_h(px(420.))
@@ -107,6 +118,7 @@ impl Render for AIImageRevealPage {
             .child(
                 div()
                     .id("generate")
+                    .relative()
                     .flex()
                     .size_9()
                     .items_center()
@@ -121,9 +133,18 @@ impl Render for AIImageRevealPage {
                     .when(!busy, |button| {
                         button
                             .cursor_pointer()
+                            .track_focus(&focus)
                             .on_click(cx.listener(|page, _, window, cx| page.generate(window, cx)))
                     })
-                    .child(icon),
+                    .child(icon)
+                    .when(focus_visible, |button| {
+                        button.child(outline(px(18.), 2., 0., offset)).child(outline(
+                            px(18.),
+                            2.,
+                            2.,
+                            rgb(tailwind::NEUTRAL_400),
+                        ))
+                    }),
             )
     }
 }
