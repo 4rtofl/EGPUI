@@ -28,6 +28,7 @@ use crate::chart::{
     self, EASE_OUT, P, PillStyle, PillSwitch, card_ground, card_shadow, key, key_at, muted, pct_text, strong, tabular,
 };
 use crate::focus;
+use crate::layout::Measured;
 use crate::motion::{self, Easing, Spring, Transition, Tween};
 use crate::tailwind::{
     EMERALD_400, EMERALD_500, EMERALD_600, NEUTRAL_50, NEUTRAL_300, NEUTRAL_700, NEUTRAL_900, ROSE_400, ROSE_500,
@@ -371,10 +372,10 @@ impl RenderOnce for Earnings {
                 cx.notify();
             }
         });
-        let size_state = chart::measured(window, cx, key(&id, "size"));
-        let measured = size_state.read(cx).is_measured();
-        let spark_bounds = size_state.read(cx).bounds;
-        let width = size_state.read(cx).width(480.);
+        let size_state = Measured::new(window, cx, key(&id, "size"));
+        let measured = size_state.is_measured(cx);
+        let spark_bounds = size_state.bounds(cx);
+        let width = size_state.width(cx, 480.);
 
         let mut periods = self.periods;
         let period_id = state.read(cx).period.clone();
@@ -717,7 +718,7 @@ impl RenderOnce for Earnings {
                 .mt_4()
                 .h(px(SPARK_H))
                 .track_focus(&focus)
-                .child(chart::measure(&size_state))
+                .child(size_state.probe())
                 .children(spark)
                 .on_mouse_move(move |event, _, cx| {
                     if let Some(k) = scrub_at(event.position.x) {

@@ -21,6 +21,7 @@ use gpui::{
 use crate::chart::{self, P, PillStyle, PillSwitch, key, key_at};
 use crate::focus;
 use crate::icon::{Icon, IconName};
+use crate::layout::Measured;
 use crate::motion::Tween;
 use crate::motion::{self, Easing, Spring};
 use crate::tailwind::TailwindText;
@@ -380,9 +381,9 @@ impl RenderOnce for MetricHUD {
             copied: None,
             copy_hover: None,
         });
-        let size_state = chart::measured(window, cx, key(&id, "size"));
-        let measured = size_state.read(cx).is_measured();
-        let spark_w = size_state.read(cx).width(400.);
+        let size_state = Measured::new(window, cx, key(&id, "size"));
+        let measured = size_state.is_measured(cx);
+        let spark_w = size_state.width(cx, 400.);
         let (selected, range, hover, copied, copy_hover) = {
             let s = state.read(cx);
             (
@@ -830,7 +831,7 @@ impl RenderOnce for MetricHUD {
                         .relative()
                         .w_full()
                         .h(px(SPARK_H))
-                        .child(chart::measure(&size_state))
+                        .child(size_state.probe())
                         .child(plot),
                 )
                 .child(

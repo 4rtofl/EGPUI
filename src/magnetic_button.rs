@@ -13,6 +13,7 @@ use gpui::{
 };
 
 use crate::focus;
+use crate::layout::Measured;
 use crate::motion::Tween;
 use crate::motion::{self, Spring};
 use crate::pressable::{self, OutlineTransition, Pointer, TAP_KEYS, child_id};
@@ -183,7 +184,7 @@ impl RenderOnce for MagneticButton {
             ..now
         };
         let focus_visible = focus::is_focus_visible(&focus, window, cx);
-        let bounds = pressable::bounds(window, cx, &id);
+        let bounds = Measured::new(window, cx, pressable::child_id(&id, "bounds"));
         let pull = window.use_keyed_state(child_id(&id, "pull"), cx, |_, _| Pull::default());
         let target = if now.hovered { *pull.read(cx) } else { Pull::default() };
 
@@ -259,7 +260,7 @@ impl RenderOnce for MagneticButton {
             .on_mouse_move({
                 let bounds = bounds.clone();
                 move |event, _, cx| {
-                    let bounds = *bounds.read(cx);
+                    let bounds = bounds.bounds_or_default(cx);
                     let center = bounds.center();
                     let offset = event.position - center;
                     let next = Pull {
@@ -311,7 +312,7 @@ impl RenderOnce for MagneticButton {
 
         button
             .child(ground)
-            .child(pressable::measure(&bounds))
+            .child(bounds.probe())
             .children(glow)
             .child(div().relative().flex().items_center().gap_2().children(self.children))
             // `.focus-ring`, its color moved by `transition-colors`.

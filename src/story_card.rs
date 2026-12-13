@@ -22,8 +22,9 @@ use gpui::{
     Window, canvas, div, linear_color_stop, linear_gradient, prelude::*, px, relative,
 };
 
-use crate::card_canvas::{self, P2, flag, hex, hexa, key, measure, place, stroke_round};
+use crate::card_canvas::{self, P2, flag, hex, hexa, key, place, stroke_round};
 use crate::focus::{is_focus_visible, outline, outline_with_border};
+use crate::layout::measure;
 use crate::motion::{self, Spring, Transition, Tween};
 use crate::tailwind::{
     BREAKPOINT_LG, BREAKPOINT_SM, TailwindText, ZINC_50, ZINC_200, ZINC_300, ZINC_400, ZINC_600, ZINC_700, ZINC_800,

@@ -24,6 +24,7 @@ use crate::chart::{
     self, EASE_OUT, PillStyle, PillSwitch, card_ground, card_shadow, key, muted, ring, shadow_lg, strong, tabular,
 };
 use crate::focus;
+use crate::layout::Measured;
 use crate::motion::{self, Spring, Tween};
 use crate::tailwind::{NEUTRAL_50, NEUTRAL_300, NEUTRAL_700, NEUTRAL_900, WHITE};
 use crate::theme::{ActiveTheme, Theme, shadow};
@@ -352,9 +353,9 @@ impl RenderOnce for TrafficCard {
                 cx.notify();
             }
         });
-        let size_state = chart::measured(window, cx, key(&id, "size"));
-        let measured = size_state.read(cx).is_measured();
-        let width = size_state.read(cx).width(340.);
+        let size_state = Measured::new(window, cx, key(&id, "size"));
+        let measured = size_state.is_measured(cx);
+        let width = size_state.width(cx, 340.);
         let height = self.height;
         let range_id = state.read(cx).range.clone();
         let range = self
@@ -705,7 +706,7 @@ impl RenderOnce for TrafficCard {
                             cx.stop_propagation();
                         }
                     })
-                    .child(chart::measure(&size_state))
+                    .child(size_state.probe())
                     .children(chart)
                     .child(hover_ring)
                     .child(tooltip)

@@ -22,6 +22,7 @@ use gpui::{
 
 use crate::focus;
 use crate::icon::{Icon, IconName};
+use crate::layout::Measured;
 use crate::motion::{self, Easing, Spring, Tween};
 use crate::pressable::{self, OutlineTransition, Pointer, TAP_KEYS, child_id};
 use crate::tailwind::TailwindText;
@@ -129,7 +130,7 @@ impl RenderOnce for LiquidRippleButton {
             ..now
         };
         let focus_visible = focus::is_focus_visible(&focus, window, cx);
-        let ground = pressable::bounds(window, cx, &id);
+        let ground = Measured::new(window, cx, pressable::child_id(&id, "bounds"));
         let ripples = window.use_keyed_state(child_id(&id, "ripples"), cx, |_, _| Vec::<Ripple>::new());
 
         let scale = motion::animate(
@@ -183,7 +184,7 @@ impl RenderOnce for LiquidRippleButton {
             let ripples = ripples.clone();
             let ground = ground.clone();
             move |position: Point<Pixels>, cx: &mut App| {
-                let at = pressable::local(*ground.read(cx), position);
+                let at = pressable::local(ground.bounds_or_default(cx), position);
                 ripples.update(cx, |ripples, cx| {
                     ripples.push(Ripple {
                         at,
@@ -330,7 +331,7 @@ impl RenderOnce for LiquidRippleButton {
                     .bg(bg)
                     .when_some(border, |ground, border| ground.border_1().border_color(border))
                     .shadow(shadows)
-                    .child(pressable::measure(&ground))
+                    .child(ground.probe())
                     .child(waves)
                     .child(sheen)
                     .children(rings),

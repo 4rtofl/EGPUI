@@ -78,10 +78,11 @@ use std::rc::Rc;
 
 use gpui::{
     AnyElement, App, ElementId, FocusHandle, FontWeight, IntoElement, MouseButton, ParentElement, RenderOnce,
-    SharedString, Styled, Window, canvas, div, prelude::*, px, rgb,
+    SharedString, Styled, Window, div, prelude::*, px, rgb,
 };
 
 use crate::icon::{Icon, IconName};
+use crate::layout;
 use crate::motion::{self, Spring};
 use crate::theme::ActiveTheme;
 
@@ -382,12 +383,9 @@ impl RenderOnce for FormMessage {
                     // Records the height the message takes, for `height: auto`.
                     .child({
                         let shown = shown.clone();
-                        canvas(
-                            move |bounds, _, cx| shown.update(cx, |shown, _| shown.height = bounds.size.height),
-                            |_, _, _, _| {},
-                        )
-                        .absolute()
-                        .inset_0()
+                        layout::on_bounds(move |bounds, _, cx| {
+                            shown.update(cx, |shown, _| shown.height = bounds.size.height)
+                        })
                     }),
             )
     }

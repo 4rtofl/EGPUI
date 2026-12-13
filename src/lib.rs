@@ -54,6 +54,7 @@ mod catalog;
 mod hanging;
 pub mod icon;
 mod icon_names;
+mod layout;
 mod layout_motion;
 pub mod motion;
 mod nav_layout;

@@ -13,7 +13,8 @@ use gpui::{
     RenderOnce, StyleRefinement, Styled, Window, canvas, div, prelude::*, px,
 };
 
-use crate::card_canvas::{self, Camera, Face, Radial, Scene3, Transform3, key, measure};
+use crate::card_canvas::{self, Camera, Face, Radial, Scene3, Transform3, key};
+use crate::layout::measure;
 use crate::motion::{self, Spring, Tween};
 use crate::theme::ActiveTheme;
 

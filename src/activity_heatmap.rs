@@ -20,6 +20,7 @@ use gpui::{
 
 use crate::chart::{self, Anchor, Baseline, EASE_OUT, TextStyle, Tooltip, key, muted, strong, tabular};
 use crate::focus;
+use crate::layout::Measured;
 use crate::motion;
 use crate::motion::Tween;
 use crate::tailwind::{NEUTRAL_900, WHITE};
@@ -399,9 +400,9 @@ impl RenderOnce for ActivityHeatmap {
                 cx.notify();
             }
         });
-        let size_state = chart::measured(window, cx, key(&id, "size"));
-        let measured = size_state.read(cx).is_measured();
-        let width = size_state.read(cx).width(720.);
+        let size_state = Measured::new(window, cx, key(&id, "size"));
+        let measured = size_state.is_measured(cx);
+        let width = size_state.width(cx, 720.);
         let anim = self.animated;
 
         let hours = self.mode == HeatmapMode::Hours;
@@ -771,7 +772,7 @@ impl RenderOnce for ActivityHeatmap {
             .relative()
             .w_full()
             .line_height(relative(1.5))
-            .child(chart::measure(&size_state))
+            .child(size_state.probe())
             .child(header)
             .child(
                 div()

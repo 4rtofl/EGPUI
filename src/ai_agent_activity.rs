@@ -21,9 +21,10 @@ use gpui::{
     RenderOnce, SharedString, Styled, Window, div, prelude::*, px, relative,
 };
 
-use crate::card_canvas::{flag, hex, hexa, indexed_key, key, measure};
+use crate::card_canvas::{flag, hex, hexa, indexed_key, key};
 use crate::focus::{focus_visible, is_focus_visible, outline_with_border};
 use crate::icon::{Icon, IconName};
+use crate::layout::measure;
 use crate::motion::{self, Easing, Spring, Tween};
 use crate::tailwind::{EMERALD_400, EMERALD_500, EMERALD_600, ROSE_500, TailwindText};
 use crate::theme::{ActiveTheme, Theme};

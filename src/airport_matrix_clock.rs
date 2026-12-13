@@ -28,6 +28,7 @@ use gpui::{
 
 use crate::focus::{focus_visible, is_focus_visible, outline_with_border};
 use crate::icon::{Icon, IconName};
+use crate::layout;
 use crate::motion::{self, Spring, Transition, Tween};
 use crate::showcase::{child_id, tab_stop, tracked_mono};
 use crate::tailwind::TailwindShadow;
@@ -1284,16 +1285,9 @@ fn select(
                 })
                 .child(div().min_w_0().truncate().child(label))
                 .child(Icon::new(IconName::ChevronDown).size(px(10.)).color(palette.muted))
-                .child(
-                    canvas(
-                        move |bounds, _, cx| {
-                            measure.update(cx, |state, _| state.menu_widths[menu as usize] = bounds.size.width);
-                        },
-                        |_, _, _, _| {},
-                    )
-                    .absolute()
-                    .inset_0(),
-                )
+                .child(layout::on_bounds(move |bounds, _, cx| {
+                    measure.update(cx, |state, _| state.menu_widths[menu as usize] = bounds.size.width);
+                }))
                 // `outline-none` gives way to the page's `:focus-visible` outline.
                 .when(focus_shown, |field| {
                     field.child(outline_with_border(

@@ -22,11 +22,12 @@ use gpui::{
     AnyElement, App, BorderStyle, Bounds, BoxShadow, Corners, DispatchPhase, Div, Element, ElementId, Entity,
     FillOptions, FillRule, FocusHandle, Font, FontFeatures, FontStyle, FontWeight, GlobalElementId, Hitbox, Hsla,
     InspectorElementId, IntoElement, KeyDownEvent, LayoutId, MouseDownEvent, MouseMoveEvent, ParentElement,
-    PathBuilder, PathStyle, Pixels, Point, RenderOnce, Rgba, SharedString, Styled, TextRun, Window, canvas, div, point,
+    PathBuilder, PathStyle, Pixels, Point, RenderOnce, Rgba, SharedString, Styled, TextRun, Window, div, point,
     prelude::*, px, quad, relative, rgb, size,
 };
 
 use crate::focus;
+use crate::layout;
 use crate::motion::{self, Easing, Spring, Tween};
 use crate::tailwind::{BLACK, NEUTRAL_100, NEUTRAL_400, NEUTRAL_500, NEUTRAL_700, NEUTRAL_800, NEUTRAL_900, WHITE};
 use crate::theme::{ActiveTheme, Theme, shadow};
@@ -242,65 +243,6 @@ pub(crate) fn elapsed(window: &mut Window, cx: &mut App, key: impl Into<ElementI
     let now = Instant::now();
     let started = window.use_keyed_state(key, cx, |_, _| now);
     now.saturating_duration_since(*started.read(cx)).as_secs_f32()
-}
-
-/// An empty element that fills its parent (which must be `relative`) and writes the bounds it is laid out in into
-/// `state`; `write` returns whether they changed, and the state's view is drawn again if they did. This is how a
-/// component learns its width, as `useElementWidth`'s `ResizeObserver` does, one frame late.
-pub(crate) fn probe<S: 'static>(
-    state: Entity<S>,
-    write: impl Fn(&mut S, Bounds<Pixels>) -> bool + 'static,
-) -> impl IntoElement {
-    canvas(
-        move |bounds, window, cx| {
-            let changed = state.update(cx, |state, cx| {
-                let changed = write(state, bounds);
-                if changed {
-                    cx.notify();
-                }
-                changed
-            });
-            // On the frame that creates `state`, GPUI has not yet tied it to the view, so the notify alone may not
-            // draw the view again: a chart with nothing else moving would stay unmeasured.
-            if changed {
-                window.request_animation_frame();
-            }
-        },
-        |_, _, _, _| {},
-    )
-    .absolute()
-    .top_0()
-    .left_0()
-    .size_full()
-}
-
-/// The width of a component's box, measured with [`probe`]: `initial` until it has been drawn once.
-pub(crate) struct Measured {
-    pub bounds: Option<Bounds<Pixels>>,
-}
-
-pub(crate) fn measured(window: &mut Window, cx: &mut App, key: impl Into<ElementId>) -> Entity<Measured> {
-    window.use_keyed_state(key, cx, |_, _| Measured { bounds: None })
-}
-
-impl Measured {
-    /// Whether the component has been laid out once, so its width is known.
-    pub fn is_measured(&self) -> bool {
-        self.bounds.is_some()
-    }
-
-    pub fn width(&self, initial: f32) -> f32 {
-        self.bounds
-            .map_or(initial, |bounds| f32::from(bounds.size.width).round())
-    }
-}
-
-pub(crate) fn measure(state: &Entity<Measured>) -> impl IntoElement {
-    probe(state.clone(), |measured, bounds| {
-        let changed = measured.bounds != Some(bounds);
-        measured.bounds = Some(bounds);
-        changed
-    })
 }
 
 /* ------------------------------ number formats ----------------------------- */
@@ -1529,7 +1471,7 @@ impl RenderOnce for Tooltip {
             .line_height(relative(1.5))
             .shadow(shadow_lg())
             .opacity(opacity)
-            .child(probe(probe_state, |state, bounds| {
+            .child(layout::write_bounds(&probe_state, |state, bounds| {
                 let size = (
                     f32::from(bounds.size.width).round(),
                     f32::from(bounds.size.height).round(),
@@ -1841,13 +1783,11 @@ impl<T: Clone + PartialEq + 'static> RenderOnce for PillSwitch<T> {
                 button = button.child(pill(div()).absolute().top_0().left_0().size_full());
             }
             button
-                .child(probe(state, move |state, bounds| {
+                .child(layout::write_bounds(&state, move |state, bounds| {
                     if state.buttons.len() != count {
                         state.buttons = vec![None; count];
                     }
-                    let changed = state.buttons[index] != Some(bounds);
-                    state.buttons[index] = Some(bounds);
-                    changed
+                    layout::set(&mut state.buttons[index], Some(bounds))
                 }))
                 .child(div().relative().child(label))
                 .children(focus_outlines(focus_visible, pill_radius, style.ring, 1., &theme))
@@ -1876,12 +1816,8 @@ impl<T: Clone + PartialEq + 'static> RenderOnce for PillSwitch<T> {
     }
 }
 
-fn measure_container(state: Entity<PillState>) -> impl IntoElement {
-    probe(state, |state, bounds| {
-        let changed = state.container != Some(bounds);
-        state.container = Some(bounds);
-        changed
-    })
+fn measure_container(state: Entity<PillState>) -> impl IntoElement + use<> {
+    layout::write_bounds(&state, |state, bounds| layout::set(&mut state.container, Some(bounds)))
 }
 
 /// `SegmentedControl`: a row of options, the chosen one on a pill that slides to it.

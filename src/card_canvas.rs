@@ -44,33 +44,6 @@ impl Flag {
     }
 }
 
-/// The bounds an element was laid out at in the previous frame (`None` before its first), and the probe to put in
-/// it as its child: the probe fills it and draws it again whenever its bounds change.
-pub(crate) fn measure(
-    window: &mut Window,
-    cx: &mut App,
-    key: ElementId,
-) -> (Option<Bounds<Pixels>>, impl IntoElement + use<>) {
-    let state = window.use_keyed_state(key, cx, |_, _| None::<Bounds<Pixels>>);
-    let bounds = *state.read(cx);
-    let probe = canvas(
-        move |laid_out, _, cx| {
-            state.update(cx, |bounds, cx| {
-                if *bounds != Some(laid_out) {
-                    *bounds = Some(laid_out);
-                    cx.notify();
-                }
-            });
-        },
-        |_, _, _, _| {},
-    )
-    .absolute()
-    .top_0()
-    .left_0()
-    .size_full();
-    (bounds, probe)
-}
-
 /* ---------------------------------- Colors ---------------------------------- */
 
 /// `#rrggbb`.

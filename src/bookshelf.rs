@@ -28,10 +28,11 @@ use gpui::{
 
 use crate::card_canvas::{
     Align, Camera, Face, Lettering, P2, Scene3, Text, Transform3, clip_convex, ellipse, fill_outside, gradient_strips,
-    hex, hexa, indexed_key, key, lettered_width, measure, repeating_bands, rounded_rect, text_picture,
-    truncate_lettered,
+    hex, hexa, indexed_key, key, lettered_width, repeating_bands, rounded_rect, text_picture, truncate_lettered,
 };
 use crate::focus::{focus_from_key, focus_visible, is_focus_visible, outline};
+use crate::layout;
+use crate::layout::measure;
 use crate::motion::{self, Easing, Spring, Transition, Tween};
 use crate::tailwind::{
     AMBER_400, NEUTRAL_50, NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500, NEUTRAL_600, NEUTRAL_700,
@@ -684,22 +685,7 @@ impl RenderOnce for Bookshelf {
                     hexa(0x000000, if dark { 0.7 } else { 0.45 } * shadow_o),
                 )]);
 
-            let probe_entity = slot_bounds[i].clone();
-            let probe = canvas(
-                move |laid_out, _, cx| {
-                    probe_entity.update(cx, |bounds, cx| {
-                        if *bounds != Some(laid_out) {
-                            *bounds = Some(laid_out);
-                            cx.notify();
-                        }
-                    });
-                },
-                |_, _, _, _| {},
-            )
-            .absolute()
-            .top_0()
-            .left_0()
-            .size_full();
+            let probe = layout::write_bounds(&slot_bounds[i], |bounds, laid_out| layout::set(bounds, Some(laid_out)));
 
             let (hover_state, down_state, handle) = (state.clone(), state.clone(), handles[i].clone());
             let click_open = set_open.clone();

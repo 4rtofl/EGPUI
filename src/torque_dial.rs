@@ -20,6 +20,7 @@ use gpui::{
 };
 
 use crate::focus;
+use crate::layout;
 use crate::motion::{self, Easing, Spring, Transition, Tween};
 use crate::pressable::{self, child_id};
 use crate::tailwind::TailwindShadow;
@@ -425,16 +426,9 @@ impl Render for TorqueDial {
         .size_full();
 
         let this = cx.entity().downgrade();
-        let measure = canvas(
-            move |bounds, _, cx| {
-                this.update(cx, |this, _| this.bounds = bounds).ok();
-            },
-            |_, _, _, _| {},
-        )
-        .absolute()
-        .top_0()
-        .left_0()
-        .size_full();
+        let measure = layout::on_bounds(move |bounds, _, cx| {
+            this.update(cx, |this, _| this.bounds = bounds).ok();
+        });
 
         let following = self.dragging.then(|| {
             let (moved, released) = (cx.entity().downgrade(), cx.entity().downgrade());

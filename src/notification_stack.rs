@@ -19,12 +19,13 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use gpui::{
     App, CursorStyle, ElementId, Entity, FocusHandle, FontWeight, Hsla, IntoElement, MouseButton, ParentElement,
-    Pixels, Refineable, RenderOnce, SharedString, StyleRefinement, Styled, Window, black, canvas, div, prelude::*, px,
+    Pixels, Refineable, RenderOnce, SharedString, StyleRefinement, Styled, Window, black, div, prelude::*, px,
     relative, rgb,
 };
 
 use crate::focus::is_focus_visible;
 use crate::icon::{Icon, IconName};
+use crate::layout;
 use crate::motion::Tween;
 use crate::motion::{self, Spring};
 use crate::overlay::{Ring, SpringValue, child_id, focus_rings, tab_stop, track_pointer};
@@ -394,23 +395,12 @@ impl RenderOnce for NotificationStack {
                 let card_key = ElementId::NamedChild(Box::new(child_id(&id, "card")), item.id.clone());
 
                 let measure = {
-                    let state = state.clone();
                     let item_id = item.id.clone();
-                    canvas(
-                        move |bounds, window, cx| {
-                            let height = f32::from(bounds.size.height) + 2.;
-                            let changed = state.update(cx, |state, _| {
-                                state.heights.insert(item_id.clone(), height) != Some(height)
-                            });
-                            // Drawn with the height it had before: draw again with this one.
-                            if changed {
-                                window.request_animation_frame();
-                            }
-                        },
-                        |_, _, _, _| {},
-                    )
-                    .absolute()
-                    .inset_0()
+                    // Drawn with the height it had before: draw again with this one.
+                    layout::write_bounds(&state, move |state, bounds| {
+                        let height = f32::from(bounds.size.height) + 2.;
+                        state.heights.insert(item_id, height) != Some(height)
+                    })
                 };
 
                 let dismiss_group = SharedString::from(format!("notification-stack-dismiss-{}", item.id));
@@ -574,21 +564,9 @@ impl RenderOnce for NotificationStack {
             )
         });
 
-        let measure_width = {
-            let state = state.clone();
-            canvas(
-                move |bounds, window, cx| {
-                    let width = f32::from(bounds.size.width);
-                    let changed = state.update(cx, |state, _| std::mem::replace(&mut state.width, width) != width);
-                    if changed {
-                        window.request_animation_frame();
-                    }
-                },
-                |_, _, _, _| {},
-            )
-            .absolute()
-            .inset_0()
-        };
+        let measure_width = layout::write_bounds(&state, |state, bounds| {
+            layout::set(&mut state.width, f32::from(bounds.size.width))
+        });
 
         let empty = (count == 0).then(|| {
             let opacity = motion::animate_from(window, cx, child_id(&id, "empty"), 0., 1., Tween::FRAMER_DEFAULT);

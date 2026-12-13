@@ -59,11 +59,12 @@ use std::time::{Duration, Instant};
 use gpui::{
     AnyElement, App, Bounds, ClickEvent, Context, ElementId, Entity, FocusHandle, FontWeight, Hsla, IntoElement,
     KeyDownEvent, MouseButton, MouseDownEvent, ParentElement, Pixels, Point, Render, ScrollHandle, SharedString,
-    Styled, Subscription, Task, Window, canvas, div, linear_color_stop, linear_gradient, prelude::*, px, relative, rgb,
+    Styled, Subscription, Task, Window, div, linear_color_stop, linear_gradient, prelude::*, px, relative, rgb,
 };
 
 use crate::focus::{self, accepts_click, focus_visible, is_focus_visible, outline};
 use crate::icon::{Icon, IconName};
+use crate::layout;
 use crate::motion::{self, Easing, Spring, Tween};
 use crate::overlay::{SpringValue, overlay, track_pointer, trap_tab};
 use crate::path_icon::PathIcon;
@@ -988,16 +989,9 @@ impl ModelPicker {
         let total: usize = groups.iter().map(|group| group.items.len()).sum();
         let selected_id = self.selected_id();
         let this = cx.entity().downgrade();
-        let measure_content = canvas(
-            move |bounds, _, cx| {
-                this.update(cx, |this, _| this.content_origin = bounds.origin).ok();
-            },
-            |_, _, _, _| {},
-        )
-        .absolute()
-        .top_0()
-        .left_0()
-        .size_full();
+        let measure_content = layout::on_bounds(move |bounds, _, cx| {
+            this.update(cx, |this, _| this.content_origin = bounds.origin).ok();
+        });
 
         let mut content = div().relative().child(measure_content);
         if total == 0 {
@@ -1238,19 +1232,12 @@ impl ModelPicker {
 
         let this = cx.entity().downgrade();
         let measure_id = model.id.clone();
-        let measure = canvas(
-            move |bounds, _, cx| {
-                this.update(cx, |this, _| {
-                    this.rows.insert(measure_id.clone(), bounds);
-                })
-                .ok();
-            },
-            |_, _, _, _| {},
-        )
-        .absolute()
-        .top_0()
-        .left_0()
-        .size_full();
+        let measure = layout::on_bounds(move |bounds, _, cx| {
+            this.update(cx, |this, _| {
+                this.rows.insert(measure_id.clone(), bounds);
+            })
+            .ok();
+        });
 
         let hover_id = model.id.clone();
         let disabled = model.disabled;
@@ -1400,17 +1387,10 @@ impl ModelPicker {
         let y = (1. - slide) * height + slide.clamp(0., 1.) * drag;
 
         let this = cx.entity().downgrade();
-        let measure = canvas(
-            move |bounds, _, cx| {
-                this.update(cx, |this, _| this.sheet_height = Some(bounds.size.height))
-                    .ok();
-            },
-            |_, _, _, _| {},
-        )
-        .absolute()
-        .top_0()
-        .left_0()
-        .size_full();
+        let measure = layout::on_bounds(move |bounds, _, cx| {
+            this.update(cx, |this, _| this.sheet_height = Some(bounds.size.height))
+                .ok();
+        });
 
         let close_ring = is_focus_visible(&self.close_button, window, cx);
         let handle = div()
@@ -1690,16 +1670,9 @@ impl Render for ModelPicker {
         let name = self.trigger_name(window, cx);
 
         let this = cx.entity().downgrade();
-        let measure = canvas(
-            move |bounds, _, cx| {
-                this.update(cx, |this, _| this.trigger_bounds = bounds).ok();
-            },
-            |_, _, _, _| {},
-        )
-        .absolute()
-        .top_0()
-        .left_0()
-        .size_full();
+        let measure = layout::on_bounds(move |bounds, _, cx| {
+            this.update(cx, |this, _| this.trigger_bounds = bounds).ok();
+        });
 
         let trigger = div()
             .id(self.key("trigger"))

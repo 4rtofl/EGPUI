@@ -10,6 +10,7 @@ use gpui::{
 };
 
 use crate::focus;
+use crate::layout::Measured;
 use crate::motion::{self, Spring, Tween};
 use crate::overlay::{self, child_id};
 use crate::pressable::{self};
@@ -122,8 +123,8 @@ impl MoneyCard {
         }
         let dragging = drag.read(cx).start.is_some();
 
-        let bounds = pressable::bounds(window, cx, &child_id(&key, "panel-bounds"));
-        let measured = f32::from(bounds.read(cx).size.height);
+        let bounds = Measured::new(window, cx, child_id(&child_id(&key, "panel-bounds"), "bounds"));
+        let measured = f32::from(bounds.bounds_or_default(cx).size.height);
         let height = if measured > 0. {
             measured
         } else {
@@ -313,7 +314,7 @@ impl MoneyCard {
                     panel.rounded_t(px(28.))
                 }
             })
-            .child(pressable::measure(&bounds))
+            .child(bounds.probe())
             .child(header)
             .child(body)
             .children(follow);

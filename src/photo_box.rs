@@ -25,10 +25,11 @@ use gpui::{
 
 use crate::card_canvas::{
     Align, Lettering, P2, Text, cubic, ellipse, fill, fill_clipped, fill_outside, gradient_at, hex, hexa, indexed_key,
-    key, lettered_line, measure, paint_linear_gradient, paint_turned, quadratic, rounded_rect, soft_shadow, stroke,
+    key, lettered_line, paint_linear_gradient, paint_turned, quadratic, rounded_rect, soft_shadow, stroke,
     stroke_round,
 };
 use crate::focus::{focus_from_key, focus_visible, is_focus_visible};
+use crate::layout::measure;
 use crate::motion::Spring;
 use crate::motion::{self, Easing, Transition, Tween};
 use crate::theme::{ActiveTheme, shadow};

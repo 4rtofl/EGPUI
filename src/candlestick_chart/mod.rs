@@ -44,6 +44,7 @@ use scale::{PriceScale, RIGHT_OFFSET, TIME_LABEL_WIDTH, TimeScale, weight};
 
 use crate::chart::{self, Anchor, Baseline, TextStyle, key, key_at, tabular};
 use crate::focus;
+use crate::layout::Measured;
 use crate::motion::Tween;
 use crate::motion::{self, Easing};
 use crate::theme::{ActiveTheme, shadow};
@@ -595,9 +596,9 @@ impl RenderOnce for CandlestickChart {
             focus: cx.focus_handle(),
             had_focus: false,
         });
-        let size_state = chart::measured(window, cx, key(&id, "size"));
-        let measured = size_state.read(cx).is_measured();
-        let width = size_state.read(cx).width(640.);
+        let size_state = Measured::new(window, cx, key(&id, "size"));
+        let measured = size_state.is_measured(cx);
+        let width = size_state.width(cx, 640.);
         let height = self.height;
         let ph = (height - TIME_AXIS_H).max(0.);
         let can_show = !self.loading && self.error.is_none() && n > 0;
@@ -1673,7 +1674,7 @@ impl RenderOnce for CandlestickChart {
                 div()
                     .absolute()
                     .inset_0()
-                    .child(chart::measure(&size_state))
+                    .child(size_state.probe())
                     .children(plot_canvas),
             )
             .child(tooltip)

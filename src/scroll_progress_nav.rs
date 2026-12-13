@@ -25,10 +25,11 @@ use gpui::{
 
 use crate::focus::{self, focus_ring};
 use crate::icon::{Icon, IconName};
+use crate::layout::{animate_bounds, slot_probe, slot_probe_in, use_slots};
 use crate::motion::{self, Spring, Tween};
 use crate::nav_layout::{
-    Hover, animate_bounds, key, key_n, measure, measure_in, on_top, scroll_smoothly, scroll_top, step_smooth_scroll,
-    sticky_offset, use_measured, use_smooth_scroll, use_tab_stop,
+    Hover, key, key_n, on_top, scroll_smoothly, scroll_top, step_smooth_scroll, sticky_offset, use_smooth_scroll,
+    use_tab_stop,
 };
 use crate::tailwind::TailwindText;
 use crate::tailwind::{BREAKPOINT_MD, TailwindShadow};
@@ -228,7 +229,7 @@ impl RenderOnce for ScrollProgressNav {
         });
         let smooth = use_smooth_scroll(window, cx, key(&id, "smooth"));
         step_smooth_scroll(window, cx, &smooth, &scroll);
-        let measured = use_measured(window, cx, key(&id, "bounds"));
+        let measured = use_slots(window, cx, key(&id, "bounds"));
 
         let (top, max) = scroll_top(&scroll);
         let laid_out = scroll.bounds_for_item(0).is_some();
@@ -293,7 +294,7 @@ impl RenderOnce for ScrollProgressNav {
             .flex()
             .items_center()
             .gap_0p5()
-            .child(measure(&measured, LIST));
+            .child(slot_probe(&measured, LIST));
         if compact && expanded {
             list = list
                 .absolute()
@@ -362,7 +363,7 @@ impl RenderOnce for ScrollProgressNav {
                     .whitespace_nowrap()
                     .text_color(color)
                     .cursor_pointer()
-                    .child(measure(&measured, index))
+                    .child(slot_probe(&measured, index))
                     .on_hover(hover.listener())
                     .on_click(move |_, window, cx| go_to(index, window, cx))
                     .child(
@@ -513,7 +514,7 @@ impl RenderOnce for ScrollProgressNav {
             .bg(theme.surface.alpha(0.95))
             .shadow(shadows)
             .font_family(theme.font_sans.clone())
-            .child(measure(&measured, NAV))
+            .child(slot_probe(&measured, NAV))
             .children(line)
             .children(compact_row)
             .when(!compact || expanded, |nav| nav.child(list))
@@ -546,7 +547,7 @@ impl RenderOnce for ScrollProgressNav {
                 let offset = sticky_offset(measured.read(cx), WRAPPER, &scroll, 12.);
                 div()
                     .relative()
-                    .child(measure_in(&measured, WRAPPER, &scroll))
+                    .child(slot_probe_in(&measured, WRAPPER, &scroll))
                     .child(on_top(
                         scroll.bounds(),
                         div().relative().top(px(offset)).flex().justify_center().child(nav),

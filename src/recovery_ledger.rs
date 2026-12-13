@@ -12,11 +12,12 @@ use std::time::Duration;
 
 use gpui::{
     Animation, AnimationExt, AnyElement, App, ElementId, Entity, FontWeight, Hsla, IntoElement, ParentElement, Pixels,
-    RenderOnce, Result, SharedString, Styled, Task, Window, canvas, div, percentage, prelude::*, px, relative, rgb,
+    RenderOnce, Result, SharedString, Styled, Task, Window, div, percentage, prelude::*, px, relative, rgb,
 };
 
 use crate::focus::{focus_ring, is_focus_visible, outline_with_border};
 use crate::icon::{Icon, IconName};
+use crate::layout;
 use crate::motion::{self, Spring, Transition, Tween};
 use crate::showcase::{child_id, pointer, tab_stop};
 use crate::tailwind::TailwindShadow;
@@ -628,19 +629,9 @@ fn details(
     let shown = motion::presence(window, cx, child_id(key, "details"), is_expanded, Spring::SMOOTH)?;
     let measured = window.use_keyed_state(child_id(key, "measured"), cx, |_, _| Measured::default());
     let height = measured.read(cx).height;
-    let measure = canvas(
-        move |bounds, window, cx| {
-            measured.update(cx, |measured, _| {
-                if measured.height != bounds.size.height {
-                    measured.height = bounds.size.height;
-                    window.refresh();
-                }
-            })
-        },
-        |_, _, _, _| {},
-    )
-    .absolute()
-    .inset_0();
+    let measure = layout::write_bounds(&measured, |measured, bounds| {
+        layout::set(&mut measured.height, bounds.size.height)
+    });
     let content = div()
         .relative()
         .children(details.diff.map(|diff| {

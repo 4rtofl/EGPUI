@@ -20,12 +20,13 @@ use std::time::Instant;
 
 use gpui::{
     Animation, AnimationExt, App, Bounds, Corner, ElementId, FocusHandle, FontWeight, Hsla, IntoElement, ParentElement,
-    Pixels, Radians, Refineable, RenderOnce, SharedString, StyleRefinement, Styled, Window, canvas, div, point,
-    prelude::*, px, relative, rgb, rgba,
+    Pixels, Radians, Refineable, RenderOnce, SharedString, StyleRefinement, Styled, Window, div, point, prelude::*, px,
+    relative, rgb, rgba,
 };
 
 use crate::focus::is_focus_visible;
 use crate::icon::{Icon, IconName};
+use crate::layout;
 use crate::motion::Tween;
 use crate::motion::{self, Easing, Spring};
 use crate::overlay::{Ring, child_id, focus_rings, popover, popover_tab, pulse, tab_stop};
@@ -349,12 +350,7 @@ impl RenderOnce for NotificationBell {
         // Where the button is, to tell a press on it from a press outside the panel.
         let measure = {
             let state = state.clone();
-            canvas(
-                move |bounds, _, cx| state.update(cx, |state, _| state.bounds = bounds),
-                |_, _, _, _| {},
-            )
-            .absolute()
-            .inset_0()
+            layout::on_bounds(move |bounds, _, cx| state.update(cx, |state, _| state.bounds = bounds))
         };
 
         let mut root = div()

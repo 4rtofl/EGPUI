@@ -1,6 +1,6 @@
 //! What the components of EasyUI's Buttons group keep between frames to move: whether the pointer is over them or
-//! pressing them, and the bounds they were last drawn at (for framer-motion's `whileHover` and `whileTap`, and for
-//! motions that follow the pointer). Also the focus a browser gives them: the keys held on a focused element, and the
+//! pressing them (for framer-motion's `whileHover` and `whileTap`; the bounds they were last drawn at, for motions
+//! that follow the pointer, are [`crate::layout::Measured`]). Also the focus a browser gives them: the keys held on a focused element, and the
 //! outlines and rings of `:focus-visible` with the CSS transitions that move them.
 
 use std::f32::consts::{FRAC_PI_2, PI};
@@ -86,23 +86,6 @@ pub(crate) fn scaled(scale: f32) -> Div {
 pub(crate) fn scaled_xy(x: f32, y: f32) -> Div {
     let (across, down) = (relative((1. - x) / 2.), relative((1. - y) / 2.));
     div().absolute().top(down).bottom(down).left(across).right(across)
-}
-
-/// The bounds the component `id` was last drawn at (all zero before its first frame), kept between frames.
-pub(crate) fn bounds(window: &mut Window, cx: &mut App, id: &ElementId) -> Entity<Bounds<Pixels>> {
-    window.use_keyed_state(child_id(id, "bounds"), cx, |_, _| Bounds::default())
-}
-
-/// An empty element covering its parent that writes the parent's bounds into `state` each frame.
-pub(crate) fn measure(state: &Entity<Bounds<Pixels>>) -> impl IntoElement {
-    let state = state.clone();
-    canvas(
-        move |bounds, _, cx| state.update(cx, |stored, _| *stored = bounds),
-        |_, _, _, _| {},
-    )
-    // Without an inset, taffy places an absolute child where it would flow, inside the parent's padding.
-    .absolute()
-    .inset_0()
 }
 
 /// While drawn, sends each move of the pointer anywhere in the window to `on_move`, and the release of its left

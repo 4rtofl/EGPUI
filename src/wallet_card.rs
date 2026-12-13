@@ -24,6 +24,7 @@ use gpui::{
 };
 
 use crate::focus::{is_focus_visible, outline};
+use crate::layout;
 use crate::motion::{self, Easing, Spring, Tween};
 use crate::showcase::{child_id, gradient_at, pointer, tab_stop};
 use crate::theme::shadow;
@@ -511,21 +512,9 @@ impl RenderOnce for WalletCard {
             })
             .child(surface)
             .child(header)
-            .child(
-                canvas(
-                    move |bounds, window, cx| {
-                        measure.update(cx, |state, _| {
-                            if state.bounds != bounds {
-                                state.bounds = bounds;
-                                window.refresh();
-                            }
-                        })
-                    },
-                    |_, _, _, _| {},
-                )
-                .absolute()
-                .inset_0(),
-            )
+            .child(layout::write_bounds(&measure, |state, bounds| {
+                layout::set(&mut state.bounds, bounds)
+            }))
     }
 }
 

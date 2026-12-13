@@ -18,12 +18,12 @@ use std::time::Duration;
 
 use gpui::{
     App, Bounds, Context, ElementId, FocusHandle, Focusable, FontWeight, Hsla, IntoElement, KeyDownEvent, MouseButton,
-    ParentElement, Pixels, Render, SharedString, Styled, Task, Window, canvas, div, prelude::*, px, radians, relative,
-    rgb,
+    ParentElement, Pixels, Render, SharedString, Styled, Task, Window, div, prelude::*, px, radians, relative, rgb,
 };
 
 use crate::focus;
 use crate::icon::{Icon, IconName};
+use crate::layout;
 use crate::motion::Tween;
 use crate::motion::{self, Spring, Transition};
 use crate::pressable::{self, child_id};
@@ -628,16 +628,9 @@ impl Render for DragToConfirm {
         };
 
         let this = cx.entity().downgrade();
-        let measure_track = canvas(
-            move |bounds, _, cx| {
-                this.update(cx, |this, _| this.track = bounds).ok();
-            },
-            |_, _, _, _| {},
-        )
-        .absolute()
-        .top_0()
-        .left_0()
-        .size_full();
+        let measure_track = layout::on_bounds(move |bounds, _, cx| {
+            this.update(cx, |this, _| this.track = bounds).ok();
+        });
 
         let thumb = div()
             .id(handle_key)

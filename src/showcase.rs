@@ -4,9 +4,10 @@
 use gpui::{
     AnyElement, App, Bounds, Div, Element, ElementId, Entity, FocusHandle, Font, GlobalElementId, Hsla,
     InspectorElementId, InteractiveElement, IntoElement, LayoutId, MouseButton, ParentElement, Pixels, Rgba,
-    SharedString, Size, Stateful, StatefulInteractiveElement, Styled, TextRun, Window, canvas, div, px,
+    SharedString, Size, Stateful, StatefulInteractiveElement, Styled, TextRun, Window, div, px,
 };
 
+use crate::layout;
 use crate::motion::{self, Easing, Transition};
 
 /// The id of a part of the element `id`.
@@ -78,14 +79,9 @@ impl Pointer {
             })
             .on_mouse_up(MouseButton::Left, move |_, _, cx| release(&up, cx))
             .on_mouse_up_out(MouseButton::Left, move |_, _, cx| release(&up_out, cx))
-            .child(
-                canvas(
-                    move |bounds, _, cx| measure.update(cx, |state, _| state.size = bounds.size),
-                    |_, _, _, _| {},
-                )
-                .absolute()
-                .inset_0(),
-            )
+            .child(layout::on_bounds(move |bounds, _, cx| {
+                measure.update(cx, |state, _| state.size = bounds.size)
+            }))
     }
 
     /// framer-motion's `whileHover` and `whileTap` scales: `tap` while pressed, `hover` while hovered, otherwise 1,

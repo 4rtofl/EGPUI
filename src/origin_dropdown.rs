@@ -24,6 +24,7 @@ use gpui::{
 
 use crate::focus;
 use crate::icon::{Icon, IconName};
+use crate::layout;
 use crate::motion::Tween;
 use crate::motion::{self, Spring};
 use crate::pressable::{self, OutlineTransition, child_id};
@@ -525,16 +526,9 @@ impl RenderOnce for OriginDropdown {
                         .shadow(theme.shadow_elevated.clone()),
                 )
                 .child(div().relative().child(content))
-                .child(
-                    canvas(
-                        move |bounds, _, cx| drawn_menu.update(cx, |drawn, _| drawn.menu = Some(bounds)),
-                        |_, _, _, _| {},
-                    )
-                    .absolute()
-                    .top_0()
-                    .left_0()
-                    .size_full(),
-                );
+                .child(layout::on_bounds(move |bounds, _, cx| {
+                    drawn_menu.update(cx, |drawn, _| drawn.menu = Some(bounds))
+                }));
             deferred(placed).with_priority(1)
         });
 

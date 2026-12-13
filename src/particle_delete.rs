@@ -34,6 +34,7 @@ use gpui::{
 use crate::canvas_2d::{Rng, rgba};
 use crate::focus::{self, focus_visible, is_focus_visible, outline};
 use crate::html_title;
+use crate::layout;
 use crate::motion::{self, Easing, Spring, Tween};
 use crate::svg_path::{self, Subpath};
 use crate::tailwind::{
@@ -879,25 +880,9 @@ impl RenderOnce for ParticleDelete {
                 .into_any_element()
         };
 
-        let measure = {
-            let list = list.clone();
-            canvas(
-                move |bounds, window, cx| {
-                    let height = f32::from(bounds.size.height);
-                    let changed = list.update(cx, |list, _| {
-                        let changed = list.inner_height != Some(height);
-                        list.inner_height = Some(height);
-                        changed
-                    });
-                    if changed {
-                        window.request_animation_frame();
-                    }
-                },
-                |_, _, _, _| {},
-            )
-            .absolute()
-            .inset_0()
-        };
+        let measure = layout::write_bounds(&list, |list, bounds| {
+            layout::set(&mut list.inner_height, Some(f32::from(bounds.size.height)))
+        });
 
         let specks = {
             let (list, on_item_deleted, items) =

@@ -5,11 +5,12 @@ use std::rc::Rc;
 
 use gpui::{
     AnyElement, App, ClickEvent, ElementId, FocusHandle, IntoElement, KeyDownEvent, KeyboardButton, KeyboardClickEvent,
-    ParentElement, Pixels, Point, RenderOnce, SharedString, Styled, Window, canvas, div, prelude::*, rgb,
+    ParentElement, Pixels, Point, RenderOnce, SharedString, Styled, Window, div, prelude::*, rgb,
 };
 
 use super::{CHECKED, Handler, choice_text, field::set_hovered, submit};
 use crate::focus;
+use crate::layout;
 use crate::motion::Tween;
 use crate::motion::{self, Spring};
 use crate::theme::ActiveTheme;
@@ -416,16 +417,11 @@ impl RenderOnce for RadioGroupItem {
                             // Records where the radio is, for the dot to slide from.
                             .child({
                                 let value = self.value.clone();
-                                canvas(
-                                    move |bounds, _, cx| {
-                                        dot_state.update(cx, |dot, _| {
-                                            dot.centers.insert(value, bounds.center());
-                                        })
-                                    },
-                                    |_, _, _, _| {},
-                                )
-                                .absolute()
-                                .inset_0()
+                                layout::on_bounds(move |bounds, _, cx| {
+                                    dot_state.update(cx, |dot, _| {
+                                        dot.centers.insert(value, bounds.center());
+                                    })
+                                })
                             }),
                     ),
             )

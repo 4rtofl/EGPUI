@@ -20,11 +20,12 @@ use std::time::Duration;
 use gpui::{
     AnimationExt, AnyElement, App, Bounds, ClipboardItem, ElementId, Entity, FocusHandle, FontWeight, Hsla,
     IntoElement, ParentElement, Pixels, Refineable, RenderOnce, SharedString, StyleRefinement, Styled, Task, Window,
-    canvas, deferred, div, prelude::*, px, relative, rgb, rgba,
+    deferred, div, prelude::*, px, relative, rgb, rgba,
 };
 
 use crate::focus::is_focus_visible;
 use crate::icon::{Icon, IconName};
+use crate::layout;
 use crate::motion::{self, Spring, Transition, Tween};
 use crate::overlay::{Ring, child_id, focus_rings, popover_tab, pulse, tab_stop};
 use crate::tailwind::TailwindText;
@@ -353,12 +354,7 @@ impl RenderOnce for PeekCard {
 
         let measure = {
             let state = state.clone();
-            canvas(
-                move |bounds, _, cx| state.update(cx, |state, _| state.bounds = bounds),
-                |_, _, _, _| {},
-            )
-            .absolute()
-            .inset_0()
+            layout::on_bounds(move |bounds, _, cx| state.update(cx, |state, _| state.bounds = bounds))
         };
 
         let toggle = {

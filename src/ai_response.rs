@@ -56,6 +56,7 @@ use gpui::{
 };
 
 use crate::data::{self, ButtonLook, Ground, PathIcon, child_id, transition_color};
+use crate::layout;
 use crate::motion::Spring;
 use crate::motion::{self, Easing, Tween};
 use crate::tailwind::{
@@ -1841,18 +1842,11 @@ fn md_table(
             .flex_none()
             .items_center()
             .children(flow.boxes(tokens))
-            .child(
-                canvas(
-                    move |bounds, _, _| {
-                        let width = f32::from(bounds.size.width) + 28.;
-                        let mut measuring = measuring.borrow_mut();
-                        measuring[column] = measuring[column].max(width);
-                    },
-                    |_, _, _, _| {},
-                )
-                .absolute()
-                .inset_0(),
-            );
+            .child(layout::on_bounds(move |bounds, _, _| {
+                let width = f32::from(bounds.size.width) + 28.;
+                let mut measuring = measuring.borrow_mut();
+                measuring[column] = measuring[column].max(width);
+            }));
         div()
             .w(px(widths[column]))
             .flex_none()
@@ -1886,26 +1880,21 @@ fn md_table(
                 }))
         })
         .collect();
-    let commit = canvas(
-        move |bounds, window, cx| {
-            let room = f32::from(bounds.size.width);
-            let measured = measuring.borrow().clone();
-            let changed = state.update(cx, |state, _| {
-                let changed = (state.room - room).abs() > 0.5
-                    || state.natural.len() != measured.len()
-                    || state.natural.iter().zip(&measured).any(|(a, b)| (a - b).abs() > 0.5);
-                state.room = room;
-                state.natural = measured;
-                changed
-            });
-            if changed {
-                window.request_animation_frame();
-            }
-        },
-        |_, _, _, _| {},
-    )
-    .absolute()
-    .inset_0();
+    let commit = layout::on_bounds(move |bounds, window, cx| {
+        let room = f32::from(bounds.size.width);
+        let measured = measuring.borrow().clone();
+        let changed = state.update(cx, |state, _| {
+            let changed = (state.room - room).abs() > 0.5
+                || state.natural.len() != measured.len()
+                || state.natural.iter().zip(&measured).any(|(a, b)| (a - b).abs() > 0.5);
+            state.room = room;
+            state.natural = measured;
+            changed
+        });
+        if changed {
+            window.request_animation_frame();
+        }
+    });
     // The ring goes outside the box that scrolls, which would clip it.
     div()
         .relative()

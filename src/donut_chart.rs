@@ -18,6 +18,7 @@ use gpui::{
 
 use crate::chart::{self, Dot, EASE_OUT, P, chart_color, key, key_at, muted, polar, round_arc, strong, tabular};
 use crate::focus;
+use crate::layout::Measured;
 use crate::motion::Spring;
 use crate::motion::{self, Transition, Tween};
 use crate::tailwind::{NEUTRAL_50, NEUTRAL_900};
@@ -282,12 +283,12 @@ impl RenderOnce for DonutChart {
                 total_mounts: 0,
             },
         });
-        let size_state = chart::measured(window, cx, key(&id, "size"));
+        let size_state = Measured::new(window, cx, key(&id, "size"));
         if self.data.is_empty() {
             return chart::no_data();
         }
-        let measured = size_state.read(cx).is_measured();
-        let root_w = size_state.read(cx).width(560.);
+        let measured = size_state.is_measured(cx);
+        let root_w = size_state.width(cx, 560.);
         let anim = self.animated;
         let (hidden, active) = {
             let s = state.read(cx);
@@ -672,7 +673,7 @@ impl RenderOnce for DonutChart {
                     el.flex_col().items_center().gap_5()
                 }
             })
-            .child(chart::measure(&size_state))
+            .child(size_state.probe())
             .child(
                 div()
                     .id(key(&id, "ring"))

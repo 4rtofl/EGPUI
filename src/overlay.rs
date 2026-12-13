@@ -10,6 +10,7 @@ use gpui::{
 };
 
 use crate::focus;
+use crate::layout;
 use crate::motion::{Easing, Spring, keyframes};
 use crate::theme::Theme;
 
@@ -447,21 +448,7 @@ pub(crate) fn auto_height(
 ) -> Div {
     let height = window.use_keyed_state(key, cx, |_, _| px(0.));
     let measured = *height.read(cx);
-    let measure = canvas(
-        move |bounds, window, cx| {
-            let changed = height.update(cx, |height, _| {
-                let changed = *height != bounds.size.height;
-                *height = bounds.size.height;
-                changed
-            });
-            if changed {
-                window.request_animation_frame();
-            }
-        },
-        |_, _, _, _| {},
-    )
-    .absolute()
-    .inset_0();
+    let measure = layout::write_bounds(&height, |height, bounds| layout::set(height, bounds.size.height));
     div().relative().overflow_hidden().h(measured * progress.max(0.)).child(
         div()
             .absolute()

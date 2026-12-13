@@ -13,11 +13,12 @@ use std::time::Duration;
 
 use gpui::{
     Animation, AnimationExt, AnyElement, App, ClipboardItem, ElementId, FontWeight, Hsla, IntoElement, ParentElement,
-    Pixels, RenderOnce, SharedString, Styled, Task, Window, canvas, div, prelude::*, px, relative, rgb,
+    Pixels, RenderOnce, SharedString, Styled, Task, Window, div, prelude::*, px, relative, rgb,
 };
 
 use crate::focus::{focus_ring, is_focus_visible, outline_with_border};
 use crate::icon::{Icon, IconName};
+use crate::layout;
 use crate::motion::Tween;
 use crate::motion::{self, Spring};
 use crate::showcase::{child_id, pointer, pulse_opacity, tab_stop, tracked_mono};
@@ -397,19 +398,9 @@ impl RenderOnce for ExpandableDataRow {
                         small,
                         &theme,
                     );
-                    let measure = canvas(
-                        move |bounds, window, cx| {
-                            measured.update(cx, |measured, _| {
-                                if measured.height != bounds.size.height {
-                                    measured.height = bounds.size.height;
-                                    window.refresh();
-                                }
-                            })
-                        },
-                        |_, _, _, _| {},
-                    )
-                    .absolute()
-                    .inset_0();
+                    let measure = layout::write_bounds(&measured, |measured, bounds| {
+                        layout::set(&mut measured.height, bounds.size.height)
+                    });
                     div()
                         .overflow_hidden()
                         .bg(theme.surface_raised.opacity(0.4))

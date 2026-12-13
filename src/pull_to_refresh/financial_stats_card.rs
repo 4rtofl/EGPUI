@@ -11,6 +11,7 @@ use gpui::{
 
 use crate::focus::{focus_ring, focus_visible, is_focus_visible};
 use crate::icon::{Icon, IconName};
+use crate::layout;
 use crate::motion::{self, Easing, Spring, Tween};
 use crate::showcase::{child_id, pointer, tab_stop, tracked_text};
 use crate::tailwind::TailwindShadow;
@@ -794,21 +795,9 @@ impl RenderOnce for FinancialStatsCard {
                     .gap(gap)
                     .children(pill)
                     .children(tabs)
-                    .child(
-                        canvas(
-                            move |bounds, window, cx| {
-                                measure.update(cx, |state, _| {
-                                    if state.tabs_width != bounds.size.width {
-                                        state.tabs_width = bounds.size.width;
-                                        window.refresh();
-                                    }
-                                })
-                            },
-                            |_, _, _, _| {},
-                        )
-                        .absolute()
-                        .inset_0(),
-                    ),
+                    .child(layout::write_bounds(&measure, |state, bounds| {
+                        layout::set(&mut state.tabs_width, bounds.size.width)
+                    })),
             );
 
         let metrics = self.show_metrics.then(|| {

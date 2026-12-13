@@ -76,6 +76,7 @@ use gpui::{
 
 use crate::focus;
 use crate::icon::IconName;
+use crate::layout::Measured;
 use crate::motion::{self, Easing, Spring, Tween};
 use crate::overlay::child_id;
 use crate::pressable::{self};
@@ -778,7 +779,7 @@ impl MoneyCard {
             .when(focus_shown, |button| {
                 button.children(focus_marks(FULL, None, false, cx))
             });
-        let info_bounds = pressable::bounds(window, cx, &child_id(&info_id, "wrap"));
+        let info_bounds = Measured::new(window, cx, child_id(&child_id(&info_id, "wrap"), "bounds"));
         let popover = self.info_popover(&info_bounds, window, cx);
 
         let balance = if self.hidden {
@@ -866,7 +867,7 @@ impl MoneyCard {
                     .child(
                         div()
                             .relative()
-                            .child(pressable::measure(&info_bounds))
+                            .child(info_bounds.probe())
                             .child(info_button)
                             .children(popover),
                     ),
@@ -913,12 +914,7 @@ impl MoneyCard {
     }
 
     /// The popover of "i": it fades in 0.16 seconds, closes on a press outside it or Escape.
-    fn info_popover(
-        &mut self,
-        button: &Entity<gpui::Bounds<gpui::Pixels>>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> Option<AnyElement> {
+    fn info_popover(&mut self, button: &Measured, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
         let button = button.clone();
         let key = self.key(cx, "info-popover");
         let progress = motion::presence(window, cx, key.clone(), self.info, Tween::new(0.16, EASE_OUT))?;
@@ -949,7 +945,7 @@ impl MoneyCard {
                     .when(open, |popover| {
                         // A press on "i" is inside too: its click toggles the popover.
                         popover.on_mouse_down_out(cx.listener(move |this, event: &gpui::MouseDownEvent, _, cx| {
-                            if !button.read(cx).contains(&event.position) {
+                            if !button.bounds_or_default(cx).contains(&event.position) {
                                 this.info = false;
                                 cx.notify();
                             }
@@ -1384,8 +1380,8 @@ fn corner_rect(w: f32, h: f32, top: f32, bottom: f32) -> Vec<vector::P> {
 impl Render for MoneyCard {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let card_key = self.key(cx, "card");
-        let bounds = pressable::bounds(window, cx, &card_key);
-        let width = f32::from(bounds.read(cx).size.width);
+        let bounds = Measured::new(window, cx, child_id(&card_key, "bounds"));
+        let width = f32::from(bounds.bounds_or_default(cx).size.width);
         let cq = Cq(if width > 0. { width.min(480.) } else { 480. } / 100.);
 
         let panel = self.balance_panel(window, cx, cq);
@@ -1400,7 +1396,7 @@ impl Render for MoneyCard {
             .w_full()
             .max_w(px(480.))
             .font_family(cx.theme().font_sans.clone())
-            .child(pressable::measure(&bounds))
+            .child(bounds.probe())
             .child(
                 div()
                     .relative()

@@ -1,9 +1,10 @@
-//! What the navigation components share: framer-motion's `layoutId` (an element that glides from where it was drawn
-//! to where it is drawn now), and Tailwind's `transition-colors` on hover. GPUI 0.2.2 has neither: an element's
-//! bounds are only known once it is laid out, so they are measured each frame and used the next.
+//! What the navigation components share: Tailwind's `transition-colors` on hover, `AnimatePresence mode="wait"`,
+//! smooth scrolling, `position: sticky` and `fixed`, and keys on the browser's `window`. framer-motion's `layoutId`
+//! (an element that glides from where it was drawn to where it is drawn now) is in [`crate::layout`]: GPUI 0.2.2 has
+//! none, and an element's bounds are only known once it is laid out, so they are measured each frame and used the
+//! next.
 
 use std::cell::RefCell;
-use std::collections::HashMap;
 use std::rc::Rc;
 use std::time::Instant;
 
@@ -11,8 +12,7 @@ use std::f32::consts::PI;
 
 use gpui::{
     App, Bounds, ClickEvent, Div, ElementId, Entity, FocusHandle, Hsla, InteractiveElement, IntoElement,
-    KeyboardButton, MouseButton, Path, PathBuilder, Pixels, Point, ScrollHandle, Stateful, Styled, Window, canvas,
-    point, px, size,
+    KeyboardButton, MouseButton, Path, PathBuilder, Pixels, Point, ScrollHandle, Stateful, Window, point, px,
 };
 
 use crate::motion::{self, Easing, Transition, Tween};
@@ -62,104 +62,6 @@ pub(crate) fn is_link_click(click: &ClickEvent) -> bool {
 /// outside the box. Put it last in a parent of the box's size, as [`crate::focus::outline`].
 pub(crate) fn ring(radius: Pixels, width: f32, color: Hsla) -> Div {
     crate::focus::outline(radius, width, 0., color)
-}
-
-/// Where elements were drawn in the last frame, by slot.
-#[derive(Default)]
-pub(crate) struct Measured {
-    bounds: HashMap<usize, Bounds<Pixels>>,
-}
-
-impl Measured {
-    /// The bounds the element of `slot` was drawn in.
-    pub(crate) fn get(&self, slot: usize) -> Option<Bounds<Pixels>> {
-        self.bounds.get(&slot).copied()
-    }
-
-    /// The bounds of `slot` relative to those of `origin`.
-    pub(crate) fn relative(&self, slot: usize, origin: usize) -> Option<Bounds<Pixels>> {
-        let (bounds, origin) = (self.get(slot)?, self.get(origin)?);
-        Some(Bounds {
-            origin: bounds.origin - origin.origin,
-            size: bounds.size,
-        })
-    }
-}
-
-/// The bounds measured for the component of `key`, kept while it is drawn.
-pub(crate) fn use_measured(window: &mut Window, cx: &mut App, key: ElementId) -> Entity<Measured> {
-    window.use_keyed_state(key, cx, |_, _| Measured::default())
-}
-
-/// An element that fills its parent (which must be `relative`) and records the parent's bounds in `measured` under
-/// `slot`. When they change, the view is drawn again.
-pub(crate) fn measure(measured: &Entity<Measured>, slot: usize) -> impl IntoElement {
-    let measured = measured.clone();
-    canvas(
-        move |bounds, _, cx| {
-            measured.update(cx, |measured, cx| {
-                if measured.bounds.insert(slot, bounds) != Some(bounds) {
-                    cx.notify();
-                }
-            });
-        },
-        |_, _, _, _| {},
-    )
-    .absolute()
-    .top_0()
-    .left_0()
-    .size_full()
-}
-
-/// [`measure`] for an element inside the element `scroll` tracks: records its bounds as they would be unscrolled, so
-/// that adding `scroll`'s offset gives where it is this frame, whatever it was scrolled since.
-pub(crate) fn measure_in(measured: &Entity<Measured>, slot: usize, scroll: &ScrollHandle) -> impl IntoElement {
-    let (measured, scroll) = (measured.clone(), scroll.clone());
-    canvas(
-        move |bounds, _, cx| {
-            let bounds = Bounds {
-                origin: bounds.origin - scroll.offset(),
-                size: bounds.size,
-            };
-            measured.update(cx, |measured, cx| {
-                if measured.bounds.insert(slot, bounds) != Some(bounds) {
-                    cx.notify();
-                }
-            });
-        },
-        |_, _, _, _| {},
-    )
-    .absolute()
-    .top_0()
-    .left_0()
-    .size_full()
-}
-
-/// framer-motion's `layoutId`: bounds that move to `target` with `transition` when it changes. The first frame they
-/// are drawn, they are `target`.
-pub(crate) fn animate_bounds(
-    window: &mut Window,
-    cx: &mut App,
-    key: &ElementId,
-    target: Bounds<Pixels>,
-    transition: impl Into<Transition>,
-) -> Bounds<Pixels> {
-    let transition = transition.into();
-    let mut value = |name: &str, target: Pixels| {
-        px(motion::animate(
-            window,
-            cx,
-            self::key(key, name),
-            f32::from(target),
-            transition,
-        ))
-    };
-    let (x, y) = (value("x", target.origin.x), value("y", target.origin.y));
-    let (width, height) = (value("w", target.size.width), value("h", target.size.height));
-    Bounds {
-        origin: point(x, y),
-        size: size(width, height),
-    }
 }
 
 /// Whether an element is hovered, and its progress from 0 (not) to 1 (hovered) along a transition.
@@ -390,8 +292,8 @@ pub(crate) fn step_smooth_scroll(
 }
 
 /// How far an element is moved down to act as CSS's `position: sticky; top: <top>` in the element `scroll` tracks:
-/// `measured` holds its laid-out place in `slot` (measured with [`measure_in`]).
-pub(crate) fn sticky_offset(measured: &Measured, slot: usize, scroll: &ScrollHandle, top: f32) -> f32 {
+/// `measured` holds its laid-out place in `slot` (measured with [`crate::layout::slot_probe_in`]).
+pub(crate) fn sticky_offset(measured: &crate::layout::Slots, slot: usize, scroll: &ScrollHandle, top: f32) -> f32 {
     measured.get(slot).map_or(0., |place| {
         let now = place.top() + scroll.offset().y;
         f32::from(scroll.bounds().top() + px(top) - now).max(0.)
@@ -511,63 +413,4 @@ pub(crate) fn on_window_key(
         }
     });
     *keys.read(cx).handler.borrow_mut() = Some(Rc::new(handler));
-}
-
-struct Glide {
-    owner: usize,
-    offset: Point<Pixels>,
-}
-
-/// framer-motion's `layoutId` for an element drawn inside the element it belongs to (measured in the slot `owner`):
-/// when it moves to another owner, it glides there from where it was drawn; when only its owner moves (the layout
-/// changes), it moves with it. The offset to draw it at, from its place in its owner.
-pub(crate) fn glide(
-    window: &mut Window,
-    cx: &mut App,
-    name: &ElementId,
-    owner: usize,
-    measured: &Entity<Measured>,
-    transition: impl Into<Transition>,
-) -> Point<Pixels> {
-    let transition = transition.into();
-    let state = window.use_keyed_state(key(name, "glide"), cx, |_, _| Glide {
-        owner,
-        offset: Point::default(),
-    });
-    let (from, offset) = {
-        let state = state.read(cx);
-        (state.owner, state.offset)
-    };
-    let start = if from == owner {
-        Point::default()
-    } else {
-        let measured = measured.read(cx);
-        match (measured.get(from), measured.get(owner)) {
-            (Some(from), Some(to)) => from.origin + offset - to.origin,
-            _ => Point::default(),
-        }
-    };
-    // A new owner starts new motions (keyed by the owner) from where the element was.
-    let x = motion::animate_from(
-        window,
-        cx,
-        key_n(name, "glide-x", owner),
-        f32::from(start.x),
-        0.,
-        transition,
-    );
-    let y = motion::animate_from(
-        window,
-        cx,
-        key_n(name, "glide-y", owner),
-        f32::from(start.y),
-        0.,
-        transition,
-    );
-    let offset = point(px(x), px(y));
-    state.update(cx, |state, _| {
-        state.owner = owner;
-        state.offset = offset;
-    });
-    offset
 }

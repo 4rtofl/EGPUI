@@ -32,6 +32,7 @@ use gpui::{
 
 use crate::chart::{self, EASE_OUT, P, key, spaced, tabular};
 use crate::focus;
+use crate::layout::Measured;
 use crate::motion::Spring;
 use crate::motion::{self, Easing, Transition, Tween};
 use crate::theme::{ActiveTheme, shadow};
@@ -397,9 +398,9 @@ impl RenderOnce for WalletBalance {
             visible: default_visible,
             pressed: false,
         });
-        let size_state = chart::measured(window, cx, key(&id, "size"));
-        let measured = size_state.read(cx).is_measured();
-        let s = size_state.read(cx).width(STAGE_W) / STAGE_W;
+        let size_state = Measured::new(window, cx, key(&id, "size"));
+        let measured = size_state.is_measured(cx);
+        let s = size_state.width(cx, STAGE_W) / STAGE_W;
         let visible = self.visible.unwrap_or(state.read(cx).visible);
         let pressed = state.read(cx).pressed;
 
@@ -694,7 +695,7 @@ impl RenderOnce for WalletBalance {
             .w_full()
             .max_w(px(400.))
             .font_family(theme.font_sans.clone())
-            .child(chart::measure(&size_state))
+            .child(size_state.probe())
             .children(stage);
         wallet.style().aspect_ratio = Some(STAGE_W / STAGE_H);
         wallet

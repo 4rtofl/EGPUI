@@ -18,10 +18,11 @@ use std::rc::Rc;
 
 use gpui::{
     AnyElement, App, Bounds, ElementId, IntoElement, MouseMoveEvent, ParentElement, Pixels, Point, RenderOnce, Styled,
-    Window, canvas, div, linear_color_stop, linear_gradient, prelude::*, px, rgb,
+    Window, div, linear_color_stop, linear_gradient, prelude::*, px, rgb,
 };
 
 use crate::focus::outline;
+use crate::layout;
 use crate::motion::{self, Spring};
 use crate::showcase::{RemScaled, child_id};
 use crate::theme::{ActiveTheme, shadow};
@@ -298,14 +299,9 @@ impl RenderOnce for DensityLens {
                 })
             })
             .child(div().id("content").w_full().h_full().child((self.content)(window, cx)))
-            .child(
-                canvas(
-                    move |bounds, _, cx| measure.update(cx, |state, _| state.bounds = bounds),
-                    |_, _, _, _| {},
-                )
-                .absolute()
-                .inset_0(),
-            )
+            .child(layout::on_bounds(move |bounds, _, cx| {
+                measure.update(cx, |state, _| state.bounds = bounds)
+            }))
             .children(lens)
     }
 }

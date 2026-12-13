@@ -16,6 +16,7 @@ use gpui::{
 };
 
 use crate::icon::{Icon, IconName};
+use crate::layout;
 use crate::motion::{Easing, Spring, Transition, Tween};
 use crate::pressable::Pointer;
 use crate::tailwind::TailwindShadow;
@@ -1487,14 +1488,7 @@ impl RenderOnce for NativeSelect {
         });
         let measure = {
             let state = state.clone();
-            canvas(
-                move |bounds, _, cx| state.update(cx, |state, _| state.field = bounds),
-                |_, _, _, _| {},
-            )
-            .absolute()
-            .top_0()
-            .left_0()
-            .size_full()
+            layout::on_bounds(move |bounds, _, cx| state.update(cx, |state, _| state.field = bounds))
         };
         let toggle = set_open.clone();
         let mut field_box = div()

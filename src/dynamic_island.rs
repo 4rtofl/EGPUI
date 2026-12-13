@@ -31,10 +31,9 @@ use gpui::{
 
 use crate::focus::{self, focus_ring};
 use crate::icon::{Icon, IconName};
+use crate::layout::{Slots, animate_bounds, slot_probe, use_slots};
 use crate::motion::{self, Easing, Spring, Tween};
-use crate::nav_layout::{
-    Hover, Measured, animate_bounds, is_link_click, key, key_n, measure, on_window_key, use_measured, use_tab_stop,
-};
+use crate::nav_layout::{Hover, is_link_click, key, key_n, on_window_key, use_tab_stop};
 use crate::tailwind::TailwindShadow;
 use crate::tailwind::TailwindText;
 use crate::tailwind::{
@@ -497,7 +496,7 @@ impl RenderOnce for DynamicIsland {
                 }
             })
         };
-        let measured = use_measured(window, cx, key(&id, "bounds"));
+        let measured = use_slots(window, cx, key(&id, "bounds"));
 
         // Esc and a press outside collapse the island.
         if current != DynamicIslandState::Collapsed {
@@ -551,7 +550,7 @@ impl RenderOnce for DynamicIsland {
                 .relative()
                 .flex_none()
                 .opacity(shown.clamp(0., 1.))
-                .child(measure(&measured, CONTENTS + island_state.index()))
+                .child(slot_probe(&measured, CONTENTS + island_state.index()))
                 .child(content);
             if island_state.has_avatar() && (island_state == current || avatar_opacity.is_none()) {
                 avatar_opacity = Some((island_state, shown));
@@ -690,7 +689,7 @@ impl RenderOnce for DynamicIsland {
                             .text_color(text)
                             .shadow(vec![shadow])
                             .rounded(radius)
-                            .child(measure(&measured, ISLAND))
+                            .child(slot_probe(&measured, ISLAND))
                             .children(entering)
                             .children(leaving)
                             .children(avatar),
@@ -710,7 +709,7 @@ impl DynamicIsland {
         island_state: DynamicIslandState,
         colors: &Colors,
         set_state: &SetState,
-        measured: &Entity<Measured>,
+        measured: &Entity<Slots>,
         window: &mut Window,
         cx: &mut App,
     ) -> AnyElement {
@@ -722,7 +721,7 @@ impl DynamicIsland {
                 .relative()
                 .size(px(side))
                 .flex_none()
-                .child(measure(measured, AVATARS + island_state.index()))
+                .child(slot_probe(measured, AVATARS + island_state.index()))
         };
         let go = |next: DynamicIslandState| {
             let set_state = set_state.clone();

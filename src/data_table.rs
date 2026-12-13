@@ -92,6 +92,7 @@ use gpui::{
 };
 
 use crate::data::{self, EASE_OUT, NativeSelect, PathIcon, child_id, hex, transition_color};
+use crate::layout;
 use crate::motion::{self, Spring, Tween};
 use crate::tailwind::{
     BREAKPOINT_SM, EMERALD_400, EMERALD_500, EMERALD_600, NEUTRAL_50, NEUTRAL_100, NEUTRAL_200, NEUTRAL_300,
@@ -1672,18 +1673,13 @@ impl<T: DataTableRow> DataTable<T> {
         let measure = {
             let entity = cx.entity().downgrade();
             let id = id.clone();
-            canvas(
-                move |bounds, _, cx| {
-                    entity
-                        .update(cx, |this, _| {
-                            this.motion.heights.insert(id, f32::from(bounds.size.height));
-                        })
-                        .ok();
-                },
-                |_, _, _, _| {},
-            )
-            .absolute()
-            .inset_0()
+            layout::on_bounds(move |bounds, _, cx| {
+                entity
+                    .update(cx, |this, _| {
+                        this.motion.heights.insert(id, f32::from(bounds.size.height));
+                    })
+                    .ok();
+            })
         };
         let mut card = div()
             .id(child_id(&self.id, format!("card-{key}")))
@@ -2260,23 +2256,18 @@ impl<T: DataTableRow> Render for DataTable<T> {
 
         let measure = {
             let entity = cx.entity().downgrade();
-            canvas(
-                move |bounds, _, cx| {
-                    let width = f32::from(bounds.size.width).round();
-                    entity
-                        .update(cx, |this, cx| {
-                            let width = if width > 0. { width } else { 960. };
-                            if (this.width - width).abs() > 0.5 {
-                                this.width = width;
-                                cx.notify();
-                            }
-                        })
-                        .ok();
-                },
-                |_, _, _, _| {},
-            )
-            .absolute()
-            .inset_0()
+            layout::on_bounds(move |bounds, _, cx| {
+                let width = f32::from(bounds.size.width).round();
+                entity
+                    .update(cx, |this, cx| {
+                        let width = if width > 0. { width } else { 960. };
+                        if (this.width - width).abs() > 0.5 {
+                            this.width = width;
+                            cx.notify();
+                        }
+                    })
+                    .ok();
+            })
         };
         div()
             .relative()

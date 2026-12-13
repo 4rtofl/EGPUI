@@ -14,11 +14,12 @@ use std::rc::Rc;
 
 use gpui::{
     AnyElement, App, Bounds, ElementId, FontWeight, Hsla, IntoElement, KeyDownEvent, MouseButton, MouseMoveEvent,
-    ParentElement, Pixels, RenderOnce, SharedString, Styled, Window, canvas, div, prelude::*, px, rems, rgb,
+    ParentElement, Pixels, RenderOnce, SharedString, Styled, Window, div, prelude::*, px, rems, rgb,
 };
 
 use crate::focus::{focus_visible, is_focus_visible, outline_with_border};
 use crate::icon::{Icon, IconName};
+use crate::layout;
 use crate::motion::Tween;
 use crate::motion::{self, Spring};
 use crate::showcase::{Pointer, RemScaled, child_id, pointer, tab_stop};
@@ -378,14 +379,9 @@ impl RenderOnce for DepthCorridor {
                     .children(cards),
             )
             .child(controls(window, cx, &self.id, active, count, set_index, &theme))
-            .child(
-                canvas(
-                    move |bounds, _, cx| measure.update(cx, |state, _| state.bounds = bounds),
-                    |_, _, _, _| {},
-                )
-                .absolute()
-                .inset_0(),
-            )
+            .child(layout::on_bounds(move |bounds, _, cx| {
+                measure.update(cx, |state, _| state.bounds = bounds)
+            }))
     }
 }
 

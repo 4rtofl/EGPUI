@@ -21,6 +21,7 @@ use crate::chart::{
     self, Anchor, Baseline, TextStyle, Tooltip, card_ground, key, key_at, muted, pct_text, strong, tabular,
 };
 use crate::focus;
+use crate::layout::Measured;
 use crate::motion::Spring;
 use crate::motion::Tween;
 use crate::motion::{self, Transition};
@@ -185,13 +186,13 @@ impl RenderOnce for FunnelChart {
                 cx.notify();
             }
         });
-        let size_state = chart::measured(window, cx, key(&id, "size"));
+        let size_state = Measured::new(window, cx, key(&id, "size"));
         let n = self.stages.len();
         if n == 0 {
             return chart::no_data();
         }
-        let measured = size_state.read(cx).is_measured();
-        let width = size_state.read(cx).width(480.);
+        let measured = size_state.is_measured(cx);
+        let width = size_state.width(cx, 480.);
         let anim = self.animated;
         let active = state.read(cx).active.filter(|a| *a < n);
         let values: Vec<f64> = self.stages.iter().map(|s| s.value).collect();
@@ -581,7 +582,7 @@ impl RenderOnce for FunnelChart {
             .relative()
             .w_full()
             .line_height(relative(1.5))
-            .child(chart::measure(&size_state))
+            .child(size_state.probe())
             .children(summary)
             .child(
                 div()

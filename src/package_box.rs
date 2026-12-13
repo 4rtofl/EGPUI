@@ -30,10 +30,11 @@ use gpui::{
 
 use crate::card_canvas::{
     Align, Camera, Face, Lettering, P2, Scene3, Text, Transform3, V3, clip_convex, cubic, ellipse, flag, gradient_at,
-    gradient_strips, hex, hexa, key, lettered_width, measure, rounded_rect, shadow_layers, text_picture, text_width,
-    truncate, truncate_lettered, v3,
+    gradient_strips, hex, hexa, key, lettered_width, rounded_rect, shadow_layers, text_picture, text_width, truncate,
+    truncate_lettered, v3,
 };
 use crate::focus::{focus_visible, is_focus_visible, outline};
+use crate::layout::measure;
 use crate::motion::Spring;
 use crate::motion::{self, Easing, Tween};
 use crate::theme::ActiveTheme;

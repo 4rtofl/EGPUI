@@ -22,6 +22,7 @@ use crate::chart::{
     self, Anchor, Baseline, EASE_OUT, P, PillStyle, PillSwitch, TextStyle, key, muted, shadow_sm, tabular,
 };
 use crate::focus;
+use crate::layout::Measured;
 use crate::motion::{self, Easing, Spring, Tween};
 use crate::tailwind::TailwindText;
 use crate::tailwind::{
@@ -379,9 +380,9 @@ impl RenderOnce for InteractiveAreaChart {
                 cx.notify();
             }
         });
-        let size_state = chart::measured(window, cx, key(&id, "size"));
-        let measured = size_state.read(cx).is_measured();
-        let width = size_state.read(cx).width(0.);
+        let size_state = Measured::new(window, cx, key(&id, "size"));
+        let measured = size_state.is_measured(cx);
+        let width = size_state.width(cx, 0.);
         let height = self.height;
         let inner_h = height - PAD_T - PAD_B;
         let bottom = PAD_T + inner_h;
@@ -728,7 +729,7 @@ impl RenderOnce for InteractiveAreaChart {
                             cx.notify();
                         });
                     })
-                    .child(chart::measure(&size_state))
+                    .child(size_state.probe())
                     .children(plot)
                     .children(tooltip)
                     .children(chart::focus_outlines(focus_visible, px(0.), None, 1., &theme)),

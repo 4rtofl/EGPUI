@@ -51,6 +51,7 @@ use gpui::{
 
 use crate::data::{self, ButtonLook, Ground, TwShadow, child_id, hex, tabular_nums, transition_color};
 use crate::icon::{Icon, IconName};
+use crate::layout;
 use crate::motion::{self, Easing, Spring, Tween};
 use crate::overlay::{self, SpringValue};
 use crate::pressable::{self, Pointer};
@@ -1544,27 +1545,6 @@ fn hovered(window: &mut Window, cx: &mut App, id: &ElementId) -> bool {
     pressable::pointer(window, cx, id).read(cx).hovered
 }
 
-/// Measures where it is drawn, into `state`, and draws the next frame when that moved.
-fn measure(state: Entity<Bounds<Pixels>>) -> impl IntoElement {
-    canvas(
-        move |bounds, window, cx| {
-            let changed = state.update(cx, |state, _| {
-                let changed = *state != bounds;
-                *state = bounds;
-                changed
-            });
-            if changed {
-                window.request_animation_frame();
-            }
-        },
-        |_, _, _, _| {},
-    )
-    .absolute()
-    .top_0()
-    .left_0()
-    .size_full()
-}
-
 // ---------------------------------------------------------------------------------------------------------------
 // Drawing
 
@@ -1882,25 +1862,9 @@ impl SchedulePlanner {
                     .rounded(radius)
                     .px_3()
                     .text_color(color)
-                    .child(
-                        canvas(
-                            move |bounds, window, cx| {
-                                let changed = tabs.update(cx, |tabs, _| {
-                                    let changed = tabs.tabs[index] != bounds;
-                                    tabs.tabs[index] = bounds;
-                                    changed
-                                });
-                                if changed {
-                                    window.request_animation_frame();
-                                }
-                            },
-                            |_, _, _, _| {},
-                        )
-                        .absolute()
-                        .top_0()
-                        .left_0()
-                        .size_full(),
-                    )
+                    .child(layout::write_bounds(&tabs, move |tabs, bounds| {
+                        layout::set(&mut tabs.tabs[index], bounds)
+                    }))
                     .when(is_active && !ready, |button| button.child(indicator().inset_0()))
                     .child(div().relative().child(*label))
                     .when(focused, |button| {
@@ -1921,25 +1885,9 @@ impl SchedulePlanner {
             .rounded(theme.rounded_lg())
             .bg(colors.pick(hex(tw::NEUTRAL_100), theme.surface_raised))
             .p(px(3.))
-            .child(
-                canvas(
-                    move |bounds, window, cx| {
-                        let changed = list.update(cx, |tabs, _| {
-                            let changed = tabs.list != bounds;
-                            tabs.list = bounds;
-                            changed
-                        });
-                        if changed {
-                            window.request_animation_frame();
-                        }
-                    },
-                    |_, _, _, _| {},
-                )
-                .absolute()
-                .top_0()
-                .left_0()
-                .size_full(),
-            )
+            .child(layout::write_bounds(&list, |tabs, bounds| {
+                layout::set(&mut tabs.list, bounds)
+            }))
             .children(moving)
             .children(tabs)
     }
@@ -2313,7 +2261,7 @@ impl SchedulePlanner {
                 .relative()
                 .flex_1()
                 .flex()
-                .child(measure(self.columns.clone()))
+                .child(layout::write_bounds(&self.columns, layout::set))
                 .child(lines)
                 .children(columns),
         )
@@ -3050,23 +2998,10 @@ impl SchedulePlanner {
                     .child(toggle)
                     .child(open),
             )
-            .child(
-                canvas(
-                    move |bounds, window, cx| {
-                        let height = f32::from(bounds.size.height);
-                        let changed =
-                            heights.update(cx, |heights, _| heights.insert(row_id.clone(), height) != Some(height));
-                        if changed {
-                            window.request_animation_frame();
-                        }
-                    },
-                    |_, _, _, _| {},
-                )
-                .absolute()
-                .top_0()
-                .left_0()
-                .size_full(),
-            )
+            .child(layout::write_bounds(&heights, move |heights, bounds| {
+                let height = f32::from(bounds.size.height);
+                heights.insert(row_id, height) != Some(height)
+            }))
     }
 
     fn week_overview(

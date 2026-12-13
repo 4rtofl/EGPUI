@@ -68,12 +68,13 @@ use std::time::Duration;
 use gpui::{
     Animation, AnimationExt, AnyElement, App, ClickEvent, Context, Corner, Div, ElementId, Entity, FocusHandle,
     FontWeight, Hsla, IntoElement, KeyDownEvent, KeyboardButton, MouseButton, ParentElement, Pixels, Render,
-    SharedString, Stateful, Styled, Subscription, Window, canvas, div, point, prelude::*, px, relative,
+    SharedString, Stateful, Styled, Subscription, Window, div, point, prelude::*, px, relative,
 };
 
 use crate::data::{self, ButtonLook, Ground, NativeSelect, PathIcon, child_id, transition_color};
 use crate::data_table::CellValue;
 use crate::icon::{Icon, IconName};
+use crate::layout;
 use crate::motion::Tween;
 use crate::motion::{self, Easing, Spring};
 use crate::tailwind::TailwindText;
@@ -1563,19 +1564,12 @@ impl<T: AdvancedDataTableRow> AdvancedDataTable<T> {
             .items_center()
             .whitespace_nowrap()
             .child(content)
-            .child(
-                canvas(
-                    move |bounds, _, _| {
-                        let width = f32::from(bounds.size.width);
-                        let mut measuring = measuring.borrow_mut();
-                        let widest = measuring.entry(column).or_insert(0.);
-                        *widest = widest.max(width);
-                    },
-                    |_, _, _, _| {},
-                )
-                .absolute()
-                .inset_0(),
-            )
+            .child(layout::on_bounds(move |bounds, _, _| {
+                let width = f32::from(bounds.size.width);
+                let mut measuring = measuring.borrow_mut();
+                let widest = measuring.entry(column).or_insert(0.);
+                *widest = widest.max(width);
+            }))
     }
 
     /// The table's column widths (the select and drawer columns, then the data columns), and its width.
@@ -1811,29 +1805,24 @@ impl<T: AdvancedDataTableRow> AdvancedDataTable<T> {
 
         let entity = cx.entity().downgrade();
         let measuring = self.measuring.clone();
-        let commit = canvas(
-            move |bounds, window, cx| {
-                let width = f32::from(bounds.size.width);
-                let measured = std::mem::take(&mut *measuring.borrow_mut());
-                let changed = entity
-                    .update(cx, |this, _| {
-                        let changed = (this.table_width - width).abs() > 0.5
-                            || measured
-                                .iter()
-                                .any(|(column, w)| this.natural.get(column).is_none_or(|old| (old - w).abs() > 0.5));
-                        this.table_width = width;
-                        this.natural.extend(measured);
-                        changed
-                    })
-                    .unwrap_or(false);
-                if changed {
-                    window.request_animation_frame();
-                }
-            },
-            |_, _, _, _| {},
-        )
-        .absolute()
-        .inset_0();
+        let commit = layout::on_bounds(move |bounds, window, cx| {
+            let width = f32::from(bounds.size.width);
+            let measured = std::mem::take(&mut *measuring.borrow_mut());
+            let changed = entity
+                .update(cx, |this, _| {
+                    let changed = (this.table_width - width).abs() > 0.5
+                        || measured
+                            .iter()
+                            .any(|(column, w)| this.natural.get(column).is_none_or(|old| (old - w).abs() > 0.5));
+                    this.table_width = width;
+                    this.natural.extend(measured);
+                    changed
+                })
+                .unwrap_or(false);
+            if changed {
+                window.request_animation_frame();
+            }
+        });
         div()
             .id(child_id(&self.id, "table"))
             .relative()
@@ -2238,21 +2227,7 @@ fn grow(
 ) -> Div {
     let height = window.use_keyed_state(key, cx, |_, _| px(0.));
     let measured = *height.read(cx);
-    let measure = canvas(
-        move |bounds, window, cx| {
-            let changed = height.update(cx, |height, _| {
-                let changed = *height != bounds.size.height;
-                *height = bounds.size.height;
-                changed
-            });
-            if changed {
-                window.request_animation_frame();
-            }
-        },
-        |_, _, _, _| {},
-    )
-    .absolute()
-    .inset_0();
+    let measure = layout::write_bounds(&height, |height, bounds| layout::set(height, bounds.size.height));
     div()
         .relative()
         .overflow_hidden()

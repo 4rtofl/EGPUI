@@ -9,12 +9,13 @@
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, ElementId, FontWeight, Hsla, IntoElement, ParentElement, RenderOnce, Styled, Window, canvas, div,
+    AnyElement, App, ElementId, FontWeight, Hsla, IntoElement, ParentElement, RenderOnce, Styled, Window, div,
     prelude::*, px, rgb,
 };
 
 use crate::focus;
 use crate::icon::{Icon, IconName};
+use crate::layout;
 use crate::motion::{self, Easing, Tween};
 use crate::pressable::{self, ACTIVE_KEYS, OutlineTransition, child_id};
 use crate::tailwind::TailwindText;
@@ -294,22 +295,13 @@ impl RenderOnce for Alert {
             .bg(bg)
             .p_4()
             .tw_text_sm()
-            .child(
-                canvas(
-                    move |bounds, _, cx| {
-                        measured.update(cx, |shown, _| {
-                            if !shown.dismissed {
-                                shown.height = f32::from(bounds.size.height);
-                            }
-                        })
-                    },
-                    |_, _, _, _| {},
-                )
-                .absolute()
-                .top_0()
-                .left_0()
-                .size_full(),
-            )
+            .child(layout::on_bounds(move |bounds, _, cx| {
+                measured.update(cx, |shown, _| {
+                    if !shown.dismissed {
+                        shown.height = f32::from(bounds.size.height);
+                    }
+                })
+            }))
             .children(icon.map(|icon| {
                 div()
                     .mt_0p5()

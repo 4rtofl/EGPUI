@@ -29,10 +29,9 @@ use gpui::{
 
 use crate::focus;
 use crate::icon::{Icon, IconName};
+use crate::layout::{Slots, glide, slot_probe, use_slots};
 use crate::motion::{self, Easing, Spring, Tween};
-use crate::nav_layout::{
-    Hover, Measured, fixed, glide, key, key_n, measure, on_window_key, ring, use_measured, use_tab_stop,
-};
+use crate::nav_layout::{Hover, fixed, key, key_n, on_window_key, ring, use_tab_stop};
 use crate::tailwind::TailwindShadow;
 use crate::tailwind::TailwindText;
 use crate::tailwind::{
@@ -688,7 +687,7 @@ const CONTENT: usize = usize::MAX;
 const TOGGLE: usize = usize::MAX - 1;
 
 /// The tooltip to the right of the element measured in `slot`, as EasyUI places it.
-fn tip_at(measured: &Entity<Measured>, slot: usize, label: SharedString, cx: &App) -> Option<Tip> {
+fn tip_at(measured: &Entity<Slots>, slot: usize, label: SharedString, cx: &App) -> Option<Tip> {
     let bounds = measured.read(cx).get(slot)?;
     Some(Tip {
         label,
@@ -716,7 +715,7 @@ fn panel(id: &ElementId, content: &Content, props: PanelProps, window: &mut Wind
             .map(|item| item.id.clone())
             .collect(),
     });
-    let measured = use_measured(window, cx, key(id, "bounds"));
+    let measured = use_slots(window, cx, key(id, "bounds"));
     let (hovered, hovering, tip, last_tip) = {
         let state = state.read(cx);
         (state.hovered, state.hovering, state.tip.clone(), state.last_tip.clone())
@@ -745,7 +744,7 @@ fn panel(id: &ElementId, content: &Content, props: PanelProps, window: &mut Wind
         .flex()
         .flex_col()
         .gap_1()
-        .child(measure(&measured, CONTENT))
+        .child(slot_probe(&measured, CONTENT))
         .children(hover_box);
     let (mut slot, mut child_slot) = (0, CHILDREN);
     for (section_index, section) in content.sections.iter().enumerate() {
@@ -845,7 +844,7 @@ fn panel(id: &ElementId, content: &Content, props: PanelProps, window: &mut Wind
             .tw_text_sm()
             .text_color(color)
             .bg(hover.mix(colors.hover_bg.alpha(0.), colors.hover_bg))
-            .child(measure(&measured, TOGGLE))
+            .child(slot_probe(&measured, TOGGLE))
             .on_hover(move |hovered, window, cx| {
                 on_hover(hovered, window, cx);
                 let tip = (*hovered && collapsed)
@@ -946,7 +945,7 @@ fn render_item(
     content: &Content,
     props: &PanelProps,
     state: &Entity<PanelState>,
-    measured: &Entity<Measured>,
+    measured: &Entity<Slots>,
     item: &SidebarItem,
     slot: usize,
     first_child_slot: usize,
@@ -1052,7 +1051,7 @@ fn render_item(
         .px_2p5()
         .tw_text_sm()
         .text_color(color)
-        .child(measure(measured, slot))
+        .child(slot_probe(measured, slot))
         .children(pill)
         .child(
             div()
@@ -1179,7 +1178,7 @@ fn render_item(
                     .px_2()
                     .text_size(px(13.))
                     .text_color(color)
-                    .child(measure(measured, child_slot))
+                    .child(slot_probe(measured, child_slot))
                     .children(dot)
                     .child(div().flex_1().min_w_0().truncate().child(child.label.clone()))
                     .children(
@@ -1222,7 +1221,7 @@ fn render_item(
                         .relative()
                         .flex_none()
                         .pt_0p5()
-                        .child(measure(measured, LISTS + slot))
+                        .child(slot_probe(measured, LISTS + slot))
                         .child(children),
                 )
         });

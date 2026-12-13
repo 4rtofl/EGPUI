@@ -59,6 +59,7 @@ use gpui::{
 use crate::auth_card;
 use crate::focus;
 use crate::icon::{Icon, IconName};
+use crate::layout::Measured;
 use crate::layout_motion::layout_motion;
 use crate::motion::{self, Easing, Spring, Tween};
 use crate::overlay::child_id;
@@ -1184,8 +1185,8 @@ impl Render for AnimatedFileUpload {
         // `AnimatePresence mode="popLayout"`: the list comes in and goes with `springGentle`; as it goes, it is taken
         // out of the layout where it was.
         let progress = motion::presence(window, cx, child_id(&key, "list"), !leaving, Spring::GENTLE);
-        let list_bounds = pressable::bounds(window, cx, &child_id(&key, "list"));
-        let root_bounds = pressable::bounds(window, cx, &key);
+        let list_bounds = Measured::new(window, cx, child_id(&child_id(&key, "list"), "bounds"));
+        let root_bounds = Measured::new(window, cx, child_id(&key, "bounds"));
         let list = match progress {
             None => {
                 self.shown_files.clear();
@@ -1199,7 +1200,7 @@ impl Render for AnimatedFileUpload {
                     .top(px(8. * (1. - progress)))
                     .opacity(progress.clamp(0., 1.));
                 Some(if leaving {
-                    let (list_at, root_at) = (*list_bounds.read(cx), *root_bounds.read(cx));
+                    let (list_at, root_at) = (list_bounds.bounds_or_default(cx), root_bounds.bounds_or_default(cx));
                     div()
                         .absolute()
                         .top(list_at.origin.y - root_at.origin.y)
@@ -1207,11 +1208,7 @@ impl Render for AnimatedFileUpload {
                         .w(list_at.size.width)
                         .child(list)
                 } else {
-                    div()
-                        .mt_4()
-                        .relative()
-                        .child(pressable::measure(&list_bounds))
-                        .child(list)
+                    div().mt_4().relative().child(list_bounds.probe()).child(list)
                 })
             }
         };
@@ -1220,7 +1217,7 @@ impl Render for AnimatedFileUpload {
             .relative()
             .w_full()
             .font_family(cx.theme().font_sans.clone())
-            .child(pressable::measure(&root_bounds))
+            .child(root_bounds.probe())
             .child(zone)
             .children(list)
     }
