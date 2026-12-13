@@ -17,36 +17,55 @@ mod button;
 mod circular_orbit;
 mod combobox;
 mod cursor_follower;
+mod directional_tooltip;
 mod drag_to_confirm;
 mod draw_checkbox;
 mod evil_eye;
 mod expandable_search;
+mod focus_mode;
 mod form;
 mod glitch_text;
+mod interactive_timeline;
+mod intro_loader;
 mod ios_search_bar;
 mod liquid_ripple_button;
 mod liquid_toggle;
+mod loader;
 mod lock_input;
 mod magnetic_button;
 mod meteors;
 mod morphing_blob;
 mod morphing_button;
+mod morphing_dialog;
 mod morphing_icon;
+mod morphing_shape_loader;
 mod neon_edge_button;
 mod nimbu_mirchi;
+mod notification_bell;
+mod notification_stack;
+mod orbital_loading_ring;
 mod origin_dropdown;
 mod otp_input;
+mod payment_status;
+mod peek_card;
 mod press_button;
 mod rainbow_button;
 mod scrollvelocitytext;
+mod settle_modal;
+mod sheet;
 mod skeleton;
+mod smooth_accordion;
 mod split_button;
 mod spring_select;
+mod stack_unfold_panel;
 mod stretch_switch;
 mod text_scramble_decoder;
 mod thinking_orb;
 mod torque_dial;
 mod typewriter_button;
+mod undo_toast;
+mod unfold_accordion;
+mod velocity_toast;
 mod wave_transition;
 
 /// A page: EasyUI's name of the component, its slug (easyui.site/components/<slug>), and how to build it.
@@ -109,6 +128,11 @@ pub const PAGES: &[Page] = &[
         build: cursor_follower::build,
     },
     Page {
+        name: "DirectionalTooltip",
+        slug: "directional-tooltip",
+        build: directional_tooltip::build,
+    },
+    Page {
         name: "Drag to Confirm",
         slug: "drag-to-confirm",
         build: drag_to_confirm::build,
@@ -129,6 +153,11 @@ pub const PAGES: &[Page] = &[
         build: expandable_search::build,
     },
     Page {
+        name: "Focus Mode",
+        slug: "focus-mode",
+        build: focus_mode::build,
+    },
+    Page {
         name: "Form",
         slug: "form",
         build: form::build,
@@ -137,6 +166,16 @@ pub const PAGES: &[Page] = &[
         name: "Glitch Text",
         slug: "glitch-text",
         build: glitch_text::build,
+    },
+    Page {
+        name: "Interactive Timeline",
+        slug: "interactive-timeline",
+        build: interactive_timeline::build,
+    },
+    Page {
+        name: "Intro Loader",
+        slug: "intro-loader",
+        build: intro_loader::build,
     },
     Page {
         name: "iOS-style Search Bar",
@@ -152,6 +191,11 @@ pub const PAGES: &[Page] = &[
         name: "Liquid Toggle",
         slug: "liquid-toggle",
         build: liquid_toggle::build,
+    },
+    Page {
+        name: "Loader",
+        slug: "loader",
+        build: loader::build,
     },
     Page {
         name: "LockInput",
@@ -179,9 +223,19 @@ pub const PAGES: &[Page] = &[
         build: morphing_button::build,
     },
     Page {
+        name: "Morphing Dialog",
+        slug: "morphing-dialog",
+        build: morphing_dialog::build,
+    },
+    Page {
         name: "Morphing Icon",
         slug: "morphing-icon",
         build: morphing_icon::build,
+    },
+    Page {
+        name: "Morphing Shape Loader",
+        slug: "morphing-shape-loader",
+        build: morphing_shape_loader::build,
     },
     Page {
         name: "Neon Edge Button",
@@ -194,6 +248,21 @@ pub const PAGES: &[Page] = &[
         build: nimbu_mirchi::build,
     },
     Page {
+        name: "Notification Bell",
+        slug: "notification-bell",
+        build: notification_bell::build,
+    },
+    Page {
+        name: "Notification Stack",
+        slug: "notification-stack",
+        build: notification_stack::build,
+    },
+    Page {
+        name: "Orbital Loading Ring",
+        slug: "orbital-loading-ring",
+        build: orbital_loading_ring::build,
+    },
+    Page {
         name: "OriginDropdown",
         slug: "origin-dropdown",
         build: origin_dropdown::build,
@@ -202,6 +271,16 @@ pub const PAGES: &[Page] = &[
         name: "OTP Input",
         slug: "otp-input",
         build: otp_input::build,
+    },
+    Page {
+        name: "Payment Status",
+        slug: "payment-status",
+        build: payment_status::build,
+    },
+    Page {
+        name: "Peek Card",
+        slug: "peek-card",
+        build: peek_card::build,
     },
     Page {
         name: "PressButton",
@@ -219,9 +298,24 @@ pub const PAGES: &[Page] = &[
         build: scrollvelocitytext::build,
     },
     Page {
+        name: "SettleModal",
+        slug: "settle-modal",
+        build: settle_modal::build,
+    },
+    Page {
+        name: "Sheet",
+        slug: "sheet",
+        build: sheet::build,
+    },
+    Page {
         name: "Skeleton",
         slug: "skeleton",
         build: skeleton::build,
+    },
+    Page {
+        name: "Smooth Accordion",
+        slug: "smooth-accordion",
+        build: smooth_accordion::build,
     },
     Page {
         name: "Split Button",
@@ -232,6 +326,11 @@ pub const PAGES: &[Page] = &[
         name: "SpringSelect",
         slug: "spring-select",
         build: spring_select::build,
+    },
+    Page {
+        name: "Stack Unfold Panel",
+        slug: "stack-unfold-panel",
+        build: stack_unfold_panel::build,
     },
     Page {
         name: "StretchSwitch",
@@ -257,6 +356,21 @@ pub const PAGES: &[Page] = &[
         name: "Typewriter Button",
         slug: "typewriter-button",
         build: typewriter_button::build,
+    },
+    Page {
+        name: "Undo Toast",
+        slug: "undo-toast",
+        build: undo_toast::build,
+    },
+    Page {
+        name: "UnfoldAccordion",
+        slug: "unfold-accordion",
+        build: unfold_accordion::build,
+    },
+    Page {
+        name: "VelocityToast",
+        slug: "velocity-toast",
+        build: velocity_toast::build,
     },
     Page {
         name: "Wave Transition",
