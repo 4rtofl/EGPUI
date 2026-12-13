@@ -19,6 +19,7 @@ mod press_button;
 mod rainbow_button;
 mod split_button;
 mod stretch_switch;
+mod torque_dial;
 mod typewriter_button;
 
 /// A page: EasyUI's name of the component, its slug (easyui.site/components/<slug>), and how to build it.
@@ -89,6 +90,11 @@ pub const PAGES: &[Page] = &[
         name: "StretchSwitch",
         slug: "stretch-switch",
         build: stretch_switch::build,
+    },
+    Page {
+        name: "Torque Dial",
+        slug: "torque-dial",
+        build: torque_dial::build,
     },
     Page {
         name: "Typewriter Button",
