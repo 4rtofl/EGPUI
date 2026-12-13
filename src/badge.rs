@@ -4,7 +4,6 @@
 //!
 //! - EasyUI は children が文字か数のときだけ、変わると上下に入れ替えます。ここでは、入れ替える文字は
 //!   [`Badge::text`] で、入れ替えない中身は `child` で渡します
-//! - 数字の幅をそろえる `tabular-nums` はありません
 //! - 点の `animate-ping` の 2 倍は、点の中心を保って幅と高さを変えています
 
 use std::rc::Rc;
@@ -307,6 +306,7 @@ impl RenderOnce for Badge {
                 .flex()
                 .overflow_hidden()
                 .py(px(1.))
+                .tw_tabular_nums()
                 .children(leaving)
                 .child(
                     div()

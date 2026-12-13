@@ -26,7 +26,11 @@ use crate::pointer;
 use crate::pressable::{self, child_id};
 use crate::tailwind::TailwindShadow;
 use crate::tailwind::TailwindText;
+use crate::text::TrackedText;
 use crate::theme::{ActiveTheme, shadow};
+
+/// Tailwind's `tracking-tight`, in em.
+const TRACKING_TIGHT: f32 = -0.025;
 
 type ChangeHandler = Rc<dyn Fn(&f32, &mut Window, &mut App) + 'static>;
 type EndHandler = Rc<dyn Fn(&mut Window, &mut App) + 'static>;
@@ -545,7 +549,10 @@ impl Render for TorqueDial {
                         .tw_text_sm()
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(theme.text_primary)
-                        .child(format!("{}{}", format_value(self.value), self.unit)),
+                        .child(TrackedText::new(
+                            format!("{}{}", format_value(self.value), self.unit),
+                            TRACKING_TIGHT,
+                        )),
                 )
                 // The label is an inline `<span>` in a block of the page's 16px text, so its line is 24px tall and
                 // its baseline sits on that line's baseline (6.6px lower than a 10px line of its own).
