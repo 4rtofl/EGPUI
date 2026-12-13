@@ -2,6 +2,8 @@
 //!
 //! ## EasyUI との違い
 //!
+//! - 下の段の地は 90% の不透明さで、その下に影が透けて少し暗くなる。GPUI の `BoxShadow` は要素の下にも描き、CSS の
+//!   `box-shadow` は要素の外だけに描くため。
 //! - 選んだ項目の背景が動く `layoutId` は、項目の位置を毎フレーム測り、背景の位置と大きさを spring で動かす。
 //! - 押したときに縮む `whileTap`（`scale: 0.96`・`0.95`）と、下の段が出入りするときの `scale: 0.96` は無い（div は
 //!   拡大・縮小できない）。下の段は opacity と上下の位置だけが動く。
@@ -13,8 +15,8 @@
 use std::rc::Rc;
 
 use gpui::{
-    App, BoxShadow, ElementId, FontWeight, Hsla, IntoElement, KeyDownEvent, ParentElement, RenderOnce, SharedString,
-    Styled, Window, div, point, prelude::*, px, rgb,
+    App, ElementId, FontWeight, Hsla, IntoElement, KeyDownEvent, ParentElement, RenderOnce, SharedString, Styled,
+    Window, div, prelude::*, px, rgb,
 };
 
 use crate::focus::{self, focus_ring};
@@ -301,12 +303,7 @@ impl RenderOnce for PillNavigation {
                     .h(bounds.size.height)
                     .rounded_full()
                     .bg(hsla(0xfafafa))
-                    .shadow(vec![BoxShadow {
-                        color: gpui::black().alpha(0.35),
-                        offset: point(px(0.), px(2.)),
-                        blur_radius: px(8.),
-                        spread_radius: px(0.),
-                    }]),
+                    .shadow(vec![crate::theme::shadow(0., 2., 8., 0., gpui::black().alpha(0.35))]),
             );
         }
         for (index, item) in items.iter().enumerate() {
@@ -404,12 +401,7 @@ impl RenderOnce for PillNavigation {
                 .border_color(hsla(0x171717))
                 .bg(theme.bg.alpha(0.9))
                 .p_1()
-                .shadow(vec![BoxShadow {
-                    color: gpui::black().alpha(0.35),
-                    offset: point(px(0.), px(8.)),
-                    blur_radius: px(20.),
-                    spread_radius: px(0.),
-                }])
+                .shadow(vec![crate::theme::shadow(0., 8., 20., 0., gpui::black().alpha(0.35))])
                 .child(measure(&measured, sub_slot(item_index, None)));
             let sub_index = item
                 .children

@@ -373,6 +373,59 @@ EasyUI との違い:
   `canvas` で描いています。角丸の内側だけに出すように、半分ずつ角丸の四角として塗り、帯の中央で切っています
 - `SkeletonReveal` の中身が出るときのぼかし（`blur(4px)` から）はありません。opacity と上下の動きだけです
 
+## 見本との見た目の比較
+
+21 部品のページを gallery で写し（`EGPUI_SHOT`、暗い色と明るい色）、easyui.site の見本を Claude in Chrome で開いて、`getBoundingClientRect()`・`getComputedStyle()` の値と、写した画像の画素の位置と色を比べました。見本は、`prefers-reduced-motion` を偽にした window で開いています（この Chrome は reduce が真で、見本が動きの無い形で出るため）。
+
+比べたこと:
+
+- 止まった形（置き方・大きさ・色・字・枠・角・影・アイコン）: 21 部品のすべて
+- 開いた形・入れた形: Split Button・Spring Select・Origin Dropdown のメニュー、Liquid Toggle の入れた形、Skeleton の読み込み中の形、Avatar Stack の hover（名札と持ち上がった丸）、Press Button の hover。gallery の側は、初めの値を変えた一時的な build で写しました（commit していません）
+- 動き: 終わりの形と、transition の値（spring・時間・遅延・ease）を元のソースと比べました。見本と gallery の時計をそろえられないので、動きの途中の形は画素で比べていません
+
+数は、見本の値と gallery の値が 0.5px（画像の 1 画素）以内で同じものを「同じ」と書いています。
+
+### 全体に残る違い
+
+- 字の間隔: 見本の `tracking-*`（`letter-spacing` が -0.176px など）は GPUI に無く、字の入った要素の幅が見本より 1〜6px 広くなります（字の数 × その値）
+- 丸い角で切ること: GPUI の `overflow_hidden` は四角で切ります。丸い角の中に収める必要のある所は、部品の中で形を合わせて描きました（Liquid Ripple Button・Avatar Stack）
+- GPUI の影は要素の下も塗ります。半透明の地や地の無い要素では、影の色の分だけ中の色が変わります（Liquid Ripple Button の波紋の輪、Morphing Icon のページの帯）
+- 内側の影（`shadow-inner`）は GPUI に無いので、付けていません（Avatar Stack のページの箱）
+
+### 部品ごと
+
+- **Book Call Button**: 同じ: 306x96、カプセル（10px 内側、36%）、`#82ff22`。直したこと・残る違い: 無し
+- **Liquid Ripple Button**: 同じ: 183x48・129x48、間 12、地・枠・波の色。直したこと: 波が丸い角の外に出ていたので、丸い角の内側の形に合わせて `canvas` で描くようにしました。上半分の白い光り（sheen）が角の外に四角く出ていたので、上の角を丸めました。水面の線の影を `theme::shadow` に換えました。残る違い: 押したときの波紋の輪は四角で切られ、丸い角の外に少し出ます。輪の光り（影）は、輪の内側も塗ります
+- **Magnetic Button**: 同じ: 202x52、字との間 16、色。直したこと・残る違い: 無し
+- **Morphing Button**: 同じ: 147.5x38・120x38、間 12、emerald-400・rose の色。直したこと・残る違い: 無し
+- **Neon Edge Button**: 同じ: 164x44、地と字の色。影のぼけ方が CSS の 2 倍でしたが、共通の部分（`theme::shadow`）で直りました。残る違い: 無し
+- **PressButton**: 同じ: 127.3x40・82.5x40、間 12、色。hover（1 つ目は `opacity-90` で #dcdcdd、2 つ目は地 #1c1c1f・枠 #343438）も同じでした。直したこと・残る違い: 無し
+- **Rainbow Button**: 同じ: 208.6x40・218.9x40、間 16、字の太さ 600、縁の帯。直したこと: 下の光り（`filter: blur(12px)`）を `theme::gaussian_shadow` で描くようにしました（`blur` の値は Gaussian の標準偏差です）。残る違い: 見本では光りが `z-index: -1` で、地の色の付いた親（見本の箱）の後ろに描かれて見えません。GPUI は子を親の背景の後ろに描けないので、gallery では光りが見えます
+- **Typewriter Button**: 同じ: 箱 438x104、ボタン 181.5x38・174.5x38、色。直したこと・残る違い: 無し
+- **Split Button**: 同じ: 121.8x40・148.5x42・119x40、間 16、red-600/90、仕切り、開いたメニューの位置（グループの右端にそろい 8px 下）・角・項目の高さ 36・色。直したこと: 開いたメニューが 160x116 で、項目が 152 幅でした（見本は 160x118、項目 150 幅）。地を absolute の要素で描いていて、枠の 1px が大きさに入っていなかったので、余白を 5px にしました
+- **Drag to Confirm**: 同じ: 帯 512x46.7、舞台 512x160、溝 384x48、字 12px 500、色。直したこと・残る違い: 無し
+- **Liquid Toggle**: 同じ: 88x44、地と枠、玉の radial（1 から 0.75）。入れた形も、玉の中心が左から 66px で、「ON」が玉の下から透けて見えるのが同じでした。直したこと・残る違い: 無し
+- **StretchSwitch**: 同じ: 行の幅 177.2・142.8、行 34.9、間 16、スイッチ 36x20、色。直したこと・残る違い: 無し
+- **Torque Dial**: 同じ: つまみ 120・85、色。直したこと: 名前の行が 15px で、箱が見本より 9px 低かった（265 と 274）ので、名前を 16px の字の行（24px）の中に置くようにしました
+- **SpringSelect**: 同じ: 名前 12px 500、間 6、ボタン 384x40、開いた一覧（6px 下、384x103、地 surface）。直したこと・残る違い: 無し
+- **OriginDropdown**: 同じ: ボタン 114.6x36・105.9x36、開いたメニュー（ボタンの左にそろい 8px 下、200x137.7、字の位置）。直したこと・残る違い: 無し
+- **Branching Submenu**: 同じ: 576x237、項目 180x53、右の板 358x211、字の位置、色。直したこと・残る違い: 無し
+- **Morphing Icon**: 同じ: 色（theme の値）。直したこと（gallery のページ）: CTA が 168x36（見本 167.1x38）、帯が 262x62（見本 272x70.5）でした。地を absolute の要素で描いていて枠の 1px が大きさに入っていなかったので、余白に足しました。帯のボタンは `inline-block` で、20px のアイコンが 16px の字の行に乗る高さ（26.5px）にしました。残る違い: 帯の地は `surface-raised/90` に `shadow-lg` を付けていて、GPUI では影が地の下も塗るので、地がわずかに暗くなります
+- **Badge**: 同じ: 3 つの札（93・90.4・72.1 x24、間 12）、数の札 111.2x38、枠 544x82、色。直したこと・残る違い: 無し
+- **Avatar Stack**: 同じ: 箱 512x140、丸 44（32px ずつずれる）、操作の帯、hover の名札（丸の上 36px、高さ 22）と持ち上がった丸（55px、6px 上）。直したこと: 写真が丸の上下にはみ出していました（GPUI の `ObjectFit::Cover` は画像を丸より大きな四角に描き、丸で切りません）。読んだ画像の真ん中の正方形を切り出して描くようにしました。名札の下の三角が名札から離れて丸の右上に出ていたので（canvas に `top`・`left` が無く、名札の字の後ろに置かれていた）、名札の下の真ん中に置きました。hover の `ring-2` を spread の影から `focus::outline` の枠に換えました。残る違い: ページの箱の `shadow-inner` は付けていません
+- **Alert**: 同じ: 3 つの知らせ（544x76、間 12）、アイコン 16、字 14/20、閉じるボタン 28x28、Review のボタン、暗い色と明るい色の地・枠・字の色。直したこと・残る違い: 無し
+- **Skeleton**: 同じ: 止まった形（ボタン、416x98 の札）と、読み込み中の形（416x104、丸 48、棒 209.3x16・314x14・194.7x14、地 neutral-800/70・neutral-200/70、光の帯の白 7%・65%）。直したこと・残る違い: 無し
+
+### 群の部品にまとめて入れた直し
+
+- `top`・`left` の無い `absolute` の canvas を 14 か所見つけ、`top_0().left_0()` を足しました（Split Button・Drag to Confirm・Torque Dial・SpringSelect・OriginDropdown・Branching Submenu・Alert・Skeleton と Rainbow Button のページ）。GPUI の `div` は block で並べるので、親が flex でないときは、前の子の後ろの位置に置かれ、描く位置と測る範囲（メニューの外を押したかを決める範囲など）がずれます。Torque Dial は、足す前と足した後の画像が同じでした
+
+### 共通の部分に頼みたいこと（見た目の比較から）
+
+- `AGENTS.md` の「GPUI 0.2.2 に無いもの」の表に、「`absolute` の要素は `top`・`left` も付ける（付けないと、block の親では前の子の後ろに置かれる）」を足すとよいと思います
+- 丸い画像（`object-cover` の丸いアバターなど）は、ほかの群でも同じことが起きると思います。Avatar Stack の `square_photo`（読んだ画像の真ん中の正方形を BMP にして `img` に渡す）を共通の部分に移すと、ほかの群でも使えます
+- 字の間隔・丸い角で切ること・内側の影・子を親の背景の後ろに描くことは、GPUI 0.2.2 に無いので、共通の部分でも直せないと思います。違いとして各群の報告に書くことになります
+
 ## 確かめたこと
 
 `AGENTS.md` の 4 つのコマンドを、最後の commit の上で通しました。
@@ -385,6 +438,7 @@ cargo build --example gallery --features gpui/runtime_shaders
 ```
 
 - clippy は警告なしで通りました
-- test は unit test 206 件と doc test 140 件がすべて通りました（crate 全体の数です）
+- test は unit test 223 件と doc test 143 件がすべて通りました（crate 全体の数です。doc test の 1 件は ignore です）
 - `./target/debug/examples/gallery <slug>` を、21 部品のページでそれぞれ 5 秒動かし、どれも落ちずに動き続け、ログに panic はありませんでした
-- 画面は撮れず、キーも送れないので、フォーカスの枠とキーの操作は、元のソースと index.css から読み取った動きを写したところまでです。easyui.site の画面と見比べていません
+- 見本との比較で変えた 12 部品（Avatar Stack・Liquid Ripple Button・Rainbow Button・Torque Dial・Morphing Icon・Split Button・Alert・Branching Submenu・Drag to Confirm・OriginDropdown・Skeleton・SpringSelect）のページも、それぞれ 5 秒動かし、落ちずに動き続け、ログに panic はありませんでした
+- フォーカスの枠とキーの操作は、元のソースと index.css から読み取った動きを写したところまでです。Tab の枠は、easyui.site の画面と画素で見比べていません

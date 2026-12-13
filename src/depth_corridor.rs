@@ -17,7 +17,7 @@ use gpui::{
     ParentElement, Pixels, RenderOnce, SharedString, Styled, Window, canvas, div, prelude::*, px, rems, rgb,
 };
 
-use crate::focus::{focus_visible, is_focus_visible, outline};
+use crate::focus::{focus_visible, is_focus_visible, outline_with_border};
 use crate::icon::{Icon, IconName};
 use crate::motion::Tween;
 use crate::motion::{self, Spring};
@@ -279,8 +279,9 @@ impl RenderOnce for DepthCorridor {
                 .on_click(move |_, window, cx| select(window, cx))
                 // The page's `:focus-visible` outline, shrunk with the card.
                 .when(card_focus_shown, |card| {
-                    card.child(outline(
+                    card.child(outline_with_border(
                         theme.rounded_2xl() * size,
+                        1.,
                         2. * size,
                         2. * size,
                         theme.indicator_active,
@@ -427,6 +428,8 @@ fn layer_card(
         .shadow(shadows)
         .opacity(opacity.clamp(0., 1.))
         .cursor_pointer()
+        // The card is a `<button>`, which browsers center the text in.
+        .text_center()
         .when_some(layer.title, |card, title| {
             card.child(
                 div()

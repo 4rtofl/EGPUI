@@ -12,8 +12,8 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use gpui::{
-    AnyElement, App, BoxShadow, ElementId, FontWeight, Hsla, IntoElement, ParentElement, Refineable, RenderOnce,
-    SharedString, StyleRefinement, Styled, Window, div, point, prelude::*, px, relative, rgb, rgba,
+    AnyElement, App, ElementId, FontWeight, Hsla, IntoElement, ParentElement, Refineable, RenderOnce, SharedString,
+    StyleRefinement, Styled, Window, div, prelude::*, px, relative, rgb, rgba,
 };
 
 use crate::focus::is_focus_visible;
@@ -22,7 +22,7 @@ use crate::motion::{self, Spring};
 use crate::overlay::{Countdown, EdgeAlign, Ring, child_id, edge_layer, focus_rings, tab_stop};
 use crate::tailwind::TailwindText;
 use crate::tailwind::{AMBER_400, EMERALD_400, ROSE_400, SKY_400};
-use crate::theme::{ActiveTheme, Theme};
+use crate::theme::{ActiveTheme, Theme, shadow};
 
 /// The tone of an [`UndoToast`]: the icon at its left.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -468,12 +468,7 @@ impl RenderOnce for UndoToast {
             .border_color(theme.border)
             .bg(theme.surface)
             .text_color(theme.text_primary)
-            .shadow(vec![BoxShadow {
-                color: rgba(0x00000099).into(),
-                offset: point(px(0.), px(12.)),
-                blur_radius: px(32.),
-                spread_radius: px(0.),
-            }])
+            .shadow(vec![shadow(0., 12., 32., 0., rgba(0x00000099).into())])
             .map(|toast| {
                 if sm {
                     toast.p_4().min_w(px(340.))

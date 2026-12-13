@@ -178,6 +178,108 @@ Tab で止まる要素は、元の DOM の順に並べました。枠は、元�
 - ボタンの hover の `brightness-110` は、色を 10% 明るくして出しました。文字の間隔は出していません。`className`・`prefers-reduced-motion` は受けません。
 - EasyUI と同じく、光は、カードの中でのポインターの位置を面の角から測った位置に描きます。そのため、光はポインターの 84px 下に出ます。
 
+## 見本との見た目の比較
+
+3 回目の作業で、14 個の部品を easyui.site の見本と並べて比べ、違う所を直しました。見本を正にして、gallery を同じ形にしています。
+
+- 比べ方: gallery の窓を `EGPUI_SHOT` で写し、画素の色と位置を読みました。見本は Chrome で開き、`getBoundingClientRect()`・`getComputedStyle()` で大きさと色を測り、拡大した画面を写して文字の段の上下を読みました。暗い色と明るい色の両方で比べています。
+- 状態（開いた行、hover、選んだ項目、次のカード）は、初めの状態を一時的に書き換えて写し、写したあとで元に戻しました（commit していません）。
+- 見本は、この Mac の「視差効果を減らす」の設定のままだと動きを止めた形で出るので、`matchMedia` を書き換えた窓で開きました。見本の `dark` の class は、14 個とも `<html>` にだけあり、明るい色でも見本は明るい色で出ます。
+
+### 全体に残る違い
+
+- **字の間隔**: easyui.site の body は `letter-spacing: -0.011em` です。GPUI には letter-spacing が無いので、文は見本より少し広く、折り返す位置が 1 語ずれる所があります（Density Lens の段落、Expandable Data Row の Recent Activity）。字ごとに離して描いた所（`tracking-*` の付いた小さな文字と、Not Found の見出し）だけは、見本と同じ間隔です。
+- **欄の幅**: 見本の欄は 840px、gallery のページの欄は 916px です。`w_full` の部品（Pricing のカードなど）は、gallery の方が広くなります。
+- **easyui.site の CSS が足す字体**: easyui.site は `p` と `h1`〜`h6` を Geist にし、`h*` の色を `text-primary` にします。`font-mono` の中の `p` も Geist で出るので、Payment Receipt Printer の紙の文は、見本に合わせて Geist にしました。
+- **CSS で見えなくなるもの**: 見本の CSS のために見えなくなっている所は、元の意図のとおりに見せました。Payment Receipt Printer の店名（暗い色では、白い紙の上に `text-primary` で出ます）、Pricing の明るい色の Pro のボタン（白地に白い字）、Pull to Refresh の選んだ期間の丸い地（`-z-10` がカードの地の後ろに回ります）の 3 つです。字体の違いは見本に合わせています。
+- **半透明の地とぼかしのある影**: GPUI は影を要素の下にも塗るので、半透明の地は影の色の分だけ暗くなります。Selection Basket の操作の並び（地 95%・影 0 20 50 黒 60%）、Batch Gesture Tray のトレイ（地 95%・影 0 20 50 黒 40%）、Density Lens の拡大鏡（地 90%・影 0 8 32 黒 60%）、Depth Corridor の奥のカード（地 90%・`shadow-md`）が当たります。
+
+### 部品ごとの結果
+
+#### Airport Matrix Clock
+
+- 同じだったこと: 箱 575×287、見出しの行 40px、下の欄 79.5px（ラベル 13.5px・選ぶ欄 33px）、点の大きさ（半径 0.34・升 20×28）、色（暗い色 #202020・明るい色 #F5F5F5）。
+- 直したこと: 行が 49px（見本 55.5px）でした。見本の点の文字は `inline-flex` で、CSS の行の基準線に乗ります。その下に、地の字（Geist 16px・行の高さ 1.5）の下がり分 6.5px が付きます。時刻と都市の列の下に 6.5px を足し、行を 55.5・55.5・54.5px にしました。
+- 残る違い: なし。
+
+#### Animated Number Morph
+
+- 同じだったこと: カードの幅、数字の行 55.2px、下の行の位置、ボタンの高さ 30px、色。
+- 直したこと（gallery のページ）: カードが 177.5px（見本 173.2px）でした。見本の「LIVE PRODUCTION ARR」は `span` なので、カードの 16px の字の 24px の行に乗ります。inline の要素なので、`space-y-3` の下の余白も付きません。その行を 24px にし、数字の下にだけ 12px を空けました。下のカードの「Simulate Ticker」は、親の `text-xs` の行の高さの比 4/3 を受け継ぐので、その行に 4/3 を指定しました（下のカード 95.5px、見本 95.3px）。
+- 残る違い: 数字の欄は 0.6em（見本は `w-[0.58em]`）で、`tracking-tight` もありません。そのため $12,450 が 7px 広くなります。理由: GPUI に em の長さと letter-spacing が無いからです。「LIVE PRODUCTION ARR」は見本より 1.5px 上に出ます。CSS では 11px の字が 16px の字の基準線に乗りますが、GPUI は行の中央に置くからです。
+
+#### Batch Gesture Tray
+
+- 同じだったこと: 項目 512×60.5px と間 6px、2 つ選んだ形（暗い色・明るい色）の項目の地・枠・ring、トレイ 512×48px、ボタン、選んだ数の表示。
+- 直したこと: 選んだ項目の `ring-1`・Tab で来たときの `ring-2` と、トレイのボタンの `ring-2` を、spread の影から枠の外の線（`focus::outline_with_border`）に換えました。影で描くと、要素の下も塗るからです。
+- 残る違い: トレイの半透明の地（「全体に残る違い」）。
+
+#### Density Lens
+
+- 同じだったこと: カード 576×196 の位置・色・影、見出しの行、拡大鏡（140px の円、#4A4A4A の ring、影 0 8 32 黒 60%、位置）、明るい色。
+- 直したこと（gallery のページ）: 3 つの node の箱が 16px に潰れ、カードが 161px（見本 196px）でした。taffy 0.9 は、grid の項目が overflow を隠す（`truncate`）と、行の高さを 0 にします。`truncate` を項目の中の文の div に移し、カード 195px、node 165×33px にしました。拡大鏡の `ring-1` は、枠の外の線に換えました。
+- 残る違い: 段落の折り返す位置（字の間隔）。拡大鏡のすりガラス（`backdrop-filter`）は、半透明の地で描きます（前からの違い）。
+
+#### Dependency Trace
+
+- 同じだったこと: 箱 576×320、点の段（中心 58・160・262px）、下の欄（Hover node to trace dependencies）542×29px、hover した点と線の色・太さ、薄くなる点と線。元の色は theme に関係なく固定で、明るい色でも同じです。
+- 直したこと: なし。
+- 残る違い: なし。
+
+#### Depth Corridor
+
+- 同じだったこと: 箱 576×384、前のカード 320×110.5（上から 137px）、奥の 3 枚の位置・大きさ・opacity、下の欄（前へ・点・次へ）150×38px、点、明るい色、2 枚目に進んだあとの形。
+- 直したこと: カードの説明と状態の行を中央に寄せました。見本のカードは `<button>` なので、ブラウザーの既定で文が中央に寄ります。カードの focus の枠を、カードの枠の外に出しました。
+- 残る違い: 奥のカードの `filter: blur` と `rotateY` は描きません（前からの違い）。箱の `ring-2` は spread の影のままです。箱は overflow を隠し、地は不透明なので、外の 2px だけが見えるからです。
+
+#### Expandable Data Row
+
+- 同じだったこと: 表 672×530、見出しの行 41.5px、欄の位置（Status 290・Revenue 398・Date Added 505px）、開いた行の 3 列の位置と幅、操作のボタン 127px、行の位置、状態の表示（Active・Pending・Paused）の色、明るい色（行の間の #1F1F1F の線も見本どおり）。
+- 直したこと: 見出しの「Details」が 2 行（Detai / ls）に折れていました。見本は欄（37.8px）より広い語を折らずに欄の左から書き、右にはみ出します。GPUI は語の途中でも折るので、折らずに左から書くようにしました。操作のボタンの focus の枠を、枠の外に出しました。
+- 残る違い: Recent Activity の文の折り返す位置（字の間隔）。
+
+#### Not Found
+
+- 同じだったこと: 絵 460×360、「ERROR 404」・見出し・説明・path・ボタンの間隔、明るい色。
+- 直したこと: 絵の canvas が 852×0 の大きさで並び、絵が大きくずれていました。taffy は、`max_w` の箱の中の `size_full` を、`max_w` で狭める前の幅で並べます。canvas を `absolute` の `inset_0` にし、列（`max_w` 576px の flex）を block の div で包みました。見出しは `-0.03em` の字の間隔で字ごとに描き、見本と同じ 1 行（559.5px）に収めました。gallery のページに `on_back` を渡し、「Go back」を出しました（見本は、ブラウザーに戻れる履歴があるので出ます）。`filter: blur` の 2 か所を `gaussian_shadow` にしました。Go back と候補のカードの focus の枠を、枠の外に出しました。
+- 残る違い: ガラスの `backdrop-filter` のぼかし（前からの違い）。
+
+#### Payment Receipt Printer
+
+- 同じだったこと: 「Payment Complete」の欄 57px・プリンター 79px・間 12px、色、枠、ボタン、明るい色。
+- 直したこと: 紙の文（店名の下の文・品の説明・お礼・AUTH の行）を Geist にし、店名を Geist の太字にしました（easyui.site の `p`・`h3` の字体）。ボタンの focus の枠を、枠の外に出しました。
+- 残る違い: 品の説明は斜体になりません。assets に Geist の斜体の書体が無いからです（Chrome は字を傾けて斜体を作ります）。
+
+#### Pricing
+
+- 同じだったこと: カードの高さ 489px、中の余白 41px、区切りの線、文字の大きさ・太さ・色、ボタンの位置、明るい色。
+- 直したこと: カードの `focus-within` の枠を、カードの枠の外に出しました。
+- 残る違い: カードの幅（404px と 432px）。欄の幅の違いです。明るい色の Pro のボタンの字は、元のコメントの #1A1A1A のままです（「全体に残る違い」）。
+
+#### Pull to Refresh
+
+- 同じだったこと: カード 360×332.5、各段の位置（値・変化・グラフ・期間・数値。差は 0.5px 以内）、色、明るい色。
+- 直したこと: なし。選んだ期間の丸い地を見せる判断を、部品の doc に書きました。
+- 残る違い: 選んだ期間の丸い地（「全体に残る違い」）。値の negative tracking が無いので、$43,128 が 6px 広くなります。
+
+#### Recovery Ledger
+
+- 同じだったこと: 箱 512×370、見出しの行 46px、項目の位置（87・191・292px）と高さ、開いた項目 145.5px とコードの箱 34px、色（暗い色・明るい色）。
+- 直したこと: Revert の focus の枠を、枠の外に出しました。
+- 残る違い: なし。
+
+#### Selection Basket
+
+- 同じだったこと: 箱 576×340、行 42px の位置、色（暗い色・明るい色）、選んだ行の白い字、ボタン。
+- 直したこと: 操作と消すボタンの focus の枠を、枠の外に出しました。
+- 残る違い: 操作の並びは 52px、見本は 58px です。見本は、はみ出した並びに Chrome がスクロールバーを出し、その分だけ高くなります。GPUI はスクロールバーの場所を取りません。
+
+#### Wallet Card
+
+- 同じだったこと: 箱 448×279、青い面（上から 84px、高さ 190px）、面の右の光の色、Use Wallet のボタン、文字、明るい色（カードは常に暗い色）。
+- 直したこと: なし。
+- 残る違い: $4,566.00 の字の間隔。
+
 ## AGENTS.md で決まっていなかったところと、選んだこと
 
 - **群の共通の部分**: `src/showcase.rs` を作り、`mod showcase;`（非公開）にしました。群の部品だけが使う関数を置いています。
@@ -195,7 +297,7 @@ Tab で止まる要素は、元の DOM の順に並べました。枠は、元�
 - **Pull to Refresh で引き始めないとき**: 押した要素がフォーカスを取ったとき（`window.default_prevented()`）は引き始めません。理由: EasyUI の `target.closest('button')` に近く、children で渡した中身のボタンでも同じに動くからです。
 - **Not Found の見出しのフォーカス**: 開いたときに見出しにフォーカスを移しますが、枠は出しません。理由: easyui.site では、このページにはリンクを押して来るので、Chrome は `focus()` で移ったフォーカスに `:focus-visible` を付けません。`is_focus_visible` も、Tab で移ったときだけ真になります。
 - **ring-offset の枠**: Tailwind の `ring-2 ring-offset-2 ring-offset-X` は、箱の外側に、2px の X の帯と、その外の 2px の色の帯を描きます。`focus::outline` を 2 つ重ねて描きました。
-- **gallery のページの枠**: Selection Basket と Animated Number のページのボタンの枠は、ページの中で div を描いて出しました。理由: `focus::outline`・`focus_visible` は `pub(crate)` で、examples から呼べないからです。
+- **gallery のページの枠**: Selection Basket のページの Select all の枠は、ページの中で div を描いて出しました。理由: 作ったときは `focus::outline`・`focus_visible` が `pub(crate)` で、examples から呼べなかったからです。Animated Number のページは、3 回目の作業で `focus::outline_with_border` に換えました。
 - **Airport Matrix Clock の時間帯**: 7 つの時間帯の規則をコードに書きました。理由: 依存のクレートを足すと `Cargo.lock` が変わり、`--locked` のコマンドが通らなくなるからです。
 - **Density Lens の中身**: 要素を作る関数で受けます。理由: GPUI の要素は 1 回しか描けないので、拡大した写しのためにもう一度作る必要があります。
 - **Not Found の gallery**: `.path("/components/not-found")` を渡しました。理由: easyui.site の見本は、ブラウザーの場所（そのページの path）を出しています。見本と同じく `include_document_metadata(false)` にしました。
@@ -207,8 +309,14 @@ Tab で止まる要素は、元の DOM の順に並べました。枠は、元�
 
 統合する側で、次のものを共通の部分に入れるか、検討をお願いします。今は `src/showcase.rs` にあります。
 
-- `focus::outline`・`focus_visible`・`focus_ring` を `pub` にすること。gallery のページのボタン（Selection Basket の Select all、Animated Number の 5 つのボタン）が、同じ枠を自分で描いています。
+- gallery の Selection Basket の Select all は、focus の枠を、ページの中で div を描いて出しています。`focus::focus_visible` が examples から呼べるようになったので、換えられます。
 - `motion::Easing` に、Tailwind の `ease-out`（cubic-bezier(0, 0, 0.2, 1)）。今の `Easing::EASE_OUT` は CSS の `ease-out`（0, 0, 0.58, 1）で、Pricing は自分で定数を持っています。
 - hover と押している間の状態を、部品の id から作った key で持つ関数（`pointer`）。`whileHover`・`whileTap` を写すたびに要ります。
 - 色が 3 つ以上のグラデーションの色の計算（`gradient_at`）。`gpui::linear_gradient` は 2 色までなので、canvas で描くときに要ります。
 - 文字の間隔（letter-spacing）を出す要素（`tracked_text`）。文字を 1 文字ずつ離して置きます。
+
+3 回目の作業で、次の 3 つを統合のセッションに送り、共通の部分に入りました。
+
+- `focus::outline_with_border`（6a2afd0）: 枠のある箱では、`focus::outline` が枠の幅だけ内側に描かれていました。taffy は absolute の子を枠の内側から置くからです。
+- gallery の画像を sRGB で保存すること（5a905e3）: 画像が Display P3 の値のまま保存され、彩度の高い色が薄く写っていました（#00d492 が #60d197）。
+- grid の項目の overflow（Density Lens）と、easyui.site の `p`・`h*` の字体のことを、ほかの群に送ってもらいました。

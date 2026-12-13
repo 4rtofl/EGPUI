@@ -18,9 +18,9 @@ use std::collections::HashMap;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use gpui::{
-    App, BoxShadow, CursorStyle, ElementId, Entity, FocusHandle, FontWeight, Hsla, IntoElement, MouseButton,
-    ParentElement, Pixels, Refineable, RenderOnce, SharedString, StyleRefinement, Styled, Window, black, canvas, div,
-    point, prelude::*, px, relative, rgb,
+    App, CursorStyle, ElementId, Entity, FocusHandle, FontWeight, Hsla, IntoElement, MouseButton, ParentElement,
+    Pixels, Refineable, RenderOnce, SharedString, StyleRefinement, Styled, Window, black, canvas, div, prelude::*, px,
+    relative, rgb,
 };
 
 use crate::focus::is_focus_visible;
@@ -29,7 +29,7 @@ use crate::motion::Tween;
 use crate::motion::{self, Spring};
 use crate::overlay::{Ring, SpringValue, child_id, focus_rings, tab_stop, track_pointer};
 use crate::tailwind::TailwindText;
-use crate::theme::{ActiveTheme, Theme};
+use crate::theme::{ActiveTheme, Theme, shadow};
 
 /// The kind of a [`NotificationItem`] (EasyUI's `type`): the icon at its left.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -529,18 +529,8 @@ impl RenderOnce for NotificationStack {
                     .hover(|style| style.border_color(theme.border_hover))
                     .bg(theme.surface)
                     .shadow(vec![
-                        BoxShadow {
-                            color: black().opacity(0.1),
-                            offset: point(px(0.), px(4.)),
-                            blur_radius: px(6.),
-                            spread_radius: px(-1.),
-                        },
-                        BoxShadow {
-                            color: black().opacity(0.1),
-                            offset: point(px(0.), px(2.)),
-                            blur_radius: px(4.),
-                            spread_radius: px(-2.),
-                        },
+                        shadow(0., 4., 6., -1., black().opacity(0.1)),
+                        shadow(0., 2., 4., -2., black().opacity(0.1)),
                     ])
                     .cursor(if grabbed {
                         CursorStyle::ClosedHand

@@ -9,8 +9,8 @@ use std::cell::Cell;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use gpui::{
-    Background, BoxShadow, Corners, FillOptions, Font, FontId, GlyphId, Hsla, PathBuilder, PathStyle, Pixels, Point,
-    Rgba, SharedString, TextRun, Window, bounds, fill, linear_color_stop, linear_gradient, point, px, size,
+    Background, Corners, FillOptions, Font, FontId, GlyphId, Hsla, PathBuilder, PathStyle, Pixels, Point, Rgba,
+    SharedString, TextRun, Window, bounds, fill, linear_color_stop, linear_gradient, point, px, size,
 };
 
 /// A point.
@@ -367,6 +367,37 @@ pub(crate) fn rounded_rect(x: f32, y: f32, w: f32, h: f32, r: f32) -> Vec<P> {
     out
 }
 
+/// One line of `text` with CSS's `letter-spacing`, which GPUI's text has no way to set: the line is shaped whole (so
+/// the font's kerning stays) and its glyphs are painted `spacing` apart more, with `spacing` after the last one too,
+/// as the browser does. The box is as wide as the spaced line and `line_height` high.
+pub(crate) fn tracked(
+    window: &mut Window,
+    text: &str,
+    font: &Font,
+    font_size: Pixels,
+    line_height: Pixels,
+    spacing: Pixels,
+    color: Hsla,
+) -> impl gpui::IntoElement {
+    use gpui::Styled;
+    let line = shape(window, text, font, font_size);
+    let spacing = f32::from(spacing);
+    let width = line.width + spacing * line.glyphs.len() as f32;
+    gpui::canvas(
+        |_, _, _| {},
+        move |bounds, _, window, _| {
+            let (x, y) = origin_of(bounds);
+            let baseline = line.baseline(y, f32::from(bounds.size.height));
+            paint_line(window, &line, baseline, font_size, color, |index, at| {
+                x + at + spacing * index as f32
+            });
+        },
+    )
+    .flex_none()
+    .w(px(width.max(0.)))
+    .h(line_height)
+}
+
 /// The id of a part of the element `id` names.
 pub(crate) fn child_id(id: &gpui::ElementId, name: &'static str) -> gpui::ElementId {
     gpui::ElementId::NamedChild(Box::new(id.clone()), name.into())
@@ -603,7 +634,8 @@ pub(crate) fn dot(window: &mut Window, (x, y): P, radius: f32, color: Hsla) {
     );
 }
 
-/// A blurred circle: the canvas's `shadowBlur` around a dot, or CSS's `box-shadow` of a round element.
+/// A blurred circle: the canvas's `shadowBlur` around a dot, or CSS's `box-shadow` of a round element. `blur` is their
+/// blur, which blurs with a Gaussian of half its size.
 pub(crate) fn glow(window: &mut Window, (x, y): P, radius: f32, blur: f32, color: Hsla) {
     if color.a <= 0. {
         return;
@@ -615,12 +647,7 @@ pub(crate) fn glow(window: &mut Window, (x, y): P, radius: f32, blur: f32, color
             size(px(radius * 2.), px(radius * 2.)),
         ),
         Corners::all(px(radius)),
-        &[BoxShadow {
-            color,
-            offset: point(px(0.), px(0.)),
-            blur_radius: px(blur),
-            spread_radius: px(0.),
-        }],
+        &[crate::theme::shadow(0., 0., blur, 0., color)],
     );
 }
 
@@ -633,6 +660,16 @@ pub(crate) struct Radial<'a> {
     pub(crate) stops: &'a [(f32, Hsla)],
 }
 
+/// How many rings of one color show the way from `a` to `b` without steps: one for every 2 of 255 in the channel
+/// that changes most, from 8 to 64.
+fn ring_steps(a: Hsla, b: Hsla) -> usize {
+    let (a, b): (Rgba, Rgba) = (a.into(), b.into());
+    let change = [a.r - b.r, a.g - b.g, a.b - b.b, a.a - b.a]
+        .into_iter()
+        .fold(0f32, |most, d| most.max(d.abs()));
+    ((change * 255. / 2.).ceil() as usize).clamp(8, 64)
+}
+
 /// Fills the convex polygon `shape` (in its own coordinates) with `gradient`, then maps it to the window with
 /// `transform`. The gradient is painted as rings of one color each, so a translucent gradient stays translucent.
 pub(crate) fn fill_radial(window: &mut Window, shape: &[P], gradient: Radial, transform: &Affine, opacity: f32) {
@@ -641,13 +678,14 @@ pub(crate) fn fill_radial(window: &mut Window, shape: &[P], gradient: Radial, tr
     }
     let (cx, cy) = gradient.center;
     let (rx, ry) = gradient.radius;
-    // Ring edges: each interval between two stops in eight rings, so a stop near the edge still shows.
+    // Ring edges: each interval between two stops in at least eight rings, so a stop near the edge still shows, and
+    // in more when its colors are far apart, so that neighboring rings differ by about 2 of 255 and show no steps.
     let mut edges = vec![0f32];
     let mut previous = 0f32;
-    for &(offset, _) in gradient.stops {
+    for &(offset, color) in gradient.stops {
         let offset = offset.clamp(0., 1.);
         if offset > previous {
-            let steps = 8;
+            let steps = ring_steps(color_at(gradient.stops, previous), color);
             for step in 1..=steps {
                 edges.push(previous + (offset - previous) * step as f32 / steps as f32);
             }

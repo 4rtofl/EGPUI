@@ -2,6 +2,8 @@
 //!
 //! ## EasyUI との違い
 //!
+//! - バーの地は 95% の不透明さで、その下に影が透けて少し暗くなる。GPUI の `BoxShadow` は要素の下にも描き、CSS の
+//!   `box-shadow` は要素の外だけに描くため。
 //! - ページ（`window`）のスクロールは無いので、スクロールする要素の [`ScrollHandle`] を必ず受ける（`containerRef`）。
 //!   節は `#id` で探す代わりに、その要素の子を順に節とする（`sections` の i 番目が i 番目の子）。
 //! - 節へ・先頭へのスクロールの `behavior: "smooth"` は、0.45 秒の ease-in-out で offset を動かす（ブラウザーの速さは
@@ -17,8 +19,8 @@
 use std::rc::Rc;
 
 use gpui::{
-    App, BoxShadow, ElementId, FontWeight, Hsla, IntoElement, ParentElement, RenderOnce, ScrollHandle, SharedString,
-    Styled, Window, div, point, prelude::*, px, rgb,
+    App, ElementId, FontWeight, Hsla, IntoElement, ParentElement, RenderOnce, ScrollHandle, SharedString, Styled,
+    Window, div, prelude::*, px, rgb,
 };
 
 use crate::focus::{self, focus_ring};
@@ -475,7 +477,8 @@ impl RenderOnce for ScrollProgressNav {
                         .color(hover.mix(theme.text_subtle, theme.text_primary)),
                 )
                 .when(focus_visible, |button| {
-                    button.child(focus_ring(px(9999.), theme.accent_ring))
+                    // The button has a border: the ring goes outside it.
+                    button.child(focus::outline_with_border(px(9999.), 1., 1., 1., theme.accent_ring))
                 })
         });
 
@@ -496,20 +499,7 @@ impl RenderOnce for ScrollProgressNav {
                 .bg(hsla(0xfafafa))
         });
 
-        let mut shadows = vec![BoxShadow {
-            color: gpui::black().alpha(0.6),
-            offset: point(px(0.), px(10.)),
-            blur_radius: px(30.),
-            spread_radius: px(0.),
-        }];
-        if floating {
-            shadows.push(BoxShadow {
-                color: gpui::white().alpha(0.05),
-                offset: point(px(0.), px(0.)),
-                blur_radius: px(0.),
-                spread_radius: px(1.),
-            });
-        }
+        let shadows = vec![crate::theme::shadow(0., 10., 30., 0., gpui::black().alpha(0.6))];
         let nav = div()
             .relative()
             .flex()
@@ -527,7 +517,17 @@ impl RenderOnce for ScrollProgressNav {
             .children(line)
             .children(compact_row)
             .when(!compact || expanded, |nav| nav.child(list))
-            .children(to_top);
+            .children(to_top)
+            // `ring-1 ring-white/5`: a line outside the border, which leaves the translucent ground as it is.
+            .when(floating, |nav| {
+                nav.child(focus::outline_with_border(
+                    px(9999.),
+                    1.,
+                    1.,
+                    0.,
+                    gpui::white().alpha(0.05),
+                ))
+            });
 
         match mode {
             ScrollProgressNavMode::Fixed => {

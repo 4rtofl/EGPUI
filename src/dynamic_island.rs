@@ -3,10 +3,12 @@
 //! ## EasyUI との違い
 //!
 //! - 島の `layout` の動き（framer-motion は大きさを `scale` で動かすので、中身も伸び縮みする）は、島の幅と高さそのものを
-//!   spring で動かす（中身は伸び縮みしない）。中身は島の中央に置き、島の外は切り取る。
+//!   spring で動かす（中身は伸び縮みしない）。中身は島の中央に置き、島の外は切り取る。GPUI は島の外形の矩形で
+//!   切り取るので、動きの途中では、はみ出した中身が枠の線と丸い角の上にも描かれる。
 //! - 中身の出入りの `scale`（0.95・0.98）は無く、opacity だけで出入りする。出ていく中身（`mode="popLayout"`）は、
 //!   島の中央に重ねて置く。ボタンの `active:scale-95` も無い。
-//! - avatar の `layoutId` は、中身の中の avatar の場所を毎フレーム測り、島の上に描いた avatar をそこへ spring で動かす。
+//! - avatar の `layoutId` は、中身の中の avatar の場所（中身の左上から）を毎フレーム測り、島の上に描いた avatar を
+//!   そこへ spring で動かす。島の大きさが動いている間も、avatar は島の左上からその場所へ動く。
 //!   中の人のアイコンは、avatar の大きさの半分で描く（framer-motion では avatar と一緒に伸び縮みする）。
 //! - `avatar` の画像は GPUI の [`ImageSource`] で受ける。`children`・`profileContent`・`shareContent`（ReactNode）は
 //!   要素で受ける。
@@ -22,9 +24,9 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use gpui::{
-    Animation, AnimationExt, AnyElement, App, BoxShadow, DispatchPhase, ElementId, Entity, FontWeight, Hsla, Image,
-    ImageFormat, ImageSource, IntoElement, MouseDownEvent, ParentElement, RenderOnce, SharedString, Styled, Window,
-    canvas, div, img, point, prelude::*, px, rgb, white,
+    Animation, AnimationExt, AnyElement, App, Bounds, DispatchPhase, ElementId, Entity, FontWeight, Hsla, Image,
+    ImageFormat, ImageSource, IntoElement, MouseDownEvent, ParentElement, Pixels, RenderOnce, SharedString, Size,
+    Styled, Window, canvas, div, img, prelude::*, px, rgb, white,
 };
 
 use crate::focus::{self, focus_ring};
@@ -43,6 +45,13 @@ use crate::theme::ActiveTheme;
 
 const SPRING: Spring = Spring::new(400., 30., 0.8);
 const CONTENT: Tween = Tween::new(0.2, Easing::CubicBezier(0.22, 1., 0.36, 1.));
+
+/// The size of the contents and the avatar's place, from the last frame they were measured.
+#[derive(Clone, Copy, Default)]
+struct LastLayout {
+    size: Option<Size<Pixels>>,
+    avatar: Option<Bounds<Pixels>>,
+}
 
 fn hsla(color: u32) -> Hsla {
     rgb(color).into()
@@ -566,11 +575,34 @@ impl RenderOnce for DynamicIsland {
             }
         }
 
-        // The island takes the size of what it shows, with a spring.
+        // The island takes the size of what it shows, with a spring. The first frame a state is shown, its contents
+        // and its avatar are not measured yet: the last sizes are kept for that frame, so that the springs go on
+        // (`motion::animate` keeps its state only while it is called every frame).
+        let last = window.use_keyed_state(key(&id, "last"), cx, |_, _| LastLayout::default());
         let size = measured
             .read(cx)
             .get(CONTENTS + current.index())
-            .map(|bounds| bounds.size);
+            .map(|bounds| bounds.size)
+            .or(last.read(cx).size);
+        // `layoutId` moves the avatar from its box in the last layout to its box in the new one. The avatar of what is
+        // shown goes to its place in its contents: the contents are centered in the island while the island springs,
+        // and they start where the island's contents start once it has its size.
+        let avatar_target = avatar_opacity
+            .and_then(|(owner, _)| {
+                let origin = if owner == current {
+                    CONTENTS + owner.index()
+                } else {
+                    ISLAND
+                };
+                measured.read(cx).relative(AVATARS + owner.index(), origin)
+            })
+            .or(last.read(cx).avatar);
+        last.update(cx, |last, _| {
+            *last = LastLayout {
+                size,
+                avatar: avatar_target,
+            }
+        });
         let size = size.map(|size| {
             (
                 motion::animate(window, cx, key(&id, "width"), f32::from(size.width) + 2., SPRING),
@@ -584,42 +616,39 @@ impl RenderOnce for DynamicIsland {
         };
 
         // The avatar glides to its place in what is shown (`layoutId`).
-        let avatar = avatar_opacity.and_then(|(owner, opacity)| {
-            let target = measured.read(cx).relative(AVATARS + owner.index(), ISLAND)?;
+        let avatar = avatar_opacity.zip(avatar_target).map(|((_, opacity), target)| {
             let bounds = animate_bounds(window, cx, &key(&id, "avatar"), target, SPRING);
             let side = f32::from(bounds.size.width);
             let fill = hsla(if colors.dark { NEUTRAL_800 } else { NEUTRAL_200 });
             let person = hsla(if colors.dark { NEUTRAL_300 } else { NEUTRAL_600 });
-            Some(
-                div()
-                    .absolute()
-                    .left(bounds.origin.x)
-                    .top(bounds.origin.y)
-                    .size(bounds.size.width)
-                    .opacity(opacity.clamp(0., 1.))
-                    .overflow_hidden()
-                    .rounded_full()
-                    .border_1()
-                    .border_color(if colors.dark {
-                        white().alpha(0.15)
-                    } else {
-                        gpui::black().alpha(0.1)
-                    })
-                    .bg(fill)
-                    .tw_shadow_xs()
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .map(|avatar| match self.avatar.clone() {
-                        Some(source) => avatar.child(img(source).size_full()),
-                        None => avatar.child(
-                            Icon::new(IconName::User)
-                                .size(px(side / 2.))
-                                .stroke_width(1.8)
-                                .color(person),
-                        ),
-                    }),
-            )
+            div()
+                .absolute()
+                .left(bounds.origin.x)
+                .top(bounds.origin.y)
+                .size(bounds.size.width)
+                .opacity(opacity.clamp(0., 1.))
+                .overflow_hidden()
+                .rounded_full()
+                .border_1()
+                .border_color(if colors.dark {
+                    white().alpha(0.15)
+                } else {
+                    gpui::black().alpha(0.1)
+                })
+                .bg(fill)
+                .tw_shadow_xs()
+                .flex()
+                .items_center()
+                .justify_center()
+                .map(|avatar| match self.avatar.clone() {
+                    Some(source) => avatar.child(img(source).size_full()),
+                    None => avatar.child(
+                        Icon::new(IconName::User)
+                            .size(px(side / 2.))
+                            .stroke_width(1.8)
+                            .color(person),
+                    ),
+                })
         });
 
         let (bg, border, text) = if colors.dark {
@@ -627,36 +656,16 @@ impl RenderOnce for DynamicIsland {
         } else {
             (white().alpha(0.95), gpui::black().alpha(0.08), hsla(0x0a0a0a))
         };
-        let shadows = if colors.dark {
-            vec![
-                BoxShadow {
-                    color: gpui::black().alpha(0.7),
-                    offset: point(px(0.), px(16.)),
-                    blur_radius: px(40.),
-                    spread_radius: px(-8.),
-                },
-                BoxShadow {
-                    color: white().alpha(0.06),
-                    offset: point(px(0.), px(0.)),
-                    blur_radius: px(0.),
-                    spread_radius: px(1.),
-                },
-            ]
+        let (shadow, ring) = if colors.dark {
+            (
+                crate::theme::shadow(0., 16., 40., -8., gpui::black().alpha(0.7)),
+                white().alpha(0.06),
+            )
         } else {
-            vec![
-                BoxShadow {
-                    color: gpui::black().alpha(0.12),
-                    offset: point(px(0.), px(12.)),
-                    blur_radius: px(32.),
-                    spread_radius: px(-6.),
-                },
-                BoxShadow {
-                    color: gpui::black().alpha(0.04),
-                    offset: point(px(0.), px(0.)),
-                    blur_radius: px(0.),
-                    spread_radius: px(1.),
-                },
-            ]
+            (
+                crate::theme::shadow(0., 12., 32., -6., gpui::black().alpha(0.12)),
+                gpui::black().alpha(0.04),
+            )
         };
         div()
             .relative()
@@ -666,22 +675,29 @@ impl RenderOnce for DynamicIsland {
             .child(
                 div()
                     .relative()
-                    .flex()
-                    .flex_col()
-                    .items_center()
-                    .justify_center()
-                    .overflow_hidden()
-                    .when_some(size, |island, (width, height)| island.w(px(width)).h(px(height)))
-                    .border_1()
-                    .border_color(border)
-                    .bg(bg)
-                    .text_color(text)
-                    .shadow(shadows)
-                    .rounded(radius)
-                    .child(measure(&measured, ISLAND))
-                    .children(entering)
-                    .children(leaving)
-                    .children(avatar),
+                    .child(
+                        div()
+                            .relative()
+                            .flex()
+                            .flex_col()
+                            .items_center()
+                            .justify_center()
+                            .overflow_hidden()
+                            .when_some(size, |island, (width, height)| island.w(px(width)).h(px(height)))
+                            .border_1()
+                            .border_color(border)
+                            .bg(bg)
+                            .text_color(text)
+                            .shadow(vec![shadow])
+                            .rounded(radius)
+                            .child(measure(&measured, ISLAND))
+                            .children(entering)
+                            .children(leaving)
+                            .children(avatar),
+                    )
+                    // The shadow's `0 0 0 1px`: a line outside the island, out of its clip, which leaves the
+                    // translucent ground as it is.
+                    .child(focus::outline(radius, 1., 0., ring)),
             )
             .children(outside)
     }

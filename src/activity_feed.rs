@@ -44,6 +44,9 @@
 //!   its text. It fades and moves 8px down as it comes in, and fades as it goes.
 //! - The other events move to their new places with the list's changes as framer-motion's `layout` moves them (with
 //!   `springSnappy`): by their position only.
+//! - The list draws no scrollbar: on easyui.site a 6px scrollbar narrows the events while the list scrolls (with an
+//!   event open). GPUI has none.
+//! - The page's `letter-spacing: -0.011em` is left out (GPUI has none): the buttons are 1 to 2px wider.
 //! - `className` and the `<div>`'s other attributes (`...props`, `role="region"`, `aria-label`) are left out.
 
 use std::collections::HashSet;
@@ -820,7 +823,13 @@ impl ActivityFeed {
                 "Start Live Stream"
             })
             .when(focus_shown, |button| {
-                button.child(focus::focus_visible(theme.rounded_lg(), theme.indicator_active))
+                button.child(focus::outline_with_border(
+                    theme.rounded_lg(),
+                    1.,
+                    2.,
+                    2.,
+                    theme.indicator_active,
+                ))
             })
     }
 
@@ -891,7 +900,13 @@ impl ActivityFeed {
                             .child(format!("({})", count(category))),
                     )
                     .when(focus_shown, |button| {
-                        button.child(focus::focus_visible(theme.rounded_lg(), theme.indicator_active))
+                        button.child(focus::outline_with_border(
+                            theme.rounded_lg(),
+                            1.,
+                            2.,
+                            2.,
+                            theme.indicator_active,
+                        ))
                     })
             })
             .collect();
@@ -974,7 +989,13 @@ impl ActivityFeed {
                     Icon::new(IconName::Copy).size(px(12.)).color(theme.text_subtle)
                 })
                 .when(focus_shown, |button| {
-                    button.child(focus::focus_visible(theme.rounded(), theme.indicator_active))
+                    button.child(focus::outline_with_border(
+                        theme.rounded(),
+                        1.,
+                        2.,
+                        2.,
+                        theme.indicator_active,
+                    ))
                 })
         });
         let replay = self.on_event_replay.clone().map(|handler| {

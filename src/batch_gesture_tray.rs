@@ -18,7 +18,7 @@ use gpui::{
     rgb, size,
 };
 
-use crate::focus::{focus_visible, is_focus_visible};
+use crate::focus::{focus_visible, is_focus_visible, outline_with_border};
 use crate::icon::{Icon, IconName};
 use crate::motion::Tween;
 use crate::motion::{self, Spring};
@@ -367,14 +367,11 @@ fn item_row(
         theme.text_muted.opacity(0.6),
         selected,
     );
-    let mut shadows = vec![shadow(
-        0.,
-        0.,
-        0.,
-        motion::lerp(selected, 2., ring),
-        theme.text_primary.opacity(motion::lerp(0.1 * selected, 1., ring)),
-    )];
-    shadows.push(shadow(0., 1., 2., 0., gpui::black().opacity(0.05 * selected)));
+    // `ring-1 ring-text-primary/10` when selected and `ring-2 ring-text-primary` when focused, as a line around the
+    // row: a spread shadow in GPUI paints under the row's ground too.
+    let ring_width = motion::lerp(selected, 2., ring);
+    let ring_color = theme.text_primary.opacity(motion::lerp(0.1 * selected, 1., ring));
+    let shadows = vec![shadow(0., 1., 2., 0., gpui::black().opacity(0.05 * selected))];
 
     let box_bg = motion::mix_css(theme.surface_raised, theme.text_primary, selected);
     let box_border = motion::mix_css(
@@ -469,7 +466,10 @@ fn item_row(
                 .min_w_0()
                 .child(check_box)
                 .child(content),
-        );
+        )
+        .when(ring_width > 0., |row| {
+            row.child(outline_with_border(theme.rounded_xl(), 1., ring_width, 0., ring_color))
+        });
     scale_box(pointer.track(row), scale, pointer.size, size(px(12.), px(12.)))
 }
 
@@ -610,14 +610,8 @@ fn tray(
                 .items_center()
                 .gap_1p5()
                 .whitespace_nowrap()
-                // `shadow-xs`, under `focus-visible:outline-none focus-visible:ring-2 ring-text-primary`.
-                .shadow(
-                    focus_shown
-                        .then(|| shadow(0., 0., 0., 2., theme.text_primary))
-                        .into_iter()
-                        .chain([shadow(0., 1., 2., 0., gpui::black().opacity(0.05))])
-                        .collect(),
-                )
+                // `shadow-xs`; `focus-visible:ring-2 ring-text-primary` is a line around it, below.
+                .shadow(vec![shadow(0., 1., 2., 0., gpui::black().opacity(0.05))])
                 .border_1()
                 .border_color(border)
                 .bg(if hovered { hover_bg } else { bg })
@@ -633,7 +627,10 @@ fn tray(
                     }
                 })
                 .children(icon)
-                .child(action.label);
+                .child(action.label)
+                .when(focus_shown, |button| {
+                    button.child(outline_with_border(theme.rounded_xl(), 1., 2., 0., theme.text_primary))
+                });
             scale_box(pointer.track(button), scale, pointer.size, size(px(12.), px(6.))).into_any_element()
         })
         .collect();

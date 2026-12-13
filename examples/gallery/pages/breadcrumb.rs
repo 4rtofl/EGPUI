@@ -1,7 +1,7 @@
 use egpui::TailwindShadow;
 use egpui::TailwindText;
 use egpui::tailwind::{NEUTRAL_900, WHITE};
-use egpui::{ActiveTheme, Breadcrumb, BreadcrumbItem, BreadcrumbSeparator};
+use egpui::{ActiveTheme, Breadcrumb, BreadcrumbItem, BreadcrumbSeparator, IconName};
 use gpui::{AnyView, App, Context, FontWeight, Window, div, prelude::*, px, rgb};
 
 pub fn build(_: &mut Window, cx: &mut App) -> AnyView {
@@ -84,7 +84,7 @@ impl Render for BreadcrumbPage {
                     .child(
                         Breadcrumb::new("breadcrumb")
                             .items([
-                                BreadcrumbItem::new("Home").href("#"),
+                                BreadcrumbItem::new("Home").href("#").icon(IconName::House),
                                 BreadcrumbItem::new("Components").href("#"),
                                 BreadcrumbItem::new("Navigation").href("#"),
                                 BreadcrumbItem::new("EasyUI").href("#"),

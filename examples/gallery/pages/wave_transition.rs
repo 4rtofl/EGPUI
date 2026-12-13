@@ -1,8 +1,8 @@
 use egpui::TailwindText;
-use egpui::{ActiveTheme, WavePalette, WaveSource, WaveTransition, WaveType};
+use egpui::{ActiveTheme, WavePalette, WaveSource, WaveTransition, WaveType, theme};
 use gpui::{
-    AnyView, App, BoxShadow, Context, Div, FontWeight, Hsla, SharedString, Window, div, hsla, point, prelude::*, px,
-    relative, rgb,
+    AnyView, App, Context, Div, FontWeight, Hsla, SharedString, TextRun, Window, canvas, div, hsla, point, prelude::*,
+    px, rgb,
 };
 
 use super::meteors::demo_button;
@@ -93,17 +93,53 @@ fn card(dark: bool) -> Div {
         .child(div().mt_1().child(recipient(dark)))
 }
 
-fn amount() -> Div {
-    div()
-        .mt_1()
-        .text_size(px(31.))
-        .line_height(relative(1.25))
-        .child("$49.00")
+/// `text-[31px] leading-tight tracking-[-0.045em]`. GPUI's text has no letter spacing, so the line is shaped whole and
+/// its glyphs are painted 0.045em closer each, in the color the text would take.
+fn amount(window: &mut Window, font_family: SharedString) -> Div {
+    let (text, size) = ("$49.00", px(31.));
+    let spacing = f32::from(size) * -0.045;
+    let run = TextRun {
+        len: text.len(),
+        font: gpui::font(font_family),
+        color: gpui::black(),
+        background_color: None,
+        underline: None,
+        strikethrough: None,
+    };
+    let line = window.text_system().shape_line(text.into(), size, &[run], None);
+    let glyphs: Vec<_> = line
+        .runs
+        .iter()
+        .flat_map(|run| {
+            run.glyphs
+                .iter()
+                .map(move |glyph| (run.font_id, glyph.id, glyph.position.x))
+        })
+        .collect();
+    let width = f32::from(line.width) + spacing * glyphs.len() as f32;
+    let (ascent, descent) = (line.ascent, line.descent);
+    let height = px(31. * 1.25);
+    div().mt_1().child(
+        canvas(
+            |_, _, _| {},
+            move |bounds, _, window, _| {
+                let color = window.text_style().color;
+                let baseline = bounds.origin.y + (height - ascent - descent) / 2. + ascent;
+                for (index, &(font_id, id, x)) in glyphs.iter().enumerate() {
+                    let origin = point(bounds.origin.x + x + px(spacing * index as f32), baseline);
+                    let _ = window.paint_glyph(origin, font_id, id, size, color);
+                }
+            },
+        )
+        .w(px(width))
+        .h(height),
+    )
 }
 
 impl Render for WaveTransitionPage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let dark = cx.theme().is_dark();
+        let sans = cx.theme().font_sans.clone();
         let base = card(dark)
             .child(
                 div()
@@ -119,7 +155,7 @@ impl Render for WaveTransitionPage {
                             .child("EasyUI Sponsor"),
                     ),
             )
-            .child(amount())
+            .child(amount(window, sans.clone()))
             .child(div().mt_4().flex().flex_1().w_full().child(rows(
                 dark,
                 10.,
@@ -138,7 +174,7 @@ impl Render for WaveTransitionPage {
                     .text_color(ink(dark, 0.55))
                     .child("EasyUI sponsorship"),
             )
-            .child(amount())
+            .child(amount(window, sans.clone()))
             .child(div().mt_5().flex().flex_1().w_full().child(rows(
                 dark,
                 11.,
@@ -148,7 +184,7 @@ impl Render for WaveTransitionPage {
         let label: SharedString = if self.paid { "Done" } else { "Confirm" }.into();
         // `focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3B82F6]`: the same outline as
         // `index.css`'s, whose `indicator_active` is #3B82F6.
-        let button = demo_button("confirm", px(9999.), window, cx)
+        let button = demo_button("confirm", px(9999.), 0., window, cx)
             .flex()
             .w_full()
             .justify_center()
@@ -179,12 +215,7 @@ impl Render for WaveTransitionPage {
             .child(self.confirm.marker());
         let overlay = div().flex().h_full().items_end().p(px(17.)).child(button);
 
-        let shadow = BoxShadow {
-            color: hsla(0., 0., 0., if dark { 0.75 } else { 0.3 }),
-            offset: point(px(0.), px(18.)),
-            blur_radius: px(55.),
-            spread_radius: px(-34.),
-        };
+        let shadow = theme::shadow(0., 18., 55., -34., hsla(0., 0., 0., if dark { 0.75 } else { 0.3 }));
         div().flex().w_full().justify_center().py_5().child(
             WaveTransition::new("payment", self.paid)
                 .revealed_content(revealed)

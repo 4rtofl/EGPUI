@@ -22,7 +22,7 @@ use super::art::{BACK, COPY, check_mark, face, ico, ico_scaled, spinner, tx_icon
 use super::format::{self, cents, js_length, press, show_raw};
 use super::{
     EASE_OUT, FULL, MoneyCard, SheetConfig, TransferRequest, blue_ring, button_focus, focus_marks, hex, pressed_scale,
-    tabular,
+    tabular, tracked,
 };
 use crate::motion::Spring;
 
@@ -553,11 +553,27 @@ impl MoneyCard {
                             .text_size(px(size))
                             .line_height(px(size * 1.5))
                             .font_weight(FontWeight::SEMIBOLD)
-                            .child(div().text_color(hex(NEUTRAL_300)).child(self.money.symbol.clone()))
+                            .child(div().text_color(hex(NEUTRAL_300)).child(tracked(
+                                window,
+                                cx,
+                                &self.money.symbol,
+                                size,
+                                FontWeight::SEMIBOLD,
+                                true,
+                                size * -0.03,
+                            )))
                             .child(
                                 div()
                                     .text_color(hex(if raw.is_empty() { NEUTRAL_300 } else { NEUTRAL_900 }))
-                                    .child(shown),
+                                    .child(tracked(
+                                        window,
+                                        cx,
+                                        &shown,
+                                        size,
+                                        FontWeight::SEMIBOLD,
+                                        true,
+                                        size * -0.03,
+                                    )),
                             ),
                     ))
                     .child(
