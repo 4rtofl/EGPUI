@@ -1,6 +1,6 @@
 # 群 data の報告
 
-群 data の 4 部品を作り、キーボードの操作とフォーカスの枠を EasyUI に合わせ、見た目と動きを easyui.site の見本と比べて直しました。共通の部分をまとめたあとの build でもう一度比べ、Advanced Data Table の枠のあるボタンの大きさと、3 部品の字間を直しました（「共通の部分をまとめたあとの比較」）。残る違いは主に、文が easyui.site の `body` から受け継ぐ字間（-0.011em）です。統合する側に直してほしい共通の部分は、「共通の部分への提案」の 12 と 13 です。
+群 data の 4 部品を作り、キーボードの操作とフォーカスの枠を EasyUI に合わせ、見た目と動きを easyui.site の見本と比べて直しました。共通の部分をまとめたあとの build でもう一度比べ、Advanced Data Table の枠のあるボタンの大きさと、4 部品の字間を直しました（「共通の部分をまとめたあとの比較」）。残る違いは主に、文が easyui.site の `body` から受け継ぐ字間（-0.011em）です。統合する側に直してほしい共通の部分は、「共通の部分への提案」の 12 です。
 
 - ブランチ: `feat/data`（push していません）
 - 確かめたこと: `AGENTS.md` の「確かめる」の 4 コマンドが通り、gallery を部品ごとのページから開いて 5 秒落ちないこと。各ページに `EGPUI_SCRIPT` で部品の上の click と Tab・Enter・Space・Escape を送り、最後まで動いて panic が無いこと。見た目と動きは、gallery の窓の画像（`EGPUI_SHOT`・`EGPUI_SCRIPT`）と、Chrome で開いた easyui.site を比べました（「見本との見た目の比較」）。引っ張る・打つといった操作とキーボードの操作は、手では試していません。Schedule Planner の操作は、動いている gallery の中で一時的なコードから操作の関数を呼んで確かめました（「決めたことと理由」の「Schedule Planner の操作は、一時的なコードで確かめた」）。
@@ -55,7 +55,7 @@ crate の root（`src/lib.rs` の `pub use`）には、`DataTable`, `DataTableCo
 - 列のメニューは一番上に描き、表の角丸で切れない。GPUI は一番上に描いた要素を Tab の順の最後に置くので、`overlay::popover_tab` で、列のボタンの次にメニューのチェックボックスが来るようにした。ただし、メニューの後ろの要素から Shift+Tab で戻ると、最後のチェックボックスではなく列のボタンに戻る。
 - `whileTap={{ scale: 0.96 }}` はボタンの背景と縁だけを縮め、アイコンと文字の大きさは変えない。
 - `title` のツールチップ、`aria-*`、`accentColor`（EasyUI は CSS の変数に入れるが、どこも読まない）、`priority`（EasyUI はどこも読まない）、`className` は無い。
-- 題の `tracking-tight` は無い。題は「…」で切る `truncate::TruncatedText` で描き、それには字間が無いため（字間のある `text::TrackedText` は「…」で切らない）。文が `body` から受け継ぐ字間（-0.011em）も付けないので、文は 2% ほど長い。
+- 題の `tracking-tight` は、字間を付けて「…」で切る `text::TrackedText` の `truncate` で描く。文が `body` から受け継ぐ字間（-0.011em）は付けないので、文は 2% ほど長い。
 - `useReducedMotion` には従わない。
 
 ### Schedule Planner
@@ -78,7 +78,7 @@ crate の root（`src/lib.rs` の `pub use`）には、`DataTable`, `DataTableCo
 - 表のセルは折り返さない。答えより広い表は横にスクロールする。列の幅は一番広いセルの比で分け、その幅は前のフレームで測る。
 - リストの番号は各項目の前に文字として描き、リストの左の余白の中で右に揃える。`list-disc` の点は、Chrome が描く大きさの丸にする。どちらも項目の 1 行目の縦の真ん中に置く。
 - 表とコードが横にはみ出してスクロールするとき、easyui.site の 6px のスクロールバーは描かない。
-- 字間は単語の箱ごとに `text::TrackedText` で付ける（見出しの `tracking-[-0.02em]`、easyui.site が `p` に付ける -0.011em、本文の `tracking-[-0.003em]` を引用・リスト・表・インラインのコードが受け継ぐ分）。リンク（`TrackedText` は下線を描かない）、ヘッダーの題（「…」で切る）、コードの箱、出典、ボタンには字間が無く、easyui.site より少し長い。
+- 字間は単語の箱ごとに `text::TrackedText` で付ける（見出しの `tracking-[-0.02em]`、easyui.site が `p` に付ける -0.011em、本文の `tracking-[-0.003em]` を引用・リスト・表・インラインのコードが受け継ぐ分）。ヘッダーの題の `tracking-[-0.01em]` は、`TrackedText` の `truncate` で付ける。リンク（`TrackedText` は下線を描かない）、コードの箱、出典、ボタンには字間が無く、easyui.site より少し長い。
 - 丸い印の円錐のグラデーションは 120 の扇形で描く。内側の輪は 1px の縁。
 - 「Thinking」の光る文字は 1 文字ずつ色を変える。各文字が、動くグラデーションの、その文字の真ん中の位置の色になる（GPUI に `background-clip: text` が無いため）。
 - `active:scale` はボタンの背景と、アイコンだけのボタンのアイコンを縮める。文字の大きさは変えない。
@@ -143,7 +143,7 @@ crate の root（`src/lib.rs` の `pub use`）には、`DataTable`, `DataTableCo
 
 比べ方: gallery の欄（980px、`min-h 440`・`p-8` の真ん中に中身の幅で置く形）と、easyui.site の Preview の欄を JS で 980px にしたものを、欄の左上からの位置で比べました。暗い表示と明るい表示の両方です。動きは、easyui.site を `prefers-reduced-motion` を差し替えた tab で開いて毎フレーム記録し、gallery は一時的なコード（commit していません）で押した時刻と各フレームの値を書き出して、ばねの式と比べました。この間、ほかの群の build で load average が 50〜77 になり、gallery が描く間が 65〜130ms 空いて、押して 120ms の画像が 260ms ほどの形になったためです。
 
-字間の扱い: 元のコードの `tracking-*` を 1 行の文に `text::TrackedText` で付け、AI Response の本文は単語の箱を `TrackedText` にして、`p` の -0.011em も付けました。ほかの文が `body` と `p` から受け継ぐ字間は、merge-text と同じく付けていません（`src/lib.rs` の doc）。群の文には「…」で切る文と取り消し線の文が多く、`TrackedText` はどちらも描かないためです。
+字間の扱い: 元のコードの `tracking-*` を 1 行の文に `text::TrackedText` で付け、AI Response の本文は単語の箱を `TrackedText` にして、`p` の -0.011em も付けました。ほかの文が `body` と `p` から受け継ぐ字間は、merge-text と同じく付けていません（`src/lib.rs` の doc）。取り消し線と下線の付く文は、`TrackedText` が線を描かないので、字間を付けられません。「…」で切る題の 2 つ（Advanced Data Table と AI Response のヘッダー）は、統合する側が `TrackedText::truncate` を足したあと（`0d02144`）に字間を付けました。
 
 ### Data Table
 
@@ -154,8 +154,8 @@ crate の root（`src/lib.rs` の `pub use`）には、`DataTable`, `DataTableCo
 ### Advanced Data Table
 
 - 同じだったこと: カードの位置（欄の上から 56px）と幅 896px、題・検索欄・列・行の位置（2px 以内）、行の高さ 51px、暗い・明るい表示の色、行を選んだ形、列のメニューの位置と大きさ（718〜908px、117〜302px）、grid の表示。詳細の欄: gallery の中の値は、押してから 8ms で 0、88ms で 0.48、153ms で 0.757 で、ばねの式（stiffness 300、damping 32、mass 0.6）と合う。終わりの高さも前と同じ。
-- 直したこと: `ButtonLook` は枠を地の箱にだけ描くので、余白で大きさの決まるボタンが枠の分だけ小さかった。Export・Delete（見本 26px、gallery 24px）、ページ送り（見本 28px、gallery 26px）、Clear filters の余白に枠の 1px を足した。選んだときの帯が見本と同じ 48px（前は 46px）、カードの高さが見本と同じ 486px になった。
-- 残る違いと理由: 題の `tracking-tight` が無く、題が 5px ほど長い（題は「…」で切る `TruncatedText` で、字間が無い）。文が `body` から受け継ぐ字間も無い。
+- 直したこと: `ButtonLook` は枠を地の箱にだけ描くので、余白で大きさの決まるボタンが枠の分だけ小さかった。Export・Delete（見本 26px、gallery 24px）、ページ送り（見本 28px、gallery 26px）、Clear filters の余白に枠の 1px を足した。選んだときの帯が見本と同じ 48px（前は 46px）、カードの高さが見本と同じ 486px になった。題「Component Registry」に `tracking-tight` を `TrackedText::truncate` で付け、題の幅が見本の 128.02px に対して 128.03px になった（前は 134.3px）。
+- 残る違いと理由: 文が `body` から受け継ぐ字間が無い。
 
 ### Schedule Planner
 
@@ -166,8 +166,8 @@ crate の root（`src/lib.rs` の `pub use`）には、`DataTable`, `DataTableCo
 ### AI Response
 
 - 同じだったこと: 状態の切り替えの行、カード、ヘッダー、見出し、引用、コードの箱、リスト、出典、下のボタンの位置（暗い・明るい）。道具の一覧を開いた形（行の間 30.6px）。動きのコード（`motion::animate_from` と `Spring::from_duration(0.4, 0.)`）は前に比べたときと同じで、`motion::animate` も変わっていない。
-- 直したこと: 本文の字間を、見本と同じ px で単語の箱ごとに付けた（見出し -0.02em、段落 -0.1595px、引用・リスト・表・インラインのコード -0.0435px）。1 段落目の折り返しが見本と同じになり（1 行目に「motion」が入る）、見出し・引用・リストの行の幅が見本と合った。
-- 残る違いと理由: リンクの文（下線を親の要素で引くので `TrackedText` にできない）、ヘッダーの題（「…」で切る）、コードの箱、出典の題と説明、ボタンには字間が無く、出典の説明は見本より 14px 長い。
+- 直したこと: 本文の字間を、見本と同じ px で単語の箱ごとに付けた（見出し -0.02em、段落 -0.1595px、引用・リスト・表・インラインのコード -0.0435px）。1 段落目の折り返しが見本と同じになり（1 行目に「motion」が入る）、見出し・引用・リストの行の幅が見本と合った。ヘッダーの題「Assistant」に `tracking-[-0.01em]` を `TrackedText::truncate` で付け、幅が見本の 56.05px に対して 56.07px、右の「Claude 3.7 Sonnet」までが見本の 66.05px に対して 66.5px になった（画像は 0.5px 刻みで測った）。
+- 残る違いと理由: リンクの文（下線を親の要素で引くので `TrackedText` にできない）、コードの箱、出典の題と説明、ボタンには字間が無く、出典の説明は見本より 14px 長い。
 
 ## 決めたことと理由
 
@@ -182,7 +182,7 @@ crate の root（`src/lib.rs` の `pub use`）には、`DataTable`, `DataTableCo
 
 ## 共通の部分への提案
 
-統合する側で直してほしい点です。群の中では直していません。1〜4 と 6〜11 は、共通の部分をまとめたとき（`docs/porting/merge.md`）に済みました。5 は、`test-support` を足さないと決まりました。12 は、写し方の変更（`5673638` まで）のあとも、load average が高いときに押してすぐの画像が遅い形になります。
+統合する側で直してほしい点です。群の中では直していません。1〜4 と 6〜11 は、共通の部分をまとめたとき（`docs/porting/merge.md`）に済みました。13 は、`text::TrackedText::truncate` として済みました（`4650dfe`・`0d02144`）。5 は、`test-support` を足さないと決まりました。12 は、写し方の変更（`5673638` まで）のあとも、load average が高いときに押してすぐの画像が遅い形になります。
 
 1. **`pressable::measure` の canvas に `top_0()`・`left_0()` を**: `absolute()` で位置を付けない子は、GPUI（taffy）では親の左上ではなく、親の余白の内側の流れの位置に置かれる。`size_full()` で大きさは合うが、測った `origin` が親の余白の分ずれる。`liquid_ripple_button` と `magnetic_button` が測った位置を使っている。群の中では、測った位置を使う canvas（Schedule Planner と、群の `NativeSelect`）を直した。`NativeSelect` は、直す前は欄の右端の 12px ほどを押すと一覧が閉じていた。大きさだけを使う canvas は、そのままにした。
 2. **CSS の色の transition を `motion` へ**: `data::transition_color` は、状態が変わったときに今の色から次の色へ、`motion::mix_css` で混ぜながら動かす。`motion::animate` は `motion::mix` で混ぜるので、CSS の `transition-colors` を写すほかの群も使える。
@@ -224,3 +224,6 @@ crate の root（`src/lib.rs` の `pub use`）には、`DataTable`, `DataTableCo
 - `4636eed` Advanced Data Table の doc に、題の字間を付けない理由を書く
 - `6693c3a` AI Response の本文に見本と同じ字間を付ける
 - `60562de` Data Table の doc に、body の字間を付けないことを書く
+- `b079c36` 群 data の報告に、共通の部分をまとめたあとの比較を足す
+- `8858e5b` Advanced Data Table の題に tracking-tight を付ける
+- `19beb0f` AI Response のヘッダーの題に tracking-[-0.01em] を付ける
