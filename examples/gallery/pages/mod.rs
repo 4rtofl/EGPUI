@@ -15,6 +15,7 @@ mod donut_chart;
 mod funnel_chart;
 mod live_line_chart;
 mod stat_card;
+mod traffic_card;
 
 /// A page: EasyUI's name of the component, its slug (easyui.site/components/<slug>), and how to build it.
 pub struct Page {
@@ -59,6 +60,11 @@ pub const PAGES: &[Page] = &[
         name: "Stat Card",
         slug: "stat-card",
         build: stat_card::build,
+    },
+    Page {
+        name: "Traffic Card",
+        slug: "traffic-card",
+        build: traffic_card::build,
     },
 ];
 

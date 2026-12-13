@@ -182,3 +182,63 @@ pub fn dashboard_conversion() -> Vec<f64> {
 pub fn dashboard_churn() -> Vec<f64> {
     walk(13, 14, 2.6, -0.02, 0.18)
 }
+
+/// `TRAFFIC_CHANNELS`
+pub fn traffic_channels() -> Vec<egpui::TrafficChannel> {
+    use egpui::TrafficChannel;
+    vec![
+        TrafficChannel::new("direct", "Direct"),
+        TrafficChannel::new("referral", "Referral"),
+        TrafficChannel::new("social", "Social"),
+        TrafficChannel::new("search", "Search"),
+        TrafficChannel::new("paid", "Paid"),
+    ]
+}
+
+/// `createTrafficRange`
+fn traffic_range(
+    id: &str,
+    label: &str,
+    caption: &str,
+    seed: u32,
+    count: usize,
+    base: f64,
+    labels: impl Fn(usize) -> String,
+) -> egpui::TrafficRange {
+    let mut r = rng(seed);
+    let points = (0..count)
+        .map(|i| {
+            let x = i as f64;
+            let wave = 0.86 + 0.24 * (x / 2.7).sin() + 0.1 * (x / 1.2).cos();
+            let visits = js_round(base * wave * (0.88 + r() * 0.28));
+            let mut split = |share: f64| js_round(visits * share * (0.86 + r() * 0.34)).max(1.);
+            egpui::TrafficPoint::new(labels(i))
+                .value("direct", split(0.14))
+                .value("referral", split(0.22))
+                .value("social", split(0.26))
+                .value("search", split(0.18))
+                .value("paid", split(0.17))
+        })
+        .collect();
+    egpui::TrafficRange::new(id.to_string(), label.to_string(), points).caption(caption.to_string())
+}
+
+/// `fmtTrafficDate`: `Nov 07`.
+fn traffic_date(days: i64) -> String {
+    let (_, month, day) = egpui::chart::civil_from_days(days);
+    format!("{} {day:02}", MONTHS[month as usize - 1])
+}
+
+/// `TRAFFIC_RANGES`
+pub fn traffic_ranges() -> Vec<egpui::TrafficRange> {
+    let day_end = egpui::chart::days_from_civil(2026, 11, 17);
+    let week_end = egpui::chart::days_from_civil(2026, 11, 16);
+    vec![
+        traffic_range("day", "Day", "Last 22 days", 41, 22, 1560., |i| {
+            traffic_date(day_end - (21 - i as i64))
+        }),
+        traffic_range("week", "Week", "Last 22 weeks", 53, 22, 5900., |i| {
+            traffic_date(week_end - (21 - i as i64) * 7)
+        }),
+    ]
+}
