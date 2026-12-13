@@ -53,16 +53,8 @@ pub enum HeatmapMode {
     Hours,
 }
 
-/// The first day of the calendar's weeks.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-#[non_exhaustive]
-pub enum WeekStart {
-    /// Sunday (`0`).
-    #[default]
-    Sunday,
-    /// Monday (`1`).
-    Monday,
-}
+/// The first day of the calendar's weeks: the same type as the calendar's.
+pub use crate::calendar::WeekStart;
 
 /// A grid of cells shaded by value: a calendar of days, or a week of hours. Narrow screens show fewer weeks; hovering
 /// a cell shows its value.

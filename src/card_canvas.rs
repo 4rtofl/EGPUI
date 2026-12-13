@@ -1,0 +1,1239 @@
+//! Drawing the cards group's components share, for what GPUI's elements cannot draw: CSS's 3D transforms seen
+//! through a `perspective`, radial gradients, shapes clipped to rounded corners, and the bounds an element was laid
+//! out at.
+
+use gpui::{
+    App, Background, Bounds, ElementId, Font, FontWeight, Hsla, IntoElement, PathBuilder, Pixels, Point, Rgba,
+    SharedString, Styled, TextRun, Window, canvas, point, px,
+};
+
+/// A key for a piece of state of the component `id`.
+pub(crate) fn key(id: &ElementId, name: &'static str) -> ElementId {
+    ElementId::NamedChild(Box::new(id.clone()), name.into())
+}
+
+/// A key for a piece of state of the component `id` that there is one of per `index`.
+pub(crate) fn indexed_key(id: &ElementId, name: &'static str, index: usize) -> ElementId {
+    ElementId::NamedChild(Box::new(id.clone()), format!("{name}-{index}").into())
+}
+
+/// A flag of the component kept between frames (hovered, pressed), and the setter to call from its listeners.
+pub(crate) fn flag(window: &mut Window, cx: &mut App, key: ElementId) -> (bool, Flag) {
+    let state = window.use_keyed_state(key, cx, |_, _| false);
+    (*state.read(cx), Flag(state))
+}
+
+/// Sets a [`flag`].
+#[derive(Clone)]
+pub(crate) struct Flag(gpui::Entity<bool>);
+
+impl Flag {
+    pub fn set(&self, value: bool, cx: &mut App) {
+        self.0.update(cx, |flag, cx| {
+            if *flag != value {
+                *flag = value;
+                cx.notify();
+            }
+        });
+    }
+}
+
+/// The bounds an element was laid out at in the previous frame (`None` before its first), and the probe to put in
+/// it as its child: the probe fills it and draws it again whenever its bounds change.
+pub(crate) fn measure(
+    window: &mut Window,
+    cx: &mut App,
+    key: ElementId,
+) -> (Option<Bounds<Pixels>>, impl IntoElement + use<>) {
+    let state = window.use_keyed_state(key, cx, |_, _| None::<Bounds<Pixels>>);
+    let bounds = *state.read(cx);
+    let probe = canvas(
+        move |laid_out, _, cx| {
+            state.update(cx, |bounds, cx| {
+                if *bounds != Some(laid_out) {
+                    *bounds = Some(laid_out);
+                    cx.notify();
+                }
+            });
+        },
+        |_, _, _, _| {},
+    )
+    .absolute()
+    .top_0()
+    .left_0()
+    .size_full();
+    (bounds, probe)
+}
+
+/// Tailwind's text sizes with their line heights; GPUI's `text_xs()` and the like set only the size. The line heights
+/// are ratios, so a child with its own size (`text-[11px]`) keeps the ratio, as in CSS.
+pub(crate) trait TextSize: Styled + Sized {
+    fn tw_text(self, size: f32, line_height: f32) -> Self {
+        self.text_size(px(size)).line_height(gpui::relative(line_height / size))
+    }
+
+    fn tw_text_xs(self) -> Self {
+        self.tw_text(12., 16.)
+    }
+
+    fn tw_text_sm(self) -> Self {
+        self.tw_text(14., 20.)
+    }
+}
+
+impl<T: Styled> TextSize for T {}
+
+/// framer-motion's spring for `{ type: "spring", duration, bounce }` (its `findSpring`, with no starting velocity
+/// and a mass of 1): the stiffness and damping that settle within `duration` seconds.
+pub(crate) fn spring_for(duration: f32, bounce: f32) -> crate::motion::Spring {
+    const SAFE_MIN: f64 = 0.001;
+    let ratio = (1. - bounce as f64).clamp(0.05, 1.);
+    let duration = (duration as f64).clamp(0.01, 10.);
+    let angular = |frequency: f64, ratio: f64| frequency * (1. - ratio * ratio).sqrt();
+    let envelope = |frequency: f64| {
+        if ratio < 1. {
+            let decay = frequency * ratio;
+            SAFE_MIN - decay / angular(frequency, ratio) * (-decay * duration).exp()
+        } else {
+            -SAFE_MIN + (-frequency * duration).exp() * ((frequency) * duration + 1.)
+        }
+    };
+    let derivative = |frequency: f64| {
+        if ratio < 1. {
+            let delta = frequency * ratio * duration;
+            let e = ratio * ratio * frequency * frequency * duration;
+            let factor = if -envelope(frequency) + SAFE_MIN > 0. { -1. } else { 1. };
+            factor * (-e * (-delta).exp()) / angular(frequency * frequency, ratio)
+        } else {
+            (-frequency * duration).exp() * (-(duration * duration) * frequency)
+        }
+    };
+    let mut frequency = 5. / duration;
+    for _ in 1..12 {
+        frequency -= envelope(frequency) / derivative(frequency);
+    }
+    if !frequency.is_finite() {
+        return crate::motion::Spring::new(100., 10., 1.);
+    }
+    let stiffness = frequency * frequency;
+    crate::motion::Spring::new(stiffness as f32, (ratio * 2. * stiffness.sqrt()) as f32, 1.)
+}
+
+/* ---------------------------------- Colors ---------------------------------- */
+
+/// `#rrggbb`.
+pub(crate) fn hex(color: u32) -> Hsla {
+    gpui::rgb(color).into()
+}
+
+/// `#rrggbb` at `alpha`.
+pub(crate) fn hexa(color: u32, alpha: f32) -> Hsla {
+    hex(color).alpha(alpha)
+}
+
+/// CSS's `color-mix(in srgb, a, b t)`: `t` of `b`, the rest `a`.
+pub(crate) fn mix_srgb(a: Hsla, b: Hsla, t: f32) -> Hsla {
+    let (a, b): (Rgba, Rgba) = (a.into(), b.into());
+    let lerp = |x: f32, y: f32| x + (y - x) * t;
+    Rgba {
+        r: lerp(a.r, b.r),
+        g: lerp(a.g, b.g),
+        b: lerp(a.b, b.b),
+        a: lerp(a.a, b.a),
+    }
+    .into()
+}
+
+/// The CSS gradient color at `t` along `stops` (offsets from 0 to 1, in order), mixed premultiplied as browsers do.
+pub(crate) fn gradient_at(stops: &[(f32, Hsla)], t: f32) -> Rgba {
+    let premultiplied = |color: Hsla| {
+        let c: Rgba = color.into();
+        [c.r * c.a, c.g * c.a, c.b * c.a, c.a]
+    };
+    let at = match stops.iter().position(|(offset, _)| *offset >= t) {
+        None => premultiplied(stops[stops.len() - 1].1),
+        Some(0) => premultiplied(stops[0].1),
+        Some(i) => {
+            let (o0, c0) = stops[i - 1];
+            let (o1, c1) = stops[i];
+            let f = if o1 > o0 { (t - o0) / (o1 - o0) } else { 1. };
+            let (p0, p1) = (premultiplied(c0), premultiplied(c1));
+            std::array::from_fn(|k| p0[k] + (p1[k] - p0[k]) * f)
+        }
+    };
+    let a = at[3];
+    if a <= 0. {
+        Rgba {
+            r: 0.,
+            g: 0.,
+            b: 0.,
+            a: 0.,
+        }
+    } else {
+        Rgba {
+            r: at[0] / a,
+            g: at[1] / a,
+            b: at[2] / a,
+            a,
+        }
+    }
+}
+
+/* --------------------------------- Polygons --------------------------------- */
+
+/// A point of a polygon, in window pixels.
+pub(crate) type P2 = (f32, f32);
+
+/// The outline of a rectangle with rounded corners (`[top-left, top-right, bottom-right, bottom-left]`), clockwise
+/// on the screen.
+pub(crate) fn rounded_rect(x: f32, y: f32, w: f32, h: f32, radii: [f32; 4]) -> Vec<P2> {
+    let max = (w / 2.).min(h / 2.).max(0.);
+    let r = radii.map(|r| r.clamp(0., max));
+    let corners = [
+        (x + r[0], y + r[0], std::f32::consts::PI),
+        (x + w - r[1], y + r[1], 1.5 * std::f32::consts::PI),
+        (x + w - r[2], y + h - r[2], 0.),
+        (x + r[3], y + h - r[3], 0.5 * std::f32::consts::PI),
+    ];
+    let mut points = Vec::with_capacity(36);
+    for (i, (cx, cy, start)) in corners.into_iter().enumerate() {
+        let radius = r[i];
+        if radius <= 0.01 {
+            let (px, py) = match i {
+                0 => (x, y),
+                1 => (x + w, y),
+                2 => (x + w, y + h),
+                _ => (x, y + h),
+            };
+            points.push((px, py));
+            continue;
+        }
+        let steps = 8;
+        for s in 0..=steps {
+            let a = start + (s as f32 / steps as f32) * std::f32::consts::FRAC_PI_2;
+            points.push((cx + radius * a.cos(), cy + radius * a.sin()));
+        }
+    }
+    points
+}
+
+/// The outline of an ellipse centered on `center`, turned `rotation` radians clockwise, clockwise on the screen.
+pub(crate) fn ellipse(center: P2, rx: f32, ry: f32, rotation: f32, segments: usize) -> Vec<P2> {
+    let (sin, cos) = rotation.sin_cos();
+    (0..segments)
+        .map(|i| {
+            let a = i as f32 / segments as f32 * std::f32::consts::TAU;
+            let (x, y) = (rx * a.cos(), ry * a.sin());
+            (center.0 + x * cos - y * sin, center.1 + x * sin + y * cos)
+        })
+        .collect()
+}
+
+/// A rectangle `w` × `h` centered on `center`, turned `rotation` radians clockwise, with CSS's `border-radius`
+/// (each corner's radius is clamped so that two never overlap).
+pub(crate) fn turned_rounded_rect(center: P2, w: f32, h: f32, radius: f32, rotation: f32) -> Vec<P2> {
+    let (sin, cos) = rotation.sin_cos();
+    rounded_rect(-w / 2., -h / 2., w, h, [radius; 4])
+        .into_iter()
+        .map(|(x, y)| (center.0 + x * cos - y * sin, center.1 + x * sin + y * cos))
+        .collect()
+}
+
+/// `subject` cut to the inside of `clip`, a convex polygon clockwise on the screen (Sutherland–Hodgman).
+pub(crate) fn clip_convex(subject: &[P2], clip: &[P2]) -> Vec<P2> {
+    let mut output = subject.to_vec();
+    if clip.len() < 3 {
+        return output;
+    }
+    for i in 0..clip.len() {
+        if output.is_empty() {
+            break;
+        }
+        let a = clip[i];
+        let b = clip[(i + 1) % clip.len()];
+        // Clockwise on a y-down screen: inside is to the right of a→b.
+        let inside = |p: P2| (b.0 - a.0) * (p.1 - a.1) - (b.1 - a.1) * (p.0 - a.0) >= 0.;
+        let cross = |p: P2, q: P2| {
+            let (dx, dy) = (q.0 - p.0, q.1 - p.1);
+            let (ex, ey) = (b.0 - a.0, b.1 - a.1);
+            let denom = dx * ey - dy * ex;
+            if denom.abs() < 1e-9 {
+                return p;
+            }
+            let t = ((a.0 - p.0) * ey - (a.1 - p.1) * ex) / denom;
+            (p.0 + dx * t, p.1 + dy * t)
+        };
+        let input = std::mem::take(&mut output);
+        for j in 0..input.len() {
+            let current = input[j];
+            let previous = input[(j + input.len() - 1) % input.len()];
+            match (inside(previous), inside(current)) {
+                (true, true) => output.push(current),
+                (true, false) => output.push(cross(previous, current)),
+                (false, true) => {
+                    output.push(cross(previous, current));
+                    output.push(current);
+                }
+                (false, false) => {}
+            }
+        }
+    }
+    output
+}
+
+/// Twice the signed area of a polygon: positive when it runs clockwise on a y-down screen.
+pub(crate) fn signed_area(points: &[P2]) -> f32 {
+    (0..points.len())
+        .map(|i| {
+            let (a, b) = (points[i], points[(i + 1) % points.len()]);
+            a.0 * b.1 - b.0 * a.1
+        })
+        .sum()
+}
+
+/// Fills a polygon.
+pub(crate) fn fill(window: &mut Window, points: &[P2], background: impl Into<Background>) {
+    if points.len() < 3 {
+        return;
+    }
+    let points: Vec<Point<Pixels>> = points.iter().map(|&(x, y)| point(px(x), px(y))).collect();
+    let mut path = PathBuilder::fill();
+    path.add_polygon(&points, true);
+    if let Ok(path) = path.build() {
+        window.paint_path(path, background);
+    }
+}
+
+/// Fills a polygon cut to the inside of each convex polygon of `clips`.
+pub(crate) fn fill_clipped(window: &mut Window, points: &[P2], clips: &[&[P2]], background: impl Into<Background>) {
+    let mut shape = points.to_vec();
+    for clip in clips {
+        shape = clip_convex(&shape, clip);
+    }
+    fill(window, &shape, background);
+}
+
+/// Strokes an open or closed line.
+pub(crate) fn stroke(window: &mut Window, points: &[P2], closed: bool, width: f32, color: Hsla) {
+    if points.len() < 2 {
+        return;
+    }
+    let points: Vec<Point<Pixels>> = points.iter().map(|&(x, y)| point(px(x), px(y))).collect();
+    let mut path = PathBuilder::stroke(px(width));
+    path.add_polygon(&points, closed);
+    if let Ok(path) = path.build() {
+        window.paint_path(path, color);
+    }
+}
+
+/// Fills shapes made of several outlines; where outlines overlap an odd number of times there is a hole (SVG's
+/// `fill-rule: evenodd`).
+pub(crate) fn fill_even_odd(window: &mut Window, outlines: &[Vec<P2>], background: impl Into<Background>) {
+    let mut path = PathBuilder::fill();
+    for outline in outlines.iter().filter(|outline| outline.len() >= 3) {
+        let points: Vec<Point<Pixels>> = outline.iter().map(|&(x, y)| point(px(x), px(y))).collect();
+        path.add_polygon(&points, true);
+    }
+    if let Ok(path) = path.build() {
+        window.paint_path(path, background);
+    }
+}
+
+/// Strokes a line with round caps and joins (SVG's `stroke-linecap: round` and `stroke-linejoin: round`), for
+/// opaque colors.
+pub(crate) fn stroke_round(window: &mut Window, points: &[P2], width: f32, color: Hsla) {
+    stroke(window, points, false, width, color);
+    for &p in points {
+        fill(window, &ellipse(p, width / 2., width / 2., 0., 16), color);
+    }
+}
+
+/// The points along a cubic Bézier curve from `from` to `to` (SVG's `C`), `from` left out.
+pub(crate) fn cubic(from: P2, c1: P2, c2: P2, to: P2, steps: usize) -> Vec<P2> {
+    (1..=steps)
+        .map(|i| {
+            let t = i as f32 / steps as f32;
+            let u = 1. - t;
+            let (a, b, c, d) = (u * u * u, 3. * u * u * t, 3. * u * t * t, t * t * t);
+            (
+                a * from.0 + b * c1.0 + c * c2.0 + d * to.0,
+                a * from.1 + b * c1.1 + c * c2.1 + d * to.1,
+            )
+        })
+        .collect()
+}
+
+/// `points` (in an SVG's `viewBox` units) scaled by `scale` and moved to `origin`.
+pub(crate) fn place(points: &[P2], origin: P2, scale: f32) -> Vec<P2> {
+    points
+        .iter()
+        .map(|&(x, y)| (origin.0 + x * scale, origin.1 + y * scale))
+        .collect()
+}
+
+/// Points along the quadratic Bézier curve from `from` to `to`, without `from`.
+pub(crate) fn quadratic(from: P2, control: P2, to: P2, steps: usize) -> Vec<P2> {
+    (1..=steps)
+        .map(|i| {
+            let t = i as f32 / steps as f32;
+            let (a, b, c) = ((1. - t) * (1. - t), 2. * (1. - t) * t, t * t);
+            (
+                a * from.0 + b * control.0 + c * to.0,
+                a * from.1 + b * control.1 + c * to.1,
+            )
+        })
+        .collect()
+}
+
+/// A CSS `box-shadow` (`offset`, `blur`, `spread`) of any shape, which `shape(inflate)` gives grown by `inflate`:
+/// faint copies from `spread + blur / 2` out to `spread - blur / 2` in, whose overlap builds up to `color`.
+pub(crate) fn soft_shadow(
+    window: &mut Window,
+    shape: impl Fn(f32) -> Vec<P2>,
+    offset: P2,
+    blur: f32,
+    spread: f32,
+    color: Hsla,
+) {
+    let layers = if blur <= 0.5 { 1 } else { 8 };
+    let alpha = 1. - (1. - color.a).powf(1. / layers as f32);
+    for layer in 0..layers {
+        let inflate = if layers == 1 {
+            spread
+        } else {
+            spread + blur / 2. - blur * layer as f32 / (layers - 1) as f32
+        };
+        let points: Vec<P2> = shape(inflate)
+            .into_iter()
+            .map(|(x, y)| (x + offset.0, y + offset.1))
+            .collect();
+        fill(window, &points, Hsla { a: alpha, ..color });
+    }
+}
+
+/// The part of `subject` on the inner side of the line from `a` to `b` (`inner`), or on its outer side: for a
+/// clockwise outline, its inside is on the inner side of each edge.
+fn clip_half(subject: &[P2], a: P2, b: P2, inner: bool) -> Vec<P2> {
+    let side = |p: P2| {
+        let cross = (b.0 - a.0) * (p.1 - a.1) - (b.1 - a.1) * (p.0 - a.0);
+        if inner { cross } else { -cross }
+    };
+    let mut out = Vec::with_capacity(subject.len() + 2);
+    for i in 0..subject.len() {
+        let (p, q) = (subject[i], subject[(i + 1) % subject.len()]);
+        let (sp, sq) = (side(p), side(q));
+        if sp >= 0. {
+            out.push(p);
+        }
+        if (sp >= 0.) != (sq >= 0.) {
+            let t = sp / (sp - sq);
+            out.push((p.0 + (q.0 - p.0) * t, p.1 + (q.1 - p.1) * t));
+        }
+    }
+    out
+}
+
+/// Fills the part of the convex `shape` outside the convex, clockwise `hole`, in pieces that do not overlap, as CSS
+/// paints a `box-shadow` only outside its box.
+pub(crate) fn fill_outside(window: &mut Window, shape: &[P2], hole: &[P2], color: Hsla) {
+    let mut rest = shape.to_vec();
+    for i in 0..hole.len() {
+        if rest.len() < 3 {
+            return;
+        }
+        let (a, b) = (hole[i], hole[(i + 1) % hole.len()]);
+        let outside = clip_half(&rest, a, b, false);
+        if outside.len() >= 3 {
+            fill(window, &outside, color);
+        }
+        rest = clip_half(&rest, a, b, true);
+    }
+}
+
+/// The band of CSS's `linear-gradient(angle, …)` from `t0` to `t1` along the gradient line (0 at its start, 1 at its
+/// end) over a `w` × `h` box with corner `radii`, clipped to the box; `None` if it misses the box.
+pub(crate) fn gradient_band(w: f32, h: f32, radii: [f32; 4], angle: f32, t0: f32, t1: f32) -> Option<Vec<P2>> {
+    let outline = rounded_rect(0., 0., w, h, radii);
+    let (sin, cos) = angle.to_radians().sin_cos();
+    let (direction, across) = ((sin, -cos), (cos, sin));
+    let length = (w * sin).abs() + (h * cos).abs();
+    let (center, big) = ((w / 2., h / 2.), w + h);
+    let along = |t: f32| {
+        let d = (t - 0.5) * length;
+        (center.0 + direction.0 * d, center.1 + direction.1 * d)
+    };
+    let (a, b) = (along(t0), along(t1));
+    let quad = [
+        (a.0 - across.0 * big, a.1 - across.1 * big),
+        (a.0 + across.0 * big, a.1 + across.1 * big),
+        (b.0 + across.0 * big, b.1 + across.1 * big),
+        (b.0 - across.0 * big, b.1 - across.1 * big),
+    ];
+    let clipped = clip_convex(&quad, &outline);
+    (clipped.len() >= 3).then_some(clipped)
+}
+
+/// CSS's `linear-gradient(angle, stops)` over a `w` × `h` box with corner `radii`, as `strips` bands of one color
+/// each, a little wider than their share so that no seam shows between them.
+pub(crate) fn gradient_strips(
+    w: f32,
+    h: f32,
+    radii: [f32; 4],
+    angle: f32,
+    stops: &[(f32, Hsla)],
+    strips: usize,
+) -> Vec<(Vec<P2>, Hsla)> {
+    let (sin, cos) = angle.to_radians().sin_cos();
+    let length = ((w * sin).abs() + (h * cos).abs()).max(1.);
+    let pad = 0.3 / length;
+    (0..strips)
+        .filter_map(|i| {
+            let (t0, t1) = (i as f32 / strips as f32, (i + 1) as f32 / strips as f32);
+            let from = if i == 0 { -1. } else { t0 - pad };
+            let to = if i + 1 == strips { 2. } else { t1 + pad };
+            let band = gradient_band(w, h, radii, angle, from, to)?;
+            Some((band, gradient_at(stops, (t0 + t1) / 2.).into()))
+        })
+        .collect()
+}
+
+/// CSS's `repeating-linear-gradient(angle, a 0 split, b split period)`: the bands of `b`, over a `w` × `h` box
+/// whose base is filled with `a`.
+pub(crate) fn repeating_bands(w: f32, h: f32, radii: [f32; 4], angle: f32, split: f32, period: f32) -> Vec<Vec<P2>> {
+    let (sin, cos) = angle.to_radians().sin_cos();
+    let length = ((w * sin).abs() + (h * cos).abs()).max(1.);
+    let mut bands = Vec::new();
+    let mut d = 0.;
+    while d < length {
+        if let Some(band) = gradient_band(
+            w,
+            h,
+            radii,
+            angle,
+            (d + split) / length,
+            ((d + period) / length).min(1.),
+        ) {
+            bands.push(band);
+        }
+        d += period;
+    }
+    bands
+}
+
+/* ------------------------------ Radial gradients ----------------------------- */
+
+/// CSS's `radial-gradient`: `stops` (offsets from 0 at `center` to 1 on the ellipse `rx` × `ry`, turned `rotation`
+/// radians), drawn inside `shape` (the element it is the background of, convex) and cut to each of `clips`. Past
+/// the last stop, the shape takes the last stop's color.
+pub(crate) struct Radial<'a> {
+    pub center: P2,
+    pub rx: f32,
+    pub ry: f32,
+    pub rotation: f32,
+    pub stops: &'a [(f32, Hsla)],
+}
+
+impl Radial<'_> {
+    /// Paints the gradient as rings of its colors, outermost first, each colored so that it and those under it
+    /// together show the gradient's color there.
+    pub(crate) fn paint(&self, window: &mut Window, shape: &[P2], clips: &[&[P2]], bands: usize) {
+        if self.stops.is_empty() {
+            return;
+        }
+        let premultiplied = |c: Rgba| [c.r * c.a, c.g * c.a, c.b * c.a, c.a];
+        let mut cuts: Vec<&[P2]> = clips.to_vec();
+        cuts.push(shape);
+
+        let last = self.stops[self.stops.len() - 1].0.clamp(0.001, 1.);
+        let outside = gradient_at(self.stops, 1.);
+        let mut under = [0.; 4];
+        if outside.a > 0.002 {
+            fill_clipped(window, shape, clips, outside);
+            under = premultiplied(outside);
+        }
+        let segments = 72;
+        for k in 0..bands {
+            let outer = last * (1. - k as f32 / bands as f32);
+            let inner = last * (1. - (k + 1) as f32 / bands as f32);
+            let target = premultiplied(gradient_at(self.stops, (outer + inner) / 2.));
+            // The ring's own color, so that it over what is under it gives the target.
+            let alpha = if under[3] >= 0.999 {
+                1.
+            } else {
+                (1. - (1. - target[3]) / (1. - under[3])).clamp(0., 1.)
+            };
+            if alpha <= 0.0005 {
+                under = target;
+                continue;
+            }
+            let own: [f32; 4] = std::array::from_fn(|i| (target[i] - (1. - alpha) * under[i]).max(0.));
+            let color = Rgba {
+                r: (own[0] / alpha).min(1.),
+                g: (own[1] / alpha).min(1.),
+                b: (own[2] / alpha).min(1.),
+                a: alpha,
+            };
+            let disc = ellipse(self.center, self.rx * outer, self.ry * outer, self.rotation, segments);
+            let mut cut = disc;
+            for clip in &cuts {
+                cut = clip_convex(&cut, clip);
+            }
+            fill(window, &cut, color);
+            under = target;
+        }
+    }
+}
+
+/// CSS's `radial-gradient(<r>px circle at <center>, <color>, transparent <fade>%)`.
+pub(crate) fn paint_glow(window: &mut Window, center: P2, radius: f32, color: Hsla, fade: f32, clips: &[&[P2]]) {
+    let stops = [(0., color), (fade, color.alpha(0.))];
+    let shape = rounded_rect(center.0 - radius, center.1 - radius, radius * 2., radius * 2., [0.; 4]);
+    Radial {
+        center,
+        rx: radius,
+        ry: radius,
+        rotation: 0.,
+        stops: &stops,
+    }
+    .paint(window, &shape, clips, 28);
+}
+
+/* ------------------------------------ Text ----------------------------------- */
+
+/// Where a line of text is placed against its origin.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Align {
+    /// The origin is the start of the line.
+    Start,
+    /// The origin is the middle of the line.
+    Center,
+    /// The origin is the end of the line.
+    End,
+}
+
+/// A line of text for [`paint_text`].
+#[derive(Clone)]
+pub(crate) struct Text {
+    pub text: SharedString,
+    pub family: SharedString,
+    pub weight: FontWeight,
+    pub size: f32,
+    pub color: Hsla,
+    pub align: Align,
+}
+
+/// Paints one line of text with the middle of its height at `origin.1`. Returns its width.
+pub(crate) fn paint_text(window: &mut Window, cx: &mut App, text: &Text, origin: P2) -> f32 {
+    if text.text.is_empty() || text.size < 0.5 || text.color.a <= 0.002 {
+        return 0.;
+    }
+    let font = Font {
+        weight: text.weight,
+        ..gpui::font(text.family.clone())
+    };
+    let run = TextRun {
+        len: text.text.len(),
+        font,
+        color: text.color,
+        background_color: None,
+        underline: None,
+        strikethrough: None,
+    };
+    let line = window
+        .text_system()
+        .shape_line(text.text.clone(), px(text.size), &[run], None);
+    let width = f32::from(line.width);
+    let line_height = text.size * 1.25;
+    let x = match text.align {
+        Align::Start => origin.0,
+        Align::Center => origin.0 - width / 2.,
+        Align::End => origin.0 - width,
+    };
+    let _ = line.paint(
+        point(px(x), px(origin.1 - line_height / 2.)),
+        px(line_height),
+        window,
+        cx,
+    );
+    width
+}
+
+/// The width `text` takes.
+pub(crate) fn text_width(window: &mut Window, text: &Text) -> f32 {
+    if text.text.is_empty() {
+        return 0.;
+    }
+    let font = Font {
+        weight: text.weight,
+        ..gpui::font(text.family.clone())
+    };
+    let run = TextRun {
+        len: text.text.len(),
+        font,
+        color: text.color,
+        background_color: None,
+        underline: None,
+        strikethrough: None,
+    };
+    let line = window
+        .text_system()
+        .shape_line(text.text.clone(), px(text.size), &[run], None);
+    f32::from(line.width)
+}
+
+/// `text` cut short with an ellipsis to fit in `max` (CSS's `truncate`).
+pub(crate) fn truncate(window: &mut Window, mut text: Text, max: f32) -> Text {
+    if text_width(window, &text) <= max {
+        return text;
+    }
+    let full: Vec<char> = text.text.chars().collect();
+    for keep in (0..full.len()).rev() {
+        let cut: String = full[..keep].iter().collect::<String>().trim_end().to_string() + "…";
+        text.text = cut.into();
+        if text_width(window, &text) <= max {
+            break;
+        }
+    }
+    text
+}
+
+/// Paints one of Lucide's icons `size` px square centered on `center`, turned `rotation` radians clockwise.
+pub(crate) fn paint_icon(
+    window: &mut Window,
+    cx: &App,
+    name: crate::IconName,
+    center: P2,
+    size: f32,
+    rotation: f32,
+    color: Hsla,
+) {
+    let bounds = Bounds::new(
+        point(px(center.0 - size / 2.), px(center.1 - size / 2.)),
+        gpui::size(px(size), px(size)),
+    );
+    let middle = point(px(center.0), px(center.1)).scale(window.scale_factor());
+    let transformation = gpui::TransformationMatrix::unit()
+        .translate(middle)
+        .rotate(gpui::Radians(rotation))
+        .translate(gpui::Negate::negate(middle));
+    let path: SharedString = format!("{}icons/{}.svg", crate::assets::PREFIX, name.file_name()).into();
+    let _ = window.paint_svg(bounds, path, transformation, color, cx);
+}
+
+/* ------------------------------------- 3D ------------------------------------- */
+
+/// A point in 3D: x to the right, y down and z toward the viewer, as CSS's 3D transforms.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct V3 {
+    pub x: f32,
+    pub y: f32,
+    pub z: f32,
+}
+
+pub(crate) const fn v3(x: f32, y: f32, z: f32) -> V3 {
+    V3 { x, y, z }
+}
+
+/// An affine 3D transform, as a CSS `transform`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Transform3 {
+    m: [[f32; 4]; 3],
+}
+
+impl Transform3 {
+    /// No change.
+    pub const IDENTITY: Self = Self {
+        m: [[1., 0., 0., 0.], [0., 1., 0., 0.], [0., 0., 1., 0.]],
+    };
+
+    fn mul(self, o: Self) -> Self {
+        let a = self.m;
+        let b = o.m;
+        let mut m = [[0.; 4]; 3];
+        for (i, row) in m.iter_mut().enumerate() {
+            for (j, cell) in row.iter_mut().enumerate() {
+                *cell = a[i][0] * b[0][j] + a[i][1] * b[1][j] + a[i][2] * b[2][j] + if j == 3 { a[i][3] } else { 0. };
+            }
+        }
+        Self { m }
+    }
+
+    /// This, then `child` inside it: CSS's transform of an element inside one transformed by this, or the next
+    /// function of a `transform` list.
+    pub fn then(self, child: Self) -> Self {
+        self.mul(child)
+    }
+
+    /// `translate3d(x, y, z)`
+    pub fn translate(self, x: f32, y: f32, z: f32) -> Self {
+        self.mul(Self {
+            m: [[1., 0., 0., x], [0., 1., 0., y], [0., 0., 1., z]],
+        })
+    }
+
+    /// `rotateX(degrees)`
+    pub fn rotate_x(self, degrees: f32) -> Self {
+        let (s, c) = degrees.to_radians().sin_cos();
+        self.mul(Self {
+            m: [[1., 0., 0., 0.], [0., c, -s, 0.], [0., s, c, 0.]],
+        })
+    }
+
+    /// `rotateY(degrees)`
+    pub fn rotate_y(self, degrees: f32) -> Self {
+        let (s, c) = degrees.to_radians().sin_cos();
+        self.mul(Self {
+            m: [[c, 0., s, 0.], [0., 1., 0., 0.], [-s, 0., c, 0.]],
+        })
+    }
+
+    /// `scale(s)`
+    pub fn scale(self, s: f32) -> Self {
+        self.mul(Self {
+            m: [[s, 0., 0., 0.], [0., s, 0., 0.], [0., 0., s, 0.]],
+        })
+    }
+
+    /// Where this puts `p`.
+    pub fn apply(&self, p: V3) -> V3 {
+        let m = &self.m;
+        v3(
+            m[0][0] * p.x + m[0][1] * p.y + m[0][2] * p.z + m[0][3],
+            m[1][0] * p.x + m[1][1] * p.y + m[1][2] * p.z + m[1][3],
+            m[2][0] * p.x + m[2][1] * p.y + m[2][2] * p.z + m[2][3],
+        )
+    }
+}
+
+/// CSS's `perspective` of an element at `offset` on the screen, with its `perspective-origin` at `origin` (in its
+/// own coordinates): what is drawn inside it is seen from `distance` in front of that point.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Camera {
+    pub offset: P2,
+    pub origin: P2,
+    pub distance: f32,
+}
+
+impl Camera {
+    /// Where `p` (in the perspective element's coordinates) is drawn on the screen.
+    pub fn project(&self, p: V3) -> P2 {
+        let w = self.distance / (self.distance - p.z).max(1.);
+        (
+            self.offset.0 + self.origin.0 + (p.x - self.origin.0) * w,
+            self.offset.1 + self.origin.1 + (p.y - self.origin.1) * w,
+        )
+    }
+
+    /// How much larger a length at `p` is drawn than it is.
+    pub fn scale_at(&self, p: V3) -> f32 {
+        self.distance / (self.distance - p.z).max(1.)
+    }
+}
+
+/// A shape drawn in 3D.
+enum Shape {
+    Polygon(Vec<P2>, Background),
+    Line(Vec<P2>, f32, Hsla, bool),
+    Text(Text, P2),
+}
+
+/// The faces drawn at one depth, in the order they were added, and the corners of the plane they lie in.
+struct Group {
+    depth: f32,
+    corners: Vec<V3>,
+    shapes: Vec<Shape>,
+}
+
+/// Faces of 3D objects, drawn farthest first (CSS's `preserve-3d` in the order of depth).
+pub(crate) struct Scene3 {
+    pub camera: Camera,
+    groups: Vec<Group>,
+}
+
+/// A rectangle laid out in 3D: `w` × `h` with its top-left corner where `transform` puts (0, 0, 0).
+#[derive(Clone, Copy)]
+pub(crate) struct Face {
+    pub transform: Transform3,
+    pub w: f32,
+    pub h: f32,
+    pub radii: [f32; 4],
+}
+
+impl Face {
+    pub fn new(transform: Transform3, w: f32, h: f32) -> Self {
+        Self {
+            transform,
+            w,
+            h,
+            radii: [0.; 4],
+        }
+    }
+
+    pub fn radius(mut self, radius: f32) -> Self {
+        self.radii = [radius; 4];
+        self
+    }
+
+    pub fn radii(mut self, radii: [f32; 4]) -> Self {
+        self.radii = radii;
+        self
+    }
+
+    fn corners(&self) -> [V3; 4] {
+        let t = &self.transform;
+        [
+            t.apply(v3(0., 0., 0.)),
+            t.apply(v3(self.w, 0., 0.)),
+            t.apply(v3(self.w, self.h, 0.)),
+            t.apply(v3(0., self.h, 0.)),
+        ]
+    }
+}
+
+impl Scene3 {
+    pub fn new(camera: Camera) -> Self {
+        Self {
+            camera,
+            groups: Vec::new(),
+        }
+    }
+
+    /// Whether `face` shows its front to the viewer.
+    pub fn faces_viewer(&self, face: &Face) -> bool {
+        let projected = face.corners().map(|c| self.camera.project(c));
+        signed_area(&projected) > 0.
+    }
+
+    /// The face's outline on the screen.
+    pub fn outline(&self, face: &Face) -> Vec<P2> {
+        let local = rounded_rect(0., 0., face.w, face.h, face.radii);
+        local
+            .into_iter()
+            .map(|(x, y)| self.camera.project(face.transform.apply(v3(x, y, 0.))))
+            .collect()
+    }
+
+    /// Adds `face` filled with `background`: at its own depth, and only while it shows its front unless
+    /// `double_sided`. Returns the group to add its decals to, if it is drawn.
+    pub fn face(&mut self, face: &Face, background: impl Into<Background>, double_sided: bool) -> Option<usize> {
+        let group = self.group(face, double_sided)?;
+        let outline = self.outline(face);
+        self.groups[group]
+            .shapes
+            .push(Shape::Polygon(outline, background.into()));
+        Some(group)
+    }
+
+    /// Adds an empty group in the plane of `face`, at its depth, while `face` shows its front unless
+    /// `double_sided`.
+    pub fn group(&mut self, face: &Face, double_sided: bool) -> Option<usize> {
+        if !double_sided && !self.faces_viewer(face) {
+            return None;
+        }
+        let corners = face.corners();
+        let depth = corners.iter().map(|c| c.z).sum::<f32>() / 4.;
+        self.groups.push(Group {
+            depth,
+            corners: corners.to_vec(),
+            shapes: Vec::new(),
+        });
+        Some(self.groups.len() - 1)
+    }
+
+    /// Where the points of `face`'s own coordinates are drawn on the screen.
+    pub fn project_on(&self, face: &Face, points: &[P2]) -> Vec<P2> {
+        points
+            .iter()
+            .map(|&(x, y)| self.camera.project(face.transform.apply(v3(x, y, 0.))))
+            .collect()
+    }
+
+    /// Adds a polygon in `face`'s own coordinates on top of the faces of `group`.
+    pub fn decal_local(&mut self, group: usize, face: &Face, points: &[P2], background: impl Into<Background>) {
+        let outline = self.project_on(face, points);
+        self.groups[group]
+            .shapes
+            .push(Shape::Polygon(outline, background.into()));
+    }
+
+    /// Adds a line through points in `face`'s own coordinates, `width` wide there, on top of the faces of `group`.
+    pub fn line_local(&mut self, group: usize, face: &Face, points: &[P2], width: f32, color: Hsla, round: bool) {
+        let drawn = self.project_on(face, points);
+        let Some(&start) = points.first() else { return };
+        let origin = self.camera.project(face.transform.apply(v3(start.0, start.1, 0.)));
+        let along = |dx: f32, dy: f32| {
+            let q = self
+                .camera
+                .project(face.transform.apply(v3(start.0 + dx, start.1 + dy, 0.)));
+            ((q.0 - origin.0).powi(2) + (q.1 - origin.1).powi(2)).sqrt()
+        };
+        let scale = (along(1., 0.) + along(0., 1.)) / 2.;
+        self.groups[group]
+            .shapes
+            .push(Shape::Line(drawn, width * scale, color, round));
+    }
+
+    /// Adds a polygon already on the screen on top of the faces of `group`.
+    pub fn decal_screen(&mut self, group: usize, outline: Vec<P2>, background: impl Into<Background>) {
+        self.groups[group]
+            .shapes
+            .push(Shape::Polygon(outline, background.into()));
+    }
+
+    /// Adds a line of text on top of the faces of `group`, centered on the point `at` of `face` and sized as the
+    /// face is drawn there (never larger than the face's narrower drawn side allows).
+    pub fn text(&mut self, group: usize, face: &Face, at: (f32, f32), mut text: Text) {
+        let p = face.transform.apply(v3(at.0, at.1, 0.));
+        let origin = self.camera.project(p);
+        let along = |dx: f32, dy: f32| {
+            let q = self.camera.project(face.transform.apply(v3(at.0 + dx, at.1 + dy, 0.)));
+            ((q.0 - origin.0).powi(2) + (q.1 - origin.1).powi(2)).sqrt()
+        };
+        let scale = along(1., 0.).min(along(0., 1.));
+        text.size *= scale;
+        self.groups[group].shapes.push(Shape::Text(text, origin));
+    }
+
+    /// Paints every face, farthest first.
+    pub fn paint(mut self, window: &mut Window, cx: &mut App) {
+        self.groups
+            .sort_by(|a, b| a.depth.partial_cmp(&b.depth).unwrap_or(std::cmp::Ordering::Equal));
+        for group in self.groups {
+            paint_shapes(window, cx, group.shapes);
+        }
+    }
+
+    /// The order [`Scene3::paint_ordered`] paints the groups in.
+    pub fn order(&self) -> Vec<usize> {
+        let eye = v3(self.camera.origin.0, self.camera.origin.1, self.camera.distance);
+        draw_order(&self.groups, eye, |group| {
+            let points = group.shapes.iter().flat_map(|shape| match shape {
+                Shape::Polygon(points, _) | Shape::Line(points, ..) => points.as_slice(),
+                Shape::Text(..) => &[],
+            });
+            bounds_of(points)
+        })
+    }
+
+    /// Paints every face so that a face lying wholly behind another's plane is painted first, as CSS's
+    /// `preserve-3d` hides it; faces that cut through each other's planes go farthest first.
+    pub fn paint_ordered(self, window: &mut Window, cx: &mut App) {
+        let order = self.order();
+        let mut groups: Vec<Option<Group>> = self.groups.into_iter().map(Some).collect();
+        for i in order {
+            if let Some(group) = groups[i].take() {
+                paint_shapes(window, cx, group.shapes);
+            }
+        }
+    }
+}
+
+fn paint_shapes(window: &mut Window, cx: &mut App, shapes: Vec<Shape>) {
+    for shape in shapes {
+        match shape {
+            Shape::Polygon(outline, background) => fill(window, &outline, background),
+            Shape::Line(points, width, color, round) => {
+                if round {
+                    stroke_round(window, &points, width, color);
+                } else {
+                    stroke(window, &points, false, width, color);
+                }
+            }
+            Shape::Text(text, origin) => {
+                paint_text(window, cx, &text, origin);
+            }
+        }
+    }
+}
+
+/// The smallest box around `points`: left, top, right, bottom.
+fn bounds_of<'a>(points: impl Iterator<Item = &'a P2>) -> Option<[f32; 4]> {
+    points.fold(None, |bounds, &(x, y)| {
+        Some(match bounds {
+            None => [x, y, x, y],
+            Some([l, t, r, b]) => [l.min(x), t.min(y), r.max(x), b.max(y)],
+        })
+    })
+}
+
+/// How far `p` is from the plane through `corners`, counted positive on the side of `eye`.
+fn toward_eye(corners: &[V3], eye: V3, p: V3) -> f32 {
+    let (a, b, c) = (corners[0], corners[1], corners[corners.len() - 1]);
+    let (u, v) = (v3(b.x - a.x, b.y - a.y, b.z - a.z), v3(c.x - a.x, c.y - a.y, c.z - a.z));
+    let n = v3(u.y * v.z - u.z * v.y, u.z * v.x - u.x * v.z, u.x * v.y - u.y * v.x);
+    let length = (n.x * n.x + n.y * n.y + n.z * n.z).sqrt();
+    if length < 1e-6 {
+        return 0.;
+    }
+    let side = |q: V3| (n.x * (q.x - a.x) + n.y * (q.y - a.y) + n.z * (q.z - a.z)) / length;
+    side(p) * side(eye).signum()
+}
+
+/// The order to paint `groups` in: Newell's test of each overlapping pair's planes, then the farthest first.
+fn draw_order(groups: &[Group], eye: V3, bounds: impl Fn(&Group) -> Option<[f32; 4]>) -> Vec<usize> {
+    const EPS: f32 = 0.05;
+    let n = groups.len();
+    let boxes: Vec<_> = groups.iter().map(bounds).collect();
+    // `after[i]` lists the groups to paint after group i.
+    let mut after = vec![Vec::new(); n];
+    let mut waiting = vec![0usize; n];
+    let all = |of: &Group, plane: &Group, behind: bool| {
+        of.corners.iter().all(|&p| {
+            let d = toward_eye(&plane.corners, eye, p);
+            if behind { d <= EPS } else { d >= -EPS }
+        })
+    };
+    for i in 0..n {
+        for j in i + 1..n {
+            let (a, b) = (&groups[i], &groups[j]);
+            if a.corners.len() < 3 || b.corners.len() < 3 {
+                continue;
+            }
+            let overlap = match (boxes[i], boxes[j]) {
+                (Some(p), Some(q)) => p[0] < q[2] && q[0] < p[2] && p[1] < q[3] && q[1] < p[3],
+                _ => false,
+            };
+            if !overlap {
+                continue;
+            }
+            let a_first = all(a, b, true) || all(b, a, false);
+            let b_first = all(b, a, true) || all(a, b, false);
+            match (a_first, b_first) {
+                (true, false) => {
+                    after[i].push(j);
+                    waiting[j] += 1;
+                }
+                (false, true) => {
+                    after[j].push(i);
+                    waiting[i] += 1;
+                }
+                _ => {}
+            }
+        }
+    }
+    let mut done = vec![false; n];
+    let mut order = Vec::with_capacity(n);
+    while order.len() < n {
+        let farthest = |ready: bool| {
+            (0..n)
+                .filter(|&i| !done[i] && (!ready || waiting[i] == 0))
+                .min_by(|&a, &b| groups[a].depth.total_cmp(&groups[b].depth))
+        };
+        // A cycle of faces that each hide part of the next leaves none ready: paint the farthest of them.
+        let Some(next) = farthest(true).or_else(|| farthest(false)) else {
+            break;
+        };
+        done[next] = true;
+        order.push(next);
+        for &j in &after[next] {
+            waiting[j] = waiting[j].saturating_sub(1);
+        }
+    }
+    order
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // Signs of the rotation matrices decide which way every 3D part turns; CSS's are easy to get backwards.
+    #[test]
+    fn duration_springs_settle_in_their_duration() {
+        // At the root findSpring looks for, the swing's envelope is down to 0.001 at the duration.
+        let spring = spring_for(0.8, 0.25);
+        let (frequency, ratio) = (spring.stiffness.sqrt(), 0.75_f32);
+        let decay = frequency * ratio;
+        let envelope = decay / (frequency * (1. - ratio * ratio).sqrt()) * (-decay * 0.8).exp();
+        assert!((envelope - 0.001).abs() < 1e-5, "{envelope}");
+        assert!((spring.damping - ratio * 2. * spring.stiffness.sqrt()).abs() < 1e-3);
+        for (duration, bounce) in [(0.55, 0.12), (0.55, 0.24), (0.5, 0.2)] {
+            let spring = spring_for(duration, bounce);
+            let (end, _) = spring.at(0., 1., 0., duration);
+            assert!((end - 1.).abs() < 0.02, "{duration} {bounce}: {end}");
+        }
+    }
+
+    #[test]
+    fn rotations_turn_as_css_does() {
+        // rotateY(90deg) turns +x toward the viewer's back (-z), as CSS draws it.
+        let p = Transform3::IDENTITY.rotate_y(90.).apply(v3(1., 0., 0.));
+        assert!((p.z + 1.).abs() < 1e-5 && p.x.abs() < 1e-5, "{p:?}");
+        // rotateX(90deg) turns +y (down) toward the viewer (+z).
+        let p = Transform3::IDENTITY.rotate_x(90.).apply(v3(0., 1., 0.));
+        assert!((p.z - 1.).abs() < 1e-5, "{p:?}");
+        // `a.then(b)` applies b first, as in `transform: a b`.
+        let t = Transform3::IDENTITY.translate(10., 0., 0.).rotate_y(90.);
+        let p = t.apply(v3(1., 0., 0.));
+        assert!((p.x - 10.).abs() < 1e-4 && (p.z + 1.).abs() < 1e-4, "{p:?}");
+    }
+
+    #[test]
+    fn a_turned_face_shows_its_back() {
+        let camera = Camera {
+            offset: (0., 0.),
+            origin: (50., 50.),
+            distance: 1000.,
+        };
+        let scene = Scene3::new(camera);
+        let front = Face::new(Transform3::IDENTITY, 100., 100.);
+        let back = Face::new(Transform3::IDENTITY.translate(100., 0., 0.).rotate_y(180.), 100., 100.);
+        assert!(scene.faces_viewer(&front));
+        assert!(!scene.faces_viewer(&back));
+    }
+
+    #[test]
+    fn a_face_under_another_plane_is_painted_first() {
+        // A box's closed flaps seen from above: the minor flap lies 1.5 below the major one, though its middle is
+        // nearer to the viewer.
+        let group = |corners: [V3; 4]| Group {
+            depth: corners.iter().map(|c| c.z).sum::<f32>() / 4.,
+            corners: corners.to_vec(),
+            shapes: Vec::new(),
+        };
+        let major = group([
+            v3(-100., -100., -100.),
+            v3(100., -100., -100.),
+            v3(100., -100., 0.),
+            v3(-100., -100., 0.),
+        ]);
+        let minor = group([
+            v3(0., -98.5, -100.),
+            v3(100., -98.5, -100.),
+            v3(100., -98.5, 100.),
+            v3(0., -98.5, 100.),
+        ]);
+        assert!(minor.depth > major.depth);
+        let eye = v3(0., -1000., 1000.);
+        let order = draw_order(&[major, minor], eye, |_| Some([0., 0., 10., 10.]));
+        assert_eq!(order, vec![1, 0]);
+    }
+
+    #[test]
+    fn halves_split_a_shape_along_an_edge() {
+        let square = rounded_rect(0., 0., 10., 10., [0.; 4]);
+        let inner = clip_half(&square, (0., 5.), (10., 5.), true);
+        let outer = clip_half(&square, (0., 5.), (10., 5.), false);
+        // `signed_area` is twice the area.
+        assert!((signed_area(&inner).abs() - 100.).abs() < 1e-3);
+        assert!((signed_area(&outer).abs() - 100.).abs() < 1e-3);
+        // The inner side of a clockwise outline's top edge is below it.
+        assert!(inner.iter().all(|&(_, y)| y >= 5.));
+    }
+
+    #[test]
+    fn clipping_keeps_the_overlap() {
+        let square = rounded_rect(0., 0., 10., 10., [0.; 4]);
+        let shifted = rounded_rect(5., 5., 10., 10., [0.; 4]);
+        let overlap = clip_convex(&shifted, &square);
+        assert!((signed_area(&overlap) / 2. - 25.).abs() < 1e-3);
+    }
+
+    #[test]
+    fn gradients_mix_premultiplied() {
+        let red = hex(0xff0000);
+        let stops = [(0., red), (1., red.alpha(0.))];
+        let mid = gradient_at(&stops, 0.5);
+        // Fading to transparent keeps the hue and halves the alpha.
+        assert!((mid.r - 1.).abs() < 1e-3 && (mid.a - 0.5).abs() < 1e-3);
+    }
+}

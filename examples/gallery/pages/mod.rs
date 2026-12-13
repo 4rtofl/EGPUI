@@ -8,6 +8,7 @@ use egpui::{ActiveTheme, Theme};
 use gpui::{AnyView, App, IntoElement, ParentElement, Styled, Window, div};
 
 mod activity_heatmap;
+mod ai_agent_activity;
 mod airport_matrix_clock;
 mod alert;
 mod animated_number;
@@ -17,15 +18,18 @@ mod badge;
 mod bar_chart;
 mod batch_gesture_tray;
 mod book_call_button;
+mod bookshelf;
 mod branching_submenu;
 mod breadcrumb;
 mod butterfly;
 mod button;
+mod calendar;
 mod candlestick_chart;
 mod chart_demo_data;
 mod circular_orbit;
 mod combobox;
 mod cursor_follower;
+mod date_picker;
 mod density_lens;
 mod dependency_trace;
 mod depth_corridor;
@@ -55,6 +59,7 @@ mod liquid_toggle;
 mod live_line_chart;
 mod loader;
 mod lock_input;
+mod mac_os_folder_cards;
 mod magnetic_button;
 mod meteors;
 mod metric_hud;
@@ -72,16 +77,20 @@ mod notification_stack;
 mod orbital_loading_ring;
 mod origin_dropdown;
 mod otp_input;
+mod package_box;
 mod payment_receipt_printer;
 mod payment_status;
 mod peek_card;
+mod photo_box;
 mod pill_navigation;
 mod press_button;
 mod pricing;
 mod product_tour;
+mod profile_card;
 mod pull_to_refresh;
 mod rainbow_button;
 mod recovery_ledger;
+mod reveal_card;
 mod scroll_progress_nav;
 mod scrollvelocitytext;
 mod selection_basket;
@@ -93,11 +102,14 @@ mod slide_pagination;
 mod small_floating_dock;
 mod smooth_accordion;
 mod split_button;
+mod spotlight_card;
 mod spring_select;
 mod stack_unfold_panel;
+mod stacked_cards;
 mod stat_card;
 mod stepper;
 mod sticky_pages;
+mod story_card;
 mod stretch_switch;
 mod text_scramble_decoder;
 mod thinking_orb;
@@ -124,6 +136,11 @@ pub const PAGES: &[Page] = &[
         name: "Activity Heatmap",
         slug: "activity-heatmap",
         build: activity_heatmap::build,
+    },
+    Page {
+        name: "AI Agent Activity",
+        slug: "ai-agent-activity",
+        build: ai_agent_activity::build,
     },
     Page {
         name: "Airport Matrix Clock",
@@ -171,6 +188,11 @@ pub const PAGES: &[Page] = &[
         build: book_call_button::build,
     },
     Page {
+        name: "Bookshelf",
+        slug: "bookshelf",
+        build: bookshelf::build,
+    },
+    Page {
         name: "Branching Submenu",
         slug: "branching-submenu",
         build: branching_submenu::build,
@@ -191,6 +213,11 @@ pub const PAGES: &[Page] = &[
         build: button::build,
     },
     Page {
+        name: "Calendar",
+        slug: "calendar",
+        build: calendar::build,
+    },
+    Page {
         name: "Candlestick Chart",
         slug: "candlestick-chart",
         build: candlestick_chart::build,
@@ -209,6 +236,11 @@ pub const PAGES: &[Page] = &[
         name: "Cursor Follower",
         slug: "cursor-follower",
         build: cursor_follower::build,
+    },
+    Page {
+        name: "Date Picker",
+        slug: "date-picker",
+        build: date_picker::build,
     },
     Page {
         name: "Density Lens",
@@ -356,6 +388,11 @@ pub const PAGES: &[Page] = &[
         build: lock_input::build,
     },
     Page {
+        name: "macOS Folder Cards",
+        slug: "mac-os-folder-cards",
+        build: mac_os_folder_cards::build,
+    },
+    Page {
         name: "Magnetic Button",
         slug: "magnetic-button",
         build: magnetic_button::build,
@@ -441,6 +478,11 @@ pub const PAGES: &[Page] = &[
         build: otp_input::build,
     },
     Page {
+        name: "Package Box",
+        slug: "package-box",
+        build: package_box::build,
+    },
+    Page {
         name: "Payment Receipt Printer",
         slug: "payment-receipt-printer",
         build: payment_receipt_printer::build,
@@ -454,6 +496,11 @@ pub const PAGES: &[Page] = &[
         name: "Peek Card",
         slug: "peek-card",
         build: peek_card::build,
+    },
+    Page {
+        name: "Photo Box",
+        slug: "photo-box",
+        build: photo_box::build,
     },
     Page {
         name: "Pill Navigation",
@@ -476,6 +523,11 @@ pub const PAGES: &[Page] = &[
         build: product_tour::build,
     },
     Page {
+        name: "Profile Card",
+        slug: "profile-card",
+        build: profile_card::build,
+    },
+    Page {
         name: "Pull to Refresh",
         slug: "pull-to-refresh",
         build: pull_to_refresh::build,
@@ -489,6 +541,11 @@ pub const PAGES: &[Page] = &[
         name: "Recovery Ledger",
         slug: "recovery-ledger",
         build: recovery_ledger::build,
+    },
+    Page {
+        name: "Reveal Card",
+        slug: "reveal-card",
+        build: reveal_card::build,
     },
     Page {
         name: "Scroll Progress Navigation",
@@ -546,6 +603,11 @@ pub const PAGES: &[Page] = &[
         build: split_button::build,
     },
     Page {
+        name: "Spotlight Card",
+        slug: "spotlight-card",
+        build: spotlight_card::build,
+    },
+    Page {
         name: "SpringSelect",
         slug: "spring-select",
         build: spring_select::build,
@@ -554,6 +616,11 @@ pub const PAGES: &[Page] = &[
         name: "Stack Unfold Panel",
         slug: "stack-unfold-panel",
         build: stack_unfold_panel::build,
+    },
+    Page {
+        name: "Stacked Cards",
+        slug: "stacked-cards",
+        build: stacked_cards::build,
     },
     Page {
         name: "Stat Card",
@@ -569,6 +636,11 @@ pub const PAGES: &[Page] = &[
         name: "Sticky Pages",
         slug: "sticky-pages",
         build: sticky_pages::build,
+    },
+    Page {
+        name: "Story Cards",
+        slug: "story-card",
+        build: story_card::build,
     },
     Page {
         name: "StretchSwitch",
