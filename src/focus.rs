@@ -13,14 +13,21 @@ use gpui::{
     App, Div, FocusHandle, Global, Hsla, KeyDownEvent, Modifiers, Pixels, Styled, WeakFocusHandle, Window, div, px,
 };
 
-/// The element Tab last moved the focus to: a button matches `:focus-visible` only then, not when clicked.
+/// The element a key last moved the focus to: a button matches `:focus-visible` only then, not when clicked.
 struct KeyboardFocus(Option<WeakFocusHandle>);
 
 impl Global for KeyboardFocus {}
 
+/// Moves the focus to `handle` from a key handler (an arrow key to the next item, Escape back to the trigger), so that
+/// it matches `:focus-visible` as it does in a browser.
+pub fn focus_from_key(handle: &FocusHandle, window: &mut Window, cx: &mut App) {
+    window.focus(handle);
+    cx.set_global(KeyboardFocus(Some(handle.downgrade())));
+}
+
 /// Whether `handle` has the focus and a key moved it there: CSS's `:focus-visible` for a button. A text field matches
 /// it whenever it has the focus; check [`FocusHandle::is_focused`] for one.
-pub(crate) fn is_focus_visible(handle: &FocusHandle, window: &Window, cx: &App) -> bool {
+pub fn is_focus_visible(handle: &FocusHandle, window: &Window, cx: &App) -> bool {
     handle.is_focused(window)
         && cx
             .try_global::<KeyboardFocus>()
