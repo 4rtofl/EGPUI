@@ -16,6 +16,7 @@ mod morphing_shape_loader;
 mod notification_bell;
 mod notification_stack;
 mod orbital_loading_ring;
+mod payment_status;
 mod peek_card;
 mod settle_modal;
 mod sheet;
@@ -75,6 +76,11 @@ pub const PAGES: &[Page] = &[
         name: "Orbital Loading Ring",
         slug: "orbital-loading-ring",
         build: orbital_loading_ring::build,
+    },
+    Page {
+        name: "Payment Status",
+        slug: "payment-status",
+        build: payment_status::build,
     },
     Page {
         name: "Peek Card",
