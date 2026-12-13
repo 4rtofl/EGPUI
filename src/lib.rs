@@ -25,6 +25,7 @@
 mod assets;
 mod auth_card;
 mod card_canvas;
+mod catalog;
 mod hanging;
 pub mod icon;
 mod icon_names;
@@ -32,6 +33,7 @@ mod layout_motion;
 pub mod motion;
 mod nav_layout;
 mod overlay;
+mod path_icon;
 mod pressable;
 mod showcase;
 pub mod tailwind;
@@ -62,8 +64,11 @@ pub mod candlestick_chart;
 mod canvas_2d;
 pub mod car_smoke_page_transition;
 pub mod chart;
+pub mod chat;
 pub mod circular_orbit;
+pub mod code_snippet_deck;
 pub mod combobox;
+pub mod command_menu;
 pub mod cursor_follower;
 pub mod date_picker;
 pub mod density_lens;
@@ -81,6 +86,7 @@ pub mod earnings;
 pub mod evil_eye;
 pub mod expandable_data_row;
 pub mod expandable_search;
+pub mod faq;
 pub mod floating_action_dock;
 mod focus;
 pub mod focus_mode;
@@ -107,6 +113,7 @@ pub mod mac_os_folder_cards;
 pub mod magnetic_button;
 pub mod meteors;
 pub mod metric_hud;
+pub mod model_picker;
 pub mod money_card;
 pub mod morphing_blob;
 pub mod morphing_button;
@@ -133,6 +140,7 @@ pub mod press_button;
 pub mod pricing;
 pub mod product_tour;
 pub mod profile_card;
+pub mod prompt_input;
 pub mod pull_to_refresh;
 pub mod rainbow_button;
 pub mod recovery_ledger;
@@ -149,11 +157,13 @@ pub mod sign_up;
 pub mod skeleton;
 pub mod slide_pagination;
 pub mod small_floating_dock;
+pub mod smart_comparison;
 pub mod smooth_accordion;
 pub mod sparkles_core;
 pub mod speed_warp;
 pub mod split_button;
 pub mod spotlight_card;
+pub mod spotlight_search;
 pub mod spring_select;
 pub mod stack_unfold_panel;
 pub mod stacked_cards;
@@ -207,8 +217,15 @@ pub use candlestick_chart::{
     CandlestickBar, CandlestickChart, CandlestickChartTheme, CandlestickTime, CandlestickTimeframe,
 };
 pub use car_smoke_page_transition::{CarDirection, CarSize, CarSmokePageTransition, CarVerticalPosition, SmokeDensity};
+pub use chat::{
+    Chat, ChatAttachment, ChatAttachmentKind, ChatConversationThread, ChatMessageItem, MessageRole, MessageStatus,
+};
 pub use circular_orbit::{CircularOrbit, OrbitItem};
+pub use code_snippet_deck::{
+    CodeSnippetDeck, SnippetItem, SnippetParameter, SnippetParameterType, SnippetParams, SnippetValue,
+};
 pub use combobox::{Combobox, ComboboxAlign, ComboboxOption};
+pub use command_menu::CommandMenu;
 pub use cursor_follower::CursorFollower;
 pub use date_picker::{DatePicker, DatePickerAlign, DatePickerSide, DateRangePicker};
 pub use density_lens::{DensityLens, LensPosition, LensShape};
@@ -230,6 +247,7 @@ pub use expandable_data_row::{
     DataRowActivity, DataRowItem, DataRowMetadata, DataRowStatus, DataRowUser, ExpandableDataRow,
 };
 pub use expandable_search::ExpandableSearch;
+pub use faq::{FAQ, FAQIconStyle, FAQItem, FAQVariant};
 pub use floating_action_dock::{DockItem, FloatingActionDock};
 pub use focus_mode::{FocusMode, FocusModeItem};
 pub use form::{Form, FormControl, FormDescription, FormItem, FormLabel, FormMessage};
@@ -254,6 +272,7 @@ pub use mac_os_folder_cards::{MacOSFolderCardItem, MacOSFolderCards};
 pub use magnetic_button::{MagneticButton, MagneticButtonSize, MagneticButtonVariant};
 pub use meteors::Meteors;
 pub use metric_hud::{MetricDelta, MetricHUD, MetricItem, MetricStatus, MetricTrend};
+pub use model_picker::{AIModel, ModelBrand, ModelPicker, ModelPickerVariant};
 pub use money_card::MoneyCard;
 pub use morphing_blob::MorphingBlob;
 pub use morphing_button::{MorphingButton, MorphingButtonStatus, MorphingButtonVariant};
@@ -283,6 +302,7 @@ pub use press_button::{PressButton, PressButtonSize, PressButtonVariant};
 pub use pricing::{Pricing, PricingColumns, PricingFeature, PricingTier};
 pub use product_tour::{ProductTour, TourCloseReason, TourPlacement, TourStep, TourTarget};
 pub use profile_card::ProfileCard;
+pub use prompt_input::{PromptInput, PromptModel, PromptSubmit};
 pub use pull_to_refresh::{
     FinancialAction, FinancialDataPoint, FinancialStatsCard, PullState, PullStatus, PullToRefresh,
 };
@@ -304,11 +324,13 @@ pub use small_floating_dock::{
     SmallFloatingDock, SmallFloatingDockItem, SmallFloatingDockPosition, SmallFloatingDockSize,
     SmallFloatingDockVariant,
 };
+pub use smart_comparison::{ComparisonCategory, ComparisonFeature, ComparisonPlan, ComparisonValue, SmartComparison};
 pub use smooth_accordion::SmoothAccordion;
 pub use sparkles_core::{SparkleCursorMode, SparkleDirection, SparkleShape, Sparkles, SparklesCore};
 pub use speed_warp::SpeedWarp;
 pub use split_button::{SplitButton, SplitButtonOption, SplitButtonSize, SplitButtonVariant};
 pub use spotlight_card::SpotlightCard;
+pub use spotlight_search::{SpotlightSearch, SpotlightSearchItem};
 pub use spring_select::{SpringSelect, SpringSelectOption};
 pub use stack_unfold_panel::{StackUnfoldPanel, StackUnfoldVariant};
 pub use stacked_cards::{StackedCard, StackedCards};

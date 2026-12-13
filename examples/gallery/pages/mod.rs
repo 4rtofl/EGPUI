@@ -30,8 +30,11 @@ mod calendar;
 mod candlestick_chart;
 mod car_smoke_page_transition;
 mod chart_demo_data;
+mod chat;
 mod circular_orbit;
+mod code_snippet_deck;
 mod combobox;
+mod command_menu;
 mod cursor_follower;
 mod date_picker;
 mod density_lens;
@@ -49,6 +52,7 @@ mod effect_controls;
 mod evil_eye;
 mod expandable_data_row;
 mod expandable_search;
+mod faq;
 mod floating_action_dock;
 mod focus_mode;
 mod form;
@@ -73,6 +77,7 @@ mod mac_os_folder_cards;
 mod magnetic_button;
 mod meteors;
 mod metric_hud;
+mod model_picker;
 mod money_card;
 mod morphing_blob;
 mod morphing_button;
@@ -99,6 +104,7 @@ mod press_button;
 mod pricing;
 mod product_tour;
 mod profile_card;
+mod prompt_input;
 mod pull_to_refresh;
 mod rainbow_button;
 mod recovery_ledger;
@@ -115,11 +121,13 @@ mod sign_up;
 mod skeleton;
 mod slide_pagination;
 mod small_floating_dock;
+mod smart_comparison;
 mod smooth_accordion;
 mod sparkles_core;
 mod speed_warp;
 mod split_button;
 mod spotlight_card;
+mod spotlight_search;
 mod spring_select;
 mod stack_unfold_panel;
 mod stacked_cards;
@@ -260,14 +268,29 @@ pub const PAGES: &[Page] = &[
         build: car_smoke_page_transition::build,
     },
     Page {
+        name: "Chat",
+        slug: "chat",
+        build: chat::build,
+    },
+    Page {
         name: "Circular Orbit",
         slug: "circular-orbit",
         build: circular_orbit::build,
     },
     Page {
+        name: "Code Snippet Deck",
+        slug: "code-snippet-deck",
+        build: code_snippet_deck::build,
+    },
+    Page {
         name: "Combobox",
         slug: "combobox",
         build: combobox::build,
+    },
+    Page {
+        name: "Command Menu",
+        slug: "command-menu",
+        build: command_menu::build,
     },
     Page {
         name: "Cursor Follower",
@@ -348,6 +371,11 @@ pub const PAGES: &[Page] = &[
         name: "Expandable Search",
         slug: "expandable-search",
         build: expandable_search::build,
+    },
+    Page {
+        name: "FAQ",
+        slug: "faq",
+        build: faq::build,
     },
     Page {
         name: "Floating Action Dock",
@@ -468,6 +496,11 @@ pub const PAGES: &[Page] = &[
         name: "Metric HUD",
         slug: "metric-hud",
         build: metric_hud::build,
+    },
+    Page {
+        name: "Model Picker",
+        slug: "model-picker",
+        build: model_picker::build,
     },
     Page {
         name: "Money Card",
@@ -600,6 +633,11 @@ pub const PAGES: &[Page] = &[
         build: profile_card::build,
     },
     Page {
+        name: "Prompt Input",
+        slug: "prompt-input",
+        build: prompt_input::build,
+    },
+    Page {
         name: "Pull to Refresh",
         slug: "pull-to-refresh",
         build: pull_to_refresh::build,
@@ -680,6 +718,11 @@ pub const PAGES: &[Page] = &[
         build: small_floating_dock::build,
     },
     Page {
+        name: "Smart Comparison",
+        slug: "smart-comparison",
+        build: smart_comparison::build,
+    },
+    Page {
         name: "Smooth Accordion",
         slug: "smooth-accordion",
         build: smooth_accordion::build,
@@ -703,6 +746,11 @@ pub const PAGES: &[Page] = &[
         name: "Spotlight Card",
         slug: "spotlight-card",
         build: spotlight_card::build,
+    },
+    Page {
+        name: "Spotlight Search",
+        slug: "spotlight-search",
+        build: spotlight_search::build,
     },
     Page {
         name: "SpringSelect",
