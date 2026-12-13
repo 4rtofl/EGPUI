@@ -6,20 +6,24 @@ mod pages;
 use egpui::TailwindText;
 use egpui::{ActiveTheme, Appearance, Button, ButtonSize, ButtonVariant, Theme};
 use gpui::{
-    AnyView, App, Application, Bounds, Context, FontWeight, SharedString, Window, WindowBounds, WindowOptions, div,
-    prelude::*, px, relative, size,
+    AnyView, App, Application, Bounds, Context, FocusHandle, FontWeight, MouseButton, SharedString, Window,
+    WindowBounds, WindowOptions, div, prelude::*, px, relative, size,
 };
 
 struct Gallery {
     selected: usize,
     views: Vec<Option<AnyView>>,
+    focus: FocusHandle,
 }
 
 impl Gallery {
-    fn new(selected: usize) -> Self {
+    fn new(selected: usize, window: &mut Window, cx: &mut App) -> Self {
+        let focus = cx.focus_handle();
+        window.focus(&focus);
         Self {
             selected,
             views: vec![None; pages::PAGES.len()],
+            focus,
         }
     }
 
@@ -48,6 +52,18 @@ impl Render for Gallery {
             .text_color(theme.text_primary)
             .font_family(theme.font_sans.clone())
             .line_height(relative(1.5))
+            .track_focus(&self.focus)
+            .on_key_down(|event, window, cx| {
+                egpui::focus::tab(event, window, cx);
+            })
+            .on_mouse_down(MouseButton::Left, {
+                let root = self.focus.clone();
+                move |_, window, _| {
+                    if !window.default_prevented() {
+                        window.focus(&root);
+                    }
+                }
+            })
             .child(
                 div()
                     .id("pages")
@@ -144,7 +160,7 @@ fn main() {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
                 ..Default::default()
             },
-            move |_, cx| cx.new(|_| Gallery::new(selected)),
+            move |window, cx| cx.new(|cx| Gallery::new(selected, window, cx)),
         )
         .expect("open the window");
         cx.activate(true);

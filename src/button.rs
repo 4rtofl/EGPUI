@@ -8,7 +8,7 @@
 //!   itself, so it shows only under an ancestor with Tailwind's `group` class. The variant is drawn as `secondary`.
 //! - `default` is the same as `primary` in EasyUI, and is [`ButtonVariant::Primary`] here.
 //! - The link's `underline-offset-4` is left out: GPUI draws an underline at the font's own offset.
-//! - The focus ring (`focus-ring`) and `aria-busy` are left out.
+//! - `aria-busy` is left out.
 
 use std::f32::consts::TAU;
 use std::time::Instant;
@@ -18,6 +18,7 @@ use gpui::{
     SharedString, Styled, Window, div, prelude::*, px, rems, rgb,
 };
 
+use crate::focus::{focus_ring, is_focus_visible};
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Spring, Tween};
 use crate::pressable::{child_id, pointer, scaled, track_pointer};
@@ -249,6 +250,14 @@ impl RenderOnce for Button {
         let link = self.variant == ButtonVariant::Link;
         let enabled = !self.disabled && !self.loading;
 
+        // A `<button>`: a tab stop unless disabled, clicked by Enter and Space (GPUI does that for a focused element).
+        let focus = window
+            .use_keyed_state(child_id(&self.id, "focus"), cx, |_, cx| {
+                cx.focus_handle().tab_stop(true)
+            })
+            .read(cx)
+            .clone();
+        let focus_visible = enabled && is_focus_visible(&focus, window, cx);
         let pointer = pointer(window, cx, &self.id);
         let state = *pointer.read(cx);
         let hovered = enabled && state.hovered;
@@ -329,7 +338,7 @@ impl RenderOnce for Button {
             if let Some(on_click) = self.on_click {
                 button = button.on_click(on_click);
             }
-            button = track_pointer(button, &pointer);
+            button = track_pointer(button.track_focus(&focus), &pointer);
         } else {
             button = button.opacity(0.3);
         }
@@ -355,9 +364,18 @@ impl RenderOnce for Button {
         };
         let right = (!self.loading).then_some(self.right_icon).flatten();
 
+        let radius = match (link, self.size) {
+            (true, _) => px(0.),
+            (false, ButtonSize::Sm) => theme.rounded_md(),
+            (false, _) => theme.rounded_lg(),
+        };
         button
             .children(left.map(|icon| div().relative().flex_none().child(icon)))
             .children(label.map(|label| div().relative().child(label)))
             .children(right.map(|icon| div().relative().flex_none().child(icon)))
+            // `.focus-ring:focus-visible`
+            .when(focus_visible, |button| {
+                button.child(focus_ring(radius, theme.accent_ring))
+            })
     }
 }

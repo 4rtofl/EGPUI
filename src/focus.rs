@@ -9,11 +9,30 @@
 //! A text field shows its outline whenever it has the focus; a button only after a key moved the focus to it, so the
 //! components here focus their buttons from the keyboard only.
 
-use gpui::{App, Div, Hsla, KeyDownEvent, Modifiers, Pixels, Styled, Window, div, px};
+use gpui::{
+    App, Div, FocusHandle, Global, Hsla, KeyDownEvent, Modifiers, Pixels, Styled, WeakFocusHandle, Window, div, px,
+};
 
-/// Moves the focus to the next tab stop on Tab (the previous on Shift+Tab), which GPUI binds to no key, and tells
-/// whether it did. For the key handlers of elements that track a focus handle.
-pub(crate) fn tab(event: &KeyDownEvent, window: &mut Window, cx: &mut App) -> bool {
+/// The element Tab last moved the focus to: a button matches `:focus-visible` only then, not when clicked.
+struct KeyboardFocus(Option<WeakFocusHandle>);
+
+impl Global for KeyboardFocus {}
+
+/// Whether `handle` has the focus and a key moved it there: CSS's `:focus-visible` for a button. A text field matches
+/// it whenever it has the focus; check [`FocusHandle::is_focused`] for one.
+pub(crate) fn is_focus_visible(handle: &FocusHandle, window: &Window, cx: &App) -> bool {
+    handle.is_focused(window)
+        && cx
+            .try_global::<KeyboardFocus>()
+            .and_then(|focus| focus.0.as_ref())
+            .is_some_and(|focus| focus == handle)
+}
+
+/// Moves the focus to the next tab stop on Tab (the previous on Shift+Tab), as a browser does, and tells whether it
+/// did. GPUI binds Tab to nothing: call this from the key handler of the window's root element, which needs a focus
+/// handle of its own to get keys while no component has the focus (see the crate's docs). Components that do more on
+/// Tab, such as closing a list, call it from their own key handlers.
+pub fn tab(event: &KeyDownEvent, window: &mut Window, cx: &mut App) -> bool {
     let keystroke = &event.keystroke;
     let shift = keystroke.modifiers.shift;
     let others = Modifiers {
@@ -28,6 +47,8 @@ pub(crate) fn tab(event: &KeyDownEvent, window: &mut Window, cx: &mut App) -> bo
     } else {
         window.focus_next();
     }
+    let focused = window.focused(cx).map(|focus| focus.downgrade());
+    cx.set_global(KeyboardFocus(focused));
     cx.stop_propagation();
     true
 }
