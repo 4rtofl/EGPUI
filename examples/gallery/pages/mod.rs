@@ -11,6 +11,7 @@ mod animated_tabs;
 mod breadcrumb;
 mod button;
 mod floating_action_dock;
+mod glass_navbar;
 mod hamburger_menu;
 mod pill_navigation;
 mod scroll_progress_nav;
@@ -47,6 +48,11 @@ pub const PAGES: &[Page] = &[
         name: "Floating Action Dock",
         slug: "floating-action-dock",
         build: floating_action_dock::build,
+    },
+    Page {
+        name: "Glass Navbar",
+        slug: "glass-navbar",
+        build: glass_navbar::build,
     },
     Page {
         name: "Hamburger Menu",

@@ -362,3 +362,84 @@ pub(crate) fn step_smooth_scroll(
         }
     });
 }
+
+/// How far an element is moved down to act as CSS's `position: sticky; top: <top>` in the element `scroll` tracks:
+/// `measured` holds its laid-out place in `slot` (measured with [`measure_in`]).
+pub(crate) fn sticky_offset(measured: &Measured, slot: usize, scroll: &ScrollHandle, top: f32) -> f32 {
+    measured.get(slot).map_or(0., |place| {
+        let now = place.top() + scroll.offset().y;
+        f32::from(scroll.bounds().top() + px(top) - now).max(0.)
+    })
+}
+
+/// `child`, drawn after the rest of the window (as CSS's `z-index` above its siblings) and clipped to `mask`, as
+/// the element it sticks in clips it.
+pub(crate) fn on_top(mask: Bounds<Pixels>, child: impl IntoElement) -> impl IntoElement {
+    gpui::deferred(Clip {
+        mask,
+        child: child.into_any_element(),
+    })
+}
+
+struct Clip {
+    mask: Bounds<Pixels>,
+    child: gpui::AnyElement,
+}
+
+impl IntoElement for Clip {
+    type Element = Self;
+
+    fn into_element(self) -> Self {
+        self
+    }
+}
+
+impl gpui::Element for Clip {
+    type RequestLayoutState = ();
+    type PrepaintState = ();
+
+    fn id(&self) -> Option<ElementId> {
+        None
+    }
+
+    fn source_location(&self) -> Option<&'static core::panic::Location<'static>> {
+        None
+    }
+
+    fn request_layout(
+        &mut self,
+        _: Option<&gpui::GlobalElementId>,
+        _: Option<&gpui::InspectorElementId>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> (gpui::LayoutId, ()) {
+        (self.child.request_layout(window, cx), ())
+    }
+
+    fn prepaint(
+        &mut self,
+        _: Option<&gpui::GlobalElementId>,
+        _: Option<&gpui::InspectorElementId>,
+        _: Bounds<Pixels>,
+        _: &mut (),
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        let mask = gpui::ContentMask { bounds: self.mask };
+        window.with_content_mask(Some(mask), |window| self.child.prepaint(window, cx));
+    }
+
+    fn paint(
+        &mut self,
+        _: Option<&gpui::GlobalElementId>,
+        _: Option<&gpui::InspectorElementId>,
+        _: Bounds<Pixels>,
+        _: &mut (),
+        _: &mut (),
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        let mask = gpui::ContentMask { bounds: self.mask };
+        window.with_content_mask(Some(mask), |window| self.child.paint(window, cx));
+    }
+}

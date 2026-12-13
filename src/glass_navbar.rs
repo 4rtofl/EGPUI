@@ -1,0 +1,736 @@
+//! EasyUI's Glass Navbar (<https://easyui.site/components/glass-navbar>).
+//!
+//! ## EasyUI との違い
+//!
+//! - リンク（`<a href>`・`brandHref`・`target="_blank"`）の代わりに、押されたリンクの `href` を
+//!   [`GlassNavbar::on_navigate`] に渡す。
+//! - `sticky` は、[`GlassNavbar::scroll`] に渡したスクロールする要素の上端で止まるように、毎フレーム位置をずらす（親の
+//!   下端では止まらない）。止まったヘッダーは、後ろの要素より上に描くため（`z-50`）、ウィンドウの最後に、スクロールする
+//!   要素の範囲で切り取って描く。スクロールする要素を渡さないときは動かない。
+//! - hover と今の項目の背景が動く `layoutId` は、項目の位置を毎フレーム測り、背景の位置と大きさを spring で動かす。
+//! - 項目の `icon`（ReactNode）は [`IconName`] で受け、項目の文字の色で塗る。
+//! - 狭い画面のメニューの `height: auto` への動きは、中身の高さを測って高さを動かす。開いている間に背景のスクロールを
+//!   止める（`body` の `overflow: hidden`）動きは無い。
+//! - `md:`（768px）・`sm:`（640px）は、ウィンドウの幅で分ける。640px 以上 768px 未満でメニューを開いたときは、`cta` を
+//!   メニューの中に出さない（GPUI では 1 つの要素を 2 か所に描けない）。
+//! - `backdrop-blur-md`・`tracking-tight` と `focus-ring`・`aria-*` は無い。`className` は無い。
+
+use std::rc::Rc;
+
+use gpui::{
+    AnyElement, App, BoxShadow, DispatchPhase, ElementId, FontWeight, Hsla, IntoElement, KeyDownEvent, ParentElement,
+    RenderOnce, ScrollHandle, SharedString, Styled, Window, canvas, div, point, prelude::*, px, rgb,
+};
+
+use crate::icon::{Icon, IconName};
+use crate::motion::{self, Spring};
+use crate::nav_layout::{
+    Hover, TRANSITION_COLORS, animate_bounds, key, key_n, measure, measure_in, on_top, sticky_offset, use_measured,
+};
+use crate::theme::ActiveTheme;
+
+type ClickHandler = Rc<dyn Fn(&mut Window, &mut App) + 'static>;
+
+/// A link of a [`GlassNavbar`].
+#[derive(Clone)]
+pub struct NavItem {
+    id: Option<SharedString>,
+    label: SharedString,
+    href: SharedString,
+    icon: Option<IconName>,
+    badge: Option<SharedString>,
+    active: bool,
+    external: bool,
+    on_click: Option<ClickHandler>,
+}
+
+impl NavItem {
+    /// A link labelled `label` to `href`.
+    pub fn new(label: impl Into<SharedString>, href: impl Into<SharedString>) -> Self {
+        Self {
+            id: None,
+            label: label.into(),
+            href: href.into(),
+            icon: None,
+            badge: None,
+            active: false,
+            external: false,
+            on_click: None,
+        }
+    }
+
+    /// What tells the link apart from the others (its label by default).
+    pub fn id(mut self, id: impl Into<SharedString>) -> Self {
+        self.id = Some(id.into());
+        self
+    }
+
+    /// An icon before the label.
+    pub fn icon(mut self, icon: IconName) -> Self {
+        self.icon = Some(icon);
+        self
+    }
+
+    /// A small tag after the label.
+    pub fn badge(mut self, badge: impl Into<SharedString>) -> Self {
+        self.badge = Some(badge.into());
+        self
+    }
+
+    /// Makes this the active link at first, when [`GlassNavbar::active_id`] is not given.
+    pub fn active(mut self, active: bool) -> Self {
+        self.active = active;
+        self
+    }
+
+    /// Marks the link as leading out of the site, with an icon after it.
+    pub fn external(mut self, external: bool) -> Self {
+        self.external = external;
+        self
+    }
+
+    /// Runs `handler` when the link is clicked.
+    pub fn on_click(mut self, handler: impl Fn(&mut Window, &mut App) + 'static) -> Self {
+        self.on_click = Some(Rc::new(handler));
+        self
+    }
+
+    /// The id, or the label when it has none.
+    pub fn key(&self) -> SharedString {
+        self.id.clone().unwrap_or_else(|| self.label.clone())
+    }
+
+    /// The label.
+    pub fn label(&self) -> &SharedString {
+        &self.label
+    }
+
+    /// Where the link leads.
+    pub fn href(&self) -> &SharedString {
+        &self.href
+    }
+}
+
+/// The look of a [`GlassNavbar`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum GlassNavbarVariant {
+    /// A rounded bar with a shadow, inset from the edges.
+    #[default]
+    Floating,
+    /// A bar across the whole width, with a line under it.
+    FullWidth,
+}
+
+/// EasyUI's links when none are given.
+pub fn default_items() -> Vec<NavItem> {
+    vec![
+        NavItem::new("Overview", "#overview"),
+        NavItem::new("Components", "#components").badge("16+"),
+        NavItem::new("Showcase", "#showcase"),
+        NavItem::new("Docs", "#docs"),
+    ]
+}
+
+type NavigateHandler = Rc<dyn Fn(&SharedString, &mut Window, &mut App) + 'static>;
+type SelectHandler = Rc<dyn Fn(&NavItem, &mut Window, &mut App) + 'static>;
+
+/// A translucent top bar: the brand, links with a background that follows the pointer, and an action; a menu
+/// button on narrow windows.
+///
+/// ```no_run
+/// use egpui::{GlassNavbar, NavItem};
+/// # fn view(scroll: gpui::ScrollHandle) -> impl gpui::IntoElement {
+/// GlassNavbar::new("nav")
+///     .items([NavItem::new("Platform", "#platform"), NavItem::new("Docs", "#docs")])
+///     .scroll(scroll)
+///     .on_navigate(|href, _, _| println!("open {href}"))
+/// # }
+/// ```
+#[derive(IntoElement)]
+pub struct GlassNavbar {
+    id: ElementId,
+    brand: Option<AnyElement>,
+    brand_href: SharedString,
+    items: Vec<NavItem>,
+    cta: Option<Option<AnyElement>>,
+    active_id: Option<SharedString>,
+    variant: GlassNavbarVariant,
+    sticky: bool,
+    scroll: Option<ScrollHandle>,
+    glass: bool,
+    on_item_select: Option<SelectHandler>,
+    on_navigate: Option<NavigateHandler>,
+}
+
+impl GlassNavbar {
+    /// EasyUI's bar with its default brand, links and action. `id` tells it apart from the other elements of its
+    /// parent.
+    pub fn new(id: impl Into<ElementId>) -> Self {
+        Self {
+            id: id.into(),
+            brand: None,
+            brand_href: "/".into(),
+            items: default_items(),
+            cta: None,
+            active_id: None,
+            variant: GlassNavbarVariant::default(),
+            sticky: true,
+            scroll: None,
+            glass: true,
+            on_item_select: None,
+            on_navigate: None,
+        }
+    }
+
+    /// The logo or name at the start (EasyUI's by default).
+    pub fn brand(mut self, brand: impl IntoElement) -> Self {
+        self.brand = Some(brand.into_any_element());
+        self
+    }
+
+    /// Where the brand leads (`/` by default).
+    pub fn brand_href(mut self, href: impl Into<SharedString>) -> Self {
+        self.brand_href = href.into();
+        self
+    }
+
+    /// The links.
+    pub fn items(mut self, items: impl IntoIterator<Item = NavItem>) -> Self {
+        self.items = items.into_iter().collect();
+        self
+    }
+
+    /// The action at the end ("Get Started" by default).
+    pub fn cta(mut self, cta: impl IntoElement) -> Self {
+        self.cta = Some(Some(cta.into_any_element()));
+        self
+    }
+
+    /// No action at the end (React's `cta={null}`).
+    pub fn without_cta(mut self) -> Self {
+        self.cta = Some(None);
+        self
+    }
+
+    /// The active link, by its id or label.
+    pub fn active_id(mut self, id: impl Into<SharedString>) -> Self {
+        self.active_id = Some(id.into());
+        self
+    }
+
+    /// The look of the bar.
+    pub fn variant(mut self, variant: GlassNavbarVariant) -> Self {
+        self.variant = variant;
+        self
+    }
+
+    /// Whether the bar stops at the top of the element given to [`GlassNavbar::scroll`] as it scrolls (true by
+    /// default).
+    pub fn sticky(mut self, sticky: bool) -> Self {
+        self.sticky = sticky;
+        self
+    }
+
+    /// The scrolled element the bar is in, for [`GlassNavbar::sticky`].
+    pub fn scroll(mut self, scroll: ScrollHandle) -> Self {
+        self.scroll = Some(scroll);
+        self
+    }
+
+    /// Whether the background is translucent (true by default).
+    pub fn glass(mut self, glass: bool) -> Self {
+        self.glass = glass;
+        self
+    }
+
+    /// Runs `handler` with the link that was clicked.
+    pub fn on_item_select(mut self, handler: impl Fn(&NavItem, &mut Window, &mut App) + 'static) -> Self {
+        self.on_item_select = Some(Rc::new(handler));
+        self
+    }
+
+    /// Runs `handler` with the `href` of the link (or the brand) that was clicked.
+    pub fn on_navigate(mut self, handler: impl Fn(&SharedString, &mut Window, &mut App) + 'static) -> Self {
+        self.on_navigate = Some(Rc::new(handler));
+        self
+    }
+}
+
+struct State {
+    menu_open: bool,
+    hovered: Option<usize>,
+    active: SharedString,
+    controlled: Option<SharedString>,
+}
+
+fn hsla(color: u32) -> Hsla {
+    rgb(color).into()
+}
+
+// Slots: the row of links, the mobile menu's content, and the bar's place for sticking; the links are measured in
+// the slots of their indices.
+const LINKS: usize = usize::MAX;
+const MENU: usize = usize::MAX - 1;
+const PLACE: usize = usize::MAX - 2;
+
+impl RenderOnce for GlassNavbar {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let theme = cx.theme().clone();
+        let id = self.id;
+        let items = Rc::new(self.items);
+        let initial = self
+            .active_id
+            .clone()
+            .or_else(|| items.iter().find(|item| item.active).map(|item| item.label.clone()))
+            .or_else(|| items.first().map(|item| item.label.clone()))
+            .unwrap_or_default();
+        let state = window.use_keyed_state(key(&id, "state"), cx, |_, _| State {
+            menu_open: false,
+            hovered: None,
+            active: initial,
+            controlled: None,
+        });
+        state.update(cx, |state, _| {
+            if state.controlled != self.active_id {
+                if let Some(active) = &self.active_id {
+                    state.active = active.clone();
+                }
+                state.controlled = self.active_id.clone();
+            }
+        });
+        let (menu_open, hovered, active) = {
+            let state = state.read(cx);
+            (state.menu_open, state.hovered, state.active.clone())
+        };
+        let measured = use_measured(window, cx, key(&id, "bounds"));
+        let width = window.viewport_size().width;
+        let (md, sm) = (width >= px(768.), width >= px(640.));
+        let floating = self.variant == GlassNavbarVariant::Floating;
+
+        let (on_navigate, on_item_select) = (self.on_navigate.clone(), self.on_item_select.clone());
+        let select = {
+            let state = state.clone();
+            let on_navigate = on_navigate.clone();
+            Rc::new(move |item: &NavItem, window: &mut Window, cx: &mut App| {
+                state.update(cx, |state, cx| {
+                    state.active = item.key();
+                    state.menu_open = false;
+                    cx.notify();
+                });
+                if let Some(on_click) = &item.on_click {
+                    on_click(window, cx);
+                }
+                if let Some(on_item_select) = &on_item_select {
+                    on_item_select(item, window, cx);
+                }
+                if let Some(on_navigate) = &on_navigate {
+                    on_navigate(&item.href, window, cx);
+                }
+            })
+        };
+
+        let badge = |badge: SharedString| {
+            div()
+                .px_1p5()
+                .py_0p5()
+                .rounded(theme.rounded())
+                .text_size(px(9.))
+                .line_height(px(9.))
+                .font_family(theme.font_mono.clone())
+                .bg(theme.surface_raised)
+                .border_1()
+                .border_color(theme.border)
+                .text_color(theme.text_secondary)
+                .child(badge)
+        };
+
+        let mut cta = match self.cta {
+            Some(cta) => cta,
+            None => {
+                let hover = Hover::colors(window, cx, key(&id, "cta"));
+                let on_navigate = on_navigate.clone();
+                Some(
+                    div()
+                        .id(key(&id, "cta-button"))
+                        .flex()
+                        .items_center()
+                        .gap_1p5()
+                        .px(px(14.))
+                        .py_1p5()
+                        .rounded(theme.rounded_lg())
+                        .bg(hover.mix(hsla(0xfafafa), hsla(0xffffff)))
+                        .text_color(hsla(0x050505))
+                        .text_xs()
+                        .font_weight(FontWeight::MEDIUM)
+                        .shadow_xs()
+                        .cursor_pointer()
+                        .on_hover(hover.listener())
+                        .on_click(move |_, window, cx| {
+                            if let Some(on_navigate) = &on_navigate {
+                                on_navigate(&"#get-started".into(), window, cx);
+                            }
+                        })
+                        .child("Get Started")
+                        .child(Icon::new(IconName::ArrowRight).size(px(14.)).color(hsla(0x050505)))
+                        .into_any_element(),
+                )
+            }
+        };
+
+        let brand = self.brand.unwrap_or_else(|| {
+            div()
+                .flex()
+                .items_center()
+                .gap_2()
+                .child(
+                    div()
+                        .size_7()
+                        .rounded(theme.rounded_lg())
+                        .bg(theme.surface_raised)
+                        .border_1()
+                        .border_color(theme.border)
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .font_weight(FontWeight::BOLD)
+                        .text_xs()
+                        .text_color(theme.text_primary)
+                        .child("E"),
+                )
+                .child(
+                    div()
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_sm()
+                        .text_color(theme.text_primary)
+                        .child("EasyUI"),
+                )
+                .into_any_element()
+        });
+        let brand_href = self.brand_href.clone();
+        let brand = div()
+            .id(key(&id, "brand"))
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap_2()
+            .rounded(theme.rounded_lg())
+            .cursor_pointer()
+            .on_click({
+                let on_navigate = on_navigate.clone();
+                move |_, window, cx| {
+                    if let Some(on_navigate) = &on_navigate {
+                        on_navigate(&brand_href, window, cx);
+                    }
+                }
+            })
+            .child(brand);
+
+        let mut nav = div().flex().items_center().justify_between().gap_4().child(brand);
+
+        if md {
+            let mut links = div()
+                .id(key(&id, "links"))
+                .relative()
+                .flex()
+                .items_center()
+                .gap_1()
+                .child(measure(&measured, LINKS))
+                .on_hover({
+                    let state = state.clone();
+                    move |hovered, _, cx| {
+                        if !hovered {
+                            state.update(cx, |state, cx| {
+                                state.hovered = None;
+                                cx.notify();
+                            })
+                        }
+                    }
+                });
+            let pill =
+                |index: usize, name: &str, transition: Spring, border: bool, window: &mut Window, cx: &mut App| {
+                    let target = measured.read(cx).relative(index, LINKS)?;
+                    let bounds = animate_bounds(window, cx, &key(&id, name), target, transition);
+                    Some(
+                        div()
+                            .absolute()
+                            .left(bounds.origin.x)
+                            .top(bounds.origin.y)
+                            .w(bounds.size.width)
+                            .h(bounds.size.height)
+                            .rounded(theme.rounded_lg())
+                            .bg(theme.surface_raised)
+                            .when(border, |pill| pill.border_1().border_color(theme.border)),
+                    )
+                };
+            let active_index = items.iter().position(|item| item.key() == active);
+            let hover_pill = hovered.and_then(|index| pill(index, "hover-pill", Spring::SNAPPY, false, window, cx));
+            let active_pill = active_index
+                .filter(|_| hovered.is_none())
+                .and_then(|index| pill(index, "active-pill", Spring::GENTLE, true, window, cx));
+            links = links.children(hover_pill).children(active_pill);
+
+            for (index, item) in items.iter().enumerate() {
+                let current = item.key() == active;
+                let hover = Hover::colors(window, cx, key_n(&id, "link", index));
+                let activeness = motion::animate(
+                    window,
+                    cx,
+                    key_n(&id, "link-active", index),
+                    if current { 1. } else { 0. },
+                    TRANSITION_COLORS,
+                );
+                let color = motion::mix(
+                    hover.mix(theme.text_subtle, theme.text_primary),
+                    theme.text_primary,
+                    activeness,
+                );
+                let on_hover = hover.listener();
+                let (state, select, item_for_click) = (state.clone(), select.clone(), item.clone());
+                links = links.child(
+                    div()
+                        .id(key_n(&id, "link-button", index))
+                        .relative()
+                        .flex()
+                        .items_center()
+                        .gap_1p5()
+                        .px_3()
+                        .py_1p5()
+                        .text_xs()
+                        .font_weight(FontWeight::MEDIUM)
+                        .rounded(theme.rounded_lg())
+                        .text_color(color)
+                        .cursor_pointer()
+                        .child(measure(&measured, index))
+                        .on_hover(move |hovered, window, cx| {
+                            on_hover(hovered, window, cx);
+                            if *hovered {
+                                state.update(cx, |state, cx| {
+                                    state.hovered = Some(index);
+                                    cx.notify();
+                                })
+                            }
+                        })
+                        .on_click(move |_, window, cx| select(&item_for_click, window, cx))
+                        .children(item.icon.map(|icon| Icon::new(icon).size(px(14.)).color(color)))
+                        .child(item.label.clone())
+                        .children(item.badge.clone().map(badge))
+                        .when(item.external, |link| {
+                            link.child(Icon::new(IconName::ExternalLink).size(px(12.)).color(theme.text_subtle))
+                        }),
+                );
+            }
+            nav = nav
+                .child(links)
+                .child(div().flex().flex_none().items_center().gap_3().children(cta.take()));
+        } else {
+            let hover = Hover::colors(window, cx, key(&id, "toggle"));
+            let shown = motion::animate_from(
+                window,
+                cx,
+                key(&id, if menu_open { "toggle-close" } else { "toggle-menu" }),
+                0.,
+                1.,
+                Spring::SNAPPY,
+            );
+            let state_for_toggle = state.clone();
+            nav = nav.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .when(sm, |row| row.children(cta.take()))
+                    .child(
+                        div()
+                            .id(key(&id, "toggle-button"))
+                            .p_2()
+                            .rounded(theme.rounded_lg())
+                            .bg(theme.surface_raised)
+                            .border_1()
+                            .border_color(hover.mix(theme.border, theme.border_hover))
+                            .cursor_pointer()
+                            .on_hover(hover.listener())
+                            .on_click(move |_, _, cx| {
+                                state_for_toggle.update(cx, |state, cx| {
+                                    state.menu_open = !state.menu_open;
+                                    cx.notify();
+                                })
+                            })
+                            .child(
+                                div().opacity(shown.clamp(0., 1.)).child(
+                                    Icon::new(if menu_open { IconName::X } else { IconName::Menu })
+                                        .rotate(gpui::Radians(motion::lerp(-90., 0., shown).to_radians()))
+                                        .color(hover.mix(theme.text_subtle, theme.text_primary)),
+                                ),
+                            ),
+                    ),
+            );
+        }
+
+        // The menu of narrow windows, sliding open to the height of its content.
+        let menu = (!md)
+            .then(|| motion::presence(window, cx, key(&id, "menu"), menu_open, Spring::GENTLE))
+            .flatten()
+            .map(|shown| {
+                let height = measured
+                    .read(cx)
+                    .get(MENU)
+                    .map_or(0., |menu| f32::from(menu.size.height));
+                let mut entries = div().flex().flex_col().gap_1().pb_2();
+                for (index, item) in items.iter().enumerate() {
+                    let current = item.key() == active;
+                    let hover = Hover::colors(window, cx, key_n(&id, "menu-link", index));
+                    let color = if current {
+                        theme.text_primary
+                    } else {
+                        hover.mix(theme.text_subtle, theme.text_primary)
+                    };
+                    let (select, item_for_click) = (select.clone(), item.clone());
+                    entries = entries.child(
+                        div()
+                            .id(key_n(&id, "menu-link-button", index))
+                            .flex()
+                            .items_center()
+                            .justify_between()
+                            .px_3()
+                            .py_2()
+                            .rounded(theme.rounded_lg())
+                            .text_xs()
+                            .font_weight(FontWeight::MEDIUM)
+                            .text_color(color)
+                            .cursor_pointer()
+                            .map(|link| {
+                                if current {
+                                    link.bg(theme.surface_raised).border_1().border_color(theme.border)
+                                } else {
+                                    link.bg(hover.mix(theme.surface_raised.alpha(0.), theme.surface_raised))
+                                }
+                            })
+                            .on_hover(hover.listener())
+                            .on_click(move |_, window, cx| select(&item_for_click, window, cx))
+                            .child(
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .gap_2()
+                                    .children(item.icon.map(|icon| Icon::new(icon).color(color)))
+                                    .child(item.label.clone()),
+                            )
+                            .child(
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .gap_2()
+                                    .children(item.badge.clone().map(badge))
+                                    .when(item.external, |row| {
+                                        row.child(
+                                            Icon::new(IconName::ExternalLink).size(px(12.)).color(theme.text_subtle),
+                                        )
+                                    }),
+                            ),
+                    );
+                }
+                if let Some(cta) = cta.take() {
+                    entries = entries.child(
+                        div()
+                            .pt_2()
+                            .mt_2()
+                            .border_t_1()
+                            .border_color(theme.border)
+                            .flex()
+                            .flex_col()
+                            .child(cta),
+                    );
+                }
+                // `pt-3` and the top border stay when the height is 0, as in a border-box.
+                div()
+                    .overflow_hidden()
+                    .pt_3()
+                    .mt_3()
+                    .border_t_1()
+                    .border_color(theme.border)
+                    .relative()
+                    .top(px(motion::lerp(-8., 0., shown)))
+                    .opacity(shown.clamp(0., 1.))
+                    .h(px(13. + height * shown.max(0.)))
+                    .child(
+                        div()
+                            .relative()
+                            .flex_none()
+                            .child(measure(&measured, MENU))
+                            .child(entries),
+                    )
+            });
+
+        // Esc closes the menu, wherever the focus is.
+        let escape = menu_open.then(|| {
+            let state = state.clone();
+            canvas(
+                |_, _, _| {},
+                move |_, _, window, _| {
+                    let state = state.clone();
+                    window.on_key_event(move |event: &KeyDownEvent, phase, _, cx| {
+                        if phase == DispatchPhase::Bubble && event.keystroke.key == "escape" {
+                            state.update(cx, |state, cx| {
+                                state.menu_open = false;
+                                cx.notify();
+                            });
+                        }
+                    });
+                },
+            )
+            .absolute()
+            .size_0()
+        });
+
+        let bar = div()
+            .relative()
+            .mx_auto()
+            .bg(if self.glass {
+                theme.surface.alpha(0.9)
+            } else {
+                theme.surface
+            })
+            .map(|bar| {
+                if floating {
+                    bar.max_w(px(1024.))
+                        .rounded(theme.rounded_2xl())
+                        .border_1()
+                        .border_color(theme.border)
+                        .px_5()
+                        .py_2p5()
+                        .shadow(vec![BoxShadow {
+                            color: gpui::black().alpha(0.5),
+                            offset: point(px(0.), px(12.)),
+                            blur_radius: px(32.),
+                            spread_radius: px(0.),
+                        }])
+                } else {
+                    bar.w_full().border_b_1().border_color(theme.border).px_8().py_3p5()
+                }
+            })
+            .child(nav)
+            .children(menu)
+            .children(escape);
+        let header = div()
+            .w_full()
+            .map(|header| if floating { header.pt_4().px_6() } else { header })
+            .child(bar);
+
+        match self.scroll.filter(|_| self.sticky) {
+            Some(scroll) => {
+                let shift = sticky_offset(measured.read(cx), PLACE, &scroll, 0.);
+                div()
+                    .relative()
+                    .w_full()
+                    .child(measure_in(&measured, PLACE, &scroll))
+                    .child(on_top(
+                        scroll.bounds(),
+                        div().relative().top(px(shift)).w_full().child(header),
+                    ))
+                    .into_any_element()
+            }
+            None => header.into_any_element(),
+        }
+    }
+}
