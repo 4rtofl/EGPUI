@@ -9,14 +9,21 @@
 //! - The tooltip's `backdrop-blur` is left out: its ground is the same translucent color without the blur.
 //! - `useDismissOutside` (a tap outside clears the selection) is a mouse press outside the chart.
 //! - `sm:` sizes are always used, as on a window wider than 640px.
+//! - `ring-1` is a 1px border on a box laid over the element (`ring`): GPUI paints a box shadow under the element
+//!   too, so a spread shadow would fill it.
+//! - Letter spacing (`tracking-*`) is drawn by `spaced`, which shapes each character and puts the spacing after it:
+//!   GPUI 0.2.2 has no letter spacing.
+//! - Text of different sizes on one baseline (`items-baseline`) is aligned at the top with the margins
+//!   `baseline_margins` gives: GPUI's text gives taffy no baseline.
 
 use std::{rc::Rc, sync::Arc, time::Instant};
 
 use gpui::{
-    AnyElement, App, BorderStyle, Bounds, BoxShadow, Corners, DispatchPhase, ElementId, Entity, FillOptions, FillRule,
-    FocusHandle, Font, FontFeatures, FontStyle, FontWeight, Hitbox, Hsla, IntoElement, KeyDownEvent, MouseDownEvent,
-    MouseMoveEvent, ParentElement, PathBuilder, PathStyle, Pixels, Point, RenderOnce, Rgba, SharedString, Styled,
-    TextRun, Window, canvas, div, point, prelude::*, px, quad, relative, rgb, size,
+    AnyElement, App, BorderStyle, Bounds, BoxShadow, Corners, DispatchPhase, Div, Element, ElementId, Entity,
+    FillOptions, FillRule, FocusHandle, Font, FontFeatures, FontStyle, FontWeight, GlobalElementId, Hitbox, Hsla,
+    InspectorElementId, IntoElement, KeyDownEvent, LayoutId, MouseDownEvent, MouseMoveEvent, ParentElement,
+    PathBuilder, PathStyle, Pixels, Point, RenderOnce, Rgba, SharedString, Styled, TextRun, Window, canvas, div, point,
+    prelude::*, px, quad, relative, rgb, size,
 };
 
 use crate::focus;
@@ -245,12 +252,19 @@ pub(crate) fn probe<S: 'static>(
     write: impl Fn(&mut S, Bounds<Pixels>) -> bool + 'static,
 ) -> impl IntoElement {
     canvas(
-        move |bounds, _, cx| {
-            state.update(cx, |state, cx| {
-                if write(state, bounds) {
+        move |bounds, window, cx| {
+            let changed = state.update(cx, |state, cx| {
+                let changed = write(state, bounds);
+                if changed {
                     cx.notify();
                 }
-            })
+                changed
+            });
+            // On the frame that creates `state`, GPUI has not yet tied it to the view, so the notify alone may not
+            // draw the view again: a chart with nothing else moving would stay unmeasured.
+            if changed {
+                window.request_animation_frame();
+            }
         },
         |_, _, _, _| {},
     )
@@ -675,6 +689,78 @@ pub(crate) fn trim(points: &[P], fraction: f32) -> Vec<P> {
     out
 }
 
+/// The lowest `y` that a box `width` × `height` with bottom corners of `radius` shows at `x`. CSS clips a box's
+/// content to its rounded corners (`overflow-hidden rounded-*`); GPUI 0.2.2 clips to the square box, so a chart
+/// drawn into those corners clips itself with this.
+pub(crate) fn rounded_bottom(x: f32, width: f32, height: f32, radius: f32) -> f32 {
+    let into = if x < radius {
+        radius - x
+    } else if x > width - radius {
+        x - (width - radius)
+    } else {
+        return height;
+    };
+    let into = into.min(radius);
+    height - radius + (radius * radius - into * into).max(0.).sqrt()
+}
+
+/// The area under `line` (from left to right) down to the bottom of a box `width` × `height` with bottom corners of
+/// `radius`, as a polygon that stays inside the corners.
+pub(crate) fn area_in_rounded_bottom(line: &[P], width: f32, height: f32, radius: f32) -> Vec<P> {
+    let (Some(first), Some(last)) = (line.first(), line.last()) else {
+        return Vec::new();
+    };
+    let bottom = |x: f32| rounded_bottom(x, width, height, radius);
+    let mut area: Vec<P> = line.iter().map(|&(x, y)| (x, y.min(bottom(x)))).collect();
+    // The bottom edge, right to left, a point every pixel so the corners stay round.
+    let mut x = last.0;
+    while x > first.0 {
+        area.push((x, bottom(x)));
+        x -= 1.;
+    }
+    area.push((first.0, bottom(first.0)));
+    area
+}
+
+/// The parts of `line` inside a box `width` × `height` with bottom corners of `radius`.
+pub(crate) fn line_in_rounded_bottom(line: &[P], width: f32, height: f32, radius: f32) -> Vec<Vec<P>> {
+    let inside = |p: P| p.1 <= rounded_bottom(p.0, width, height, radius);
+    // Where the segment from `a` (inside) to `b` (outside), or the other way round, crosses the corner.
+    let cross = |a: P, b: P| {
+        let (mut lo, mut hi) = (0., 1.);
+        for _ in 0..16 {
+            let mid = (lo + hi) / 2.;
+            let p = (motion::lerp(a.0, b.0, mid), motion::lerp(a.1, b.1, mid));
+            if inside(p) == inside(a) {
+                lo = mid;
+            } else {
+                hi = mid;
+            }
+        }
+        (motion::lerp(a.0, b.0, lo), motion::lerp(a.1, b.1, lo))
+    };
+    let mut parts: Vec<Vec<P>> = Vec::new();
+    let mut part: Vec<P> = Vec::new();
+    if line.first().is_some_and(|&p| inside(p)) {
+        part.push(line[0]);
+    }
+    for pair in line.windows(2) {
+        let (a, b) = (pair[0], pair[1]);
+        match (inside(a), inside(b)) {
+            (true, true) => part.push(b),
+            (false, true) => part.extend([cross(b, a), b]),
+            (true, false) => {
+                part.push(cross(a, b));
+                parts.push(std::mem::take(&mut part));
+            }
+            (false, false) => {}
+        }
+    }
+    parts.push(part);
+    parts.retain(|part| part.len() > 1);
+    parts
+}
+
 /* ---------------------------------- painting ------------------------------- */
 
 fn at(origin: Point<Pixels>, p: P) -> Point<Pixels> {
@@ -1065,6 +1151,113 @@ pub(crate) fn tabular<E: Styled>(mut element: E) -> E {
     element
 }
 
+/// Text of `size` px with `tracking` em after each character, as CSS's `letter-spacing` (`tracking-*`) puts it. The
+/// font, weight, features, line height and color come from the text style, as for plain text.
+pub(crate) fn spaced(text: &str, size: f32, tracking: f32) -> Div {
+    div().flex().flex_none().text_size(px(size)).child(Spaced {
+        text: text.to_string().into(),
+        tracking,
+    })
+}
+
+/// GPUI 0.2.2 has no letter spacing, so each character is shaped on its own and painted after the one before it,
+/// its advance plus the tracking along (kerning between them is lost). A `div` per character would not do: GPUI
+/// rounds the width of a text up to a whole pixel, which adds up to several pixels over a number.
+struct Spaced {
+    text: SharedString,
+    tracking: f32,
+}
+
+impl IntoElement for Spaced {
+    type Element = Self;
+
+    fn into_element(self) -> Self::Element {
+        self
+    }
+}
+
+impl Element for Spaced {
+    /// Each character's shaped line and its left edge.
+    type RequestLayoutState = Vec<(gpui::ShapedLine, Pixels)>;
+    type PrepaintState = ();
+
+    fn id(&self) -> Option<ElementId> {
+        None
+    }
+
+    fn source_location(&self) -> Option<&'static std::panic::Location<'static>> {
+        None
+    }
+
+    fn request_layout(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> (LayoutId, Self::RequestLayoutState) {
+        let style = window.text_style();
+        let font_size = style.font_size.to_pixels(window.rem_size());
+        let line_height = style.line_height_in_pixels(window.rem_size());
+        let mut left = px(0.);
+        let mut lines = Vec::new();
+        for c in self.text.chars() {
+            let text: SharedString = c.to_string().into();
+            let run = style.to_run(text.len());
+            let line = window.text_system().shape_line(text, font_size, &[run], None);
+            let advance = line.width;
+            lines.push((line, left));
+            left += advance + font_size * self.tracking;
+        }
+        let layout = gpui::Style {
+            size: size(left.into(), line_height.into()),
+            flex_shrink: 0.,
+            ..Default::default()
+        };
+        (window.request_layout(layout, [], cx), lines)
+    }
+
+    fn prepaint(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        _: Bounds<Pixels>,
+        _: &mut Self::RequestLayoutState,
+        _: &mut Window,
+        _: &mut App,
+    ) {
+    }
+
+    fn paint(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        bounds: Bounds<Pixels>,
+        lines: &mut Self::RequestLayoutState,
+        _: &mut (),
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        for (line, left) in lines.iter() {
+            let _ = line.paint(bounds.origin + point(*left, px(0.)), bounds.size.height, window, cx);
+        }
+    }
+}
+
+/// How far below the top of its line box a line of text has its baseline: half the line height plus 0.355 em, as
+/// Geist's ascent is 1.005 em and its descent 0.295 em (JetBrains Mono's, 1.02 and 0.3 em, put it 0.005 em lower).
+pub(crate) fn baseline(size: f32, line_height: f32) -> f32 {
+    line_height / 2. + 0.355 * size
+}
+
+/// The top margins that put the baselines of a row's items on one line, as CSS's `items-baseline` and text on one
+/// line do, given each item's [`baseline`]. GPUI's text gives taffy no baseline, so `items_baseline` lines the items'
+/// bottoms up instead: lay the row out with `items_start` and these margins.
+pub(crate) fn baseline_margins<const N: usize>(baselines: [f32; N]) -> [Pixels; N] {
+    let top = baselines.iter().copied().fold(0., f32::max);
+    baselines.map(|b| px(top - b))
+}
+
 /// Tailwind 4's `shadow-sm`.
 pub(crate) fn shadow_sm() -> Vec<BoxShadow> {
     vec![shadow(0., 1., 3., 0., black(0.1)), shadow(0., 1., 2., -1., black(0.1))]
@@ -1078,9 +1271,10 @@ pub(crate) fn shadow_lg() -> Vec<BoxShadow> {
     ]
 }
 
-/// `ring-1 ring-black/[0.07] dark:ring-white/[0.07]`, as a box shadow.
-pub(crate) fn ring(theme: &Theme) -> BoxShadow {
-    shadow(0., 0., 0., 1., ring_color(theme))
+/// `ring-1 ring-black/[0.07] dark:ring-white/[0.07]` around a box with corners of `radius`: a line, which leaves the
+/// box uncovered (a GPUI box shadow would also paint under it). Put it last in the box, which must be positioned.
+pub(crate) fn ring(theme: &Theme, radius: Pixels) -> Div {
+    focus::outline(radius, 1., 0., ring_color(theme))
 }
 
 pub(crate) fn ring_color(theme: &Theme) -> Hsla {
@@ -1228,6 +1422,11 @@ struct TooltipState {
     // Where the box was put on the last frame, to find its parent's place in the window from its own.
     offset: (f32, f32),
     host: Option<Point<Pixels>>,
+    shown: bool,
+    // Shown on the last frame with a size measured before its content came: put it again, without the spring, once
+    // its size is known (EasyUI measures the box before it paints it, so it shows up in its place).
+    fresh: bool,
+    measured: bool,
 }
 
 impl Tooltip {
@@ -1256,6 +1455,22 @@ impl RenderOnce for Tooltip {
             size: None,
             offset: (0., 0.),
             host: None,
+            shown: false,
+            fresh: false,
+            measured: false,
+        });
+        let shown = self.anchor.is_some();
+        let jump = state.update(cx, |state, _| {
+            if shown && !state.shown {
+                state.fresh = true;
+                state.measured = false;
+            }
+            state.shown = shown;
+            let jump = state.fresh && state.measured;
+            if jump || !shown {
+                state.fresh = false;
+            }
+            jump
         });
         let (w, h) = state.read(cx).size.unwrap_or((130., 60.));
         let host = state.read(cx).host;
@@ -1280,6 +1495,10 @@ impl RenderOnce for Tooltip {
             }
             (tx, ty)
         });
+        if jump {
+            follow(window, cx, key(&self.id, "x"), None, TOOLTIP_SPRING);
+            follow(window, cx, key(&self.id, "y"), None, TOOLTIP_SPRING);
+        }
         let x = follow(window, cx, key(&self.id, "x"), target.map(|t| t.0), TOOLTIP_SPRING);
         let y = follow(window, cx, key(&self.id, "y"), target.map(|t| t.1), TOOLTIP_SPRING);
         let opacity = motion::animate(
@@ -1296,8 +1515,6 @@ impl RenderOnce for Tooltip {
         } else {
             white(0.95)
         };
-        let mut shadows = shadow_lg();
-        shadows.insert(0, ring(&theme));
         let probe_state = state.clone();
         div()
             .absolute()
@@ -1310,7 +1527,7 @@ impl RenderOnce for Tooltip {
             .py_2()
             .text_size(px(12.))
             .line_height(relative(1.5))
-            .shadow(shadows)
+            .shadow(shadow_lg())
             .opacity(opacity)
             .child(probe(probe_state, |state, bounds| {
                 let size = (
@@ -1324,9 +1541,13 @@ impl RenderOnce for Tooltip {
                 let changed = state.size != Some(size) || state.host.is_none_or(|old| (old - host).magnitude() > 0.5);
                 state.size = Some(size);
                 state.host = Some(host);
-                changed
+                if state.fresh {
+                    state.measured = true;
+                }
+                changed || state.fresh
             }))
             .children(self.children)
+            .child(ring(&theme, theme.rounded_xl()))
     }
 }
 
@@ -1811,7 +2032,45 @@ pub(crate) fn build_frame(
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn baseline_margins_put_the_baselines_on_one_line() {
+        // `text-[22px]` and `text-[13px]` with `line-height: 1.5`: EasyUI's Funnel Chart draws the smaller text's
+        // content box 9px lower (measured on easyui.site: 79.8 and 88.8, the ascents 22.11 and 13.07 apart). Their
+        // line boxes, 2.2 and 1.3 above the content boxes, are 9.945 apart.
+        let [big, small] = baseline_margins([baseline(22., 33.), baseline(13., 19.5)]);
+        assert_eq!(big, px(0.));
+        assert!((f32::from(small) - 9.945).abs() < 0.01);
+    }
+
     use super::*;
+
+    #[test]
+    fn rounded_bottom_follows_the_corners() {
+        // A box 200 × 52 with corners of 25.2: square above the corners, round inside them.
+        assert_eq!(rounded_bottom(100., 200., 52., 25.2), 52.);
+        assert!((rounded_bottom(0., 200., 52., 25.2) - (52. - 25.2)).abs() < 0.05);
+        assert!((rounded_bottom(200., 200., 52., 25.2) - (52. - 25.2)).abs() < 0.05);
+        // 2.9px in from the edge the corner is 25.2 − √(25.2² − 22.3²) = 13.5 above the bottom.
+        assert!((rounded_bottom(2.9, 200., 52., 25.2) - (52. - 13.46)).abs() < 0.01);
+    }
+
+    #[test]
+    fn a_line_is_cut_where_it_leaves_the_corners() {
+        // A level line 5px above the bottom: inside only between the corners' ends at that height.
+        let line = [(0., 47.), (100., 47.), (200., 47.)];
+        let parts = line_in_rounded_bottom(&line, 200., 52., 25.2);
+        assert_eq!(parts.len(), 1);
+        let (start, end) = (parts[0][0], *parts[0].last().unwrap());
+        // 25.2 − √(25.2² − 20.2²) = 10.13 in from each edge.
+        assert!((start.0 - 10.13).abs() < 0.05, "{start:?}");
+        assert!((end.0 - 189.87).abs() < 0.05, "{end:?}");
+        // A line above the corners is left whole.
+        assert_eq!(
+            line_in_rounded_bottom(&[(0., 10.), (200., 10.)], 200., 52., 25.2),
+            vec![vec![(0., 10.), (200., 10.)]]
+        );
+    }
 
     #[test]
     fn numbers_read_as_intl_writes_them() {

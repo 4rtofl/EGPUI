@@ -15,7 +15,9 @@
 //! - There is no `locale`: prices, volumes and dates are written as `en-US` writes them.
 //! - A time that is a string is read when it is `YYYY-MM-DD` or an ISO 8601 date and time; `Date.parse` reads more.
 //! - The sizes are those from the `sm:` breakpoint up (`px-5`, the 28px price, the volume in the readout).
-//! - Letter spacing (`tracking-*`) is left out: GPUI 0.2.2 has no letter spacing.
+//! - The letter spacing of the price (`-0.03em`), the ticker mark (`0.04em`) and the exchange (`0.08em`): GPUI 0.2.2 has no letter spacing, so each character is laid out on its own with a margin after it.
+//!   The symbol's `-0.01em` (0.13px a character) is left out. The price and its change are put on one baseline with
+//!   top margins: GPUI's text gives taffy no baseline.
 //! - The glyphs (reset, chart, alert, refresh) are drawn on `canvas` with square line ends: GPUI 0.2.2 does not
 //!   expose the line caps. The range buttons' inset ring is a border drawn over the button.
 //! - The row of range buttons does not scroll sideways.
@@ -47,6 +49,8 @@ use crate::motion::{self, Easing};
 use crate::theme::{ActiveTheme, shadow};
 
 const TIME_AXIS_H: f32 = 26.;
+/// The letter spacing of easyui.site's page (`--tracking-body`: -0.011em of 16px), which its canvases take.
+const PAGE_TRACKING: f32 = 0.176;
 const TOOLTIP_W: f32 = 196.;
 const TOOLTIP_H: f32 = 172.;
 const LOADING_BARS: [f32; 20] = [
@@ -665,12 +669,20 @@ impl RenderOnce for CandlestickChart {
                 let marks = scale::price_marks(&prices, 10f64.powi(precision as i32));
                 let labels: Vec<String> = marks.iter().map(|m| price(*m)).collect();
                 let last_text = price(last.close);
-                let widest = labels
-                    .iter()
-                    .chain(std::iter::once(&last_text))
-                    .map(|text| chart::text_width(window, text, &axis_style))
+                // `optimalWidth` measures the first and the last mark, the last value's label and the crosshair's
+                // labels at the top and the bottom of the pane. easyui.site's canvas takes the page's letter spacing
+                // (`--tracking-body`, -0.011em of 16px), which Chrome takes off twice for each character it measures.
+                let edges = [prices.price(1.), prices.price(ph - 2.)].map(|p| price(p));
+                let widest = [labels.first(), labels.last(), Some(&last_text)]
+                    .into_iter()
+                    .flatten()
+                    .chain(edges.iter())
+                    .map(|text| {
+                        let key = scale::width_key(text);
+                        chart::text_width(window, &key, &axis_style) - 2. * PAGE_TRACKING * key.chars().count() as f32
+                    })
                     .fold(0., f32::max);
-                let needed = (widest + 25.5).ceil();
+                let needed = scale::price_axis_width(widest, 10.);
                 layout = Some((first, last_i, prices, marks, labels, last_text));
                 if needed == axis_w {
                     break;
@@ -841,7 +853,9 @@ impl RenderOnce for CandlestickChart {
             .collect::<String>()
             .to_uppercase();
         let ticker = if ticker.is_empty() { "—".to_string() } else { ticker };
-        let ring = |color: Hsla| vec![shadow(0., 0., 0., 1., color)];
+        let price_margins = chart::baseline_margins([chart::baseline(28., 28.), chart::baseline(11.5, 17.25)]);
+        // `ring-1` as a line around the box: a GPUI box shadow would also paint under it.
+        let ring = |radius: Pixels, color: Hsla| focus::outline(radius, 1., 0., color);
         let timeframe = state.read(cx).timeframe.clone();
         let reset_hover = state.read(cx).reset_hover;
         // `focus-visible:ring-2 focus-visible:ring-[var(--cc-border-strong)]`
@@ -881,7 +895,7 @@ impl RenderOnce for CandlestickChart {
                 .px_2()
                 .text_size(px(10.5))
                 .font_weight(FontWeight::MEDIUM)
-                .bg(pal.raised.opacity(pal.raised.a * t))
+                .bg(pal.raised.opacity(t))
                 .text_color(motion::mix_css(pal.muted, pal.text, t))
                 .hover(move |style| style.bg(hover_ground))
                 .child(
@@ -890,7 +904,7 @@ impl RenderOnce for CandlestickChart {
                         .inset_0()
                         .rounded(theme.rounded_md())
                         .border_1()
-                        .border_color(pal.border.opacity(pal.border.a * t)),
+                        .border_color(pal.border.opacity(t)),
                 )
                 .child(frame.label.clone())
                 .children(chart::focus_outlines(
@@ -981,8 +995,10 @@ impl RenderOnce for CandlestickChart {
                             .text_size(px(10.))
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(pal.text)
-                            .shadow(ring(pal.border))
-                            .child(ticker),
+                            .relative()
+                            // `tracking-[0.04em]`
+                            .child(chart::spaced(&ticker, 10., 0.04))
+                            .child(ring(px(10.), pal.border)),
                     )
                     .child(
                         div()
@@ -1009,8 +1025,10 @@ impl RenderOnce for CandlestickChart {
                                             .text_size(px(8.5))
                                             .font_weight(FontWeight::MEDIUM)
                                             .text_color(pal.muted)
-                                            .shadow(ring(pal.border))
-                                            .child(self.exchange.to_uppercase())
+                                            .relative()
+                                            // `tracking-[0.08em]`
+                                            .child(chart::spaced(&self.exchange.to_uppercase(), 8.5, 0.08))
+                                            .child(ring(px(4.), pal.border))
                                     })),
                             )
                             .child(
@@ -1082,18 +1100,25 @@ impl RenderOnce for CandlestickChart {
                         div()
                             .flex()
                             .flex_wrap()
-                            .items_baseline()
+                            .items_start()
                             .gap_x_2()
                             .gap_y_1()
                             .child(
                                 tabular(div())
+                                    .mt(price_margins[0])
                                     .text_size(px(28.))
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .line_height(relative(1.))
-                                    .child(last_bar.map_or("—".to_string(), |bar| price(bar.close))),
+                                    // `tracking-[-0.03em]`
+                                    .child(chart::spaced(
+                                        &last_bar.map_or("—".to_string(), |bar| price(bar.close)),
+                                        28.,
+                                        -0.03,
+                                    )),
                             )
                             .child(
                                 tabular(div())
+                                    .mt(price_margins[1])
                                     .text_size(px(11.5))
                                     .font_weight(FontWeight::MEDIUM)
                                     .text_color(if change > 0. {
@@ -1534,8 +1559,9 @@ impl RenderOnce for CandlestickChart {
                         .justify_center()
                         .rounded_full()
                         .bg(pal.raised)
-                        .shadow(ring(pal.border))
-                        .child(glyph(glyph_kind, 20., pal.muted)),
+                        .relative()
+                        .child(glyph(glyph_kind, 20., pal.muted))
+                        .child(ring(px(18.), pal.border)),
                 )
                 .child(
                     div()
@@ -1605,11 +1631,11 @@ impl RenderOnce for CandlestickChart {
                     .text_size(px(10.5))
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(pal.text)
-                    // `ring-1`, which `focus-visible:ring-2` takes the place of.
-                    .when(!retry_visible, |el| el.shadow(ring(pal.border)))
                     .hover(move |style| style.bg(hover_ground))
                     .child(glyph(Glyph::Refresh, 14., pal.text))
                     .child("Try again")
+                    // `ring-1`, which `focus-visible:ring-2` takes the place of.
+                    .children((!retry_visible).then(|| ring(theme.rounded_md(), pal.border)))
                     .children(chart::focus_outlines(
                         retry_visible,
                         theme.rounded_md(),

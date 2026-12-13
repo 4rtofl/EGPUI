@@ -14,6 +14,9 @@
 //!   `tracking-[0.01em]` (0.15px) is left out.
 //! - The cross-fade between a value and its mask fades the opacity only: GPUI 0.2.2 has no `filter: blur`.
 //! - A card's `inset` top highlight is a 1px top border on the card's corners.
+//! - A card's `overflow-hidden` clips its content to its round corners. GPUI clips to a square, so the layer of the
+//!   white gradient over the card's color is rounded to the card's corners too.
+//! - The WISE and PayPal logos are upright: their text is italic, and there is no italic Geist in the assets.
 //! - `role`, `aria-*`, the live region and `className`/`style` are left out: GPUI 0.2.2 has no accessibility tree.
 //! - The eye button shrinks (`active:scale-[0.92]`) while the mouse presses it; Space held on it does not shrink it.
 //! - There is no `locale`: amounts are written as `en-US` writes them.
@@ -27,7 +30,7 @@ use gpui::{
     prelude::*, px, relative,
 };
 
-use crate::chart::{self, EASE_OUT, P, key, tabular};
+use crate::chart::{self, EASE_OUT, P, key, spaced, tabular};
 use crate::focus;
 use crate::motion::Spring;
 use crate::motion::{self, Easing, Transition, Tween};
@@ -95,21 +98,6 @@ impl WalletAccount {
         self.amount_color = Some(color.into());
         self
     }
-}
-
-/// Text with `tracking` em after each character: GPUI 0.2.2 has no `letter-spacing`.
-fn spaced(text: &str, size: f32, tracking: f32) -> Div {
-    div()
-        .flex()
-        .flex_none()
-        .whitespace_nowrap()
-        .text_size(px(size))
-        .children(text.chars().map(|c| {
-            div()
-                .flex_none()
-                .mr(px(size * tracking))
-                .child(SharedString::from(c.to_string()))
-        }))
 }
 
 fn stripe_mark(scale: f32) -> AnyElement {
@@ -468,7 +456,8 @@ impl RenderOnce for WalletBalance {
                             shadow(0., -f, 0., 0., chart::black(0.04)),
                             shadow(0., 6. * f, 14. * f, 0., chart::black(0.1)),
                         ])
-                        .child(div().absolute().inset_0().bg(linear_gradient(
+                        // Rounded too: GPUI's overflow_hidden clips to the square box, so the corners would show.
+                        .child(div().absolute().inset_0().rounded(px(18. * f)).bg(linear_gradient(
                             180.,
                             linear_color_stop(chart::white(0.28), 0.),
                             linear_color_stop(chart::white(0.), 0.45),

@@ -6,7 +6,9 @@
 //!   each of its 32 points, and its `pathLength` entrance draws the first part of the line by length.
 //! - The split bar's `scaleY` grows the segment's height around its middle, and the source bars' `scaleX` sets their
 //!   width, so their round ends keep their shape.
-//! - The total's `tracking-[-0.04em]` is left out: GPUI 0.2.2 has no letter spacing.
+//! - The total's `tracking-[-0.04em]`: GPUI 0.2.2 has no letter spacing, so each character is laid out on its own with a margin after it.
+//! - The rows' ▲ and ▼ are drawn in the system UI font: Geist has neither, and the browser takes them from the system
+//!   font.
 //! - The sizes are those from the `sm:` breakpoint up (`p-6`, the 44px total, the 32px period buttons).
 //! - There is no `locale`: amounts are written as `en-US` writes them, with the symbol `en-US` gives the currency.
 //! - The trend is drawn from the second frame: its width is measured first.
@@ -557,7 +559,7 @@ impl RenderOnce for Earnings {
                             (cur_x, SPARK_H),
                             1.,
                             &[2., 3.],
-                            dash.opacity(dash.a * scrub_opacity),
+                            dash.opacity(scrub_opacity),
                         );
                         chart::circle(
                             window,
@@ -684,7 +686,8 @@ impl RenderOnce for Earnings {
                     .font_weight(FontWeight::SEMIBOLD)
                     .line_height(relative(1.))
                     .text_color(chart::pick(&theme, NEUTRAL_900, NEUTRAL_50))
-                    .child(readout_text),
+                    // `tracking-[-0.04em]`
+                    .child(chart::spaced(&readout_text, 44., -0.04)),
             )
             .child(
                 div()
@@ -915,7 +918,7 @@ impl RenderOnce for Earnings {
                 .rounded(theme.rounded_2xl())
                 .px_2p5()
                 .py_2()
-                .bg(on_ground.opacity(on_ground.a * on_t))
+                .bg(on_ground.opacity(on_t))
                 .opacity(opacity)
                 .on_hover(move |hovered, _, cx| {
                     enter_state.update(cx, |s, cx| {
@@ -1031,9 +1034,16 @@ impl RenderOnce for Earnings {
                                     .text_size(px(11.5))
                                     .text_color(muted())
                                     .children(s.change.filter(|c| *c != 0.).map(|change| {
+                                        // Geist has no ▲ or ▼: the browser takes them from the system font.
                                         div()
+                                            .flex()
                                             .text_color(chart::hex(if up { EMERALD_500 } else { ROSE_500 }))
-                                            .child(format!("{} {}", if up { "▲" } else { "▼" }, pct_text(change.abs())))
+                                            .child(div().font_family(".SystemUIFont").child(if up {
+                                                "▲"
+                                            } else {
+                                                "▼"
+                                            }))
+                                            .child(format!(" {}", pct_text(change.abs())))
                                     }))
                                     .child(pct_text(share)),
                             ),

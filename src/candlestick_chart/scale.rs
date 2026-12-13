@@ -374,6 +374,27 @@ pub(super) fn column_width(spacing: f32, dpr: f32) -> f32 {
     ((spacing * dpr).round() - gap).max(1.)
 }
 
+/// lightweight-charts' `TextWidthCache` measures a label with the digits 2 to 9 made 0, so that labels of one shape
+/// share a width.
+pub fn width_key(label: &str) -> String {
+    label
+        .chars()
+        .map(|c| if ('2'..='9').contains(&c) { '0' } else { c })
+        .collect()
+}
+
+/// The price axis's width for its widest label (`widest`, 0 for none), as lightweight-charts'
+/// `PriceAxisWidget.optimalWidth` makes it at `font_size`: the border (1), the tick (5), the inner and outer paddings
+/// (`font_size / 12` of the tick each) and 5, rounded up, and up again to an even width.
+pub fn price_axis_width(widest: f32, font_size: f32) -> f32 {
+    const BORDER: f32 = 1.;
+    const TICK: f32 = 5.;
+    let padding = font_size / 12. * TICK;
+    let widest = if widest > 0. { widest } else { 34. };
+    let width = (BORDER + TICK + 2. * padding + 5. + widest).ceil();
+    width + width % 2.
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -447,5 +468,14 @@ mod tests {
         assert_eq!(candle_width(11., 2.), 16.);
         assert_eq!(candle_width(1.7, 2.), 2.);
         assert_eq!(column_width(11., 2.), 20.);
+    }
+
+    #[test]
+    fn the_price_axis_is_as_wide_as_on_easyui_site() {
+        assert_eq!(width_key("$184.72"), "$100.00");
+        // easyui.site measures "$100.00" at 36.296 and lays the axis out 56 wide.
+        assert_eq!(price_axis_width(36.296, 10.), 56.);
+        assert_eq!(price_axis_width(38.76, 10.), 60.);
+        assert_eq!(price_axis_width(0., 10.), 54.);
     }
 }

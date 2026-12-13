@@ -100,9 +100,10 @@ fn toggle_chip(
         chip = chip
             .text_color(color(NEUTRAL_500))
             .hover(move |style| style.bg(hover_ground).text_color(hover_text));
-        // `ring-1`, which `focus-visible:ring-2` takes the place of.
+        // `ring-1`, which `focus-visible:ring-2` takes the place of: a line, as a GPUI box shadow would also paint
+        // under the chip.
         if !focus_visible {
-            chip = chip.shadow(vec![shadow(0., 0., 0., 1., ring)]);
+            chip = chip.child(outline(9999., 1., 0., ring));
         }
     }
     if focus_visible {

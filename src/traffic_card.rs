@@ -4,8 +4,9 @@
 //!
 //! - The SVG capsules are drawn on GPUI's `canvas`. Their entrance (`scaleY` from 0.9 at the bottom, and a fade) is
 //!   computed from the time the range was first shown, as React mounts the columns again for each range.
-//! - The title's `tracking-[-0.01em]` and the number's `tracking-[-0.04em]` are left out: GPUI 0.2.2 has no letter
-//!   spacing. The tooltip's `backdrop-blur` is left out too.
+//! - The number's `tracking-[-0.04em]`: GPUI 0.2.2 has no letter spacing, so each character is laid out on its own with a margin after it. The unit is put on the number's
+//!   baseline with a top margin: GPUI's text gives taffy no baseline. The title's `tracking-[-0.01em]` (0.14px a
+//!   character) and the tooltip's `backdrop-blur` are left out.
 //! - `aria-label`, the live region, the table for screen readers and `className` are left out: GPUI 0.2.2 has no
 //!   accessibility tree.
 //! - The card is drawn from its second frame, once the chart's width is known: React measures it before the first
@@ -501,20 +502,27 @@ impl RenderOnce for TrafficCard {
             )
             .children(switch);
 
+        let headline_margins = chart::baseline_margins([chart::baseline(40., 40.), chart::baseline(13., 19.5)]);
         let headline = div()
             .mt_4()
             .flex()
-            .items_baseline()
+            .items_start()
             .gap_2()
             .child(
-                tabular(div())
-                    .text_size(px(40.))
+                // `tracking-[-0.04em]`
+                tabular(chart::spaced(&(self.format)(shown), 40., -0.04))
+                    .mt(headline_margins[0])
                     .font_weight(FontWeight::SEMIBOLD)
                     .line_height(relative(1.))
-                    .text_color(chart::pick(&theme, NEUTRAL_900, NEUTRAL_50))
-                    .child((self.format)(shown)),
+                    .text_color(chart::pick(&theme, NEUTRAL_900, NEUTRAL_50)),
             )
-            .child(div().text_size(px(13.)).text_color(muted()).child(self.unit.clone()));
+            .child(
+                div()
+                    .mt(headline_margins[1])
+                    .text_size(px(13.))
+                    .text_color(muted())
+                    .child(self.unit.clone()),
+            );
 
         let chart = (n > 1 && measured).then(|| {
             let state = state.clone();
@@ -579,8 +587,6 @@ impl RenderOnce for TrafficCard {
             .border_color(ring_border)
             .opacity(ring_opacity);
 
-        let mut tip_shadow = shadow_lg();
-        tip_shadow.insert(0, ring(&theme));
         let tooltip = div()
             .absolute()
             .left(px(tip_x))
@@ -595,7 +601,7 @@ impl RenderOnce for TrafficCard {
             .px_2p5()
             .py_2()
             .text_size(px(11.))
-            .shadow(tip_shadow)
+            .shadow(shadow_lg())
             .opacity(tip_opacity)
             .children(active.and_then(|a| points.get(a)).map(|point| {
                 let a = active.unwrap_or(0);
@@ -642,7 +648,8 @@ impl RenderOnce for TrafficCard {
                             })
                         }),
                     ))
-            }));
+            }))
+            .child(ring(&theme, theme.rounded_xl()));
 
         let focus = state.read(cx).focus.clone();
         let focus_visible = n > 1 && focus::is_focus_visible(&focus, window, cx);
