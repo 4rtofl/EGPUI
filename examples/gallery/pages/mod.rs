@@ -10,6 +10,7 @@ use gpui::{AnyView, App, IntoElement, ParentElement, Styled, Window, div};
 mod animated_tabs;
 mod breadcrumb;
 mod button;
+mod hamburger_menu;
 
 /// A page: EasyUI's name of the component, its slug (easyui.site/components/<slug>), and how to build it.
 pub struct Page {
@@ -34,6 +35,11 @@ pub const PAGES: &[Page] = &[
         name: "Button",
         slug: "button",
         build: button::build,
+    },
+    Page {
+        name: "Hamburger Menu",
+        slug: "hamburger-menu",
+        build: hamburger_menu::build,
     },
 ];
 

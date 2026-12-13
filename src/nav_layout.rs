@@ -4,8 +4,11 @@
 
 use std::collections::HashMap;
 
+use std::f32::consts::PI;
+
 use gpui::{
-    App, Bounds, ElementId, Entity, FocusHandle, Hsla, IntoElement, Pixels, Styled, Window, canvas, point, px, size,
+    App, Bounds, ElementId, Entity, FocusHandle, Hsla, IntoElement, Path, PathBuilder, Pixels, Point, Styled, Window,
+    canvas, point, px, size,
 };
 
 use crate::motion::{self, Easing, Transition, Tween};
@@ -149,4 +152,24 @@ impl Hover {
             });
         }
     }
+}
+
+/// A capsule (an element with `rounded-full`) `length` long and `thickness` thick, centered on `center` and turned
+/// by `angle` radians: for an element that CSS rotates, which a GPUI div cannot be.
+pub(crate) fn capsule(center: Point<Pixels>, length: f32, thickness: f32, angle: f32) -> Option<Path<Pixels>> {
+    let radius = thickness / 2.;
+    let half = (length / 2. - radius).max(0.);
+    let (sin, cos) = angle.sin_cos();
+    let turned = |x: f32, y: f32| point(center.x + px(x * cos - y * sin), center.y + px(x * sin + y * cos));
+    const STEPS: usize = 10;
+    let mut points = Vec::with_capacity(2 * (STEPS + 1));
+    for (end, start) in [(half, -PI / 2.), (-half, PI / 2.)] {
+        for step in 0..=STEPS {
+            let a = start + PI * step as f32 / STEPS as f32;
+            points.push(turned(end + radius * a.cos(), radius * a.sin()));
+        }
+    }
+    let mut builder = PathBuilder::fill();
+    builder.add_polygon(&points, true);
+    builder.build().ok()
 }
