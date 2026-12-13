@@ -1,0 +1,83 @@
+# エージェントへの決まり（EGPUI）
+
+EGPUI で作業するエージェント（Claude Code・Codex など）が守ることです。`CLAUDE.md` は、このファイルを読み込むだけです。
+
+## 何を作るか
+
+[EasyUI](https://easyui.site) の部品を、GPUI 0.2.2（crates.io の `gpui`）で作り直します。元のソースは、EasyUI の commit `bffca39` を clone した `/Users/totosuki/Project/EGPUI-easyui-source` にあります。そこは読むだけにし、コマンドを実行しません。
+
+| 読むもの | 場所 |
+|---|---|
+| 部品のソース | `src/components/ui/<Name>.tsx`（部品ごとのファイルは `registry.json` の `files`） |
+| props・特徴・説明 | `src/components/registry/details/<slug>.ts` |
+| easyui.site の見本 | `src/components/registry/previews/items/<slug>.tsx` |
+| 共通の部品 | `src/lib/`（`chart-primitives.tsx`・`AccessibleDialog.tsx`・`dashboard-chart-utils.ts`・`motion-tokens.ts`） |
+| 色と角丸 | `src/styles/tokens.css` と `src/styles/index.css` の `@theme`（EGPUI の `Theme` に移してある） |
+
+元のコードの値（props と既定値・variant・size・状態・色・余白・角丸・影・アニメーションの spring と時間と遅延）を、そのまま写します。見た目は easyui.site の暗い表示（`.dark`）を正にし、明るい表示も `Theme::light()` で切り替わるようにします。
+
+## 置き場所と名前
+
+- 部品 1 つにモジュール 1 つ: `src/<slug を snake_case にした名前>.rs`（`smooth-accordion` なら `src/smooth_accordion.rs`）。1 ファイルに収まらなければ `src/<名前>/mod.rs` と下のファイルにします
+- `src/lib.rs` の部品の節に `pub mod <名前>;` を英字順の位置に足し、主な型を下の `pub use` の節に足します
+- 自分の群の部品だけが使う共通の部分（グラフの軸、ダイアログの土台など）は、群の中のモジュールに置きます（`src/chart.rs` など）。先に、既にある `motion`・`icon`・`theme`・`tailwind` で済まないかを見ます
+- gallery: `examples/gallery/pages/<名前>.rs` に `pub fn build(window: &mut Window, cx: &mut App) -> AnyView` を書き、`examples/gallery/pages/mod.rs` に `mod` の行と `PAGES` の項目を英字順の位置に足します。中身は easyui.site の見本（`previews/items/<slug>.tsx`）と同じにします
+- `cargo run --example gallery -- <slug>` で、その部品のページから開きます
+
+## API の形
+
+- `Name::new(id)` と、React の props を snake_case にした builder のメソッド。既定値は React の既定と同じにします
+- 選択肢（variant・tone・size）は `#[non_exhaustive]` の enum にします
+- コールバックは `on_<名前>(impl Fn(&<渡すもの>, &mut Window, &mut App) + 'static)` にします
+- children（ReactNode）は `impl IntoElement` で受け、`AnyElement` で持ちます
+- 親が持つ状態（開いているか、選んでいる値）は props で受けます。部品の中だけの状態（hover、閉じる途中）は、`window.use_keyed_state` に部品の id から作った key で持ちます。フォーカスや文字入力が要る部品は `Entity`（`Render`）にします
+- 色は `cx.theme()` から取ります。Tailwind の名前の付いた色（`rose-500`）は `egpui::tailwind::ROSE_500` です。`dark:` は `theme.is_dark()` で分けます。`bg-[var(--surface)]`・`bg-surface` は `theme.surface` です（EasyUI の `tailwind.config.js` は使われていないので、`bg-surface` などは easyui.site では色が付いていません。元の意図どおり Theme の色にします）
+- 角丸は `Theme` の `rounded*()` です。EasyUI では `rounded` 4px、`rounded-sm` 8.4px、`rounded-md` 11.2px、`rounded-lg` 14px、`rounded-xl` 19.6px、`rounded-2xl` 25.2px です（2026-12-13 に easyui.site で測った値。Tailwind の既定と違います）。`rounded-[10px]` などの値は、その px のままにします
+- 書体は `theme.font_sans`（Geist）と `theme.font_mono`（JetBrains Mono）です。gallery の一番外側で `font_sans` を指定してあります
+- アイコンは `Icon::new(IconName::…)` です。lucide-react の名前と `IconName` の対応は `src/icon_names.rs` の doc にあります（`Loader2` は `LoaderCircle`）。GPUI の svg は親の文字の色を使わないので、`.color()` を必ず指定します。`strokeWidth` は `.stroke_width()` です
+- アニメーションは `egpui::motion` です
+  - 状態が変わったら動く値（framer-motion の `animate`）: `motion::animate(window, cx, key, target, Spring::SNAPPY)`。`initial` があれば `motion::animate_from`
+  - `AnimatePresence`: `motion::presence`
+  - 繰り返す動き・最初に出るときだけの動き: GPUI の `with_animation(id, Spring::…​.animation() か Tween::new(…).animation(), |element, delta| …)`。`repeat: Infinity` は `.repeat()`
+  - `motion-tokens.ts` の名前は `Spring::GENTLE`・`Tween::EASE_SOFT` などです。transition の値（stiffness・damping・mass・duration・ease・delay）は元のままにします
+  - 値の補間は `motion::lerp`、色は `motion::mix` です
+
+## GPUI 0.2.2 に無いものと、代わりのやり方
+
+| CSS・ブラウザの機能 | 代わり |
+|---|---|
+| div の `transform`（translate・scale・rotate） | translate は `relative()`・`absolute()` の `left`・`top` か margin を動かす。scale は中心を保って幅・高さ（と文字の大きさ）を動かすか、opacity にする。rotate は `Icon::rotate`（svg だけ）か、`canvas` で回した点を描く |
+| `filter: blur`・`backdrop-filter` | 光りは `BoxShadow` の blur。すりガラスは半透明の背景 |
+| 3 色以上のグラデーション・radial | `gpui::linear_gradient` は 2 色なので、重ねた div か `canvas` で描く |
+| `<canvas>` の 2D・WebGL | `gpui::canvas` の paint で `window.paint_quad`・`window.paint_path`（`gpui::PathBuilder`）を使い、`window.request_animation_frame()` で毎フレーム描く |
+| `letter-spacing`・`mix-blend-mode`・`clip-path`・`mask` | 無い。近い見た目にする |
+| スクロール量・クリップボード | `ScrollHandle`・`cx.write_to_clipboard` |
+
+代えたところは、部品のモジュールの doc の最後に「EasyUI との違い」の節を作り、何を何で代えたかを箇条書きにします。
+
+## 文字入力
+
+文字入力の部品（`text_input` の `TextInput`）は、群 `inputs` のセッションが作ります。ほかの群は、文字入力の要る部品を受け持ちません。
+
+## 確かめる
+
+この Mac には Xcode が無いので、`--features gpui/runtime_shaders` を付けます（CI の macOS では付けずに通ります）。
+
+```sh
+cargo fmt --all
+cargo clippy --all-targets --locked --features gpui/runtime_shaders -- -D warnings
+cargo test --locked --features gpui/runtime_shaders
+cargo build --example gallery --features gpui/runtime_shaders
+```
+
+- 作った部品ごとに、`./target/debug/examples/gallery <slug>` を裏で 5 秒動かし、落ちずに動き続けることと、ログに panic が無いことを確かめます。画面は撮れません（このアカウントに画面を撮る権限がありません）
+- 元のコードから見た目や動きが読み取れないときは、Chrome（Claude in Chrome）で `https://easyui.site/components/<slug>` を開いて確かめてかまいません。開いたタブは閉じます
+- テストは、壊れても気付けない計算（座標・補間・並べ方）にだけ書きます
+
+## commit
+
+- 部品ごとに commit します。題は「<EasyUI の名前> を作る」のような「〜する」で終わる日本語の文、本文は 1〜2 行です。末尾に `Co-Authored-By: Claude …` の trailer を付けます
+- push しません。PR を作りません
+- ほかの群の部品のファイルを変えません。共通のファイル（`src/lib.rs`・`examples/gallery/pages/mod.rs`）には、自分の行を足すだけにします
+- 共通の部分（`motion`・`icon`・`icon_names`・`theme`・`tailwind`・`assets`・`button`・gallery の `main.rs`）を直したいときは、直さずに、群の報告に書きます。統合する側が直します
+- 群の報告は `docs/porting/<群の名前>.md` に書いて commit します。部品ごとに、作った型の名前と、「EasyUI との違い」を書きます

@@ -3,7 +3,7 @@
 
 use std::sync::LazyLock;
 
-use gpui::{App, Global, Hsla, Pixels, px, rgb};
+use gpui::{App, BoxShadow, Global, Hsla, Pixels, SharedString, point, px, rgb};
 
 /// Whether a [`Theme`] is light or dark, for the few colors EasyUI picks with Tailwind's `dark:` variant.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -48,8 +48,26 @@ pub struct Theme {
     pub accent: Hsla,
     /// `--accent-subtle`
     pub accent_subtle: Hsla,
+    /// `--accent-glow`
+    pub accent_glow: Hsla,
     /// `--accent-ring`: the outline of what has the keyboard's focus.
     pub accent_ring: Hsla,
+    /// `--indicator-active`: the blue of an active indicator.
+    pub indicator_active: Hsla,
+    /// `--destructive`
+    pub destructive: Hsla,
+    /// `--chart-1` to `--chart-5`.
+    pub chart: [Hsla; 5],
+    /// `--shadow-subtle`
+    pub shadow_subtle: Vec<BoxShadow>,
+    /// `--shadow-elevated`
+    pub shadow_elevated: Vec<BoxShadow>,
+    /// `--shadow-glow`
+    pub shadow_glow: Vec<BoxShadow>,
+    /// `--font-sans`: Geist, which [`crate::init`] adds to the app.
+    pub font_sans: SharedString,
+    /// `--font-mono`: JetBrains Mono, which [`crate::init`] adds to the app.
+    pub font_mono: SharedString,
     /// `--radius`: the radius Tailwind's `rounded-*` are sized from (see [`Theme::rounded_lg`]).
     pub radius: Pixels,
 }
@@ -75,7 +93,22 @@ impl Theme {
             text_disabled: hex(0x6f6f75),
             accent: hex(0xf2f2f3),
             accent_subtle: hex(0xf2f2f3).alpha(0.06),
+            accent_glow: hex(0xf2f2f3).alpha(0.08),
             accent_ring: hex(0xf2f2f3).alpha(0.2),
+            indicator_active: hex(0x3b82f6),
+            destructive: hex(0xdc2626),
+            chart: CHART.map(hex),
+            shadow_subtle: vec![
+                shadow(0., 1., 2., 0., hex(0x000000).alpha(0.18)),
+                shadow(0., 0., 0., 1., hex(0xf2f2f3).alpha(0.02)),
+            ],
+            shadow_elevated: vec![
+                shadow(0., 10., 25., -8., hex(0x000000).alpha(0.22)),
+                shadow(0., 0., 0., 1., hex(0xf2f2f3).alpha(0.04)),
+            ],
+            shadow_glow: vec![shadow(0., 0., 15., -3., hex(0xf2f2f3).alpha(0.08))],
+            font_sans: FONT_SANS.into(),
+            font_mono: FONT_MONO.into(),
             radius: RADIUS,
         }
     }
@@ -98,7 +131,22 @@ impl Theme {
             text_disabled: hex(0xa1a1aa),
             accent: hex(0x0a0a0a),
             accent_subtle: hex(0x0a0a0a).alpha(0.05),
+            accent_glow: hex(0x0a0a0a).alpha(0.06),
             accent_ring: hex(0x0a0a0a).alpha(0.15),
+            indicator_active: hex(0x3b82f6),
+            destructive: hex(0xdc2626),
+            chart: CHART.map(hex),
+            shadow_subtle: vec![
+                shadow(0., 1., 2., 0., hex(0x0f0f14).alpha(0.06)),
+                shadow(0., 0., 0., 1., hex(0x0f0f14).alpha(0.04)),
+            ],
+            shadow_elevated: vec![
+                shadow(0., 10., 25., -8., hex(0x0f0f14).alpha(0.12)),
+                shadow(0., 0., 0., 1., hex(0x0f0f14).alpha(0.05)),
+            ],
+            shadow_glow: vec![shadow(0., 0., 15., -3., hex(0x0f0f14).alpha(0.08))],
+            font_sans: FONT_SANS.into(),
+            font_mono: FONT_MONO.into(),
             radius: RADIUS,
         }
     }
@@ -106,6 +154,11 @@ impl Theme {
     /// Whether this is a dark theme.
     pub fn is_dark(&self) -> bool {
         self.appearance == Appearance::Dark
+    }
+
+    /// Tailwind's `rounded` (4px; not sized from [`Theme::radius`]).
+    pub fn rounded(&self) -> Pixels {
+        px(4.)
     }
 
     /// Tailwind's `rounded-sm`.
@@ -137,6 +190,21 @@ impl Theme {
 // EasyUI's `@theme` sizes `rounded-*` from `--radius`, which is `--radius-lg` (14px), not from Tailwind's own scale:
 // `rounded-md` is 11.2px there, where Tailwind's is 6px.
 const RADIUS: Pixels = px(14.);
+
+const CHART: [u32; 5] = [0x3b82f6, 0x8b5cf6, 0x10b981, 0xf59e0b, 0xef4444];
+
+const FONT_SANS: &str = "Geist";
+const FONT_MONO: &str = "JetBrains Mono";
+
+/// A CSS `box-shadow` layer: `x y blur spread color`.
+pub fn shadow(x: f32, y: f32, blur: f32, spread: f32, color: Hsla) -> BoxShadow {
+    BoxShadow {
+        color,
+        offset: point(px(x), px(y)),
+        blur_radius: px(blur),
+        spread_radius: px(spread),
+    }
+}
 
 fn hex(color: u32) -> Hsla {
     rgb(color).into()

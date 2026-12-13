@@ -1,5 +1,17 @@
 //! [EasyUI](https://easyui.site)'s components, rebuilt for [GPUI](https://www.gpui.rs/).
 //!
+//! Each EasyUI component is a module named after it (`button` for Button, `smooth_accordion` for Smooth
+//! Accordion), and its main type is also at the crate's root.
+//!
+//! Before opening a window, call [`init`] (EasyUI's fonts), and give GPUI [`Assets`] (Lucide's icons):
+//!
+//! ```no_run
+//! gpui::Application::new().with_assets(egpui::Assets).run(|cx: &mut gpui::App| {
+//!     egpui::init(cx);
+//!     // open the window
+//! });
+//! ```
+//!
 //! The components read their colors from the [`Theme`] set as GPUI's global, and fall back to EasyUI's dark palette
 //! when none is set. To use the light palette, or colors of your own:
 //!
@@ -10,9 +22,17 @@
 //! ```
 #![warn(missing_docs)]
 
-mod button;
+mod assets;
+pub mod icon;
+mod icon_names;
+pub mod motion;
 pub mod tailwind;
 pub mod theme;
 
-pub use button::{Button, ButtonSize, ButtonVariant};
+pub mod button;
+
+pub use assets::{Assets, init};
+pub use icon::{Icon, IconName};
 pub use theme::{ActiveTheme, Appearance, Theme};
+
+pub use button::{Button, ButtonSize, ButtonVariant};

@@ -1,0 +1,435 @@
+//! framer-motion's transitions for GPUI: springs and tweens, EasyUI's motion tokens (`src/lib/motion-tokens.ts`), and
+//! values that move to a new target when a component's state changes.
+//!
+//! - [`animate`] is framer-motion's `animate` prop: give it the value a state wants, and it returns the value to draw
+//!   this frame, moving there with a transition and drawing frames until it arrives.
+//! - [`presence`] is `AnimatePresence`: it keeps an element drawn while it leaves.
+//! - Looping and mount-only animations need no state: use GPUI's `with_animation` with [`Spring::animation`] or
+//!   [`Tween::animation`] (and `.repeat()` for `repeat: Infinity`).
+
+use std::time::{Duration, Instant};
+
+use gpui::{Animation, App, ElementId, Hsla, Rgba, Window};
+
+/// A damped spring, as framer-motion's `type: "spring"` with `stiffness`, `damping` and `mass`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Spring {
+    /// `stiffness`
+    pub stiffness: f32,
+    /// `damping`
+    pub damping: f32,
+    /// `mass`
+    pub mass: f32,
+}
+
+impl Spring {
+    /// framer-motion's spring when a transition names none of the three.
+    pub const DEFAULT: Self = Self::new(100., 10., 1.);
+    /// `springGentle`: tabs, the smooth accordion, dialog fades.
+    pub const GENTLE: Self = Self::new(170., 26., 0.9);
+    /// `springSmooth`: cards.
+    pub const SMOOTH: Self = Self::new(200., 28., 0.85);
+    /// `springSnappy`: buttons, hover indicators, dock icons.
+    pub const SNAPPY: Self = Self::new(380., 30., 0.5);
+    /// `springMorph`: shared layouts (dialogs, the expanding search, tab backgrounds).
+    pub const MORPH: Self = Self::new(220., 32., 1.0);
+    /// `springResponsive`: magnetic pulls, stacked toasts.
+    pub const RESPONSIVE: Self = Self::new(320., 24., 0.7);
+    /// `springSoft`: following the pointer.
+    pub const SOFT: Self = Self::new(150., 22., 0.9);
+
+    /// A spring of these parameters.
+    pub const fn new(stiffness: f32, damping: f32, mass: f32) -> Self {
+        Self {
+            stiffness,
+            damping,
+            mass,
+        }
+    }
+
+    /// The position and the velocity `t` seconds after leaving `from` for `to` at `velocity` (units a second).
+    pub fn at(&self, from: f32, to: f32, velocity: f32, t: f32) -> (f32, f32) {
+        let omega = (self.stiffness / self.mass).sqrt();
+        let zeta = self.damping / (2. * (self.stiffness * self.mass).sqrt());
+        let d0 = from - to;
+        if zeta < 1. - 1e-4 {
+            let omega_d = omega * (1. - zeta * zeta).sqrt();
+            let a = d0;
+            let b = (velocity + zeta * omega * d0) / omega_d;
+            let envelope = (-zeta * omega * t).exp();
+            let (sin, cos) = (omega_d * t).sin_cos();
+            let offset = envelope * (a * cos + b * sin);
+            let v = envelope * (-zeta * omega * (a * cos + b * sin) + omega_d * (b * cos - a * sin));
+            (to + offset, v)
+        } else if zeta <= 1. + 1e-4 {
+            let envelope = (-omega * t).exp();
+            let b = velocity + omega * d0;
+            (to + envelope * (d0 + b * t), envelope * (b - omega * (d0 + b * t)))
+        } else {
+            let s = (zeta * zeta - 1.).sqrt();
+            let r1 = -omega * (zeta - s);
+            let r2 = -omega * (zeta + s);
+            let a = (velocity - r2 * d0) / (r1 - r2);
+            let b = d0 - a;
+            let (e1, e2) = ((r1 * t).exp(), (r2 * t).exp());
+            (to + a * e1 + b * e2, a * r1 * e1 + b * r2 * e2)
+        }
+    }
+
+    /// Whether a motion from `from` to `to` has come to rest at `value` and `velocity`, by framer-motion's
+    /// thresholds (finer for a move of less than 5 units, such as an opacity or a scale).
+    fn at_rest(from: f32, to: f32, value: f32, velocity: f32) -> bool {
+        let (rest_delta, rest_speed) = if (to - from).abs() < 5. {
+            (0.005, 0.01)
+        } else {
+            (0.5, 2.)
+        };
+        (value - to).abs() <= rest_delta && velocity.abs() <= rest_speed
+    }
+
+    /// How long a motion from 0 to 1 at rest takes to come to rest.
+    pub fn duration(&self) -> Duration {
+        let step = 1. / 240.;
+        let mut t = 0.;
+        while t < 10. {
+            let (x, v) = self.at(0., 1., 0., t);
+            if Self::at_rest(0., 1., x, v) {
+                break;
+            }
+            t += step;
+        }
+        Duration::from_secs_f32(t)
+    }
+
+    /// A one-shot GPUI animation that follows this spring from 0 to 1 (its delta can pass 1 where the spring
+    /// overshoots).
+    pub fn animation(self) -> Animation {
+        let duration = self.duration();
+        let seconds = duration.as_secs_f32();
+        Animation::new(duration).with_easing(move |delta| self.at(0., 1., 0., delta * seconds).0)
+    }
+}
+
+/// An easing curve of a tween: framer-motion's named easings, or a cubic Bézier.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Easing {
+    /// `"linear"`
+    Linear,
+    /// `[x1, y1, x2, y2]`, as CSS's `cubic-bezier()`.
+    CubicBezier(f32, f32, f32, f32),
+    /// `"circIn"`
+    CircIn,
+    /// `"circOut"`
+    CircOut,
+    /// `"circInOut"`
+    CircInOut,
+    /// `"backIn"`
+    BackIn,
+    /// `"backOut"`
+    BackOut,
+    /// `"backInOut"`
+    BackInOut,
+    /// `"anticipate"`
+    Anticipate,
+}
+
+impl Easing {
+    /// `"easeIn"`
+    pub const EASE_IN: Self = Self::CubicBezier(0.42, 0., 1., 1.);
+    /// `"easeOut"`
+    pub const EASE_OUT: Self = Self::CubicBezier(0., 0., 0.58, 1.);
+    /// `"easeInOut"`
+    pub const EASE_IN_OUT: Self = Self::CubicBezier(0.42, 0., 0.58, 1.);
+
+    /// The eased progress at `t` (0 to 1).
+    pub fn apply(self, t: f32) -> f32 {
+        let t = t.clamp(0., 1.);
+        // framer-motion builds these from `backOut` and `circIn` by reversing (1 - f(1 - t)) and mirroring them.
+        let back_out = |t: f32| cubic_bezier(0.33, 1.53, 0.69, 0.99, t);
+        let back_in = |t: f32| 1. - back_out(1. - t);
+        let circ_in = |t: f32| 1. - (1. - t * t).max(0.).sqrt();
+        let mirror = |f: &dyn Fn(f32) -> f32, t: f32| {
+            if t <= 0.5 {
+                f(2. * t) / 2.
+            } else {
+                (2. - f(2. * (1. - t))) / 2.
+            }
+        };
+        match self {
+            Easing::Linear => t,
+            Easing::CubicBezier(x1, y1, x2, y2) => cubic_bezier(x1, y1, x2, y2, t),
+            Easing::CircIn => circ_in(t),
+            Easing::CircOut => 1. - circ_in(1. - t),
+            Easing::CircInOut => mirror(&circ_in, t),
+            Easing::BackIn => back_in(t),
+            Easing::BackOut => back_out(t),
+            Easing::BackInOut => mirror(&back_in, t),
+            Easing::Anticipate => {
+                let t2 = t * 2.;
+                if t2 < 1. {
+                    0.5 * back_in(t2)
+                } else {
+                    0.5 * (2. - 2f32.powf(-10. * (t2 - 1.)))
+                }
+            }
+        }
+    }
+}
+
+fn cubic_bezier(x1: f32, y1: f32, x2: f32, y2: f32, x: f32) -> f32 {
+    if x <= 0. || x >= 1. {
+        return x;
+    }
+    let curve = |a: f32, b: f32, t: f32| 3. * a * t * (1. - t).powi(2) + 3. * b * t * t * (1. - t) + t.powi(3);
+    let slope =
+        |a: f32, b: f32, t: f32| 3. * a * (1. - t).powi(2) + 6. * (b - a) * t * (1. - t) + 3. * (1. - b) * t * t;
+    let mut t = x;
+    for _ in 0..8 {
+        let d = slope(x1, x2, t);
+        if d.abs() < 1e-6 {
+            break;
+        }
+        t -= (curve(x1, x2, t) - x) / d;
+    }
+    if !(0. ..=1.).contains(&t) || (curve(x1, x2, t) - x).abs() > 1e-4 {
+        let (mut lo, mut hi) = (0., 1.);
+        t = x;
+        for _ in 0..32 {
+            if curve(x1, x2, t) < x {
+                lo = t;
+            } else {
+                hi = t;
+            }
+            t = (lo + hi) / 2.;
+        }
+    }
+    curve(y1, y2, t)
+}
+
+/// A tween: `duration` seconds along an [`Easing`].
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Tween {
+    /// Seconds.
+    pub duration: f32,
+    /// The curve.
+    pub easing: Easing,
+}
+
+impl Tween {
+    /// `easeSoft`: colors and opacities.
+    pub const EASE_SOFT: Self = Self::new(0.32, Easing::CubicBezier(0.22, 1., 0.36, 1.));
+    /// `easeFast`: fast property changes.
+    pub const EASE_FAST: Self = Self::new(0.2, Easing::CubicBezier(0.2, 0., 0., 1.));
+
+    /// A tween of `duration` seconds.
+    pub const fn new(duration: f32, easing: Easing) -> Self {
+        Self { duration, easing }
+    }
+
+    /// A one-shot GPUI animation along this tween.
+    pub fn animation(self) -> Animation {
+        Animation::new(Duration::from_secs_f32(self.duration)).with_easing(move |delta| self.easing.apply(delta))
+    }
+}
+
+/// How a value moves to a new target: a spring or a tween, after an optional delay.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Transition {
+    /// The motion.
+    pub kind: TransitionKind,
+    /// Seconds to wait before moving (framer-motion's `delay`).
+    pub delay: f32,
+}
+
+/// The motion of a [`Transition`].
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum TransitionKind {
+    /// A spring.
+    Spring(Spring),
+    /// A tween.
+    Tween(Tween),
+}
+
+impl Transition {
+    /// Waits `seconds` before moving.
+    pub fn delay(mut self, seconds: f32) -> Self {
+        self.delay = seconds;
+        self
+    }
+}
+
+impl From<Spring> for Transition {
+    fn from(spring: Spring) -> Self {
+        Self {
+            kind: TransitionKind::Spring(spring),
+            delay: 0.,
+        }
+    }
+}
+
+impl From<Tween> for Transition {
+    fn from(tween: Tween) -> Self {
+        Self {
+            kind: TransitionKind::Tween(tween),
+            delay: 0.,
+        }
+    }
+}
+
+struct Motion {
+    from: f32,
+    velocity: f32,
+    to: f32,
+    started: Instant,
+    transition: Transition,
+}
+
+impl Motion {
+    /// The value and the velocity at `now`, and whether the motion has ended.
+    fn sample(&self, now: Instant) -> (f32, f32, bool) {
+        if self.from == self.to && self.velocity == 0. {
+            return (self.to, 0., true);
+        }
+        let t = now.saturating_duration_since(self.started).as_secs_f32() - self.transition.delay;
+        if t <= 0. {
+            return (self.from, 0., false);
+        }
+        match self.transition.kind {
+            TransitionKind::Spring(spring) => {
+                let (value, velocity) = spring.at(self.from, self.to, self.velocity, t);
+                if Spring::at_rest(self.from, self.to, value, velocity) {
+                    (self.to, 0., true)
+                } else {
+                    (value, velocity, false)
+                }
+            }
+            TransitionKind::Tween(tween) => {
+                let progress = if tween.duration > 0. { t / tween.duration } else { 1. };
+                if progress >= 1. {
+                    return (self.to, 0., true);
+                }
+                let value = |p: f32| self.from + (self.to - self.from) * tween.easing.apply(p);
+                let h = 0.001;
+                let velocity = (value(progress + h) - value(progress)) / (h * tween.duration);
+                (value(progress), velocity, false)
+            }
+        }
+    }
+}
+
+/// framer-motion's `animate`: the value to draw now for `target`. The first frame `key` is drawn, it is `target`;
+/// when a later frame asks for another target, it moves there with `transition` (a spring keeps its velocity) and
+/// draws frames until it arrives.
+///
+/// `key` names the value among the others drawn in the same view: give each value its own.
+pub fn animate(
+    window: &mut Window,
+    cx: &mut App,
+    key: impl Into<ElementId>,
+    target: f32,
+    transition: impl Into<Transition>,
+) -> f32 {
+    animate_from(window, cx, key, target, target, transition)
+}
+
+/// [`animate`] with framer-motion's `initial`: the first frame `key` is drawn, it starts at `initial` and moves to
+/// `target`.
+pub fn animate_from(
+    window: &mut Window,
+    cx: &mut App,
+    key: impl Into<ElementId>,
+    initial: f32,
+    target: f32,
+    transition: impl Into<Transition>,
+) -> f32 {
+    let transition = transition.into();
+    let now = Instant::now();
+    let state = window.use_keyed_state(key, cx, |_, _| Motion {
+        from: initial,
+        velocity: 0.,
+        to: target,
+        started: now,
+        transition,
+    });
+    let (value, done) = state.update(cx, |motion, _| {
+        if motion.to != target || motion.transition != transition {
+            let (value, velocity, _) = motion.sample(now);
+            *motion = Motion {
+                from: value,
+                velocity,
+                to: target,
+                started: now,
+                transition,
+            };
+        }
+        let (value, _, done) = motion.sample(now);
+        (value, done)
+    });
+    if !done {
+        window.request_animation_frame();
+    }
+    value
+}
+
+/// framer-motion's `AnimatePresence`: while `shown`, or while leaving after `shown` turned false, the progress from 0
+/// (hidden) to 1 (shown); `None` once it has left. The first frame it is shown, it enters from 0.
+pub fn presence(
+    window: &mut Window,
+    cx: &mut App,
+    key: impl Into<ElementId>,
+    shown: bool,
+    transition: impl Into<Transition>,
+) -> Option<f32> {
+    let target = if shown { 1. } else { 0. };
+    let value = animate_from(window, cx, key, 0., target, transition);
+    (shown || value != 0.).then_some(value)
+}
+
+/// `a` at `t` = 0 and `b` at `t` = 1, in between on the line between them (and past them when `t` overshoots).
+pub fn lerp(a: f32, b: f32, t: f32) -> f32 {
+    a + (b - a) * t
+}
+
+/// Two colors mixed as framer-motion mixes them: each channel in linear light, then back.
+pub fn mix(a: impl Into<Hsla>, b: impl Into<Hsla>, t: f32) -> Hsla {
+    let (a, b): (Rgba, Rgba) = (a.into().into(), b.into().into());
+    let channel = |x: f32, y: f32| (x * x + (y * y - x * x) * t).max(0.).sqrt();
+    Rgba {
+        r: channel(a.r, b.r),
+        g: channel(a.g, b.g),
+        b: channel(a.b, b.b),
+        a: lerp(a.a, b.a, t),
+    }
+    .into()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // The springs are solved in closed form for three regimes; a sign wrong in one of them still type-checks.
+    #[test]
+    fn springs_start_where_asked_and_come_to_rest_at_the_target() {
+        for spring in [
+            Spring::DEFAULT,
+            Spring::SNAPPY,
+            Spring::new(100., 20., 1.),
+            Spring::new(100., 40., 1.),
+        ] {
+            let (x0, v0) = spring.at(0., 1., 3., 0.);
+            assert!(
+                (x0 - 0.).abs() < 1e-5 && (v0 - 3.).abs() < 1e-3,
+                "{spring:?}: {x0} {v0}"
+            );
+            let (x, v) = spring.at(0., 1., 3., 8.);
+            assert!((x - 1.).abs() < 1e-3 && v.abs() < 1e-2, "{spring:?}: {x} {v}");
+        }
+    }
+
+    #[test]
+    fn cubic_bezier_matches_css_at_its_middle() {
+        // CSS's `ease-in-out` is symmetric about (0.5, 0.5).
+        assert!((Easing::EASE_IN_OUT.apply(0.5) - 0.5).abs() < 1e-3);
+        assert!(Easing::EASE_OUT.apply(0.25) > 0.25);
+    }
+}

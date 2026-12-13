@@ -9,7 +9,7 @@ repository = "https://github.com/4rtofl/EGPUI"
 readme = "README.md"
 keywords = ["gpui", "ui", "components", "easyui"]
 categories = ["gui"]
-include = ["src/**", "examples/**", "README.md", "LICENSE", "LICENSE-EASYUI"]
+include = ["src/**", "assets/**", "examples/**", "README.md", "LICENSE", "LICENSE-*"]
 
 [dependencies]
 # crates.io accepts only dependencies that are on crates.io, so gpui is its release there, not Zed's git.
