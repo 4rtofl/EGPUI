@@ -47,8 +47,8 @@ use std::time::{Duration, Instant};
 
 use gpui::{
     Animation, AnimationExt, AnyElement, App, ClipboardItem, Div, ElementId, Entity, FontWeight, HighlightStyle, Hsla,
-    IntoElement, ParentElement, RenderOnce, SharedString, Stateful, StyledText, Window, canvas, div, prelude::*, px,
-    relative,
+    IntoElement, KeyDownEvent, KeyboardButton, ParentElement, RenderOnce, ScrollHandle, SharedString, Stateful,
+    StyledText, Window, canvas, div, prelude::*, px, relative,
 };
 
 use crate::data::{self, ButtonLook, Ground, PathIcon, child_id, transition_color};
@@ -1442,7 +1442,7 @@ impl Flow<'_> {
             Tween::tailwind(0.15),
         );
         let focus = data::tab_focus(window, cx, child_id(&id, "focus"), true);
-        let focused = focus.is_focused(window);
+        let focused = crate::focus::is_focus_visible(&focus, window, cx);
         let external = is_external(&href);
         let look = Look {
             strong: false,
@@ -1503,7 +1503,12 @@ impl Flow<'_> {
                     &theme,
                 ))
             })
-            .on_click(move |_, _, cx| cx.open_url(&open));
+            // A link opens on Enter, not on Space.
+            .on_click(move |event, _, cx| {
+                if data::clicked_by(event, KeyboardButton::Enter) {
+                    cx.open_url(&open)
+                }
+            });
         data::tab_button(crate::pressable::track_pointer(element, &pointer), &focus).into_any_element()
     }
 }
@@ -1941,12 +1946,25 @@ fn code_figure(
         })
         .child(div().relative().child(if copied { "Copied" } else { "Copy" }))
         .on_click(move |_, _, cx| copy(&state, text.clone(), cx));
+    // `<pre tabIndex={0}>`: a tab stop that ← and → scroll while it has the focus.
     let focus = data::tab_focus(window, cx, child_id(&id, "pre-focus"), true);
-    let focused = focus.is_focused(window);
+    let focused = crate::focus::is_focus_visible(&focus, window, cx);
+    let scroll = window
+        .use_keyed_state(child_id(&id, "pre-scroll"), cx, |_, _| ScrollHandle::new())
+        .read(cx)
+        .clone();
+    let keys = scroll.clone();
     let pre = div()
         .id(child_id(&id, "pre"))
         .relative()
         .overflow_x_scroll()
+        .track_scroll(&scroll)
+        .on_key_down(move |event: &KeyDownEvent, window, cx| {
+            if data::scroll_by_key(&keys, event, true, false) {
+                cx.stop_propagation();
+                window.refresh();
+            }
+        })
         .px(px(14.))
         .pb(px(14.))
         .pt(px(2.))
@@ -2266,7 +2284,11 @@ fn source_row(
                 .child(number.relative())
                 .child(middle.relative())
                 .children(arrow.map(|arrow| arrow.relative()))
-                .on_click(move |_, _, cx| cx.open_url(&href))
+                .on_click(move |event, _, cx| {
+                    if data::clicked_by(event, KeyboardButton::Enter) {
+                        cx.open_url(&href)
+                    }
+                })
                 .into_any_element()
         }
         None => div()
