@@ -240,20 +240,19 @@
 
 - 12 ページとも、`EGPUI_SCRIPT` で Tab・Enter・Space・Escape・Shift-Tab と部品の上の click を送って動かし、落ちず、ログに panic はありませんでした。
 - まとめで変わった所（フォーカスの handle、測る関数、影、`inset_0`、Package Box の光と地面の影、Calendar の下地の動き、Date Picker・Story Cards の「…」で切る文）は、前に比べた形と同じでした。
-- 新しく描けるようになった字間（`TrackedText`）と、数字の幅を揃える `tw_tabular_nums()` を、1 行の文に付けました。`TrackedText` は 1 行だけを描き、`TruncatedText` は字間を持たないので、折り返す文と「…」で切る文は字間なしのままです。
+- 新しく描けるようになった字間（`TrackedText`）と、数字の幅を揃える `tw_tabular_nums()` を付けました。そのあと `feat/easyui-all` の 0d02144 で `TrackedText` に折り返す形（`wrap()`）と「…」で切る形（`truncate()`）が入ったので、折り返す文と「…」で切る文にも字間を付けました。
 - gallery は、押してから形が写るまで約 100ms かかります。動きの途中は、押してから 100ms より後の形で比べました。
 
 ### AI Agent Activity
 
 - 同じ所: 暗い表示と明るい表示の並びと色、Collapse all を押した形。
-- 直した所: 時間（`42ms` など）に `tabular-nums` を付けました。
-- 残る違い: 題の `tracking-tight` は描きません。題は `truncate` で、`TruncatedText` が字間を持たないためです。
+- 直した所: 時間（`42ms` など）に `tabular-nums` を付けました。題の `tracking-tight` を `TrackedText::truncate()` で描きました。「Activity」は gallery 47.0px・見本 47.13px、「Analyze request」は 97.0px・97.22px です。
 
 ### Bookshelf
 
 - 同じ所: 棚、hover の形、開いた形。開いた本の題（24px）の幅は、gallery の字の範囲が 188.5px、見本が 188.23px です。
-- 直した所: 表紙の題を `tracking-[-0.02em]` で折り返し、開いた本の題を `tracking-[-0.025em]` で描き、評価の数に `tabular-nums` を付けました。開いた本の題は、測った欄の幅に 1 行で収まるときだけ字間を付けます。
-- 残る違い: 欄に収まらない長い題は、字間なしで折り返します。hover で傾いた表紙の題は、表紙の描いた幅に合わせて縮めるので、見本の幅と比べられません（2 行とも見本の 0.816 倍と 0.810 倍で、同じ割合で縮んでいます）。
+- 直した所: 表紙の題を `tracking-[-0.02em]` で折り返し、開いた本の題を `tracking-[-0.025em]` で折り返して描き、評価の数に `tabular-nums` を付けました。
+- 残る違い: hover で傾いた表紙の題は、表紙の描いた幅に合わせて縮めるので、見本の幅と比べられません（2 行とも見本の 0.816 倍と 0.810 倍で、同じ割合で縮んでいます）。
 
 ### Calendar
 
@@ -279,13 +278,12 @@
 ### Photo Box
 
 - 同じ所: 閉じた形、明るい表示。
-- 直した所: 表紙の題に `tracking-[0.02em]` を付けました（84.5px から 86.0px）。表紙に 1 行で収まるときだけ付けます。
+- 直した所: 表紙の題に `tracking-[0.02em]` を付け、折り返して描きました（84.5px から 86.0px）。
 
 ### Profile Card
 
 - 同じ所: 帯の絵（見本と同じ形）、カードの大きさ。
-- 直した所: 名前・handle・Follow・数・リンクの 5 つの 1 行の文に `tracking-*` を付けました。名前の左から印までは 83.0px から 75.5px（見本 73.3px）、200K から 72 までは 126.0px（見本 126.7px）になりました。
-- 残る違い: 自己紹介の文（`tracking-[-0.025em]`）は折り返すので、字間なしです。
+- 直した所: 名前・handle・Follow・数・リンク・自己紹介に `tracking-*` を付けました。名前の左から印までは 83.0px から 75.5px（見本 73.3px）、200K から 72 までは 126.0px（見本 126.7px）、自己紹介は 174.0px から 164.5px（見本 166.50px）になりました。
 
 ### Reveal Card
 
@@ -298,14 +296,14 @@
 ### Stacked Cards
 
 - 同じ所: 並び、色、写真の角、明るい表示。
-- 残る違い: 題の `tracking-tight` は描きません。題は折り返すためです。
+- 直した所: 題と見出しの `tracking-tight` を、折り返して描きました。ページを一時的に見本と同じ 678px にすると、題は見本と同じ「Annual / letter / 2025」の 3 行に折り返し、各行は gallery 156.5px・121.5px・119.5px、見本 156.45px・124.92px・123.38px です（見本は字の左右の余白を含む幅です）。
 
 ### Story Cards
 
 - 同じ所: 次へ送ったあとの形（同じ写真・題・並び）と途中の形（出ていく札が細くなり、入る札が広がる順）。
-- 残る違い: 見出しの `tracking-tight` は `truncate` と一緒に付いているので描きません。札の題は折り返すので、字間なしです。
+- 直した所: 見出しの `tracking-tight` を `TrackedText::truncate()` で、札の題の `tracking-tight` を `wrap()` で描きました。見出しは gallery 248.0px・見本 249.93px、札の題は 307.0px・310.36px です。
+- 残る違い: 札の題の `line-clamp-2` は、3 行目からを隠すだけで、切った所に「…」を付けません。
 
-### 統合する側に頼みたいこと
+### 統合する側に頼んだこと
 
-1. `TruncatedText` に字間を持たせる（AI Agent Activity の 2 つの題、Story Cards の見出し）。
-2. 字間を付けて折り返す文（Stacked Cards と Story Cards の題、Profile Card の自己紹介、Bookshelf と Photo Box の長い題）。
+字間を持つ「…」で切る文と折り返す文を頼み、`TrackedText::truncate()`・`wrap()` として入りました（136ce8f、0d02144 で直りました）。136ce8f の `truncate()` は、中身の幅の箱の中で場所があっても「…」を付けていました（AI Agent Activity の「Activity」が約 4px 狭く切られて「Activi…」に）。0d02144 で切られなくなったことを確かめました。

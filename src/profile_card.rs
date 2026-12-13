@@ -10,7 +10,6 @@
 //!   center, as a `scale` would; `hover:brightness-[1.02]` lightens its color by 2%.
 //! - The X logo, the verified badge, the link glyph and the avatar mark are drawn on `canvas`es from their SVG
 //!   paths; their round line ends are drawn as discs.
-//! - The one-line texts are drawn with their `tracking-*`; the bio, which wraps, is drawn without its `tracking-[-0.025em]`.
 //! - The sizes are those of `sm:` and up (a window at least 640px wide), where the gallery runs.
 
 use std::rc::Rc;
@@ -402,7 +401,7 @@ impl RenderOnce for ProfileCard {
                     .text_size(px(15.))
                     .line_height(relative(1.25))
                     .text_color(hex(0x8b8b8b))
-                    .child(self.description.clone()),
+                    .child(TrackedText::new(self.description.clone(), -0.025).wrap()),
             )
             .child(
                 div()
