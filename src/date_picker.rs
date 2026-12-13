@@ -13,20 +13,20 @@ use std::time::Duration;
 
 use gpui::{
     App, BoxShadow, ElementId, Entity, Hsla, IntoElement, MouseDownEvent, Refineable, RenderOnce, SharedString,
-    StyleRefinement, Styled, Subscription, Window, deferred, div, point, prelude::*, px, relative,
+    StyleRefinement, Styled, Subscription, Window, deferred, div, prelude::*, px, relative,
 };
 
 use crate::Calendar;
 use crate::calendar::{CalendarDate, CalendarMode, CalendarOptions, DateRange, calendar_options, format_medium};
 use crate::card_canvas::{flag, hex, hexa, key, measure};
-use crate::focus::{focus_from_key, focus_visible, is_focus_visible, outline};
+use crate::focus::{focus_from_key, is_focus_visible, outline_with_border};
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Spring, Tween};
 use crate::tailwind::{
     NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500, NEUTRAL_600, NEUTRAL_700, NEUTRAL_800,
     NEUTRAL_900, NEUTRAL_950, TailwindText,
 };
-use crate::theme::ActiveTheme;
+use crate::theme::{ActiveTheme, shadow};
 
 /// Which edge of the trigger the popover lines up with (`align`).
 #[non_exhaustive]
@@ -453,8 +453,8 @@ fn render_shell(
                     hexa(NEUTRAL_400, 0.4)
                 };
                 trigger
-                    .child(outline(px(14.), 2., 0., ring))
-                    .child(focus_visible(px(14.), cx.theme().indicator_active))
+                    .child(outline_with_border(px(14.), 1., 2., 0., ring))
+                    .child(outline_with_border(px(14.), 1., 2., 2., cx.theme().indicator_active))
             });
         }
         trigger
@@ -581,18 +581,5 @@ fn close_now(state: &Entity<ShellState>, cx: &mut App) {
 
 /// Tailwind's `shadow-lg` in `color`.
 fn shadow_lg(color: Hsla) -> Vec<BoxShadow> {
-    vec![
-        BoxShadow {
-            color,
-            offset: point(px(0.), px(10.)),
-            blur_radius: px(15.),
-            spread_radius: px(-3.),
-        },
-        BoxShadow {
-            color,
-            offset: point(px(0.), px(4.)),
-            blur_radius: px(6.),
-            spread_radius: px(-4.),
-        },
-    ]
+    vec![shadow(0., 10., 15., -3., color), shadow(0., 4., 6., -4., color)]
 }

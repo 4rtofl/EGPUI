@@ -17,12 +17,12 @@
 use std::collections::HashSet;
 
 use gpui::{
-    Animation, AnimationExt as _, App, BoxShadow, ElementId, FontWeight, Hsla, IntoElement, KeyDownEvent,
-    ParentElement, Radians, RenderOnce, SharedString, Styled, Window, div, point, prelude::*, px, relative,
+    Animation, AnimationExt as _, App, ElementId, FontWeight, Hsla, IntoElement, KeyDownEvent, ParentElement, Radians,
+    RenderOnce, SharedString, Styled, Window, div, prelude::*, px, relative,
 };
 
 use crate::card_canvas::{flag, hex, hexa, indexed_key, key, measure};
-use crate::focus::{focus_visible, is_focus_visible};
+use crate::focus::{focus_visible, is_focus_visible, outline_with_border};
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Spring, Tween};
 use crate::tailwind::{EMERALD_400, EMERALD_500, EMERALD_600, ROSE_500, TailwindText};
@@ -835,15 +835,12 @@ fn indicator(id: &ElementId, status: ActivityStatus, theme: &Theme) -> impl Into
     let ring = div().size_5().rounded_full().flex().items_center().justify_center();
     match status {
         ActivityStatus::Running => ring
+            .relative()
             .bg(theme.surface)
             .border_1()
             .border_color(theme.border)
-            .shadow(vec![BoxShadow {
-                color: hexa(EMERALD_500, 0.2),
-                offset: point(px(0.), px(0.)),
-                blur_radius: px(0.),
-                spread_radius: px(2.),
-            }])
+            // `ring-2 ring-emerald-500/20`
+            .child(outline_with_border(px(10.), 1., 2., 0., hexa(EMERALD_500, 0.2)))
             .child(
                 Icon::new(IconName::RotateCw)
                     .size(px(12.))

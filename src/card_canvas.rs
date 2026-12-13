@@ -1,10 +1,16 @@
 //! Drawing the cards group's components share, for what GPUI's elements cannot draw: CSS's 3D transforms seen
-//! through a `perspective`, radial gradients, shapes clipped to rounded corners, and the bounds an element was laid
-//! out at.
+//! through a `perspective`, radial gradients, shapes clipped to rounded corners, turned text, and the bounds an
+//! element was laid out at.
+
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use gpui::{
-    App, Background, Bounds, ElementId, Font, FontWeight, Hsla, IntoElement, PathBuilder, Pixels, Point, Rgba,
-    SharedString, Styled, TextRun, Window, canvas, point, px,
+    App, Background, Bounds, ContentMask, Corners, ElementId, Font, FontWeight, Hsla, ImageCacheError, ImageId,
+    ImageSource, ImgResourceLoader, IntoElement, PathBuilder, Pixels, Point, RenderImage, Rgba, SharedString, Styled,
+    TextRun, Window, canvas, point, px, size,
 };
 
 /// A key for a piece of state of the component `id`.
@@ -172,6 +178,12 @@ pub(crate) fn turned_rounded_rect(center: P2, w: f32, h: f32, radius: f32, rotat
         .collect()
 }
 
+/// Whether the edge from `a` to `b` is too short to have a direction: where two arcs of a pill meet, rounding leaves
+/// such an edge, pointing either way, and cutting along it would keep one side of the whole plane.
+fn degenerate(a: P2, b: P2) -> bool {
+    (b.0 - a.0).abs() + (b.1 - a.1).abs() < 1e-3
+}
+
 /// `subject` cut to the inside of `clip`, a convex polygon clockwise on the screen (Sutherland–Hodgman).
 pub(crate) fn clip_convex(subject: &[P2], clip: &[P2]) -> Vec<P2> {
     let mut output = subject.to_vec();
@@ -184,6 +196,9 @@ pub(crate) fn clip_convex(subject: &[P2], clip: &[P2]) -> Vec<P2> {
         }
         let a = clip[i];
         let b = clip[(i + 1) % clip.len()];
+        if degenerate(a, b) {
+            continue;
+        }
         // Clockwise on a y-down screen: inside is to the right of a→b.
         let inside = |p: P2| (b.0 - a.0) * (p.1 - a.1) - (b.1 - a.1) * (p.0 - a.0) >= 0.;
         let cross = |p: P2, q: P2| {
@@ -318,29 +333,55 @@ pub(crate) fn quadratic(from: P2, control: P2, to: P2, steps: usize) -> Vec<P2> 
         .collect()
 }
 
-/// A CSS `box-shadow` (`offset`, `blur`, `spread`) of any shape, which `shape(inflate)` gives grown by `inflate`:
-/// faint copies from `spread + blur / 2` out to `spread - blur / 2` in, whose overlap builds up to `color`.
+/// The standard normal distribution's quantile at `p` (Abramowitz and Stegun 26.2.23, within 4.5e-4).
+fn normal_quantile(p: f32) -> f32 {
+    let q = p.min(1. - p).clamp(1e-6, 0.5);
+    let t = (-2. * q.ln()).sqrt();
+    let x = t
+        - (2.515517 + 0.802853 * t + 0.010328 * t * t) / (1. + 1.432788 * t + 0.189269 * t * t + 0.001308 * t * t * t);
+    if p < 0.5 { -x } else { x }
+}
+
+/// The faint copies a CSS `box-shadow` of `blur` and `spread` is drawn as, the largest first: how much each is grown,
+/// and its opacity for a shadow of opacity `alpha`. They are grown by the quantiles of the Gaussian CSS blurs with
+/// (its standard deviation is half the blur). Where the `k` largest of `n` overlap, the shadow is `alpha · k / n`,
+/// as the Gaussian has it, so the `k`-th is `alpha / (n - alpha · (k - 1))`.
+pub(crate) fn shadow_layers(blur: f32, spread: f32, alpha: f32) -> Vec<(f32, f32)> {
+    let alpha = alpha.clamp(0., 1.);
+    if blur <= 0.5 {
+        return vec![(spread, alpha)];
+    }
+    // On a light page, fewer show as rings.
+    let n = 32;
+    (0..n)
+        .map(|i| {
+            let grow = spread - blur / 2. * normal_quantile((i as f32 + 0.5) / n as f32);
+            (grow, alpha / (n as f32 - alpha * i as f32))
+        })
+        .collect()
+}
+
+/// A CSS `box-shadow` (`offset`, `blur`, `spread`) of any shape, which `shape(inflate)` gives grown by `inflate`, as
+/// [`shadow_layers`] lays it out. With `outside`, only what lies outside that convex outline is painted, as CSS
+/// paints a box's shadow only outside its border box.
 pub(crate) fn soft_shadow(
     window: &mut Window,
     shape: impl Fn(f32) -> Vec<P2>,
     offset: P2,
-    blur: f32,
-    spread: f32,
+    (blur, spread): (f32, f32),
     color: Hsla,
+    outside: Option<&[P2]>,
 ) {
-    let layers = if blur <= 0.5 { 1 } else { 8 };
-    let alpha = 1. - (1. - color.a).powf(1. / layers as f32);
-    for layer in 0..layers {
-        let inflate = if layers == 1 {
-            spread
-        } else {
-            spread + blur / 2. - blur * layer as f32 / (layers - 1) as f32
-        };
+    for (inflate, alpha) in shadow_layers(blur, spread, color.a) {
         let points: Vec<P2> = shape(inflate)
             .into_iter()
             .map(|(x, y)| (x + offset.0, y + offset.1))
             .collect();
-        fill(window, &points, Hsla { a: alpha, ..color });
+        let color = Hsla { a: alpha, ..color };
+        match outside {
+            Some(hole) => fill_outside(window, &points, hole, color),
+            None => fill(window, &points, color),
+        }
     }
 }
 
@@ -375,6 +416,9 @@ pub(crate) fn fill_outside(window: &mut Window, shape: &[P2], hole: &[P2], color
             return;
         }
         let (a, b) = (hole[i], hole[(i + 1) % hole.len()]);
+        if degenerate(a, b) {
+            continue;
+        }
         let outside = clip_half(&rest, a, b, false);
         if outside.len() >= 3 {
             fill(window, &outside, color);
@@ -430,6 +474,89 @@ pub(crate) fn gradient_strips(
         .collect()
 }
 
+/// GPUI's two-color `linear_gradient` that, on a path whose bounding box is `bounds` (`x`, `y`, `w`, `h`), runs along
+/// the unit direction `d` from `from` to `to`: the distances along `d` of its two stops from the box's centre. Gives
+/// the angle and the two stops' percentages to pass.
+///
+/// GPUI turns its angle into a direction, squeezes it by the box's aspect ratio, and counts its percentages across
+/// the box's long side when the direction is nearer that axis, and across its short side otherwise.
+fn gpui_gradient((_, _, w, h): (f32, f32, f32, f32), d: P2, from: f32, to: f32) -> (f32, f32, f32) {
+    let unsqueezed = if w > h { (d.0, d.1 * w / h) } else { (d.0 * h / w, d.1) };
+    let angle = (unsqueezed.1.atan2(unsqueezed.0).to_degrees() + 90.).rem_euclid(360.);
+    let side = if d.0.abs() > d.1.abs() { w } else { h };
+    (angle, (from + side / 2.) / side, (to + side / 2.) / side)
+}
+
+/// CSS's `linear-gradient(angle, stops)` over the box `bounds`, painted where it lies inside the convex `outline`:
+/// one path for each two neighbouring stops, filled with GPUI's two-color gradient.
+///
+/// Each path also holds two specks too small to cover a sample at the box's corners, so that all of them have the
+/// box as their bounding box. Each is then drawn right after the one before it, with nothing GPUI orders between
+/// them, into one multisampled texture, where the edge two of them share shows no seam.
+pub(crate) fn paint_linear_gradient(
+    window: &mut Window,
+    outline: &[P2],
+    bounds: (f32, f32, f32, f32),
+    angle: f32,
+    stops: &[(f32, Hsla)],
+) {
+    let (x, y, w, h) = bounds;
+    if w <= 0. || h <= 0. || stops.is_empty() {
+        return;
+    }
+    let (sin, cos) = angle.to_radians().sin_cos();
+    let mut d = (sin, -cos);
+    // At 45° GPUI's choice of side is a tie; turn the line a twentieth of a degree to settle it.
+    if (d.0.abs() - d.1.abs()).abs() < 1e-3 {
+        let turn = 0.05_f32.to_radians() * d.0.signum() * d.1.signum();
+        let (s, c) = turn.sin_cos();
+        d = (d.0 * c - d.1 * s, d.0 * s + d.1 * c);
+    }
+    let length = (w * d.0).abs() + (h * d.1).abs();
+    let center = (x + w / 2., y + h / 2.);
+    let along = |t: f32| (t - 0.5) * length;
+    let at = |t: f32| (center.0 + d.0 * along(t), center.1 + d.1 * along(t));
+    let across = (-d.1, d.0);
+    let rect = [(x, y), (x + w, y), (x + w, y + h), (x, y + h)];
+    let area = clip_convex(outline, &rect);
+    let speck = 0.02;
+    let specks = [
+        [(x, y), (x + speck, y), (x, y + speck)],
+        [(x + w, y + h), (x + w - speck, y + h), (x + w, y + h - speck)],
+    ];
+    let mut pairs: Vec<((f32, Hsla), (f32, Hsla))> = stops.windows(2).map(|p| (p[0], p[1])).collect();
+    if pairs.is_empty() {
+        pairs.push((stops[0], (stops[0].0 + 1., stops[0].1)));
+    }
+    let last = pairs.len() - 1;
+    for (i, ((t0, c0), (t1, c1))) in pairs.into_iter().enumerate() {
+        let mut piece = area.clone();
+        if i > 0 {
+            let a = at(t0);
+            piece = clip_half(&piece, a, (a.0 + across.0, a.1 + across.1), false);
+        }
+        if i < last {
+            let b = at(t1);
+            piece = clip_half(&piece, b, (b.0 + across.0, b.1 + across.1), true);
+        }
+        if piece.len() < 3 {
+            continue;
+        }
+        let (angle, p0, p1) = gpui_gradient(bounds, d, along(t0), along(t1.max(t0 + 1e-4)));
+        let mut path = PathBuilder::fill();
+        for polygon in std::iter::once(&piece[..]).chain(specks.iter().map(|s| &s[..])) {
+            let points: Vec<Point<Pixels>> = polygon.iter().map(|&(x, y)| point(px(x), px(y))).collect();
+            path.add_polygon(&points, true);
+        }
+        if let Ok(path) = path.build() {
+            window.paint_path(
+                path,
+                gpui::linear_gradient(angle, gpui::linear_color_stop(c0, p0), gpui::linear_color_stop(c1, p1)),
+            );
+        }
+    }
+}
+
 /// CSS's `repeating-linear-gradient(angle, a 0 split, b split period)`: the bands of `b`, over a `w` × `h` box
 /// whose base is filled with `a`.
 pub(crate) fn repeating_bands(w: f32, h: f32, radii: [f32; 4], angle: f32, split: f32, period: f32) -> Vec<Vec<P2>> {
@@ -467,54 +594,80 @@ pub(crate) struct Radial<'a> {
 }
 
 impl Radial<'_> {
-    /// Paints the gradient as rings of its colors, outermost first, each colored so that it and those under it
-    /// together show the gradient's color there.
+    /// Paints the gradient inside the convex `shape` and `clips` as `bands` rings of its colors.
+    ///
+    /// An opaque gradient is painted as discs from the outermost in, each over the last. A translucent one cannot be:
+    /// each disc over the last would be rounded again to GPUI's 8-bit path texture, and a faint gradient would drift
+    /// in hue. Its rings are the bands between two ellipses, the inner one left out, so that each pixel is painted
+    /// once; the inner ellipse is cut a fiftieth of a pixel inside the outlines, so that where both meet an outline
+    /// their cut edges do not lie on each other.
     pub(crate) fn paint(&self, window: &mut Window, shape: &[P2], clips: &[&[P2]], bands: usize) {
         if self.stops.is_empty() {
             return;
         }
-        let premultiplied = |c: Rgba| [c.r * c.a, c.g * c.a, c.b * c.a, c.a];
-        let mut cuts: Vec<&[P2]> = clips.to_vec();
-        cuts.push(shape);
-
+        let outlines: Vec<&[P2]> = clips.iter().copied().chain(std::iter::once(shape)).collect();
+        let cut = |polygon: Vec<P2>, outlines: &[&[P2]]| {
+            let mut polygon = polygon;
+            for outline in outlines {
+                polygon = clip_convex(&polygon, outline);
+            }
+            polygon
+        };
+        let disc = |t: f32| ellipse(self.center, self.rx * t, self.ry * t, self.rotation, 72);
         let last = self.stops[self.stops.len() - 1].0.clamp(0.001, 1.);
+        let band = |k: usize| {
+            let from = last * (1. - k as f32 / bands as f32);
+            let to = last * (1. - (k + 1) as f32 / bands as f32);
+            (from, to, gradient_at(self.stops, (from + to) / 2.))
+        };
         let outside = gradient_at(self.stops, 1.);
-        let mut under = [0.; 4];
-        if outside.a > 0.002 {
+
+        if self.stops.iter().all(|(_, color)| color.a >= 0.999) {
             fill_clipped(window, shape, clips, outside);
-            under = premultiplied(outside);
+            for k in 0..bands {
+                let (from, _, color) = band(k);
+                fill(window, &cut(disc(from), &outlines), color);
+            }
+            return;
         }
-        let segments = 72;
+
+        let inset: Vec<Vec<P2>> = outlines.iter().map(|outline| shrink(outline, 0.02)).collect();
+        let inset: Vec<&[P2]> = inset.iter().map(|outline| &outline[..]).collect();
+        let mut outer = cut(disc(last), &outlines);
+        if outside.a > 0.002 {
+            fill_even_odd(window, &[cut(shape.to_vec(), clips), cut(disc(last), &inset)], outside);
+        }
         for k in 0..bands {
-            let outer = last * (1. - k as f32 / bands as f32);
-            let inner = last * (1. - (k + 1) as f32 / bands as f32);
-            let target = premultiplied(gradient_at(self.stops, (outer + inner) / 2.));
-            // The ring's own color, so that it over what is under it gives the target.
-            let alpha = if under[3] >= 0.999 {
-                1.
+            let (_, to, color) = band(k);
+            let (inner, next) = if k + 1 == bands {
+                (Vec::new(), Vec::new())
             } else {
-                (1. - (1. - target[3]) / (1. - under[3])).clamp(0., 1.)
+                (cut(disc(to), &inset), cut(disc(to), &outlines))
             };
-            if alpha <= 0.0005 {
-                under = target;
-                continue;
+            if color.a > 0.002 && outer.len() >= 3 {
+                fill_even_odd(window, &[outer, inner], color);
             }
-            let own: [f32; 4] = std::array::from_fn(|i| (target[i] - (1. - alpha) * under[i]).max(0.));
-            let color = Rgba {
-                r: (own[0] / alpha).min(1.),
-                g: (own[1] / alpha).min(1.),
-                b: (own[2] / alpha).min(1.),
-                a: alpha,
-            };
-            let disc = ellipse(self.center, self.rx * outer, self.ry * outer, self.rotation, segments);
-            let mut cut = disc;
-            for clip in &cuts {
-                cut = clip_convex(&cut, clip);
-            }
-            fill(window, &cut, color);
-            under = target;
+            outer = next;
         }
     }
+}
+
+/// The convex `outline` with each point moved `by` toward its centre.
+fn shrink(outline: &[P2], by: f32) -> Vec<P2> {
+    let n = outline.len().max(1) as f32;
+    let center = outline.iter().fold((0., 0.), |c, p| (c.0 + p.0 / n, c.1 + p.1 / n));
+    outline
+        .iter()
+        .map(|&(x, y)| {
+            let (dx, dy) = (x - center.0, y - center.1);
+            let d = (dx * dx + dy * dy).sqrt();
+            if d <= by {
+                (x, y)
+            } else {
+                (x - dx / d * by, y - dy / d * by)
+            }
+        })
+        .collect()
 }
 
 /// CSS's `radial-gradient(<r>px circle at <center>, <color>, transparent <fade>%)`.
@@ -589,6 +742,351 @@ pub(crate) fn paint_text(window: &mut Window, cx: &mut App, text: &Text, origin:
         cx,
     );
     width
+}
+
+/// How [`paint_spaced`] and [`text_picture`] set a line of text, which GPUI's own text cannot space out or turn.
+#[derive(Clone, Copy)]
+pub(crate) struct Lettering {
+    /// CSS's `letter-spacing`, in em.
+    pub spacing: f32,
+    /// CSS's `line-height`, as a ratio of the size.
+    pub line_height: f32,
+}
+
+impl Lettering {
+    /// No `letter-spacing`, at CSS's `line-height: normal` of about 1.25.
+    pub(crate) const PLAIN: Self = Self {
+        spacing: 0.,
+        line_height: 1.25,
+    };
+}
+
+/// The length `text` takes with `lettering`'s spacing, as CSS adds `letter-spacing` after each letter.
+pub(crate) fn lettered_width(window: &mut Window, text: &Text, lettering: Lettering) -> f32 {
+    text_width(window, text) + lettering.spacing * text.size * text.text.chars().count() as f32
+}
+
+/// `text` cut short with an ellipsis to fit in `max` with `lettering`'s spacing (CSS's `text-overflow: ellipsis`).
+pub(crate) fn truncate_lettered(window: &mut Window, mut text: Text, lettering: Lettering, max: f32) -> Text {
+    if lettered_width(window, &text, lettering) <= max {
+        return text;
+    }
+    let full: Vec<char> = text.text.chars().collect();
+    for keep in (0..full.len()).rev() {
+        // CSS's ellipsis takes the place of the letters it hides, without trimming a space before it.
+        let cut: String = full[..keep].iter().collect::<String>() + "…";
+        text.text = cut.into();
+        if lettered_width(window, &text, lettering) <= max {
+            break;
+        }
+    }
+    text
+}
+
+/// The picture at `source` (a web address or a path of the app's assets), as `img` loads it: `None` while it loads.
+pub(crate) fn load_picture(
+    source: &SharedString,
+    window: &mut Window,
+    cx: &mut App,
+) -> Option<Result<Arc<RenderImage>, ImageCacheError>> {
+    match ImageSource::from(source.clone()) {
+        ImageSource::Resource(resource) => window.use_asset::<ImgResourceLoader>(&resource, cx),
+        _ => None,
+    }
+}
+
+/// `picture` filling its box as CSS's `object-fit: cover` does, with the box's corners rounded to `radii` (top-left,
+/// top-right, bottom-right, bottom-left). GPUI's `img` rounds the corners of the whole scaled picture, which reach
+/// past the box. Here the scaled picture is painted in bands that leave out a square at each round corner, and each
+/// square is a small picture cut from it, painted with its round corner.
+///
+/// The cut squares are dropped from GPUI's atlas a second after they were last painted, so the element must not be in
+/// a view whose last frame GPUI paints again without painting it (`AnyView::cached`).
+pub(crate) fn cover_picture(picture: Arc<RenderImage>, radii: [f32; 4]) -> impl IntoElement {
+    canvas(
+        |_, _, _| {},
+        move |bounds, _, window, cx| paint_cover(window, cx, &picture, bounds, radii),
+    )
+    .absolute()
+    .size_full()
+}
+
+fn paint_cover(window: &mut Window, cx: &App, picture: &Arc<RenderImage>, bounds: Bounds<Pixels>, radii: [f32; 4]) {
+    let picture_size = picture.size(0);
+    let (pw, ph) = (u32::from(picture_size.width), u32::from(picture_size.height));
+    let (x, y) = (f32::from(bounds.origin.x), f32::from(bounds.origin.y));
+    let (w, h) = (f32::from(bounds.size.width), f32::from(bounds.size.height));
+    if pw == 0 || ph == 0 || w <= 0. || h <= 0. {
+        return;
+    }
+    let k = (w / pw as f32).max(h / ph as f32);
+    let cover = (x + (w - pw as f32 * k) / 2., y + (h - ph as f32 * k) / 2.);
+    let cover_bounds = Bounds::new(
+        point(px(cover.0), px(cover.1)),
+        size(px(pw as f32 * k), px(ph as f32 * k)),
+    );
+    let [tl, tr, br, bl] = radii.map(|r| r.clamp(0., w.min(h) / 2.));
+
+    let mut edges = vec![y, y + tl, y + tr, y + h - bl, y + h - br, y + h];
+    edges.sort_by(f32::total_cmp);
+    edges.dedup();
+    for band in edges.windows(2) {
+        let (top, bottom) = (band[0], band[1]);
+        let middle = (top + bottom) / 2.;
+        let side = |upper: f32, lower: f32| {
+            if middle < y + upper {
+                upper
+            } else if middle > y + h - lower {
+                lower
+            } else {
+                0.
+            }
+        };
+        let (left, right) = (side(tl, bl), side(tr, br));
+        let band = Bounds::new(
+            point(px(x + left), px(top)),
+            size(px(w - left - right), px(bottom - top)),
+        );
+        window.with_content_mask(Some(ContentMask { bounds: band }), |window| {
+            window
+                .paint_image(cover_bounds, Corners::default(), picture.clone(), 0, false)
+                .ok();
+        });
+    }
+
+    // Each square is painted bigger on its two inner sides and clipped to its place, so that its inner edges are cut
+    // as the bands' are, with no blended pixels between them. GPUI rounds an image's corner only in the quarter of
+    // the image around it, so the painted square is twice the radius, as far as the box goes.
+    let squares = [
+        (tl, (x, y), (false, false)),
+        (tr, (x + w - tr, y), (true, false)),
+        (br, (x + w - br, y + h - br), (true, true)),
+        (bl, (x, y + h - bl), (false, true)),
+    ];
+    for (corner, (r, (sx, sy), (right, bottom))) in squares.into_iter().enumerate() {
+        if r <= 0. {
+            continue;
+        }
+        let place = Bounds::new(point(px(sx), px(sy)), size(px(r), px(r)));
+        let (pw_, ph_) = ((2. * r + 2.).min(w), (2. * r + 2.).min(h));
+        let painted = (
+            if right { sx + r - pw_ } else { sx },
+            if bottom { sy + r - ph_ } else { sy },
+            pw_,
+            ph_,
+        );
+        let from = |at: f32, start: f32, length: u32| ((at - start) / k).round().clamp(0., length as f32) as u32;
+        let (x0, y0) = (from(painted.0, cover.0, pw), from(painted.1, cover.1, ph));
+        let (x1, y1) = (
+            from(painted.0 + painted.2, cover.0, pw).max(x0 + 1).min(pw),
+            from(painted.1 + painted.3, cover.1, ph).max(y0 + 1).min(ph),
+        );
+        if x1 <= x0 || y1 <= y0 {
+            continue;
+        }
+        let Some(cut) = corner_cut(picture, [x0, y0, x1 - x0, y1 - y0], window, cx) else {
+            continue;
+        };
+        let mut corners = Corners::default();
+        *[
+            &mut corners.top_left,
+            &mut corners.top_right,
+            &mut corners.bottom_right,
+            &mut corners.bottom_left,
+        ][corner] = px(r);
+        let painted = Bounds::new(point(px(painted.0), px(painted.1)), size(px(painted.2), px(painted.3)));
+        window.with_content_mask(Some(ContentMask { bounds: place }), |window| {
+            window.paint_image(painted, corners, cut, 0, false).ok();
+        });
+    }
+}
+
+/// Cut squares by their picture and their place in it, with when each was last painted.
+type CornerCuts = HashMap<(ImageId, [u32; 4]), (Arc<RenderImage>, Instant)>;
+
+thread_local! {
+    static CORNER_CUTS: RefCell<CornerCuts> = RefCell::new(HashMap::new());
+}
+
+/// The part of `picture` at `[x, y, width, height]` (its own pixels), as a picture of its own. A cut that was not
+/// painted for a second is in no frame on screen, and is dropped from GPUI's atlas when another is made.
+fn corner_cut(picture: &Arc<RenderImage>, rect: [u32; 4], window: &mut Window, cx: &App) -> Option<Arc<RenderImage>> {
+    CORNER_CUTS.with(|cuts| {
+        let mut cuts = cuts.borrow_mut();
+        let now = Instant::now();
+        if let Some((cut, painted)) = cuts.get_mut(&(picture.id, rect)) {
+            *painted = now;
+            return Some(cut.clone());
+        }
+        let stale: Vec<_> = cuts
+            .iter()
+            .filter(|(_, (_, painted))| now.duration_since(*painted) > Duration::from_secs(1))
+            .map(|(key, _)| *key)
+            .collect();
+        for key in stale {
+            if let Some((cut, _)) = cuts.remove(&key) {
+                window.drop_image(cut).ok();
+            }
+        }
+        let [x0, y0, cw, ch] = rect;
+        let pw = u32::from(picture.size(0).width);
+        let bytes = picture.as_bytes(0)?;
+        // A BMP's pixels are in the order GPUI keeps an image's (BGRA), so the rows are copied as they are.
+        let mut file = Vec::new();
+        let pixels = crate::canvas_2d::bmp(&mut file, cw as usize, ch as usize);
+        let row_bytes = (cw * 4) as usize;
+        for (y, row) in (y0..y0 + ch).zip(pixels.chunks_exact_mut(row_bytes)) {
+            let from = ((y * pw + x0) * 4) as usize;
+            row.copy_from_slice(bytes.get(from..from + row_bytes)?);
+        }
+        let cut = crate::canvas_2d::bmp_image(file, cx)?;
+        cuts.insert((picture.id, rect), (cut.clone(), now));
+        Some(cut)
+    })
+}
+
+thread_local! {
+    static PICTURES: RefCell<HashMap<String, Arc<RenderImage>>> = RefCell::new(HashMap::new());
+}
+
+/// `text` drawn by resvg, centred in its line box `length` × `line_height`, turned `turn` degrees clockwise about its
+/// centre: a picture of the turned box's bounding box, `scale` pixels to the px, with that box's size. resvg finds the
+/// font among the system's, so the crate's own fonts (Geist, JetBrains Mono) fall back to the system's sans and mono.
+/// The pictures are kept for the next frame.
+pub(crate) fn text_picture(
+    text: &Text,
+    lettering: Lettering,
+    length: f32,
+    turn: f32,
+    scale: f32,
+    cx: &App,
+) -> Option<(Arc<RenderImage>, (f32, f32))> {
+    if text.text.is_empty() || length <= 0. {
+        return None;
+    }
+    let thickness = text.size * lettering.line_height;
+    // Quantized, so that a moving or fading line reuses a few pictures.
+    let turn = (turn * 4.).round() / 4.;
+    let alpha = (text.color.a * 32.).round() / 32.;
+    if alpha <= 0. {
+        return None;
+    }
+    let (sin, cos) = turn.to_radians().sin_cos();
+    let (w, h) = (
+        (length * cos).abs() + (thickness * sin).abs(),
+        (length * sin).abs() + (thickness * cos).abs(),
+    );
+    let family = match text.family.as_ref() {
+        "Geist" => "Geist, 'Helvetica Neue', Helvetica, sans-serif".to_string(),
+        "JetBrains Mono" => "'JetBrains Mono', Menlo, monospace".to_string(),
+        family if family.contains("Sans") => format!("'{family}', sans-serif"),
+        family => format!("'{family}', serif"),
+    };
+    let color: Rgba = text.color.opacity(1.).into();
+    let escaped = text
+        .text
+        .replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;");
+    let spacing = lettering.spacing * text.size;
+    // CSS puts the spacing after each letter, the last one too, so its centred line sits half a space to the left.
+    let svg = format!(
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{}\" height=\"{}\" viewBox=\"0 0 {w} {h}\">\
+         <text transform=\"translate({} {}) rotate({turn})\" x=\"{}\" text-anchor=\"middle\" \
+         font-family=\"{family}\" font-weight=\"{}\" font-size=\"{}\" letter-spacing=\"{spacing}\" \
+         fill=\"#{:02x}{:02x}{:02x}\" fill-opacity=\"{alpha}\" dominant-baseline=\"central\">{escaped}</text></svg>",
+        (w * scale).ceil(),
+        (h * scale).ceil(),
+        w / 2.,
+        h / 2.,
+        -spacing / 2.,
+        text.weight.0,
+        text.size,
+        (color.r * 255.).round() as u8,
+        (color.g * 255.).round() as u8,
+        (color.b * 255.).round() as u8,
+    );
+    PICTURES.with(|pictures| {
+        let mut pictures = pictures.borrow_mut();
+        if let Some(picture) = pictures.get(&svg) {
+            return Some((picture.clone(), (w, h)));
+        }
+        if pictures.len() > 512 {
+            pictures.clear();
+        }
+        let picture = crate::canvas_2d::svg_image(&svg, cx, &mut Vec::new())?;
+        pictures.insert(svg, picture.clone());
+        Some((picture, (w, h)))
+    })
+}
+
+/// Paints `text` on one line whose box is centred on `center`, with `lettering`'s spacing: glyph by glyph, each
+/// moved by the spacing after the letters before it. `text.align` is not used.
+pub(crate) fn paint_spaced(window: &mut Window, text: &Text, lettering: Lettering, center: P2) {
+    if text.text.is_empty() || text.size < 0.5 || text.color.a <= 0.002 {
+        return;
+    }
+    let font = Font {
+        weight: text.weight,
+        ..gpui::font(text.family.clone())
+    };
+    let run = TextRun {
+        len: text.text.len(),
+        font,
+        color: text.color,
+        background_color: None,
+        underline: None,
+        strikethrough: None,
+    };
+    let line = window
+        .text_system()
+        .shape_line(text.text.clone(), px(text.size), &[run], None);
+    let gap = lettering.spacing * text.size;
+    let width = f32::from(line.width) + gap * text.text.chars().count() as f32;
+    let (ascent, descent) = (f32::from(line.ascent), f32::from(line.descent));
+    let (x, baseline) = (center.0 - width / 2., center.1 + (ascent - descent) / 2.);
+    for run in &line.runs {
+        for glyph in &run.glyphs {
+            let before = text.text[..glyph.index].chars().count() as f32;
+            let origin = point(px(x + gap * before) + glyph.position.x, px(baseline) + glyph.position.y);
+            let _ = if glyph.is_emoji {
+                window.paint_emoji(origin, run.font_id, glyph.id, px(text.size))
+            } else {
+                window.paint_glyph(origin, run.font_id, glyph.id, px(text.size), text.color)
+            };
+        }
+    }
+}
+
+/// A line of `text` with `lettering`'s spacing, as wide as its parent and as tall as its line, centred.
+pub(crate) fn lettered_line(text: Text, lettering: Lettering) -> impl IntoElement {
+    let height = text.size * lettering.line_height;
+    canvas(
+        |_, _, _| {},
+        move |bounds, _, window, _| {
+            let center = (
+                f32::from(bounds.origin.x) + f32::from(bounds.size.width) / 2.,
+                f32::from(bounds.origin.y) + f32::from(bounds.size.height) / 2.,
+            );
+            paint_spaced(window, &text, lettering, center);
+        },
+    )
+    .w_full()
+    .h(px(height))
+}
+
+/// Paints `text` with `lettering`, its line box centred on `center` and turned `turn` degrees clockwise, as a
+/// [`text_picture`].
+pub(crate) fn paint_turned(window: &mut Window, cx: &App, text: &Text, lettering: Lettering, center: P2, turn: f32) {
+    let length = lettered_width(window, text, lettering);
+    let scale = window.scale_factor();
+    if let Some((picture, (w, h))) = text_picture(text, lettering, length, turn, scale, cx) {
+        let bounds = Bounds::new(
+            point(px(center.0 - w / 2.), px(center.1 - h / 2.)),
+            gpui::size(px(w), px(h)),
+        );
+        let _ = window.paint_image(bounds, Corners::default(), picture, 0, false);
+    }
 }
 
 /// The width `text` takes.
@@ -767,7 +1265,10 @@ impl Camera {
 enum Shape {
     Polygon(Vec<P2>, Background),
     Line(Vec<P2>, f32, Hsla, bool),
-    Text(Text, P2),
+    /// A line of text, with its letters spaced out when it has a [`Lettering`].
+    Text(Text, P2, Option<Lettering>),
+    /// A picture drawn upright in the box around the points.
+    Picture(Arc<RenderImage>, Vec<P2>),
 }
 
 /// The faces drawn at one depth, in the order they were added, and the corners of the plane they lie in.
@@ -915,7 +1416,19 @@ impl Scene3 {
 
     /// Adds a line of text on top of the faces of `group`, centered on the point `at` of `face` and sized as the
     /// face is drawn there (never larger than the face's narrower drawn side allows).
-    pub fn text(&mut self, group: usize, face: &Face, at: (f32, f32), mut text: Text) {
+    pub fn text(&mut self, group: usize, face: &Face, at: (f32, f32), text: Text) {
+        self.lettered_text(group, face, at, text, None);
+    }
+
+    /// [`Scene::text`] with `lettering`'s spacing, which is sized as the text is.
+    pub fn lettered_text(
+        &mut self,
+        group: usize,
+        face: &Face,
+        at: (f32, f32),
+        mut text: Text,
+        lettering: Option<Lettering>,
+    ) {
         let p = face.transform.apply(v3(at.0, at.1, 0.));
         let origin = self.camera.project(p);
         let along = |dx: f32, dy: f32| {
@@ -924,7 +1437,21 @@ impl Scene3 {
         };
         let scale = along(1., 0.).min(along(0., 1.));
         text.size *= scale;
-        self.groups[group].shapes.push(Shape::Text(text, origin));
+        self.groups[group].shapes.push(Shape::Text(text, origin, lettering));
+    }
+
+    /// Adds `picture` over the rectangle `(x, y, w, h)` of `face`'s own coordinates on top of the faces of `group`,
+    /// in the box around where that rectangle is drawn: GPUI draws pictures upright, so a face turned out of the
+    /// screen's plane squeezes the picture instead of slanting it.
+    pub fn picture_local(
+        &mut self,
+        group: usize,
+        face: &Face,
+        (x, y, w, h): (f32, f32, f32, f32),
+        picture: Arc<RenderImage>,
+    ) {
+        let corners = self.project_on(face, &[(x, y), (x + w, y), (x + w, y + h), (x, y + h)]);
+        self.groups[group].shapes.push(Shape::Picture(picture, corners));
     }
 
     /// Paints every face, farthest first.
@@ -941,7 +1468,7 @@ impl Scene3 {
         let eye = v3(self.camera.origin.0, self.camera.origin.1, self.camera.distance);
         draw_order(&self.groups, eye, |group| {
             let points = group.shapes.iter().flat_map(|shape| match shape {
-                Shape::Polygon(points, _) | Shape::Line(points, ..) => points.as_slice(),
+                Shape::Polygon(points, _) | Shape::Line(points, ..) | Shape::Picture(_, points) => points.as_slice(),
                 Shape::Text(..) => &[],
             });
             bounds_of(points)
@@ -972,8 +1499,23 @@ fn paint_shapes(window: &mut Window, cx: &mut App, shapes: Vec<Shape>) {
                     stroke(window, &points, false, width, color);
                 }
             }
-            Shape::Text(text, origin) => {
+            Shape::Text(text, origin, None) => {
                 paint_text(window, cx, &text, origin);
+            }
+            Shape::Text(text, origin, Some(lettering)) => {
+                let width = lettered_width(window, &text, lettering);
+                let x = match text.align {
+                    Align::Start => origin.0 + width / 2.,
+                    Align::Center => origin.0,
+                    Align::End => origin.0 - width / 2.,
+                };
+                paint_spaced(window, &text, lettering, (x, origin.1));
+            }
+            Shape::Picture(picture, corners) => {
+                if let Some([l, t, r, b]) = bounds_of(corners.iter()) {
+                    let bounds = Bounds::from_corners(point(px(l), px(t)), point(px(r), px(b)));
+                    let _ = window.paint_image(bounds, Corners::default(), picture, 0, false);
+                }
             }
         }
     }
@@ -1135,6 +1677,64 @@ mod tests {
         assert!((signed_area(&outer).abs() - 100.).abs() < 1e-3);
         // The inner side of a clockwise outline's top edge is below it.
         assert!(inner.iter().all(|&(_, y)| y >= 5.));
+    }
+
+    #[test]
+    fn clipping_by_a_pill_keeps_what_is_inside() {
+        for rotation in [0., 0.3, -1.2] {
+            let pill = turned_rounded_rect((368., 230.), 520., 240., 120., rotation);
+            let disc = ellipse((368., 230.), 50., 50., 0., 72);
+            let cut = clip_convex(&disc, &pill);
+            assert!((signed_area(&cut) - signed_area(&disc)).abs() < 1e-2, "{rotation}");
+        }
+    }
+
+    #[test]
+    fn shadow_layers_build_up_in_proportion() {
+        let layers = shadow_layers(30., -14., 0.5);
+        assert!(layers.windows(2).all(|w| w[0].0 > w[1].0));
+        let mut clear = 1.;
+        for (k, &(_, a)) in layers.iter().enumerate() {
+            clear *= 1. - a;
+            assert!((1. - clear - 0.5 * (k + 1) as f32 / layers.len() as f32).abs() < 1e-5);
+        }
+    }
+
+    #[test]
+    fn gpui_gradient_runs_along_the_css_line() {
+        // GPUI's shader for a linear gradient on a path's bounding box, as `shaders.metal` computes it.
+        let shade = |(x, y, w, h): (f32, f32, f32, f32), angle: f32, p0: f32, p1: f32, p: P2| {
+            let r = (angle.rem_euclid(360.) - 90.).to_radians();
+            let mut dir = (r.cos(), r.sin());
+            if w > h {
+                dir.1 *= h / w;
+            } else {
+                dir.0 *= w / h;
+            }
+            let len = (dir.0 * dir.0 + dir.1 * dir.1).sqrt();
+            let t = ((p.0 - x - w / 2.) * dir.0 + (p.1 - y - h / 2.) * dir.1) / len;
+            let t = if dir.0.abs() > dir.1.abs() {
+                (t + w / 2.) / w
+            } else {
+                (t + h / 2.) / h
+            };
+            ((t - p0) / (p1 - p0)).clamp(0., 1.)
+        };
+        for (bounds, d) in [
+            ((10., 20., 314., 198.), (0.7076, 0.7066)),
+            ((0., 0., 80., 200.), (0.6, -0.8)),
+            ((5., 5., 120., 40.), (1., 0.)),
+        ] {
+            let (angle, p0, p1) = gpui_gradient(bounds, d, -30., 50.);
+            let center = (bounds.0 + bounds.2 / 2., bounds.1 + bounds.3 / 2.);
+            for s in [-30., -10., 0., 25., 50.] {
+                // A point at distance `s` along `d` from the centre, moved sideways, where the CSS gradient is
+                // `(s + 30) / 80` of the way.
+                let p = (center.0 + d.0 * s - d.1 * 7., center.1 + d.1 * s + d.0 * 7.);
+                let t = shade(bounds, angle, p0, p1, p);
+                assert!((t - (s + 30.) / 80.).abs() < 2e-3, "{bounds:?} {d:?} {s}: {t}");
+            }
+        }
     }
 
     #[test]

@@ -193,10 +193,11 @@ impl Render for AIAgentActivityPage {
                 button.child(
                     div()
                         .absolute()
-                        .top(px(-4.))
-                        .left(px(-4.))
-                        .right(px(-4.))
-                        .bottom(px(-4.))
+                        // From outside the button's 1px border, as CSS draws an outline.
+                        .top(px(-5.))
+                        .left(px(-5.))
+                        .right(px(-5.))
+                        .bottom(px(-5.))
                         .rounded(theme.rounded_lg() + px(4.))
                         .border_2()
                         .border_color(theme.indicator_active),

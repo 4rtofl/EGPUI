@@ -2,8 +2,9 @@
 //!
 //! ## Differences from EasyUI
 //!
-//! - An image that does not load (the gallery's GPUI app has no HTTP client, so a web address never does) shows a
-//!   dark two-color gradient instead.
+//! - An image that does not load shows a dark two-color gradient instead. GPUI's `img` rounds the corners of the whole
+//!   picture `object-fit: cover` scales, which reach past the card, so the picture is painted with the card's corners
+//!   cut out of it.
 //! - The preview images' `group-hover:scale-105` is not drawn: GPUI clips to rectangles, and a scaled image would show
 //!   outside the card's round corners. The cards' own `whileHover` scale grows the card's drawn box about its center;
 //!   its text keeps its size.
@@ -16,19 +17,18 @@
 use std::time::{Duration, Instant};
 
 use gpui::{
-    AnyElement, App, BoxShadow, ClickEvent, ElementId, FocusHandle, FontWeight, Hsla, ImageSource, IntoElement,
-    KeyDownEvent, KeyUpEvent, KeyboardButton, MouseButton, ObjectFit, ParentElement, RenderOnce, ScrollWheelEvent,
-    SharedString, Styled, StyledImage, Subscription, Task, Window, canvas, div, img, linear_color_stop,
-    linear_gradient, point, prelude::*, px, relative,
+    AnyElement, App, ClickEvent, ElementId, FocusHandle, FontWeight, Hsla, IntoElement, KeyDownEvent, KeyUpEvent,
+    KeyboardButton, MouseButton, ParentElement, RenderOnce, ScrollWheelEvent, SharedString, Styled, Subscription, Task,
+    Window, canvas, div, linear_color_stop, linear_gradient, prelude::*, px, relative,
 };
 
-use crate::card_canvas::{P2, flag, hex, hexa, key, measure, place, stroke_round};
-use crate::focus::{is_focus_visible, outline};
+use crate::card_canvas::{self, P2, flag, hex, hexa, key, measure, place, stroke_round};
+use crate::focus::{is_focus_visible, outline, outline_with_border};
 use crate::motion::{self, Spring, Transition, Tween};
 use crate::tailwind::{
     TailwindText, ZINC_50, ZINC_200, ZINC_300, ZINC_400, ZINC_600, ZINC_700, ZINC_800, ZINC_900, ZINC_950,
 };
-use crate::theme::ActiveTheme;
+use crate::theme::{ActiveTheme, shadow};
 
 /// One story in [`StoryCards`] (`StoryCard`).
 #[derive(Clone, Debug)]
@@ -533,7 +533,7 @@ impl StoryCards {
                 .right(grow)
                 .rounded(px(radius))
                 .overflow_hidden()
-                .child(story_image(card, slot.rem_euclid(len) as usize, radius));
+                .child(story_image(card, slot.rem_euclid(len) as usize, radius, window, cx));
             if active {
                 face = face
                     .child(
@@ -711,21 +711,19 @@ impl StoryCards {
 }
 
 /// The story's image, or a gradient when it does not load.
-fn story_image(card: &StoryCard, index: usize, radius: f32) -> impl IntoElement + use<> {
+fn story_image(card: &StoryCard, index: usize, radius: f32, window: &mut Window, cx: &mut App) -> AnyElement {
     const FALLBACKS: [(u32, u32); 4] = [
         (0x3b4252, 0x1c1f26),
         (0x4a3f35, 0x1f1a16),
         (0x2f4a3a, 0x141f19),
         (0x2a3550, 0x11151f),
     ];
-    let (top, bottom) = FALLBACKS[index % FALLBACKS.len()];
-    img(ImageSource::from(card.image.clone()))
-        .absolute()
-        .size_full()
-        .rounded(px(radius))
-        .object_fit(ObjectFit::Cover)
-        .with_fallback(move || {
+    match card_canvas::load_picture(&card.image, window, cx) {
+        Some(Ok(picture)) => card_canvas::cover_picture(picture, [radius; 4]).into_any_element(),
+        Some(Err(_)) => {
+            let (top, bottom) = FALLBACKS[index % FALLBACKS.len()];
             div()
+                .absolute()
                 .size_full()
                 .rounded(px(radius))
                 .bg(linear_gradient(
@@ -734,7 +732,9 @@ fn story_image(card: &StoryCard, index: usize, radius: f32) -> impl IntoElement 
                     linear_color_stop(hex(bottom), 1.),
                 ))
                 .into_any_element()
-        })
+        }
+        None => div().into_any_element(),
+    }
 }
 
 /// The active story's title, text and link, `progress` of the way in (0 to 1).
@@ -811,7 +811,9 @@ fn story_content(
             })
             .child(card.cta_label.clone().unwrap_or_else(|| "Read more".into()))
             .child(arrow(if large { 16. } else { 14. }, 2., false, hex(0xffffff)))
-            .when(ring, |link| link.child(outline(px(14.), 2., 2., indicator)));
+            .when(ring, |link| {
+                link.child(outline_with_border(px(14.), 1., 2., 2., indicator))
+            });
         link = if large { link.tw_text_sm() } else { link.tw_text_xs() };
         body = body.child(div().flex().child(link));
     }
@@ -895,7 +897,9 @@ fn render_summary(
             })
             .child(card.cta_label.clone().unwrap_or_else(|| "Read more".into()))
             .child(arrow(15., 1.8, false, hex(if dark { ZINC_200 } else { ZINC_800 })))
-            .when(ring, |link| link.child(outline(px(19.6), 2., 2., indicator)));
+            .when(ring, |link| {
+                link.child(outline_with_border(px(19.6), 1., 2., 2., indicator))
+            });
         summary = summary.child(if large { link.tw_text_sm() } else { link.tw_text_xs() });
     }
     summary
@@ -972,27 +976,15 @@ fn nav_button(
     } else {
         (ZINC_200, ZINC_300, hex(0xffffff), hex(ZINC_50), ZINC_700)
     };
-    let mut shadows = vec![BoxShadow {
-        color: hexa(0x000000, 0.05),
-        offset: point(px(0.), px(scale)),
-        blur_radius: px(2. * scale),
-        spread_radius: px(0.),
-    }];
-    if focused {
-        // `focus:ring-2 focus:ring-offset-2`: a 2px ring outside a 2px band of the page's color.
-        shadows.push(BoxShadow {
-            color: ring_color,
-            offset: point(px(0.), px(0.)),
-            blur_radius: px(0.),
-            spread_radius: px(4.),
-        });
-        shadows.push(BoxShadow {
-            color: hex(if dark { ZINC_950 } else { 0xffffff }),
-            offset: point(px(0.), px(0.)),
-            blur_radius: px(0.),
-            spread_radius: px(2.),
-        });
-    }
+    let shadows = vec![shadow(0., scale, 2. * scale, 0., hexa(0x000000, 0.05))];
+    // `focus:ring-2 focus:ring-offset-2`: a 2px ring outside a 2px band of the page's color, scaled with the button.
+    let rings = focused.then(|| {
+        let radius = px(19.6 * scale);
+        [
+            outline_with_border(radius, 1., 2. * scale, 0., hex(if dark { ZINC_950 } else { 0xffffff })),
+            outline_with_border(radius, 1., 2. * scale, 2. * scale, ring_color),
+        ]
+    });
     let grow = relative(-(scale - 1.) / 2.);
     let icon = screen.pick(16., 18., 18.) * scale;
     let release = press.clone();
@@ -1020,7 +1012,8 @@ fn nav_button(
                 .border_color(motion::mix_css(hex(border), hex(border_hover), light))
                 .bg(motion::mix_css(ground, ground_hover, light))
                 .shadow(shadows)
-                .child(arrow(icon, 2., back, hex(color))),
+                .child(arrow(icon, 2., back, hex(color)))
+                .children(rings.into_iter().flatten()),
         )
         .on_hover(move |hovered, _, cx| {
             hover.set(*hovered, cx);

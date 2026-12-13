@@ -684,6 +684,302 @@ pub(crate) fn scroll_by_key(scroll: &ScrollHandle, event: &KeyDownEvent, own: bo
     true
 }
 
+/// `text` cut with "…" at the width its box gets, as CSS's `truncate` does. GPUI lays a `nowrap` text out once, at the
+/// width the first layout pass offers it, so a text whose box takes its width from flex is cut without "…"; this
+/// keeps the box's width from the last frame under `id` and lays the text out at that width. Give the box its width
+/// (`flex_1`, `w_full`) and `min_w_0`.
+pub(crate) fn truncated(id: ElementId, text: impl Into<SharedString>, window: &mut Window, cx: &mut App) -> Div {
+    let width = window.use_keyed_state(child_id(&id, "width"), cx, |_, _| None::<Pixels>);
+    let known = *width.read(cx);
+    let text = text.into();
+    div()
+        .relative()
+        .min_w_0()
+        .overflow_hidden()
+        .child(
+            canvas(
+                move |bounds, _, cx| {
+                    if known != Some(bounds.size.width) {
+                        width.update(cx, |width, cx| {
+                            *width = Some(bounds.size.width);
+                            cx.notify();
+                        });
+                    }
+                },
+                |_, _, _, _| {},
+            )
+            .absolute()
+            .size_full(),
+        )
+        .child(match known {
+            Some(width) => div().w(width).truncate().child(text),
+            None => div().whitespace_nowrap().child(text),
+        })
+}
+
+/// How wide easyui.site's scrollbars are: `::-webkit-scrollbar { width: 6px; height: 6px }`.
+pub(crate) const SCROLLBAR: f32 = 6.;
+
+/// easyui.site's scrollbar (`src/styles/index.css`'s `::-webkit-scrollbar`), which Chrome puts at the end of every box
+/// that scrolls and overflows: a track of `--bg` [`SCROLLBAR`] px thick, the box's content that much narrower, with a
+/// fully rounded thumb of `--border` (`--border-hover` under the pointer). The thumb can be dragged; a press on the
+/// track pages toward it. Lay it over the box's last [`SCROLLBAR`] px (along its right edge, or its bottom edge when
+/// not `vertical`) while [`Scrollbar::shown`]: its length is the box's, and the content behind `scroll` is the box's
+/// length plus the scroll's `max_offset`.
+#[derive(IntoElement)]
+pub(crate) struct Scrollbar {
+    id: ElementId,
+    scroll: ScrollHandle,
+    vertical: bool,
+    corner: Pixels,
+}
+
+impl Scrollbar {
+    pub(crate) fn new(id: ElementId, scroll: &ScrollHandle, vertical: bool) -> Self {
+        Self {
+            id,
+            scroll: scroll.clone(),
+            vertical,
+            corner: px(0.),
+        }
+    }
+
+    /// The radius of a corner of the box at the start of the track (its top right, or its bottom left), which
+    /// `overflow: hidden` rounds the track and the thumb by.
+    pub(crate) fn corner(mut self, radius: Pixels) -> Self {
+        self.corner = radius;
+        self
+    }
+
+    /// Whether the box behind `scroll` overflows (as its last layout found), so that Chrome gives it a scrollbar.
+    pub(crate) fn shown(scroll: &ScrollHandle, vertical: bool) -> bool {
+        let max = scroll.max_offset();
+        (if vertical { max.height } else { max.width }) > px(0.5)
+    }
+}
+
+/// An empty canvas to put after a scrolling box, that calls `changed` when the box starts or stops overflowing
+/// (`drawn` tells whether its [`Scrollbar`] is drawn), so that its view draws the scrollbar or takes it away. The box
+/// knows whether it overflows only after its layout.
+pub(crate) fn watch_overflow(
+    scroll: &ScrollHandle,
+    vertical: bool,
+    drawn: bool,
+    changed: impl FnOnce(&mut App) + 'static,
+) -> impl IntoElement {
+    let scroll = scroll.clone();
+    canvas(
+        move |_, _, cx| {
+            if Scrollbar::shown(&scroll, vertical) != drawn {
+                changed(cx);
+            }
+        },
+        |_, _, _, _| {},
+    )
+    .absolute()
+    .size_0()
+}
+
+/// Where a scrollbar's thumb lies along a track `track` long, for content `max` longer than the track scrolled `at`
+/// along it: its start and its length. Chrome makes the thumb the track's share that the box shows.
+pub(crate) fn scrollbar_thumb(track: f32, max: f32, at: f32) -> (f32, f32) {
+    if track <= 0. || max <= 0. {
+        return (0., track.max(0.));
+    }
+    let length = (track * track / (track + max)).clamp(SCROLLBAR.min(track), track);
+    let start = (track - length) * (at / max).clamp(0., 1.);
+    (start, length)
+}
+
+#[derive(Clone, Copy, Default)]
+struct ScrollbarDrag {
+    /// The pointer and the scroll along the track when the thumb was pressed.
+    from: Option<(f32, f32)>,
+}
+
+impl RenderOnce for Scrollbar {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let theme = cx.theme();
+        let (track_color, thumb_color, thumb_hover) = (theme.bg, theme.border, theme.border_hover);
+        let drag = window.use_keyed_state(child_id(&self.id, "drag"), cx, |_, _| ScrollbarDrag::default());
+        let Self {
+            scroll,
+            vertical,
+            corner,
+            ..
+        } = self;
+        canvas(
+            |bounds, window, _| window.insert_hitbox(bounds, gpui::HitboxBehavior::Normal),
+            move |bounds, hitbox, window, cx| {
+                let along = move |p: gpui::Point<Pixels>| f32::from(if vertical { p.y } else { p.x });
+                let max = f32::from(if vertical {
+                    scroll.max_offset().height
+                } else {
+                    scroll.max_offset().width
+                });
+                if max <= 0. {
+                    return;
+                }
+                let origin = along(bounds.origin);
+                let track = f32::from(if vertical {
+                    bounds.size.height
+                } else {
+                    bounds.size.width
+                });
+                let at = -along(scroll.offset());
+                let (start, length) = scrollbar_thumb(track, max, at);
+                let thumb = if vertical {
+                    Bounds::new(
+                        point(bounds.origin.x, bounds.origin.y + px(start)),
+                        gpui::size(bounds.size.width, px(length)),
+                    )
+                } else {
+                    Bounds::new(
+                        point(bounds.origin.x + px(start), bounds.origin.y),
+                        gpui::size(px(length), bounds.size.height),
+                    )
+                };
+                let dragging = drag.read(cx).from.is_some();
+                let hovered = dragging || (hitbox.is_hovered(window) && thumb.contains(&window.mouse_position()));
+                let corner = f32::from(corner);
+                paint_fill(
+                    window,
+                    &[clipped_bar(bounds, bounds, 0., corner, vertical)],
+                    track_color,
+                );
+                paint_fill(
+                    window,
+                    &[clipped_bar(thumb, bounds, SCROLLBAR / 2., corner, vertical)],
+                    if hovered { thumb_hover } else { thumb_color },
+                );
+
+                // The thumb's color follows the pointer.
+                let over = hitbox.clone();
+                window.on_mouse_event(move |event: &gpui::MouseMoveEvent, phase, window, _| {
+                    if phase.bubble()
+                        && !dragging
+                        && hovered != (over.is_hovered(window) && thumb.contains(&event.position))
+                    {
+                        window.refresh();
+                    }
+                });
+                let press = hitbox.clone();
+                let handle = scroll.clone();
+                let state = drag.clone();
+                window.on_mouse_event(move |event: &gpui::MouseDownEvent, phase, window, cx| {
+                    if !phase.bubble() || event.button != gpui::MouseButton::Left || !press.is_hovered(window) {
+                        return;
+                    }
+                    let pointer = along(event.position);
+                    if thumb.contains(&event.position) {
+                        state.update(cx, |drag, _| drag.from = Some((pointer, at)));
+                    } else {
+                        // A press on the track pages toward it, as PageUp and PageDown do.
+                        let page = track * 0.875;
+                        let next = if pointer < origin + start { at - page } else { at + page };
+                        let next = -next.clamp(0., max);
+                        let offset = handle.offset();
+                        handle.set_offset(if vertical {
+                            point(offset.x, px(next))
+                        } else {
+                            point(px(next), offset.y)
+                        });
+                    }
+                    window.prevent_default();
+                    cx.stop_propagation();
+                    window.refresh();
+                });
+                if let Some((from, scrolled)) = drag.read(cx).from {
+                    let handle = scroll.clone();
+                    window.on_mouse_event(move |event: &gpui::MouseMoveEvent, phase, window, _| {
+                        if !phase.capture() {
+                            return;
+                        }
+                        let room = (track - length).max(1.);
+                        let next = -(scrolled + (along(event.position) - from) * max / room).clamp(0., max);
+                        let offset = handle.offset();
+                        handle.set_offset(if vertical {
+                            point(offset.x, px(next))
+                        } else {
+                            point(px(next), offset.y)
+                        });
+                        window.refresh();
+                    });
+                    let state = drag.clone();
+                    window.on_mouse_event(move |event: &gpui::MouseUpEvent, phase, window, cx| {
+                        if phase.capture() && event.button == gpui::MouseButton::Left {
+                            state.update(cx, |drag, _| drag.from = None);
+                            window.refresh();
+                        }
+                    });
+                }
+            },
+        )
+        .size_full()
+    }
+}
+
+/// The outline of `bar` (rounded by `round` at its ends) inside `track`, whose start corner on the outer edge is
+/// rounded by `corner`, as the scrolling box's `overflow: hidden` rounds it: a polygon in window pixels.
+fn clipped_bar(bar: Bounds<Pixels>, track: Bounds<Pixels>, round: f32, corner: f32, vertical: bool) -> Vec<P> {
+    // Work along the bar (`a`) and across it (`b`, toward the box's outer edge).
+    let (a0, a1, b0, b1) = if vertical {
+        (
+            f32::from(bar.top()),
+            f32::from(bar.bottom()),
+            f32::from(bar.left()),
+            f32::from(bar.right()),
+        )
+    } else {
+        (
+            f32::from(bar.left()),
+            f32::from(bar.right()),
+            f32::from(bar.top()),
+            f32::from(bar.bottom()),
+        )
+    };
+    let (track_start, outer) = if vertical {
+        (f32::from(track.top()), f32::from(track.right()))
+    } else {
+        (f32::from(track.left()), f32::from(track.bottom()))
+    };
+    let middle = (b0 + b1) / 2.;
+    let half = (b1 - b0) / 2.;
+    // How far across the bar reaches at `a`: its rounded ends, and the box's rounded corner.
+    let span = |a: f32| -> (f32, f32) {
+        let end = round.min((a1 - a0) / 2.);
+        let from_end = (a - a0).min(a1 - a);
+        let (mut low, mut high) = if end > 0. && from_end < end {
+            let d = end - from_end;
+            let w = (end * end - d * d).max(0.).sqrt() * half / end;
+            (middle - w, middle + w)
+        } else {
+            (b0, b1)
+        };
+        if corner > 0. && a < track_start + corner {
+            let d = track_start + corner - a;
+            let reach = outer - corner + (corner * corner - d * d).max(0.).sqrt();
+            high = high.min(reach);
+            low = low.min(high);
+        }
+        (low, high)
+    };
+    let steps = ((a1 - a0) / 0.25).ceil().max(1.) as usize;
+    let samples: Vec<(f32, (f32, f32))> = (0..=steps)
+        .map(|i| {
+            let a = a0 + (a1 - a0) * i as f32 / steps as f32;
+            (a, span(a))
+        })
+        .collect();
+    let mut points: Vec<P> = samples.iter().map(|&(a, (low, _))| (a, low)).collect();
+    points.extend(samples.iter().rev().map(|&(a, (_, high))| (a, high)));
+    if vertical {
+        points.into_iter().map(|(a, b)| (b, a)).collect()
+    } else {
+        points
+    }
+}
+
 /// The ring color of EasyUI's `focus` classes: `ring-neutral-400/70`, `dark:ring-white/40`.
 pub(crate) fn focus_ring_color(theme: &Theme) -> Hsla {
     if theme.is_dark() {
@@ -858,15 +1154,18 @@ impl ButtonLook {
                     .bg(bg)
                     .when_some(border, |ground, border| ground.border_1().border_color(border))
                     .map(|ground| {
-                        let mut shadows = self.shadow.shadows();
-                        if let Some(ring) = ring {
-                            shadows.insert(0, crate::theme::shadow(0., 0., 0., 1., ring));
-                        }
+                        let shadows = self.shadow.shadows();
                         if shadows.is_empty() {
                             ground
                         } else {
                             ground.shadow(shadows)
                         }
+                    })
+                    // A spread `box-shadow` would also paint GPUI's translucent ground under the button, so the
+                    // `ring-1` is drawn as a line around it.
+                    .when_some(ring, |ground, ring| {
+                        let width = if border.is_some() { 1. } else { 0. };
+                        ground.child(crate::focus::outline_with_border(radius * scale, width, 1., 0., ring))
                     }),
             )
             .when(focused, |element| {
@@ -915,6 +1214,7 @@ pub(crate) struct NativeSelect {
     ring: Option<Hsla>,
     outline: bool,
     focus_border: Option<Hsla>,
+    arrow: Option<Hsla>,
     style: StyleRefinement,
     children: Vec<AnyElement>,
 }
@@ -934,6 +1234,7 @@ impl NativeSelect {
             ring: None,
             outline: true,
             focus_border: None,
+            arrow: None,
             style: StyleRefinement::default(),
             children: Vec::new(),
         }
@@ -963,6 +1264,14 @@ impl NativeSelect {
     /// Its border's color while focused (`focus:border-…`).
     pub(crate) fn focus_border(mut self, color: Hsla) -> Self {
         self.focus_border = Some(color);
+        self
+    }
+
+    /// Chrome's own arrow in `color`, as a select without `appearance-none` has it: a chevron 8px wide in the field's
+    /// right padding, the label 3.7px further in and 12.4px kept after it, on a line 1px taller and shorter than
+    /// Geist's `line-height: normal` (measured on easyui.site, macOS Chrome).
+    pub(crate) fn native_arrow(mut self, color: Hsla) -> Self {
+        self.arrow = Some(color);
         self
     }
 }
@@ -1122,6 +1431,60 @@ impl RenderOnce for NativeSelect {
         });
 
         let label = selected.map(|index| options[index].1.clone()).unwrap_or_default();
+        // Chrome makes a select as wide as its longest option.
+        let text = self.style.text.clone().unwrap_or_default();
+        let font_size = text
+            .font_size
+            .map(|size| size.to_pixels(window.rem_size()))
+            .unwrap_or(px(16.));
+        let font = gpui::Font {
+            weight: text.font_weight.unwrap_or_default(),
+            ..gpui::font(text.font_family.clone().unwrap_or_else(|| theme.font_sans.clone()))
+        };
+        let widest = options
+            .iter()
+            .map(|(_, label)| {
+                let run = gpui::TextRun {
+                    len: label.len(),
+                    font: font.clone(),
+                    color: gpui::black(),
+                    background_color: None,
+                    underline: None,
+                    strikethrough: None,
+                };
+                window
+                    .text_system()
+                    .shape_line(label.clone(), font_size, &[run], None)
+                    .width
+            })
+            .fold(px(0.), |widest, width| widest.max(width));
+        let arrow = self.arrow;
+        let label = div()
+            .flex_none()
+            .min_w(widest)
+            .when(arrow.is_some(), |label| {
+                // Geist's `line-height: normal` is 15.5px at 12px.
+                label
+                    .ml(px(3.7))
+                    .mr(px(12.4))
+                    .py(px(1.))
+                    .line_height(font_size * (15.5 / 12.))
+            })
+            .child(label);
+        let arrow = arrow.map(|color| {
+            div()
+                .absolute()
+                .top_0()
+                .bottom_0()
+                .right(px(1.3))
+                .flex()
+                .items_center()
+                .child(
+                    PathIcon::new(8., 8.)
+                        .size(px(8.))
+                        .stroke("M0.75 2.25 4 5.5l3.25-3.25", 1.5, color),
+                )
+        });
         let measure = {
             let state = state.clone();
             canvas(
@@ -1152,6 +1515,11 @@ impl RenderOnce for NativeSelect {
             _ => None,
         });
         let radius = radius.unwrap_or(px(0.));
+        // The rings go round the border, which GPUI's absolute children are placed inside.
+        let border = match self.style.border_widths.left {
+            Some(gpui::AbsoluteLength::Pixels(width)) => f32::from(width),
+            _ => 0.,
+        };
         field_box
             .track_focus(&focus)
             // Its keys open and pick on key down; GPUI's click on key up would toggle it again.
@@ -1164,11 +1532,21 @@ impl RenderOnce for NativeSelect {
             .child(measure)
             .child(label)
             .children(self.children)
+            .children(arrow)
             .when(focused, |field| {
                 field
-                    .children(self.ring.map(|ring| crate::focus::outline(radius, 2., 0., ring)))
+                    .children(
+                        self.ring
+                            .map(|ring| crate::focus::outline_with_border(radius, border, 2., 0., ring)),
+                    )
                     .when(self.outline, |field| {
-                        field.child(crate::focus::focus_visible(radius, theme.indicator_active))
+                        field.child(crate::focus::outline_with_border(
+                            radius,
+                            border,
+                            2.,
+                            2.,
+                            theme.indicator_active,
+                        ))
                     })
             })
             .children(list)
@@ -1178,6 +1556,21 @@ impl RenderOnce for NativeSelect {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn scrollbar_thumb_is_the_share_of_the_box_shown() {
+        // Data Table's demo on easyui.site: a 520px box over 12 rows of 62.9px under a 45px header; Chrome drew a
+        // thumb 338px long.
+        let content = 45. + 12. * 62.9;
+        let (start, length) = scrollbar_thumb(520., content - 520., 0.);
+        assert_eq!(start, 0.);
+        assert!((length - 338.).abs() < 1.);
+        // Scrolled to the end, the thumb reaches the end of the track.
+        let (start, length) = scrollbar_thumb(520., content - 520., content - 520.);
+        assert!((start + length - 520.).abs() < 0.01);
+        // Nothing to scroll: the thumb fills the track.
+        assert_eq!(scrollbar_thumb(520., 0., 0.), (0., 520.));
+    }
 
     #[test]
     fn arcs_go_round_the_right_way() {

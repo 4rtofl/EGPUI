@@ -2,34 +2,36 @@
 //!
 //! ## Differences from EasyUI
 //!
-//! - The prints are drawn on `canvas`es, turned and scaled as EasyUI's transforms turn and scale them. Their
-//!   titles stay upright at their turned place, as GPUI cannot turn text. Their shadows are faint copies of the print
-//!   that build up to the blur.
+//! - The prints are drawn on `canvas`es, turned and scaled as EasyUI's transforms turn and scale them. GPUI cannot
+//!   turn text, so their titles are pictures that resvg draws turned with them. Their shadows, and the cover's, are
+//!   faint copies of the shape, grown to where the Gaussian blur reaches each share of its opacity.
 //! - A print's picture is one of EasyUI's three drawings ([`PhotoArt`]); `src` images and other `art` nodes are not
 //!   offered, as GPUI cannot turn an image.
 //! - `filter: blur(2px)` on what recedes behind an opened print, and the cover's `backdrop-filter`, are not drawn:
 //!   GPUI has neither. The cover's frosted strip is its gradient through its mask, without the blur.
 //! - `inset` shadows are a 1px light line along the top edge; the latch's inner shadow is not drawn.
-//! - Text that EasyUI sets in `"Hiragino Sans","Noto Sans JP",…` is in Hiragino Sans; `tracking` is not drawn.
+//! - Text that EasyUI sets in `"Hiragino Sans","Noto Sans JP",…` is in Hiragino Sans. The box's
+//!   `tracking-[0.24em]` label is drawn glyph by glyph; the cover title's `tracking-[0.02em]` is not drawn.
 //! - The cursor is a pointing hand over the prints (`zoom-in`) and over the opened print (`zoom-out`).
 //! - Touch is not handled: GPUI has no touch events.
 
 use std::rc::Rc;
 
 use gpui::{
-    App, BoxShadow, ElementId, FocusHandle, FontWeight, Hsla, IntoElement, KeyDownEvent, KeyUpEvent, MouseButton,
-    MouseMoveEvent, ParentElement, RenderOnce, SharedString, Styled, Window, canvas, div, linear_color_stop,
-    linear_gradient, point, prelude::*, px, relative,
+    App, ElementId, FocusHandle, FontWeight, Hsla, IntoElement, KeyDownEvent, KeyUpEvent, MouseButton, MouseMoveEvent,
+    ParentElement, RenderOnce, SharedString, Styled, Window, canvas, div, linear_color_stop, linear_gradient,
+    prelude::*, px, relative,
 };
 
 use crate::card_canvas::{
-    Align, P2, Text, cubic, ellipse, fill, fill_clipped, fill_outside, gradient_at, hex, hexa, indexed_key, key,
-    measure, paint_text, quadratic, rounded_rect, soft_shadow, stroke, stroke_round,
+    Align, Lettering, P2, Text, cubic, ellipse, fill, fill_clipped, fill_outside, gradient_at, hex, hexa, indexed_key,
+    key, lettered_line, measure, paint_linear_gradient, paint_turned, quadratic, rounded_rect, soft_shadow, stroke,
+    stroke_round,
 };
 use crate::focus::{focus_from_key, focus_visible, is_focus_visible};
 use crate::motion::Spring;
 use crate::motion::{self, Easing, Transition, Tween};
-use crate::theme::ActiveTheme;
+use crate::theme::{ActiveTheme, shadow};
 
 /// The picture on a print: one of EasyUI's three drawings.
 #[non_exhaustive]
@@ -253,6 +255,7 @@ impl RenderOnce for PhotoBox {
         let expanded = selected.is_some();
         self.report(&state, open, selected, &list, window, cx);
         let indicator = cx.theme().indicator_active;
+        let label_font = cx.theme().font_sans.clone();
         let print_ring = (0..count).find(|i| is_focus_visible(&print_focus[*i], window, cx));
         let cover_ring = is_focus_visible(&cover_focus, window, cx);
         let layer_ring = is_focus_visible(&layer_focus, window, cx);
@@ -374,12 +377,7 @@ impl RenderOnce for PhotoBox {
             .rounded_t(px(3. * k))
             .rounded_b(px(10. * k))
             .bg(gradient(0xecdcb9, 0xe3d1a9))
-            .shadow(vec![BoxShadow {
-                color: hexa(0x5a3c14, 0.35),
-                offset: point(px(0.), px(10. * k)),
-                blur_radius: px(16. * k),
-                spread_radius: px(-8. * k),
-            }])
+            .shadow(vec![shadow(0., 10. * k, 16. * k, -8. * k, hexa(0x5a3c14, 0.35))])
             .opacity(dim)
             .child(highlight(0.55, 3.))
             .child(
@@ -392,29 +390,32 @@ impl RenderOnce for PhotoBox {
                     .bg(hex(0xcdb584)),
             )
             .child(
+                // `text-[9px] uppercase tracking-[0.24em]`
                 div()
                     .absolute()
                     .left_0()
                     .right_0()
                     .bottom(px(13. * k))
-                    .flex()
-                    .justify_center()
-                    .text_size(px(9. * k))
-                    .line_height(relative(1.))
-                    .font_weight(FontWeight::MEDIUM)
-                    .text_color(hexa(0x6e5a37, 0.6))
-                    .child(format!("PRINTS · {count}")),
+                    .child(lettered_line(
+                        Text {
+                            text: format!("PRINTS · {count}").into(),
+                            family: label_font.clone(),
+                            weight: FontWeight::MEDIUM,
+                            size: 9. * k,
+                            color: hexa(0x6e5a37, 0.6),
+                            align: Align::Center,
+                        },
+                        Lettering {
+                            spacing: 0.24,
+                            line_height: 1.,
+                        },
+                    )),
             );
         let tab = place(BOX_LEFT + BOX_W - 4. + box_x, 207. + oy, 18., 38.)
             .rounded_l(px(2. * k))
             .rounded_r(px(7. * k))
             .bg(gradient(0xd1522a, 0xbd4320))
-            .shadow(vec![BoxShadow {
-                color: hexa(0x78280a, 0.4),
-                offset: point(px(0.), px(4. * k)),
-                blur_radius: px(8. * k),
-                spread_radius: px(-3. * k),
-            }])
+            .shadow(vec![shadow(0., 4. * k, 8. * k, -3. * k, hexa(0x78280a, 0.4))])
             .opacity(dim)
             .child(highlight(0.25, 2.));
 
@@ -802,72 +803,47 @@ fn paint_cover(window: &mut Window, at: P2, k: f32, dim: f32) {
         (22., 30., -14., hexa(0xa0460a, 0.5)),
         (4., 8., 0., hexa(0xa0460a, 0.18)),
     ] {
-        let layers = 8;
-        let alpha = 1. - (1. - color.a).powf(1. / layers as f32);
-        for layer in 0..layers {
-            let grow = (spread + blur / 2. - blur * layer as f32 / (layers - 1) as f32) * k;
-            let shape = rounded_rect(
-                at.0 - grow,
-                at.1 - grow + offset * k,
-                w + 2. * grow,
-                h + 2. * grow,
-                [(r + grow).max(0.); 4],
-            );
-            fill_outside(window, &shape, &outline, Hsla { a: alpha, ..color });
-        }
+        soft_shadow(
+            window,
+            |grow| {
+                rounded_rect(
+                    at.0 - grow,
+                    at.1 - grow,
+                    w + 2. * grow,
+                    h + 2. * grow,
+                    [(r + grow).max(0.); 4],
+                )
+            },
+            (0., offset * k),
+            (blur * k, spread * k),
+            color,
+            Some(&outline),
+        );
     }
 
-    // `linear-gradient(135deg, …)`, in strips across its direction.
-    let stops = [
-        (0., hexa(0xf28e54, 0.94)),
-        (0.55, hexa(0xe8742f, 0.92)),
-        (1., hexa(0xe26a24, 0.92)),
-    ];
-    let direction = (std::f32::consts::FRAC_1_SQRT_2, std::f32::consts::FRAC_1_SQRT_2);
-    let length = (w + h) * std::f32::consts::FRAC_1_SQRT_2;
-    let center = (at.0 + w / 2., at.1 + h / 2.);
-    let strips = 28;
-    let across = (-direction.1, direction.0);
-    for i in 0..strips {
-        let (t0, t1) = (i as f32 / strips as f32, (i + 1) as f32 / strips as f32);
-        let along = |t: f32| {
-            (
-                center.0 + direction.0 * (t - 0.5) * length,
-                center.1 + direction.1 * (t - 0.5) * length,
-            )
-        };
-        let (a, b) = (along(t0 - 0.002), along(t1 + 0.002));
-        let big = length;
-        let strip = [
-            (a.0 - across.0 * big, a.1 - across.1 * big),
-            (a.0 + across.0 * big, a.1 + across.1 * big),
-            (b.0 + across.0 * big, b.1 + across.1 * big),
-            (b.0 - across.0 * big, b.1 - across.1 * big),
-        ];
-        let color: Hsla = gradient_at(&stops, (t0 + t1) / 2.).into();
-        fill_clipped(
-            window,
-            &strip,
-            &[&outline],
+    // `linear-gradient(135deg, …)`
+    let dimmed = |(t, color): (f32, Hsla)| {
+        (
+            t,
             Hsla {
                 a: color.a * dim,
                 ..color
             },
-        );
-    }
+        )
+    };
+    let stops = [
+        (0., hexa(0xf28e54, 0.94)),
+        (0.55, hexa(0xe8742f, 0.92)),
+        (1., hexa(0xe26a24, 0.92)),
+    ]
+    .map(dimmed);
+    paint_linear_gradient(window, &outline, (at.0, at.1, w, h), 135., &stops);
 
-    // The frosted strip: the right 36%, `rgba(255,236,220, 0 → 0.3)` through a mask from clear to solid at 75%.
-    let strip_x = at.0 + w * 0.64;
-    let bands = 12;
-    for i in 0..bands {
-        let (u0, u1) = (i as f32 / bands as f32, (i + 1) as f32 / bands as f32);
-        let u = (u0 + u1) / 2.;
-        let alpha = 0.3 * u * (u / 0.75).min(1.) * dim;
-        let x0 = strip_x + w * 0.36 * u0;
-        let x1 = strip_x + w * 0.36 * u1 + 0.2;
-        let band = [(x0, at.1), (x1, at.1), (x1, at.1 + h), (x0, at.1 + h)];
-        fill_clipped(window, &band, &[&outline], hexa(0xffecdc, alpha));
-    }
+    // The frosted strip: the right 36%, `rgba(255,236,220, 0 → 0.3)` through a mask from clear to solid at 75%,
+    // whose product is drawn as a line through eight of its points.
+    let frost = |u: f32| dimmed((u, hexa(0xffecdc, 0.3 * u * (u / 0.75).min(1.))));
+    let stops = [0., 0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 1.].map(frost);
+    paint_linear_gradient(window, &outline, (at.0 + w * 0.64, at.1, w * 0.36, h), 90., &stops);
 
     // `inset 0 1px 0 rgba(255,255,255,0.4)`
     let line = [(at.0, at.1), (at.0 + w, at.1), (at.0 + w, at.1 + 1.), (at.0, at.1 + 1.)];
@@ -941,9 +917,9 @@ fn paint_print(
                 ))
             },
             (0., 0.),
-            blur,
-            spread,
+            (blur, spread),
             alpha(color),
+            None,
         );
     }
 
@@ -977,21 +953,21 @@ fn paint_print(
         alpha(hexa(0x000000, 0.06)),
     );
 
-    // The title, 11px under the picture, upright.
+    // The title, 11px under the picture (`leading-none`), turned with the print.
     let title_center = map((0., py0 + 104. + 11. + 7.5));
-    paint_text(
-        window,
-        cx,
-        &Text {
-            text: print.title.clone(),
-            family: JP.into(),
-            weight: FontWeight::MEDIUM,
-            size: 15. * s * k,
-            color: alpha(hex(0x525252)),
-            align: Align::Center,
-        },
-        title_center,
-    );
+    let title = Text {
+        text: print.title.clone(),
+        family: JP.into(),
+        weight: FontWeight::MEDIUM,
+        size: 15. * s * k,
+        color: alpha(hex(0x525252)),
+        align: Align::Center,
+    };
+    let lettering = Lettering {
+        spacing: 0.,
+        line_height: 1.,
+    };
+    paint_turned(window, cx, &title, lettering, title_center, pose.rotate);
 
     // The page's `:focus-visible` outline, 2px wide and 2px out, over the print.
     if let Some(color) = ring {
