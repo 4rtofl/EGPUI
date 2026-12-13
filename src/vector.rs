@@ -708,6 +708,109 @@ pub(crate) fn fill_radial(window: &mut Window, shape: &[P], gradient: Radial, tr
     }
 }
 
+/// A linear gradient with any number of stops, from `from` (offset 0) to `to` (offset 1): SVG's `linearGradient`.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Linear<'a> {
+    pub(crate) from: P,
+    pub(crate) to: P,
+    pub(crate) stops: &'a [(f32, Hsla)],
+}
+
+/// Fills the polygon `shape` (in its own coordinates) with `gradient`, then maps it to the window with `transform`.
+/// GPUI's gradients have two colors, so the shape is cut into one band per pair of neighboring stops.
+pub(crate) fn fill_linear(window: &mut Window, shape: &[P], gradient: Linear, transform: &Affine, opacity: f32) {
+    let Linear { from, to, stops } = gradient;
+    if shape.len() < 3 || stops.is_empty() || opacity <= 0. {
+        return;
+    }
+    let paint = Paint::Linear {
+        from: transform.apply(from),
+        to: transform.apply(to),
+        stops,
+    };
+    let (dx, dy) = (to.0 - from.0, to.1 - from.1);
+    let length = (dx * dx + dy * dy).sqrt();
+    let Some(((x0, y0), (x1, y1))) = bounds_of(shape.iter().copied()) else {
+        return;
+    };
+    if length <= 1e-4 {
+        let color = color_at(stops, 0.);
+        fill_contours(window, &[transform.apply_all(shape)], Paint::Solid(color), opacity);
+        return;
+    }
+    let (ux, uy) = (dx / length, dy / length);
+    let t_of = |(x, y): P| ((x - from.0) * ux + (y - from.1) * uy) / length;
+    let (t_min, t_max) = shape
+        .iter()
+        .map(|&p| t_of(p))
+        .fold((f32::MAX, f32::MIN), |(lo, hi), t| (lo.min(t), hi.max(t)));
+    let mut edges = vec![t_min];
+    edges.extend(stops.iter().map(|&(t, _)| t).filter(|&t| t > t_min && t < t_max));
+    edges.push(t_max);
+    if edges.len() == 2 {
+        fill_contours(window, &[transform.apply_all(shape)], paint, opacity);
+        return;
+    }
+    let center = ((x0 + x1) / 2., (y0 + y1) / 2.);
+    let reach = (x1 - x0).hypot(y1 - y0) + (center.0 - from.0).hypot(center.1 - from.1) + 1.;
+    // Opaque bands overlap by half a pixel, so their smoothed edges leave no seam.
+    let opaque = opacity >= 1. && stops.iter().all(|&(_, color)| color.a >= 1.);
+    let overlap = if opaque {
+        0.5 / (length * transform.scale_factor()).max(1e-3)
+    } else {
+        0.
+    };
+    let at = |t: f32, side: f32| (from.0 + dx * t - uy * reach * side, from.1 + dy * t + ux * reach * side);
+    for pair in edges.windows(2) {
+        let (a, b) = (pair[0] - overlap, pair[1] + overlap);
+        let band = [at(a, -1.), at(b, -1.), at(b, 1.), at(a, 1.)];
+        let piece = clip_convex(shape, &band);
+        if piece.len() >= 3 {
+            fill_contours(window, &[transform.apply_all(&piece)], paint, opacity);
+        }
+    }
+}
+
+/// The outline of the polyline `points` stroked `width` wide with round ends, as polygons to fill: the body, then
+/// a disc at each end. For strokes painted with [`fill_linear`].
+pub(crate) fn stroke_outline(points: &[P], width: f32) -> Vec<Vec<P>> {
+    if points.len() < 2 {
+        return Vec::new();
+    }
+    let half = width / 2.;
+    let normal = |a: P, b: P| {
+        let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+        let length = dx.hypot(dy).max(1e-6);
+        (-dy / length, dx / length)
+    };
+    let last = points.len() - 1;
+    let normals: Vec<P> = (0..points.len())
+        .map(|i| {
+            let before = normal(points[i.saturating_sub(1)], points[i.max(1).min(last)]);
+            let after = normal(points[i.min(last - 1)], points[(i + 1).min(last)]);
+            let (x, y) = (before.0 + after.0, before.1 + after.1);
+            let length = x.hypot(y).max(1e-6);
+            (x / length, y / length)
+        })
+        .collect();
+    let left = points
+        .iter()
+        .zip(&normals)
+        .map(|(&(x, y), &(nx, ny))| (x + nx * half, y + ny * half));
+    let right = points
+        .iter()
+        .zip(&normals)
+        .map(|(&(x, y), &(nx, ny))| (x - nx * half, y - ny * half));
+    let mut body: Vec<P> = left.collect();
+    body.extend(right.rev());
+    let (start, end) = (points[0], points[last]);
+    vec![
+        body,
+        ellipse(start.0, start.1, half, half, 16),
+        ellipse(end.0, end.1, half, half, 16),
+    ]
+}
+
 /// The part of convex polygon `subject` inside convex polygon `clip` (Sutherland–Hodgman).
 pub(crate) fn clip_convex(subject: &[P], clip: &[P]) -> Vec<P> {
     if clip.len() < 3 {
@@ -874,6 +977,21 @@ pub(crate) fn random() -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_straight_stroke_outlines_a_rectangle_with_round_ends() {
+        let outline = stroke_outline(&[(0., 0.), (5., 0.), (10., 0.)], 4.);
+        assert_eq!(outline.len(), 3);
+        let body = &outline[0];
+        let expected = [(0., 2.), (5., 2.), (10., 2.), (10., -2.), (5., -2.), (0., -2.)];
+        for (point, expected) in body.iter().zip(expected) {
+            assert!(
+                (point.0 - expected.0).abs() < 1e-5 && (point.1 - expected.1).abs() < 1e-5,
+                "{body:?}"
+            );
+        }
+        assert!(outline[2].iter().all(|&(x, y)| ((x - 10.).hypot(y) - 2.).abs() < 1e-4));
+    }
 
     #[test]
     fn affine_then_applies_the_inner_transform_first() {

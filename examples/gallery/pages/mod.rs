@@ -10,6 +10,7 @@ use gpui::{AnyView, App, IntoElement, ParentElement, Styled, Window, div};
 mod button;
 mod circular_orbit;
 mod cursor_follower;
+mod evil_eye;
 mod glitch_text;
 mod meteors;
 mod morphing_blob;
@@ -40,6 +41,11 @@ pub const PAGES: &[Page] = &[
         name: "Cursor Follower",
         slug: "cursor-follower",
         build: cursor_follower::build,
+    },
+    Page {
+        name: "Evil Eye",
+        slug: "evil-eye",
+        build: evil_eye::build,
     },
     Page {
         name: "Glitch Text",

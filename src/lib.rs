@@ -23,6 +23,7 @@
 #![warn(missing_docs)]
 
 mod assets;
+mod hanging;
 pub mod icon;
 mod icon_names;
 pub mod motion;
@@ -33,6 +34,7 @@ mod vector;
 pub mod button;
 pub mod circular_orbit;
 pub mod cursor_follower;
+pub mod evil_eye;
 pub mod glitch_text;
 pub mod meteors;
 pub mod morphing_blob;
@@ -47,6 +49,7 @@ pub use theme::{ActiveTheme, Appearance, Theme};
 pub use button::{Button, ButtonSize, ButtonVariant};
 pub use circular_orbit::{CircularOrbit, OrbitItem};
 pub use cursor_follower::CursorFollower;
+pub use evil_eye::EvilEye;
 pub use glitch_text::{GlitchIntensity, GlitchText, GlitchTrigger, GlitchVariant};
 pub use meteors::Meteors;
 pub use morphing_blob::MorphingBlob;
