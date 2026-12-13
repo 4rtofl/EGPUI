@@ -7,6 +7,7 @@
 use egpui::{ActiveTheme, Theme};
 use gpui::{AnyView, App, IntoElement, ParentElement, Styled, Window, div};
 
+mod ai_agent_activity;
 mod button;
 mod mac_os_folder_cards;
 mod profile_card;
@@ -22,6 +23,11 @@ pub struct Page {
 
 /// The pages, in the order of EasyUI's names.
 pub const PAGES: &[Page] = &[
+    Page {
+        name: "AI Agent Activity",
+        slug: "ai-agent-activity",
+        build: ai_agent_activity::build,
+    },
     Page {
         name: "Button",
         slug: "button",

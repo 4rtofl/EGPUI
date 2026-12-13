@@ -30,6 +30,7 @@ pub mod motion;
 pub mod tailwind;
 pub mod theme;
 
+pub mod ai_agent_activity;
 pub mod button;
 pub mod mac_os_folder_cards;
 pub mod profile_card;
@@ -40,6 +41,10 @@ pub use assets::{Assets, init};
 pub use icon::{Icon, IconName};
 pub use theme::{ActiveTheme, Appearance, Theme};
 
+pub use ai_agent_activity::{
+    AIAgentActivity, ActivityStatus, ActivityType, ActivityValue, AgentActivityDetails, AgentActivityItemData,
+    JsonValue,
+};
 pub use button::{Button, ButtonSize, ButtonVariant};
 pub use mac_os_folder_cards::{MacOSFolderCardItem, MacOSFolderCards};
 pub use profile_card::ProfileCard;

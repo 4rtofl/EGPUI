@@ -68,6 +68,44 @@ pub(crate) fn measure(
     (bounds, probe)
 }
 
+/// Tailwind's text sizes with their line heights; GPUI's `text_xs()` and the like set only the size. The line heights
+/// are ratios, so a child with its own size (`text-[11px]`) keeps the ratio, as in CSS.
+pub(crate) trait TextSize: Styled + Sized {
+    fn tw_text(self, size: f32, line_height: f32) -> Self {
+        self.text_size(px(size)).line_height(gpui::relative(line_height / size))
+    }
+
+    fn tw_text_xs(self) -> Self {
+        self.tw_text(12., 16.)
+    }
+
+    fn tw_text_sm(self) -> Self {
+        self.tw_text(14., 20.)
+    }
+
+    fn tw_text_base(self) -> Self {
+        self.tw_text(16., 24.)
+    }
+
+    fn tw_text_lg(self) -> Self {
+        self.tw_text(18., 28.)
+    }
+
+    fn tw_text_xl(self) -> Self {
+        self.tw_text(20., 28.)
+    }
+
+    fn tw_text_2xl(self) -> Self {
+        self.tw_text(24., 32.)
+    }
+
+    fn tw_text_5xl(self) -> Self {
+        self.tw_text(48., 48.)
+    }
+}
+
+impl<T: Styled> TextSize for T {}
+
 /* ---------------------------------- Colors ---------------------------------- */
 
 /// `#rrggbb`.
