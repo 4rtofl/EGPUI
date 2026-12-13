@@ -29,6 +29,7 @@ pub mod motion;
 pub mod tailwind;
 pub mod theme;
 
+pub mod airport_matrix_clock;
 pub mod animated_number;
 pub mod button;
 
@@ -36,5 +37,6 @@ pub use assets::{Assets, init};
 pub use icon::{Icon, IconName};
 pub use theme::{ActiveTheme, Appearance, Theme};
 
+pub use airport_matrix_clock::{AirportMatrixCity, AirportMatrixClock, AirportMatrixCountry, AirportMatrixFormat};
 pub use animated_number::AnimatedNumber;
 pub use button::{Button, ButtonSize, ButtonVariant};

@@ -7,6 +7,7 @@
 use egpui::{ActiveTheme, Theme};
 use gpui::{AnyView, App, IntoElement, ParentElement, Styled, Window, div};
 
+mod airport_matrix_clock;
 mod animated_number;
 mod button;
 
@@ -19,6 +20,11 @@ pub struct Page {
 
 /// The pages, in the order of EasyUI's names.
 pub const PAGES: &[Page] = &[
+    Page {
+        name: "Airport Matrix Clock",
+        slug: "airport-matrix-clock",
+        build: airport_matrix_clock::build,
+    },
     Page {
         name: "Animated Number Morph",
         slug: "animated-number",
