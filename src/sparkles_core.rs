@@ -482,34 +482,11 @@ impl Field {
             }
             match p.shape {
                 Shape::Circle => canvas_2d::circle(window, center, p.current_size, color),
-                Shape::Star => star(window, center, p.current_size * 1.2, color),
+                Shape::Star => canvas_2d::star(window, center, p.current_size * 1.2, color),
                 Shape::Cross => cross(window, center, p.current_size * 1.2, color),
             }
         }
     }
-}
-
-/// A star of four points `2r` from `center`, each side a quadratic curve bowed to the center.
-pub(crate) fn star(window: &mut Window, center: Point<Pixels>, r: f32, color: Hsla) {
-    let tips = [(0., -2. * r), (2. * r, 0.), (0., 2. * r), (-2. * r, 0.), (0., -2. * r)];
-    let mut mesh = Mesh::new();
-    const STEPS: usize = 6;
-    for pair in tips.windows(2) {
-        let ((x0, y0), (x1, y1)) = (pair[0], pair[1]);
-        // With its control point at the center, the curve is (1 - t)² p0 + t² p1 from the center.
-        let at = |t: f32| {
-            let (a, b) = ((1. - t) * (1. - t), t * t);
-            point(center.x + px(a * x0 + b * x1), center.y + px(a * y0 + b * y1))
-        };
-        for step in 0..STEPS {
-            mesh.triangle(
-                center,
-                at(step as f32 / STEPS as f32),
-                at((step + 1) as f32 / STEPS as f32),
-            );
-        }
-    }
-    mesh.paint(window, color);
 }
 
 /// A plus sign `3.2r` wide, its arms `0.6r` thick.

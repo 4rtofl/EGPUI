@@ -240,6 +240,30 @@ fn segments_for(radius: f32) -> usize {
     ((radius.max(0.).sqrt() * 4.).ceil() as usize).clamp(8, 128)
 }
 
+/// A star of four points `2r` from `center`, each side a quadratic curve bowed to the center (canvas's
+/// `quadraticCurveTo` with the center as its control point).
+pub(crate) fn star(window: &mut Window, center: Point<Pixels>, r: f32, color: Hsla) {
+    let tips = [(0., -2. * r), (2. * r, 0.), (0., 2. * r), (-2. * r, 0.), (0., -2. * r)];
+    let mut mesh = Mesh::new();
+    const STEPS: usize = 6;
+    for pair in tips.windows(2) {
+        let ((x0, y0), (x1, y1)) = (pair[0], pair[1]);
+        // With its control point at the center, the curve is (1 - t)² p0 + t² p1 from the center.
+        let at = |t: f32| {
+            let (a, b) = ((1. - t) * (1. - t), t * t);
+            point(center.x + px(a * x0 + b * x1), center.y + px(a * y0 + b * y1))
+        };
+        for step in 0..STEPS {
+            mesh.triangle(
+                center,
+                at(step as f32 / STEPS as f32),
+                at((step + 1) as f32 / STEPS as f32),
+            );
+        }
+    }
+    mesh.paint(window, color);
+}
+
 /// A disc, as a quad with round corners.
 pub(crate) fn circle(window: &mut Window, center: Point<Pixels>, radius: f32, color: impl Into<Background>) {
     if radius <= 0. {
@@ -290,17 +314,24 @@ impl Ellipse {
     }
 }
 
+/// How a radial gradient is drawn: its stops, in how many rings, mixed as CSS or as a canvas mixes them, and an
+/// opacity over it all (canvas's `globalAlpha`).
+pub(crate) struct Gradient<'a> {
+    pub stops: &'a [Stop],
+    pub bands: usize,
+    pub premultiplied: bool,
+    pub alpha: f32,
+}
+
 /// A radial gradient over `ellipse`: position 0 of the gradient at the fraction `from` of the radius, position 1
-/// at `to`, in `bands` rings of solid color. Inside `from` it is the first stop's color; past `to`, nothing.
-pub(crate) fn radial_gradient(
-    window: &mut Window,
-    ellipse: Ellipse,
-    from: f32,
-    to: f32,
-    stops: &[Stop],
-    bands: usize,
-    premultiplied: bool,
-) {
+/// at `to`, in rings of solid color. Inside `from` it is the first stop's color; past `to`, nothing.
+pub(crate) fn radial_gradient(window: &mut Window, ellipse: Ellipse, from: f32, to: f32, gradient: Gradient) {
+    let Gradient {
+        stops,
+        bands,
+        premultiplied,
+        alpha,
+    } = gradient;
     let segments = segments_for(ellipse.radius_x.max(ellipse.radius_y) * to);
     let ring = |r: f32| -> Vec<Point<Pixels>> {
         (0..=segments)
@@ -308,20 +339,20 @@ pub(crate) fn radial_gradient(
             .collect()
     };
     let first = stops[0].1;
-    if from > 0. && first.a > 0. {
+    if from > 0. && first.a * alpha > 0. {
         let mut mesh = Mesh::new();
         let outer = ring(from);
         for pair in outer.windows(2) {
             mesh.triangle(ellipse.center, pair[0], pair[1]);
         }
-        mesh.paint(window, Hsla::from(first));
+        mesh.paint(window, faded(first, alpha));
     }
     let mut inner = (from > 0.).then(|| ring(from));
     for band in 0..bands {
         let r = from + (to - from) * (band + 1) as f32 / bands as f32;
         let outer = ring(r);
         let color = gradient_at(stops, (band as f32 + 0.5) / bands as f32, premultiplied);
-        if color.a > 0.002 {
+        if color.a * alpha > 0.002 {
             let mut mesh = Mesh::new();
             match &inner {
                 Some(inner) => {
@@ -336,18 +367,19 @@ pub(crate) fn radial_gradient(
                     }
                 }
             }
-            mesh.paint(window, Hsla::from(color));
+            mesh.paint(window, faded(color, alpha));
         }
         inner = Some(outer);
     }
 }
 
-/// A line whose color follows a canvas linear gradient from `from` (position 0) to `to` (position 1), in `pieces`
-/// pieces of solid color, with round ends when `round`.
+/// A line along a canvas linear gradient, with round ends when `round`: it goes from `from` to `to`, which are at
+/// the positions `span` of the gradient, in `pieces` pieces of solid color, with `alpha` over it all.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn gradient_line(
     window: &mut Window,
-    from: Point<Pixels>,
-    to: Point<Pixels>,
+    (from, to): (Point<Pixels>, Point<Pixels>),
+    span: (f32, f32),
     width: f32,
     stops: &[Stop],
     pieces: usize,
@@ -357,7 +389,7 @@ pub(crate) fn gradient_line(
     let at = |t: f32| point(from.x + (to.x - from.x) * t, from.y + (to.y - from.y) * t);
     for piece in 0..pieces {
         let (t0, t1) = (piece as f32 / pieces as f32, (piece + 1) as f32 / pieces as f32);
-        let color = gradient_at(stops, (t0 + t1) / 2., false);
+        let color = gradient_at(stops, span.0 + (span.1 - span.0) * (t0 + t1) / 2., false);
         if color.a * alpha <= 0.002 {
             continue;
         }

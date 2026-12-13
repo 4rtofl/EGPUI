@@ -33,6 +33,7 @@ pub mod button;
 mod canvas_2d;
 pub mod dot_field;
 pub mod gravity_particle_burst;
+pub mod shooting_stars;
 pub mod sparkles_core;
 pub mod speed_warp;
 
@@ -43,5 +44,6 @@ pub use theme::{ActiveTheme, Appearance, Theme};
 pub use button::{Button, ButtonSize, ButtonVariant};
 pub use dot_field::DotField;
 pub use gravity_particle_burst::GravityParticleBurst;
+pub use shooting_stars::{MeteorShower, ShootingStars, SpaceBackground};
 pub use sparkles_core::{SparkleCursorMode, SparkleDirection, SparkleShape, Sparkles, SparklesCore};
 pub use speed_warp::SpeedWarp;

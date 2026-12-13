@@ -11,6 +11,7 @@ mod button;
 mod dot_field;
 mod effect_controls;
 mod gravity_particle_burst;
+mod shooting_stars;
 mod sparkles_core;
 mod speed_warp;
 
@@ -37,6 +38,11 @@ pub const PAGES: &[Page] = &[
         name: "Gravity Particle Burst",
         slug: "gravity-particle-burst",
         build: gravity_particle_burst::build,
+    },
+    Page {
+        name: "Shooting Stars",
+        slug: "shooting-stars",
+        build: shooting_stars::build,
     },
     Page {
         name: "Sparkles Core",
