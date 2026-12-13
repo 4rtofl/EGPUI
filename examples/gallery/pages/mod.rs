@@ -12,6 +12,7 @@ mod morphing_dialog;
 mod settle_modal;
 mod sheet;
 mod undo_toast;
+mod velocity_toast;
 
 /// A page: EasyUI's name of the component, its slug (easyui.site/components/<slug>), and how to build it.
 pub struct Page {
@@ -46,6 +47,11 @@ pub const PAGES: &[Page] = &[
         name: "Undo Toast",
         slug: "undo-toast",
         build: undo_toast::build,
+    },
+    Page {
+        name: "VelocityToast",
+        slug: "velocity-toast",
+        build: velocity_toast::build,
     },
 ];
 

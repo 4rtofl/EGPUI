@@ -36,6 +36,7 @@ pub mod morphing_dialog;
 pub mod settle_modal;
 pub mod sheet;
 pub mod undo_toast;
+pub mod velocity_toast;
 
 pub use assets::{Assets, init};
 pub use icon::{Icon, IconName};
@@ -47,3 +48,4 @@ pub use morphing_dialog::{MorphingDialog, OpenDialog};
 pub use settle_modal::{SettleModal, SettleModalSize};
 pub use sheet::{Sheet, SheetSide};
 pub use undo_toast::{UndoToast, UndoToastPosition, UndoToastVariant};
+pub use velocity_toast::{VelocityToast, VelocityToastPosition, VelocityToastVariant};
