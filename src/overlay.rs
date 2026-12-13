@@ -122,3 +122,8 @@ pub(crate) const TRANSFORM_SPRING: Spring = Spring::new(500., 25., 1.);
 
 /// framer-motion's transition for `opacity`, colors and sizes when a component gives none.
 pub(crate) const VALUE_TWEEN: Tween = Tween::new(0.3, Easing::CubicBezier(0.25, 0.1, 0.35, 1.));
+
+/// A transition that gives only `duration`: framer-motion eases it in and out.
+pub(crate) const fn tween(duration: f32) -> Tween {
+    Tween::new(duration, Easing::EASE_IN_OUT)
+}

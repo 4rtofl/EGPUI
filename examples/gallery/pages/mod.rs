@@ -10,6 +10,7 @@ use gpui::{AnyView, App, IntoElement, ParentElement, Styled, Window, div};
 mod button;
 mod morphing_dialog;
 mod settle_modal;
+mod sheet;
 
 /// A page: EasyUI's name of the component, its slug (easyui.site/components/<slug>), and how to build it.
 pub struct Page {
@@ -34,6 +35,11 @@ pub const PAGES: &[Page] = &[
         name: "SettleModal",
         slug: "settle-modal",
         build: settle_modal::build,
+    },
+    Page {
+        name: "Sheet",
+        slug: "sheet",
+        build: sheet::build,
     },
 ];
 
