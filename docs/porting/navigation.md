@@ -6,6 +6,8 @@
 
 そのあと、16 部品の見た目と動きを easyui.site の見本と並べて比べ、違っていた 12 部品を直しました（3 部品は影のぼけ方だけ）（[見本との見た目の比較](#見本との見た目の比較)）。
 
+共通の部分をまとめたあとの build で、もう一度見本と比べ、8 部品を直しました。動きの曲線は、比べた 5 部品とも見本と同じでした（[共通の部分をまとめたあとの比較](#共通の部分をまとめたあとの比較)）。
+
 統合する側に頼みたいことは 3 つです（[共通の部分に直してほしいこと](#共通の部分に直してほしいこと)）。
 
 1. `motion::animate` は、呼ばないフレームが 1 つあると動きの状態が消え、次に呼んだときに目標の値から始まります。doc に書くか、状態を残す仕組みがほしい。Dynamic Island は、これで初めて開く形の大きさが跳んでいました（群の中で直しました）。
@@ -32,6 +34,8 @@
 あわせて、群に残っていた framer-motion と Tailwind の値の写しを `motion` の値に置き換えました（`Spring::FRAMER_SCALE`・`Spring::from_duration`・`Tween::FRAMER_DEFAULT`・`Tween::tailwind`・`Tween::ease_in_out`）。Tailwind の `transition-colors` で動く色は `motion::mix_css` で混ぜます。
 
 ## 見本との見た目の比較
+
+この節は、共通の部分をまとめる前の比較です。今の build で比べた結果は [共通の部分をまとめたあとの比較](#共通の部分をまとめたあとの比較) にあります。
 
 16 部品を、easyui.site の部品のページの見本と並べて比べました。見本は Preview の欄（幅 840）で `getBoundingClientRect` と `getComputedStyle` の値を読み、gallery は `EGPUI_SHOT` で撮った画像の画素を測りました。暗い色と明るい色の両方で比べ、開いた形・選んだ形は gallery の初めの値を一時的に変えて撮りました（その変更は commit していません）。
 
@@ -140,7 +144,139 @@
 - 直した: 影のぼけ方
 - 残る違い: なし
 
+## 共通の部分をまとめたあとの比較
+
+共通の部分をまとめたあとの build（`feat/easyui-all` の f46b701 まで取り込んだ形）で、16 部品を easyui.site の見本ともう一度比べました。直したのは 8 部品で、残る違いの多くは、easyui.site の body に掛かる字の間（[body の字の間による違い](#body-の字の間による違い)）です。
+
+- 見た目: gallery の欄（幅 980）と同じ幅に、見本の Preview の欄を JS で広げ、暗い表示と明るい表示で並べました。gallery は `EGPUI_SHOT` の画像の画素を、見本は `getBoundingClientRect` と `getComputedStyle` の値を測りました
+- 動き: 見本は requestAnimationFrame で毎フレームの位置と大きさを読み、gallery は部品の中で値と時刻を一時的にログへ書いて（commit していません）、同じ進み具合になる時刻を比べました。この Mac の Chrome は `prefers-reduced-motion: reduce` を返すので、見本は `matchMedia` が reduce を返さない窓で開きました
+- `EGPUI_SCRIPT` の画像は、起動ごとに押してから写すまでの時刻が数十 ms ずれ、写すあいだ 36〜40ms 描かないフレームがあります。そのため動きの曲線はログの値で比べ、画像は途中の形を目で見るのに使いました
+
+### body の字の間による違い
+
+easyui.site の body には `letter-spacing: -0.011em`（16px で -0.176px）が掛かり、`h2`・`h3` には -0.02em が掛かります。EGPUI は元のコードの `tracking-*` だけを写し、body の字の間はアプリが決めるので、文の幅で決まる箱が広くなります。
+
+| 部品 | gallery | 見本 |
+|---|---|---|
+| Animated Tabs のタブの列 | 290.5 | 286.5 |
+| Pill Navigation のバー | 339 | 333 |
+| Hamburger Menu の枠 | 264 | 256 |
+| Morphing Mega Menu の 4 項目の文の幅 | 336 | 330.9 |
+| Product Tour の Start tour・+ New project | 85・106 | 82.8・103.3 |
+| Sticky Pages の「Scroll Down to Stack Pages」（`h2`） | 269.5 | 260.4 |
+| Glass Navbar のリンクの並び・Deploy Now | 約 10 広い・2 広い | |
+| Stepper の Next Step | 2 広い（ラベルが広いぶん、段の間の線が短い） | |
+
+Sidebar と Scroll Progress Navigation の段落は、`p` の字の間の分だけ 1 行に入る語が減り、最後の 1 語が次の行に送られます。表の差を引くと、ほかに位置や大きさの違いはありませんでした。
+
+### Breadcrumb
+
+- 同じ: 暗い表示と明るい表示の位置と形
+- 直した: なし
+- 残る違い: なし
+
+### Sidebar
+
+- 同じ: 暗い表示と明るい表示の位置と形。畳む動きの幅（248 から 56）は、見本の曲線を 10〜13ms 早めた形と同じ（gallery 44ms で 26.8%・見本 54ms、gallery 178ms で 92.1%・見本 191ms）。見本の遅れは、JS の click から次のフレームまでの分
+- 直した: gallery のページの見本の外側に `py-6` があり、6px 下に出ていたので消した（7f996ad）
+- 残る違い: 右の欄の文の最後の「the」が次の行に送られる（body の字の間）
+
+### Glass Navbar
+
+- 同じ: バーの位置と高さ、暗い表示と明るい表示
+- 直した: ロゴの「EasyUI」の `tracking-tight` を `TrackedText` で写した（19fc5a9）。文の幅は 42（見本 43.5。見本の画像は 0.8 倍で測ったので ±1）
+- 残る違い: リンクの並びと Deploy Now が広い（body の字の間）
+
+### Hamburger Menu
+
+- 同じ: 枠の位置と高さ、3 本の線、等幅の文の位置、明るい表示
+- 直した: なし
+- 残る違い: 枠の幅（body の字の間）
+
+### Pill Navigation
+
+- 同じ: バーの位置と高さ、選んだ丸、明るい表示。選んだ印の動きは、見本の曲線を約 16ms 早めた形と同じ（gallery 100ms で 41.8%・見本 116ms、gallery 300ms で 91%・見本 316ms）。見本は選んだ文字が太くなって項目の幅が変わるので、Access の止まる位置は 177.6 でなく 176.2 として比べた
+- 直した: なし
+- 残る違い: バーの幅（body の字の間）。reduce motion の窓の見本は、選んだ丸に影が無い（`reducedMotion` のときの形）。gallery は動きのある形（影あり）を描く
+
+### Animated Tabs
+
+- 同じ: タブの列と選んだ丸の位置、明るい表示。選んだ印の動きは、見本の曲線を 12〜17ms 早めた形と同じ（gallery 99ms で 41.4%・見本 113ms で 42.8%、gallery 349ms で 94.5%・見本 366ms）
+- 直した: 中身の箱が欄の幅に広がっていた。見本はタブの列が `self-start` で縮み、中身の箱は列と同じ幅になるので、列だけを `align_self` で縮めた（8730d7a）
+- 残る違い: タブの列と選んだ丸の幅（body の字の間）
+
+### Scroll Progress Navigation
+
+- 同じ: 上の 2 つの文、枠、バー、カードの高さと間、明るい表示
+- 直した: 見本のスクロールする欄に出る 6px のスクロールバーを `scrollbar::Scrollbar` で描き、カードを 528 にした。カードのラベル（JetBrains Mono 10px）を `text::baseline_margins` で行の baseline に置き、ラベル・見出し・段落の文字の上下の位置を見本と 0.5px 以内にした（f5ce526）
+- 残る違い: 段落の折り返しが 1 語違う（body の字の間）
+
+### Slide Pagination
+
+- 同じ: 暗い表示と明るい表示の位置と形
+- 直した: なし
+- 残る違い: なし
+
+### Floating Action Dock
+
+- 同じ: 暗い表示と明るい表示の位置と形
+- 直した: なし
+- 残る違い: なし
+
+### Small Floating Dock
+
+- 同じ: dock の大きさ 192x54（見本 191.9x55.1）、窓の下から 26（見本 25.4）、窓の中央、明るい表示
+- 直した: なし
+- 残る違い: なし
+
+### Gooey Menu
+
+- 同じ: 3 つのメニューの閉じた形、明るい表示
+- 直した: 渡した trigger（プロフィールの丸）が欄の幅に広がった箱の中央にあった。見本は trigger を入れた箱が `inline-flex` で縮むので、箱を `div().flex()` で包んで左に置いた。選んだ項目の文の `tracking-[0.1px]` を写した（663940a）
+- 残る違い: なし
+
+### Morphing Mega Menu
+
+- 同じ: 閉じた形、明るい表示。開く動きの値（opacity 0.18 秒、cubic-bezier(0.23, 1, 0.32, 1)）
+- 直した: なし
+- 残る違い: 項目の文の幅（body の字の間）
+
+### Dynamic Island
+
+- 同じ: 閉じた形 82x46、明るい表示。開く動きの幅（82 から 320）は、見本の曲線を約 12ms 早めた形と同じ（gallery 47ms で 155.1・見本 59ms で 154.9）で、行き過ぎは 321.9（見本 321.7）
+- 直した: 挨拶と名前の `tracking-tight` を `TrackedText::truncate()` で写し、開いた形の幅が 328 から 320（見本 320）になった（19fc5a9）
+- 残る違い: なし
+
+### Stepper
+
+- 同じ: 横の形の位置と大きさ、明るい表示。中身の入れ替えは、消える側が始まってから 51ms で opacity 0.17（見本 0.2）・76ms で 0.07（見本 0.08）、入る側が始まってから 36ms で 0.64（見本 0.66）・61ms で 0.88（見本 0.88）で、入る側は消える側の約 180ms 後に始まる（見本も約 180ms）
+- 直した: なし
+- 残る違い: ラベルと Next Step の幅（body の字の間）
+
+### Product Tour
+
+- 同じ: 閉じた形、案内のカード（窓の中央、340x163）、明るい表示
+- 直した: 案内のカードの見出しの `tracking-tight` を `TrackedText::wrap()` で写した（19fc5a9）。「Welcome aboard」の文字の幅は 114.5 で、見本の文の箱 115.4（最後の字の後ろの -0.375px を含む）と同じ。eca0984 の `wrap()` でも変わらない
+- 残る違い: ボタンの幅（body の字の間）
+
+### Sticky Pages
+
+- 同じ: 上の帯、箱、カードの位置と高さ、明るい表示
+- 直した: gallery のページの「SCROLL CONTAINER」の `tracking-wider` を写した。部品の見出しと小見出しの `tracking-tight`・`tracking-widest` も写した（見本のページには出ない）（19fc5a9）
+- 残る違い: 見出しの幅（`h2`・`h3` の字の間）
+
+### キーとクリックで動かす
+
+暗い表示と明るい表示の 16 ページで、`EGPUI_SCRIPT` から Tab・Enter・Space・Escape・Shift-Tab と、部品の中央と欄の隅の click を送り、落ちないことと、ログに panic と error が無いことを確かめました（f46b701 を取り込んだ build で、32 回とも exit 0）。
+
 ## 確かめたこと
+
+共通の部分をまとめたあとの比較で直したあと（`feat/easyui-all` の f46b701 を取り込んだ上で）、全体で次を通しました。
+
+- `cargo fmt --all`（変わったファイルなし）
+- `cargo clippy --all-targets --locked --features gpui/runtime_shaders -- -D warnings`（警告なし）
+- `cargo test --locked --features gpui/runtime_shaders`（lib のテスト 235 件、doc のテスト 145 件が通過）
+- `cargo build --example gallery --features gpui/runtime_shaders`
 
 見本と比べて直したあと（`feat/easyui-all` の 6a2afd0 を取り込んだ上で）、全体で次を通しました。
 
