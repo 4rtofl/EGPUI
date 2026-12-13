@@ -15,6 +15,7 @@ mod density_lens;
 mod dependency_trace;
 mod depth_corridor;
 mod expandable_data_row;
+mod not_found;
 
 /// A page: EasyUI's name of the component, its slug (easyui.site/components/<slug>), and how to build it.
 pub struct Page {
@@ -64,6 +65,11 @@ pub const PAGES: &[Page] = &[
         name: "Expandable Data Row",
         slug: "expandable-data-row",
         build: expandable_data_row::build,
+    },
+    Page {
+        name: "Not Found",
+        slug: "not-found",
+        build: not_found::build,
     },
 ];
 

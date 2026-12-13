@@ -38,6 +38,7 @@ pub mod density_lens;
 pub mod dependency_trace;
 pub mod depth_corridor;
 pub mod expandable_data_row;
+pub mod not_found;
 
 pub use assets::{Assets, init};
 pub use icon::{Icon, IconName};
@@ -53,3 +54,4 @@ pub use depth_corridor::{DepthCorridor, DepthLayer};
 pub use expandable_data_row::{
     DataRowActivity, DataRowItem, DataRowMetadata, DataRowStatus, DataRowUser, ExpandableDataRow,
 };
+pub use not_found::{NotFound, NotFoundIllustration, NotFoundSuggestion};

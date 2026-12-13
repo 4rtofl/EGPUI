@@ -2,12 +2,12 @@
 //! CSS's `ease` and letter-spacing.
 
 use gpui::{
-    AnyElement, App, Bounds, Div, Element, ElementId, Entity, GlobalElementId, InspectorElementId, InteractiveElement,
-    IntoElement, LayoutId, MouseButton, ParentElement, Pixels, SharedString, Size, Stateful,
-    StatefulInteractiveElement, Styled, Window, canvas, div, px,
+    AnyElement, App, Bounds, Div, Element, ElementId, Entity, Font, GlobalElementId, Hsla, InspectorElementId,
+    InteractiveElement, IntoElement, LayoutId, MouseButton, ParentElement, Pixels, SharedString, Size, Stateful,
+    StatefulInteractiveElement, Styled, TextRun, Window, canvas, div, px,
 };
 
-use crate::motion::{self, Easing, Transition, Tween};
+use crate::motion::{self, Easing, Spring, Transition, Tween};
 
 /// The id of a part of the element `id`.
 pub(crate) fn child_id(id: &ElementId, name: impl Into<SharedString>) -> ElementId {
@@ -142,6 +142,31 @@ pub(crate) fn tracked_mono(text: &str, font_size: f32, tracking: f32) -> Div {
     }))
 }
 
+/// `text` in `font` with `tracking` (a fraction of `font_size`) after each character, as CSS's letter-spacing. Its
+/// spaces are as wide as `font`'s.
+pub(crate) fn tracked_text(window: &mut Window, text: &str, font: Font, font_size: f32, tracking: f32) -> Div {
+    let run = TextRun {
+        len: 1,
+        font,
+        color: Hsla::default(),
+        background_color: None,
+        underline: None,
+        strikethrough: None,
+    };
+    let space = window
+        .text_system()
+        .shape_line(" ".into(), px(font_size), &[run], None)
+        .width;
+    div().flex().children(text.chars().map(|char| {
+        let cell = div().flex_none().mr(px(font_size * tracking));
+        if char == ' ' {
+            cell.w(space).into_any_element()
+        } else {
+            cell.child(char.to_string()).into_any_element()
+        }
+    }))
+}
+
 /// Lays out and draws its child with a rem size of `rem`.
 pub(crate) struct RemScaled {
     pub rem: Pixels,
@@ -211,4 +236,31 @@ impl Element for RemScaled {
 pub(crate) fn pulse_opacity(delta: f32) -> f32 {
     let half = 1. - (2. * delta - 1.).abs();
     1. - 0.5 * Easing::CubicBezier(0.4, 0., 0.6, 1.).apply(half)
+}
+
+/// framer-motion's spring for `{ type: "spring", duration, bounce }` with `bounce` above 0: the damping ratio is
+/// `1 - bounce`, and the stiffness makes the oscillation fall to 0.001 of its size by `duration` seconds. This is the
+/// root framer-motion's `findSpring` looks for, solved exactly as the animations start at rest. The mass is 1.
+pub(crate) fn duration_spring(duration: f32, bounce: f32) -> Spring {
+    let ratio = (1. - bounce).clamp(0.05, 0.999);
+    let duration = duration.clamp(0.01, 10.);
+    let frequency = -(0.001 * (1. - ratio * ratio).sqrt() / ratio).ln() / (ratio * duration);
+    Spring::new(frequency * frequency, 2. * ratio * frequency, 1.)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::duration_spring;
+
+    #[test]
+    fn a_duration_spring_settles_by_its_duration() {
+        let spring = duration_spring(0.9, 0.18);
+        let frequency = spring.stiffness.sqrt();
+        let ratio = spring.damping / (2. * frequency);
+        assert!((ratio - 0.82).abs() < 1e-4);
+        // framer-motion's envelope at the duration: 0.001 - ratio / sqrt(1 - ratio^2) * e^(-ratio * frequency * duration)
+        let envelope = 0.001 - ratio / (1. - ratio * ratio).sqrt() * (-ratio * frequency * 0.9).exp();
+        assert!(envelope.abs() < 1e-6);
+        assert!((spring.stiffness - 96.97).abs() < 0.1);
+    }
 }
