@@ -7,6 +7,7 @@
 use egpui::{ActiveTheme, Theme};
 use gpui::{AnyView, App, IntoElement, ParentElement, Styled, Window, div};
 
+mod badge;
 mod book_call_button;
 mod branching_submenu;
 mod button;
@@ -35,6 +36,11 @@ pub struct Page {
 
 /// The pages, in the order of EasyUI's names.
 pub const PAGES: &[Page] = &[
+    Page {
+        name: "Badge",
+        slug: "badge",
+        build: badge::build,
+    },
     Page {
         name: "Book Call Button",
         slug: "book-call-button",
