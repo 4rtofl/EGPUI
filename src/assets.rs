@@ -70,12 +70,14 @@ impl AssetSource for Assets {
     }
 }
 
+/// The weights EasyUI's `fonts.css` loads: Geist from 400 to 800, so that a heavier weight (`font-black`) is drawn in
+/// 800, as Chrome draws it there, and JetBrains Mono from 400 to 600.
 const FONTS: [&[u8]; 8] = [
     include_bytes!("../assets/fonts/Geist-Regular.ttf"),
     include_bytes!("../assets/fonts/Geist-Medium.ttf"),
     include_bytes!("../assets/fonts/Geist-SemiBold.ttf"),
     include_bytes!("../assets/fonts/Geist-Bold.ttf"),
-    include_bytes!("../assets/fonts/Geist-Black.ttf"),
+    include_bytes!("../assets/fonts/Geist-ExtraBold.ttf"),
     include_bytes!("../assets/fonts/JetBrainsMono-Regular.ttf"),
     include_bytes!("../assets/fonts/JetBrainsMono-Medium.ttf"),
     include_bytes!("../assets/fonts/JetBrainsMono-SemiBold.ttf"),
