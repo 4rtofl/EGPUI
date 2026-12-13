@@ -8,8 +8,6 @@
 //!   1fr))` gives (GPUI's grid has no `auto-fit`).
 //! - `role="group"`, the `aria-label`s, the live region and `className` are left out: GPUI 0.2.2 has no accessibility
 //!   tree.
-//! - The keyboard (arrows, Escape) works once the card has been clicked; Tab does not reach it, and no focus ring is
-//!   drawn. A press outside the card clears the selection, which covers the original's `onBlur`.
 //! - `prefers-reduced-motion` is not read: turn the motion off with [`StatCard::animated`].
 
 use std::rc::Rc;
@@ -21,6 +19,7 @@ use gpui::{
 };
 
 use crate::chart::{self, EASE_OUT, P, card_ground, card_shadow, chart_color, key, muted, pct_text, tabular};
+use crate::focus;
 use crate::motion::{self, Easing, Spring, Tween};
 use crate::tailwind::{EMERALD_400, EMERALD_500, EMERALD_600, NEUTRAL_50, NEUTRAL_900, ROSE_400, ROSE_500, ROSE_600};
 use crate::theme::ActiveTheme;
@@ -182,6 +181,7 @@ enum Intro {
 struct StatState {
     active: Option<usize>,
     focus: FocusHandle,
+    had_focus: bool,
     intro: Intro,
 }
 
@@ -192,8 +192,17 @@ impl RenderOnce for StatCard {
         let anim = self.animated;
         let state = window.use_keyed_state(key(&id, "state"), cx, |_, cx| StatState {
             active: None,
-            focus: cx.focus_handle(),
+            // `tabIndex={0}`
+            focus: cx.focus_handle().tab_stop(true),
+            had_focus: false,
             intro: Intro::NotStarted,
+        });
+        // `onBlur={() => setActive(null)}`
+        state.update(cx, |s, cx| {
+            if chart::blurred(&mut s.had_focus, &s.focus, window) {
+                s.active = None;
+                cx.notify();
+            }
         });
         let size_state = chart::measured(window, cx, key(&id, "size"));
         let measured = size_state.read(cx).is_measured();
@@ -403,7 +412,9 @@ impl RenderOnce for StatCard {
             state.clone(),
         );
         let value_color = chart::pick(&theme, NEUTRAL_900, NEUTRAL_50);
-        div()
+        let focus_visible = focus::is_focus_visible(&focus, window, cx);
+        let key_focus = focus.clone();
+        let card = div()
             .id(key(&id, "card"))
             .relative()
             .min_w_0()
@@ -416,9 +427,7 @@ impl RenderOnce for StatCard {
             .shadow(card_shadow(18., 36., -28., 0.2))
             .track_focus(&focus)
             .on_mouse_move(move |event, _, cx| set(&move_state, pick(event.position.x), cx))
-            .on_mouse_down(MouseButton::Left, move |event, window, cx| {
-                let focus = down_state.read(cx).focus.clone();
-                window.focus(&focus);
+            .on_mouse_down(MouseButton::Left, move |event, _, cx| {
                 set(&down_state, pick(event.position.x), cx);
             })
             .on_hover(move |hovered, _, cx| {
@@ -427,20 +436,25 @@ impl RenderOnce for StatCard {
                 }
             })
             .on_mouse_down_out(move |_, _, cx| set(&out_state, None, cx))
-            .on_key_down(move |event: &KeyDownEvent, _, cx| {
+            .on_key_down(move |event: &KeyDownEvent, window, cx| {
+                chart::key_pressed(event, &key_focus, window, cx);
                 if n == 0 {
                     return;
                 }
                 let last = n as i64 - 1;
-                key_state.update(cx, |s, cx| {
+                let handled = key_state.update(cx, |s, cx| {
                     s.active = match event.keystroke.key.as_str() {
                         "right" => Some((s.active.map_or(last - 1, |a| a as i64) + 1).clamp(0, last) as usize),
                         "left" => Some((s.active.map_or(last + 1, |a| a as i64) - 1).clamp(0, last) as usize),
                         "escape" => None,
-                        _ => return,
+                        _ => return false,
                     };
                     cx.notify();
+                    true
                 });
+                if handled {
+                    cx.stop_propagation();
+                }
             })
             .child(
                 div()
@@ -485,7 +499,16 @@ impl RenderOnce for StatCard {
                     .h(px(H))
                     .child(chart::measure(&size_state))
                     .children(spark),
-            )
+            );
+        // The card clips what is inside it (`overflow-hidden`), so its outline is drawn next to it. Its inline
+        // `boxShadow` takes the place of `ring` and of `focus`'s `focus-visible:ring-2`: only the page's outline shows.
+        div().relative().min_w_0().child(card).children(chart::focus_outlines(
+            focus_visible,
+            theme.rounded_2xl(),
+            None,
+            1.,
+            &theme,
+        ))
     }
 }
 

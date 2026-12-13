@@ -6,8 +6,6 @@
 //! - The headline's `tracking-[-0.03em]` is left out: GPUI 0.2.2 has no letter spacing.
 //! - The table for screen readers, `role="img"`, `ariaLabel` and `className` are left out: GPUI 0.2.2 has no
 //!   accessibility tree.
-//! - The keyboard (up, down, Escape) works once the chart has been clicked; Tab does not reach it, and no focus ring
-//!   is drawn. A press outside the chart clears the selection, which covers the original's `onBlur`.
 //! - The chart is drawn from its second frame, once its width is known: React measures it before the first paint.
 //! - `prefers-reduced-motion` is not read: turn the motion off with [`FunnelChart::animated`].
 
@@ -21,6 +19,7 @@ use gpui::{
 use crate::chart::{
     self, Anchor, Baseline, TextStyle, Tooltip, card_ground, key, key_at, muted, pct_text, strong, tabular,
 };
+use crate::focus;
 use crate::motion::Spring;
 use crate::motion::Tween;
 use crate::motion::{self, Transition};
@@ -142,6 +141,7 @@ fn drop_pct(values: &[f64], i: usize) -> f64 {
 struct FunnelState {
     active: Option<usize>,
     focus: FocusHandle,
+    had_focus: bool,
 }
 
 struct PaintedBridge {
@@ -173,7 +173,16 @@ impl RenderOnce for FunnelChart {
         let id = self.id.clone();
         let state = window.use_keyed_state(key(&id, "state"), cx, |_, cx| FunnelState {
             active: None,
-            focus: cx.focus_handle(),
+            // `tabIndex={0}`
+            focus: cx.focus_handle().tab_stop(true),
+            had_focus: false,
+        });
+        // `onBlur={() => setActive(null)}`
+        state.update(cx, |s, cx| {
+            if chart::blurred(&mut s.had_focus, &s.focus, window) {
+                s.active = None;
+                cx.notify();
+            }
         });
         let size_state = chart::measured(window, cx, key(&id, "size"));
         let n = self.stages.len();
@@ -487,7 +496,7 @@ impl RenderOnce for FunnelChart {
                         });
                     });
                     let down_state = state.clone();
-                    chart::on_pointer_down(window, &hitbox, bounds, move |local, _, window, cx| {
+                    chart::on_pointer_down(window, &hitbox, bounds, move |local, _, _, cx| {
                         let Some(local) = local else {
                             down_state.update(cx, |s, cx| {
                                 if s.active.take().is_some() {
@@ -496,8 +505,6 @@ impl RenderOnce for FunnelChart {
                             });
                             return;
                         };
-                        let focus = down_state.read(cx).focus.clone();
-                        window.focus(&focus);
                         if let Some(i) = stage_at(local) {
                             down_state.update(cx, |s, cx| {
                                 s.active = Some(i);
@@ -557,6 +564,8 @@ impl RenderOnce for FunnelChart {
         }));
 
         let focus = state.read(cx).focus.clone();
+        let focus_visible = focus::is_focus_visible(&focus, window, cx);
+        let key_focus = focus.clone();
         let key_state = state.clone();
         div()
             .relative()
@@ -570,19 +579,31 @@ impl RenderOnce for FunnelChart {
                     .relative()
                     .h(px(h))
                     .track_focus(&focus)
-                    .on_key_down(move |event: &KeyDownEvent, _, cx| {
-                        key_state.update(cx, |s, cx| {
+                    .on_key_down(move |event: &KeyDownEvent, window, cx| {
+                        chart::key_pressed(event, &key_focus, window, cx);
+                        let handled = key_state.update(cx, |s, cx| {
                             s.active = match event.keystroke.key.as_str() {
                                 "down" => Some(s.active.map_or(0, |a| (a + 1).min(n - 1))),
                                 "up" => Some(s.active.map_or(n - 1, |a| a.saturating_sub(1))),
                                 "escape" => None,
-                                _ => return,
+                                _ => return false,
                             };
                             cx.notify();
+                            true
                         });
+                        if handled {
+                            cx.stop_propagation();
+                        }
                     })
                     .child(plot)
-                    .child(tooltip),
+                    .child(tooltip)
+                    .children(chart::focus_outlines(
+                        focus_visible,
+                        theme.rounded_lg(),
+                        Some(chart::plot_ring(&theme)),
+                        1.,
+                        &theme,
+                    )),
             )
             .into_any_element()
     }

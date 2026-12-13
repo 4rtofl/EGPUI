@@ -7,8 +7,6 @@
 //!   more than one).
 //! - The value's `tracking-tight` and the range buttons' `active:scale-[0.97]` are left out: GPUI 0.2.2 has no
 //!   letter spacing or transform.
-//! - The range buttons are not a tab list: Tab does not reach them. The chart's keyboard (left, right, Escape) works
-//!   once the chart has been clicked, and no focus ring is drawn.
 //! - `role="img"`, `aria-label`s and `className` are left out: GPUI 0.2.2 has no accessibility tree.
 //! - `prefers-reduced-motion` is not read.
 
@@ -23,10 +21,12 @@ use gpui::{
 use crate::chart::{
     self, Anchor, Baseline, EASE_OUT, P, PillStyle, PillSwitch, TextStyle, key, muted, shadow_sm, tabular,
 };
+use crate::focus;
 use crate::motion::{self, Easing, Spring, Tween};
+use crate::tailwind::TailwindText;
 use crate::tailwind::{
-    EMERALD_400, EMERALD_600, NEUTRAL_50, NEUTRAL_100, NEUTRAL_200, NEUTRAL_800, NEUTRAL_900, NEUTRAL_950, ROSE_400,
-    ROSE_600, WHITE,
+    EMERALD_400, EMERALD_600, NEUTRAL_50, NEUTRAL_100, NEUTRAL_200, NEUTRAL_400, NEUTRAL_800, NEUTRAL_900, NEUTRAL_950,
+    ROSE_400, ROSE_600, WHITE,
 };
 use crate::theme::{ActiveTheme, Theme};
 
@@ -256,6 +256,7 @@ struct AreaState {
     reveal_start: Option<Instant>,
     axes: Vec<Axes>,
     focus: FocusHandle,
+    had_focus: bool,
 }
 
 impl AreaState {
@@ -325,6 +326,9 @@ fn tabs_style(theme: &Theme) -> PillStyle {
         spring: Spring::from_duration(0.3, 0.15),
         // `transition-[color,transform] duration-150 ease-out`
         color_transition: Tween::new(0.15, Easing::CubicBezier(0., 0., 0.2, 1.)),
+        // `focus-visible:ring-2 focus-visible:ring-neutral-400`
+        ring: Some(chart::Ring::Outside(2., chart::hex(NEUTRAL_400))),
+        roving: false,
     }
 }
 
@@ -364,7 +368,16 @@ impl RenderOnce for InteractiveAreaChart {
                 entered: Instant::now(),
                 left: None,
             }],
-            focus: cx.focus_handle(),
+            // `tabIndex={0}`
+            focus: cx.focus_handle().tab_stop(true),
+            had_focus: false,
+        });
+        // `onBlur={() => setHover(null)}`
+        state.update(cx, |s, cx| {
+            if chart::blurred(&mut s.had_focus, &s.focus, window) {
+                s.hover = None;
+                cx.notify();
+            }
         });
         let size_state = chart::measured(window, cx, key(&id, "size"));
         let measured = size_state.read(cx).is_measured();
@@ -437,8 +450,7 @@ impl RenderOnce for InteractiveAreaChart {
                     .child(
                         tabular(div())
                             .mt_0p5()
-                            .text_size(px(30.))
-                            .line_height(px(36.))
+                            .tw_text_3xl()
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(chart::pick(&theme, NEUTRAL_900, NEUTRAL_50))
                             .child(chart::usd(shown.value, 0, 0)),
@@ -448,6 +460,8 @@ impl RenderOnce for InteractiveAreaChart {
                             .mt_1()
                             .flex()
                             .gap(px(3.5))
+                            // `text-xs sm:text-[13px]`: the size from `sm:`, the line height of `text-xs`.
+                            .tw_text_xs()
                             .text_size(px(13.))
                             .text_color(if up {
                                 chart::pick(&theme, EMERALD_600, EMERALD_400)
@@ -630,13 +644,11 @@ impl RenderOnce for InteractiveAreaChart {
                         set(&move_state, local.map(|p| scrub(p.0)), cx)
                     });
                     let down_state = state.clone();
-                    chart::on_pointer_down(window, &hitbox, bounds, move |local, _, window, cx| {
+                    chart::on_pointer_down(window, &hitbox, bounds, move |local, _, _, cx| {
                         let Some(local) = local else {
                             set(&down_state, None, cx);
                             return;
                         };
-                        let focus = down_state.read(cx).focus.clone();
-                        window.focus(&focus);
                         set(&down_state, Some(scrub(local.0)), cx);
                     });
                 },
@@ -671,8 +683,7 @@ impl RenderOnce for InteractiveAreaChart {
                 )
                 .child(
                     tabular(div())
-                        .text_size(px(14.))
-                        .line_height(px(20.))
+                        .tw_text_sm()
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(chart::pick(&theme, NEUTRAL_900, NEUTRAL_50))
                         .child(chart::usd(tip_point.value, 0, 0)),
@@ -680,6 +691,10 @@ impl RenderOnce for InteractiveAreaChart {
         });
 
         let focus = state.read(cx).focus.clone();
+        let plot_shown = measured && width > 0.;
+        // `outline-none` and no ring: only the page's outline, around the square `<svg>`.
+        let focus_visible = plot_shown && focus::is_focus_visible(&focus, window, cx);
+        let key_focus = focus.clone();
         let key_state = state.clone();
         div()
             .w_full()
@@ -690,8 +705,10 @@ impl RenderOnce for InteractiveAreaChart {
                     .id(key(&id, "chart"))
                     .relative()
                     .h(px(height))
-                    .track_focus(&focus)
-                    .on_key_down(move |event: &KeyDownEvent, _, cx| {
+                    // The `<svg tabIndex={0}>` is there once the width is known.
+                    .when(plot_shown, |el| el.track_focus(&focus))
+                    .on_key_down(move |event: &KeyDownEvent, window, cx| {
+                        chart::key_pressed(event, &key_focus, window, cx);
                         key_state.update(cx, |s, cx| {
                             let current = s.hover.unwrap_or(len - 1) as i64;
                             let next = match event.keystroke.key.as_str() {
@@ -700,6 +717,9 @@ impl RenderOnce for InteractiveAreaChart {
                                 "escape" => None,
                                 _ => return,
                             };
+                            if next.is_some() {
+                                cx.stop_propagation();
+                            }
                             s.hover = next;
                             if let Some(next) = next {
                                 s.last_hover = next;
@@ -709,7 +729,8 @@ impl RenderOnce for InteractiveAreaChart {
                     })
                     .child(chart::measure(&size_state))
                     .children(plot)
-                    .children(tooltip),
+                    .children(tooltip)
+                    .children(chart::focus_outlines(focus_visible, px(0.), None, 1., &theme)),
             )
             .into_any_element()
     }

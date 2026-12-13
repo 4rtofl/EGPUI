@@ -6,9 +6,6 @@
 //!   computed from the time the range was first shown, as React mounts the columns again for each range.
 //! - The title's `tracking-[-0.01em]` and the number's `tracking-[-0.04em]` are left out: GPUI 0.2.2 has no letter
 //!   spacing. The tooltip's `backdrop-blur` is left out too.
-//! - The range switch is not a radio group: Tab and the arrow keys do not reach it. The chart's keyboard (arrows,
-//!   Home, End, Escape) works once the chart has been clicked, and no focus ring is drawn. A press outside the card
-//!   clears the selection, which covers the original's `onBlur`.
 //! - `aria-label`, the live region, the table for screen readers and `className` are left out: GPUI 0.2.2 has no
 //!   accessibility tree.
 //! - The card is drawn from its second frame, once the chart's width is known: React measures it before the first
@@ -25,6 +22,7 @@ use gpui::{
 use crate::chart::{
     self, EASE_OUT, PillStyle, PillSwitch, card_ground, card_shadow, key, muted, ring, shadow_lg, strong, tabular,
 };
+use crate::focus;
 use crate::motion::{self, Spring, Tween};
 use crate::tailwind::{NEUTRAL_50, NEUTRAL_300, NEUTRAL_700, NEUTRAL_900, WHITE};
 use crate::theme::{ActiveTheme, Theme, shadow};
@@ -255,6 +253,8 @@ fn range_switch_style(theme: &Theme) -> PillStyle {
         track_border: None,
         spring: Spring::from_duration(0.3, 0.12),
         color_transition: Tween::tailwind(0.15),
+        ring: Some(chart::button_ring(theme)),
+        roving: true,
     }
 }
 
@@ -323,6 +323,7 @@ struct TrafficState {
     range: Option<SharedString>,
     active: Option<usize>,
     focus: FocusHandle,
+    had_focus: bool,
 }
 
 /// A column as drawn this frame: its x, its entrance progress, and its segments' y, height and color.
@@ -340,7 +341,15 @@ impl RenderOnce for TrafficCard {
         let state = window.use_keyed_state(key(&id, "state"), cx, |_, cx| TrafficState {
             range: first_range,
             active: None,
-            focus: cx.focus_handle(),
+            focus: cx.focus_handle().tab_stop(true),
+            had_focus: false,
+        });
+        // `onBlur={() => setActive(null)}`
+        state.update(cx, |s, cx| {
+            if chart::blurred(&mut s.had_focus, &s.focus, window) {
+                s.active = None;
+                cx.notify();
+            }
         });
         let size_state = chart::measured(window, cx, key(&id, "size"));
         let measured = size_state.read(cx).is_measured();
@@ -539,10 +548,8 @@ impl RenderOnce for TrafficCard {
                         });
                     });
                     let down_state = state.clone();
-                    chart::on_pointer_down(window, &hitbox, bounds, move |local, _, window, cx| {
+                    chart::on_pointer_down(window, &hitbox, bounds, move |local, _, _, cx| {
                         let Some(local) = local else { return };
-                        let focus = down_state.read(cx).focus.clone();
-                        window.focus(&focus);
                         down_state.update(cx, |s, cx| {
                             s.active = Some(pick(local));
                             cx.notify();
@@ -638,6 +645,8 @@ impl RenderOnce for TrafficCard {
             }));
 
         let focus = state.read(cx).focus.clone();
+        let focus_visible = n > 1 && focus::is_focus_visible(&focus, window, cx);
+        let key_focus = focus.clone();
         let key_state = state.clone();
         let out_state = state.clone();
         div()
@@ -665,28 +674,41 @@ impl RenderOnce for TrafficCard {
                     .relative()
                     .mt_4()
                     .h(px(height))
-                    .track_focus(&focus)
-                    .on_key_down(move |event: &KeyDownEvent, _, cx| {
+                    // The `<svg tabIndex={0}>` is there from two points on.
+                    .when(n > 1, |el| el.track_focus(&focus))
+                    .on_key_down(move |event: &KeyDownEvent, window, cx| {
+                        chart::key_pressed(event, &key_focus, window, cx);
                         if n == 0 {
                             return;
                         }
                         let last = n as i64 - 1;
-                        key_state.update(cx, |s, cx| {
+                        let handled = key_state.update(cx, |s, cx| {
                             s.active = match event.keystroke.key.as_str() {
                                 "right" => Some((s.active.map_or(last - 1, |a| a as i64) + 1).clamp(0, last) as usize),
                                 "left" => Some((s.active.map_or(last + 1, |a| a as i64) - 1).clamp(0, last) as usize),
                                 "home" => Some(0),
                                 "end" => Some(n - 1),
                                 "escape" => None,
-                                _ => return,
+                                _ => return false,
                             };
                             cx.notify();
+                            true
                         });
+                        if handled {
+                            cx.stop_propagation();
+                        }
                     })
                     .child(chart::measure(&size_state))
                     .children(chart)
                     .child(hover_ring)
                     .child(tooltip)
+                    .children(chart::focus_outlines(
+                        focus_visible,
+                        theme.rounded_md(),
+                        Some(chart::plot_ring(&theme)),
+                        1.,
+                        &theme,
+                    ))
                     .children((n < 2).then(|| {
                         div()
                             .absolute()

@@ -12,8 +12,6 @@
 //! - The trend is drawn from the second frame: its width is measured first.
 //! - `aria-*`, `role`, the live region, the table for screen readers and `className` are left out: GPUI 0.2.2 has no
 //!   accessibility tree.
-//! - The trend's keys (arrows, Escape) work once it has been clicked; Tab reaches neither it nor the sources, so the
-//!   sources' `onFocus`/`onBlur` are left out, and no focus ring is drawn.
 //! - `prefers-reduced-motion` is not read: turn the entrance off with [`Earnings::animated`].
 
 use std::rc::Rc;
@@ -27,6 +25,7 @@ use gpui::{
 use crate::chart::{
     self, EASE_OUT, P, PillStyle, PillSwitch, card_ground, card_shadow, key, key_at, muted, pct_text, strong, tabular,
 };
+use crate::focus;
 use crate::motion::{self, Easing, Spring, Transition, Tween};
 use crate::tailwind::{
     EMERALD_400, EMERALD_500, EMERALD_600, NEUTRAL_50, NEUTRAL_300, NEUTRAL_700, NEUTRAL_900, ROSE_400, ROSE_500,
@@ -326,6 +325,9 @@ struct EarningsState {
     active: Option<SharedString>,
     scrub: Option<usize>,
     focus: FocusHandle,
+    had_focus: bool,
+    /// The source row that had the focus at the last frame.
+    focused_source: Option<SharedString>,
 }
 
 impl EarningsState {
@@ -355,7 +357,17 @@ impl RenderOnce for Earnings {
             period: first,
             active: None,
             scrub: None,
-            focus: cx.focus_handle(),
+            // The trend's `tabIndex={0}`
+            focus: cx.focus_handle().tab_stop(true),
+            had_focus: false,
+            focused_source: None,
+        });
+        // The trend's `onBlur={() => setScrub(null)}`
+        state.update(cx, |s, cx| {
+            if chart::blurred(&mut s.had_focus, &s.focus, window) {
+                s.scrub = None;
+                cx.notify();
+            }
         });
         let size_state = chart::measured(window, cx, key(&id, "size"));
         let measured = size_state.read(cx).is_measured();
@@ -386,6 +398,36 @@ impl RenderOnce for Earnings {
         let trend = period.trend;
         let n = trend.len();
         let delta = rounded_delta(total, period.previous, &trend);
+        // The sources are `<button>`s with `focus`, which show their source while they have the focus
+        // (`onFocus={() => setActiveSource(s.id)}`, `onBlur={() => setActiveSource(null)}`).
+        let row_focus: Vec<FocusHandle> = sources
+            .iter()
+            .map(|s| {
+                window
+                    .use_keyed_state(key(&id, format!("row-focus-{}", s.id)), cx, |_, cx| {
+                        cx.focus_handle().tab_stop(true)
+                    })
+                    .read(cx)
+                    .clone()
+            })
+            .collect();
+        let focused_source = sources
+            .iter()
+            .zip(&row_focus)
+            .find(|(_, focus)| focus.is_focused(window))
+            .map(|(s, _)| s.id.clone());
+        state.update(cx, |s, cx| {
+            if s.focused_source != focused_source {
+                if s.focused_source.is_some() {
+                    s.active = None;
+                }
+                if focused_source.is_some() {
+                    s.active = focused_source.clone();
+                }
+                s.focused_source = focused_source;
+                cx.notify();
+            }
+        });
         let active = state.read(cx).active.clone();
         let scrub = state.read(cx).scrub.filter(|s| *s < n);
         let src = active.as_ref().and_then(|a| sources.iter().position(|s| &s.id == a));
@@ -548,6 +590,8 @@ impl RenderOnce for Earnings {
             Some(chart::js_round(f64::from(f) * (n - 1) as f64) as usize)
         };
         let focus = state.read(cx).focus.clone();
+        let trend_visible = focus::is_focus_visible(&focus, window, cx);
+        let key_focus = focus.clone();
 
         let header = {
             let style = PillStyle {
@@ -677,10 +721,8 @@ impl RenderOnce for Earnings {
                         set(&move_state, None, Some(k), cx);
                     }
                 })
-                .on_mouse_down(MouseButton::Left, move |event, window, cx| {
+                .on_mouse_down(MouseButton::Left, move |event, _, cx| {
                     if let Some(k) = scrub_at(event.position.x) {
-                        let focus = down_state.read(cx).focus.clone();
-                        window.focus(&focus);
                         set(&down_state, None, Some(k), cx);
                     }
                 })
@@ -694,21 +736,33 @@ impl RenderOnce for Earnings {
                     let active = out_state.read(cx).active.clone();
                     set(&out_state, active, None, cx);
                 })
-                .on_key_down(move |event: &KeyDownEvent, _, cx| {
+                .on_key_down(move |event: &KeyDownEvent, window, cx| {
+                    chart::key_pressed(event, &key_focus, window, cx);
                     if n < 2 {
                         return;
                     }
                     let last = n as i64 - 1;
-                    key_state.update(cx, |s, cx| {
+                    let handled = key_state.update(cx, |s, cx| {
                         s.scrub = match event.keystroke.key.as_str() {
                             "right" => Some((s.scrub.map_or(last - 1, |k| k as i64) + 1).clamp(0, last) as usize),
                             "left" => Some((s.scrub.map_or(last + 1, |k| k as i64) - 1).clamp(0, last) as usize),
                             "escape" => None,
-                            _ => return,
+                            _ => return false,
                         };
                         cx.notify();
+                        true
                     });
+                    if handled {
+                        cx.stop_propagation();
+                    }
                 })
+                .children(chart::focus_outlines(
+                    trend_visible,
+                    theme.rounded_md(),
+                    Some(chart::plot_ring(&theme)),
+                    1.,
+                    &theme,
+                ))
         };
 
         let color_of = |s: &EarningsSource, i: usize| {
@@ -848,8 +902,10 @@ impl RenderOnce for Earnings {
                 .map(|c| c.to_uppercase().collect::<String>())
                 .unwrap_or_default()
                 .into();
+            let row_visible = focus::is_focus_visible(&row_focus[i], window, cx);
             let mut row = div()
                 .id(key_at(&id, "source", i))
+                .track_focus(&row_focus[i])
                 .relative()
                 .flex()
                 .min_h(px(56.))
@@ -887,6 +943,13 @@ impl RenderOnce for Earnings {
             if !on {
                 row = row.hover(move |style| style.bg(hover_ground));
             }
+            row = row.children(chart::focus_outlines(
+                row_visible,
+                theme.rounded_2xl(),
+                Some(chart::button_ring(&theme)),
+                1.,
+                &theme,
+            ));
             row.child(
                 div()
                     .flex()

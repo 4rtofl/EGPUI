@@ -14,13 +14,14 @@ use std::{rc::Rc, sync::Arc, time::Instant};
 
 use gpui::{
     AnyElement, App, BorderStyle, Bounds, BoxShadow, Corners, DispatchPhase, ElementId, Entity, FillOptions, FillRule,
-    Font, FontFeatures, FontStyle, FontWeight, Hitbox, Hsla, IntoElement, MouseDownEvent, MouseMoveEvent,
-    ParentElement, PathBuilder, PathStyle, Pixels, Point, RenderOnce, Rgba, SharedString, Styled, TextRun, Window,
-    canvas, div, point, prelude::*, px, quad, relative, rgb, size,
+    FocusHandle, Font, FontFeatures, FontStyle, FontWeight, Hitbox, Hsla, IntoElement, KeyDownEvent, MouseDownEvent,
+    MouseMoveEvent, ParentElement, PathBuilder, PathStyle, Pixels, Point, RenderOnce, Rgba, SharedString, Styled,
+    TextRun, Window, canvas, div, point, prelude::*, px, quad, relative, rgb, size,
 };
 
+use crate::focus;
 use crate::motion::{self, Easing, Spring, Tween};
-use crate::tailwind::{BLACK, NEUTRAL_100, NEUTRAL_500, NEUTRAL_700, NEUTRAL_800, NEUTRAL_900, WHITE};
+use crate::tailwind::{BLACK, NEUTRAL_100, NEUTRAL_400, NEUTRAL_500, NEUTRAL_700, NEUTRAL_800, NEUTRAL_900, WHITE};
 use crate::theme::{ActiveTheme, Theme, shadow};
 
 /* ---------------------------------- colors --------------------------------- */
@@ -1117,6 +1118,80 @@ pub(crate) fn no_data() -> AnyElement {
         .into_any_element()
 }
 
+/* ---------------------------------- focus ---------------------------------- */
+
+/// Turns `:focus-visible` on for `handle` when a key is pressed in it: Chrome does so even if a click had given it the
+/// focus (on easyui.site, a click on the bar chart shows no outline and a press of → after it does). Call it from a
+/// chart's key handler. Tab moves the focus itself ([`focus::tab`]), and shortcuts (Ctrl, Alt, Cmd) do not count.
+pub(crate) fn key_pressed(event: &KeyDownEvent, handle: &FocusHandle, window: &mut Window, cx: &mut App) {
+    let keystroke = &event.keystroke;
+    let modifiers = &keystroke.modifiers;
+    if keystroke.key == "tab" || modifiers.control || modifiers.alt || modifiers.platform {
+        return;
+    }
+    if handle.is_focused(window) && !focus::is_focus_visible(handle, window, cx) {
+        focus::focus_from_key(handle, window, cx);
+    }
+}
+
+/// Whether `handle` lost the focus since the last time this was asked (React's `onBlur`); `had` keeps the answer of
+/// the last time.
+pub(crate) fn blurred(had: &mut bool, handle: &FocusHandle, window: &Window) -> bool {
+    let has = handle.is_focused(window);
+    let lost = *had && !has;
+    *had = has;
+    lost
+}
+
+/// An element's own `focus-visible:ring-*`: a band of a width and a color, outside the box.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Ring {
+    Outside(f32, Hsla),
+}
+
+/// `focus` of `chart-primitives` (and Earnings): `focus-visible:ring-2 focus-visible:ring-neutral-400/70
+/// dark:focus-visible:ring-white/40`.
+pub(crate) fn button_ring(theme: &Theme) -> Ring {
+    let color = if theme.is_dark() {
+        white(0.4)
+    } else {
+        hex(NEUTRAL_400).opacity(0.7)
+    };
+    Ring::Outside(2., color)
+}
+
+/// The charts' plots: `focus-visible:ring-2 focus-visible:ring-neutral-400/60 dark:focus-visible:ring-white/30`.
+pub(crate) fn plot_ring(theme: &Theme) -> Ring {
+    let color = if theme.is_dark() {
+        white(0.3)
+    } else {
+        hex(NEUTRAL_400).opacity(0.6)
+    };
+    Ring::Outside(2., color)
+}
+
+/// What an element with corners of `radius` shows while it matches `:focus-visible`: its `ring` and the page's outline
+/// (`index.css`: 2px of `indicator_active`, 2px out; a component's `outline-none` does not take it away). Put them
+/// last in the element, which must be `relative`; `scale` multiplies every length, for a stage scaled to its width.
+pub(crate) fn focus_outlines(
+    visible: bool,
+    radius: Pixels,
+    ring: Option<Ring>,
+    scale: f32,
+    theme: &Theme,
+) -> Vec<gpui::Div> {
+    if !visible {
+        return Vec::new();
+    }
+    let mut outlines = Vec::new();
+    match ring {
+        Some(Ring::Outside(width, color)) => outlines.push(focus::outline(radius, width * scale, 0., color)),
+        None => {}
+    }
+    outlines.push(focus::outline(radius, 2. * scale, 2. * scale, theme.indicator_active));
+    outlines
+}
+
 /* ----------------------------------- parts --------------------------------- */
 
 /// `Dot`: the round swatch of a series' color, 8px.
@@ -1370,6 +1445,11 @@ pub(crate) struct PillStyle {
     pub track_border: Option<Hsla>,
     pub spring: Spring,
     pub color_transition: Tween,
+    /// The buttons' `focus-visible:ring-*`, drawn with the page's outline while a key gave them the focus.
+    pub ring: Option<Ring>,
+    /// A `radiogroup` that only its chosen button puts in the tab order (`tabIndex={on ? 0 : -1}`), whose arrow keys
+    /// choose the next or the previous option and move the focus to it, round at the ends.
+    pub roving: bool,
 }
 
 impl PillStyle {
@@ -1395,6 +1475,8 @@ impl PillStyle {
             track_border: None,
             spring: Spring::from_duration(0.3, 0.15),
             color_transition: Tween::tailwind(0.15),
+            ring: Some(button_ring(theme)),
+            roving: false,
         }
     }
 }
@@ -1484,6 +1566,19 @@ impl<T: Clone + PartialEq + 'static> RenderOnce for PillSwitch<T> {
         }
         let count = self.options.len();
         let on_change = self.on_change;
+        // `<button>`s: a tab stop each (or only the chosen one), clicked by Enter and Space.
+        let focuses: Rc<Vec<FocusHandle>> = Rc::new(
+            (0..count)
+                .map(|index| {
+                    window
+                        .use_keyed_state(key_at(&self.id, "focus", index), cx, |_, cx| cx.focus_handle())
+                        .read(cx)
+                        .clone()
+                })
+                .collect(),
+        );
+        let values: Rc<Vec<T>> = Rc::new(self.options.iter().map(|(value, _)| value.clone()).collect());
+        let theme = cx.theme().clone();
         root.children(self.options.into_iter().enumerate().map(|(index, (value, label))| {
             let on = selected == Some(index);
             let t = motion::animate(
@@ -1493,7 +1588,12 @@ impl<T: Clone + PartialEq + 'static> RenderOnce for PillSwitch<T> {
                 if on { 1. } else { 0. },
                 style.color_transition,
             );
-            let color = motion::mix(style.off_text, style.on_text, t);
+            let color = motion::mix_css(style.off_text, style.on_text, t);
+            let focus = focuses[index].clone();
+            let focus_visible = focus::is_focus_visible(&focus, window, cx);
+            let tab_stop = !style.roving || on;
+            let key_change = on_change.clone();
+            let (key_focuses, key_values, roving) = (focuses.clone(), values.clone(), style.roving);
             let on_change = on_change.clone();
             let state = state.clone();
             let mut button = div()
@@ -1529,10 +1629,27 @@ impl<T: Clone + PartialEq + 'static> RenderOnce for PillSwitch<T> {
                     changed
                 }))
                 .child(div().relative().child(label))
+                .children(focus_outlines(focus_visible, pill_radius, style.ring, 1., &theme))
+                .track_focus(&focus.tab_stop(tab_stop))
                 .on_click(move |_, window, cx| {
                     if let Some(on_change) = &on_change {
                         on_change(&value, window, cx);
                     }
+                })
+                .on_key_down(move |event: &KeyDownEvent, window, cx| {
+                    let step = match event.keystroke.key.as_str() {
+                        "right" | "down" if roving => 1,
+                        "left" | "up" if roving => -1,
+                        _ => return,
+                    };
+                    cx.stop_propagation();
+                    let n = key_values.len() as i64;
+                    let current = selected.map_or(-1, |i| i as i64);
+                    let next = ((current + step + n) % n) as usize;
+                    if let Some(on_change) = &key_change {
+                        on_change(&key_values[next], window, cx);
+                    }
+                    focus::focus_from_key(&key_focuses[next], window, cx);
                 })
         }))
     }
