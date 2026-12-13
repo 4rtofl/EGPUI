@@ -38,8 +38,10 @@
 //! - The code's `:focus-visible` outline, which the code block's `overflow-hidden` cuts down to its top edge, is drawn
 //!   as that edge.
 //! - The table and the code scroll sideways without easyui.site's 6px scrollbar.
-//! - The letter spacing of the text (`tracking-*`, and easyui.site's -0.011em on `p`) is left out, so a line holds a
-//!   little less than on easyui.site and can wrap a word earlier.
+//! - Letter spacing is drawn word by word with `text::TrackedText`: the headings' `tracking-[-0.02em]`, easyui.site's
+//!   -0.011em on `p`, and the content's `tracking-[-0.003em]` that its quotes, lists, tables and inline code keep.
+//!   Links (whose underline `TrackedText` does not paint), the header's title (cut with "…"), the code block, the
+//!   sources and the buttons have no spacing: they are a little longer than on easyui.site.
 //! - Links open with `cx.open_url`. `title` tooltips, `aria-*`, `sourceType` (EasyUI shows it nowhere) and
 //!   `className` are left out.
 //! - `useReducedMotion` is not followed: GPUI does not read the system's setting.
@@ -64,7 +66,7 @@ use crate::tailwind::{
     AMBER_400, BREAKPOINT_SM, EMERALD_500, NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500,
     NEUTRAL_600, NEUTRAL_700, NEUTRAL_800, NEUTRAL_900, NEUTRAL_950, ROSE_500,
 };
-use crate::text;
+use crate::text::{self, TrackedText};
 use crate::theme::{ActiveTheme, Theme};
 use crate::truncate::TruncatedText;
 use {crate::focus::keyed_focus, crate::layout, crate::pointer::Pointer, crate::tailwind::TailwindText};
@@ -1275,11 +1277,20 @@ enum Token {
 }
 
 /// What inline text is laid out with.
+/// The content's `tracking-[-0.003em]` at its 14.5px, which its quotes, lists and tables keep.
+const CONTENT_SPACING: f32 = 14.5 * -0.003;
+
+/// easyui.site's -0.011em on `p`, at the content's 14.5px.
+const P_SPACING: f32 = 14.5 * -0.011;
+
 struct Flow<'a> {
     key: &'a ElementId,
     ink: Ink,
     theme: &'a Theme,
     font_size: f32,
+    /// The letter spacing of the text, in px: CSS turns an `em` spacing into px where it is set, and the text inside
+    /// (bold, inline code) keeps those px.
+    spacing: f32,
 }
 
 impl Flow<'_> {
@@ -1349,7 +1360,7 @@ impl Flow<'_> {
 
     /// The boxes of `tokens` in a line that wraps between them (or not, for table cells): each word carries the space
     /// after it, and runs of spaces count as one.
-    fn boxes(&self, tokens: Vec<Token>) -> Vec<AnyElement> {
+    fn boxes(&self, tokens: Vec<Token>, spacing: f32) -> Vec<AnyElement> {
         enum Piece {
             Text(String, Look),
             Atom(AnyElement),
@@ -1386,6 +1397,11 @@ impl Flow<'_> {
         pieces
             .into_iter()
             .map(|piece| match piece {
+                // `TrackedText` paints no underline, so an underlined word keeps GPUI's text.
+                Piece::Text(text, look) if spacing != 0. && look.underline.is_none() => self
+                    .styled(div().flex_none().whitespace_nowrap(), look)
+                    .child(TrackedText::px(text, px(spacing)))
+                    .into_any_element(),
                 Piece::Text(text, look) => self
                     .styled(div().flex_none().whitespace_nowrap(), look)
                     .child(text)
@@ -1399,7 +1415,7 @@ impl Flow<'_> {
     fn line(&self, nodes: &[Inline], caret: Option<Hsla>, window: &mut Window, cx: &mut App) -> Div {
         let mut tokens = Vec::new();
         self.tokens(nodes, Look::default(), "inline", &mut tokens, window, cx);
-        let mut boxes = self.boxes(tokens);
+        let mut boxes = self.boxes(tokens, self.spacing);
         if let Some(color) = caret {
             boxes.push(caret_element(child_id(self.key, "caret"), self.font_size, color).into_any_element());
         }
@@ -1427,7 +1443,7 @@ impl Flow<'_> {
         // The background covers the mono font's ascent and descent, which inline padding does not make taller.
         .line_height(relative(1.32))
         .text_color(self.ink.strong())
-        .child(code.to_string())
+        .child(TrackedText::px(code.to_string(), px(self.spacing)))
         .child(ring(self.theme.rounded_md(), self.ink.hair()))
         .into_any_element()
     }
@@ -1483,7 +1499,8 @@ impl Flow<'_> {
                     .flex()
                     .flex_none()
                     .items_center()
-                    .children(self.boxes(tokens))
+                    // The link's underline is the box's text decoration, which `TrackedText` does not paint.
+                    .children(self.boxes(tokens, 0.))
                     .into_any_element()
             })
             .collect();
@@ -1652,11 +1669,12 @@ fn content(ctx: &Ctx, key: ElementId, window: &mut Window, cx: &mut App) -> AnyE
     for (idx, block) in blocks.iter().enumerate() {
         let block_key = child_id(&key, format!("{idx}-{}", block.kind()));
         let caret = (streaming && idx == last).then_some(());
-        let flow = |font_size: f32| Flow {
+        let flow = |font_size: f32, spacing: f32| Flow {
             key: &block_key,
             ink,
             theme: &theme,
             font_size,
+            spacing,
         };
         let node: AnyElement = match block {
             Block::Heading { level, text } => {
@@ -1668,10 +1686,12 @@ fn content(ctx: &Ctx, key: ElementId, window: &mut Window, cx: &mut App) -> AnyE
                     .line_height(relative(1.375))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(color)
-                    .child(flow(size).line(&parse_inline(text), caret.map(|_| color), window, cx))
+                    // `tracking-[-0.02em]`
+                    .child(flow(size, size * -0.02).line(&parse_inline(text), caret.map(|_| color), window, cx))
                     .into_any_element()
             }
-            Block::Paragraph(paragraph) => flow(14.5)
+            // easyui.site gives `p` -0.011em.
+            Block::Paragraph(paragraph) => flow(14.5, P_SPACING)
                 .line(&parse_inline(paragraph), caret.map(|_| text), window, cx)
                 .into_any_element(),
             Block::Code { lang, code } => {
@@ -1717,6 +1737,7 @@ fn content(ctx: &Ctx, key: ElementId, window: &mut Window, cx: &mut App) -> AnyE
                             ink,
                             theme: &theme,
                             font_size: 14.5,
+                            spacing: CONTENT_SPACING,
                         };
                         div()
                             .flex()
@@ -1747,7 +1768,7 @@ fn content(ctx: &Ctx, key: ElementId, window: &mut Window, cx: &mut App) -> AnyE
                     .border_color(ink.alpha(0.1, 0.15))
                     .pl_4()
                     .text_color(color)
-                    .child(flow(14.5).line(&parse_inline(quote), caret.map(|_| color), window, cx))
+                    .child(flow(14.5, CONTENT_SPACING).line(&parse_inline(quote), caret.map(|_| color), window, cx))
                     .into_any_element()
             }
             Block::Rule => div().h(px(1.)).bg(ink.alpha(0.08, 0.08)).into_any_element(),
@@ -1845,6 +1866,7 @@ fn md_table(
             ink,
             theme,
             font_size,
+            spacing: CONTENT_SPACING,
         };
         let mut tokens = Vec::new();
         flow.tokens(&parse_inline(text), Look::default(), "cell", &mut tokens, window, cx);
@@ -1852,7 +1874,7 @@ fn md_table(
             .flex()
             .flex_none()
             .items_center()
-            .children(flow.boxes(tokens))
+            .children(flow.boxes(tokens, flow.spacing))
             .child(layout::on_bounds(move |bounds, _, _| {
                 let width = f32::from(bounds.size.width) + 28.;
                 let mut measuring = measuring.borrow_mut();

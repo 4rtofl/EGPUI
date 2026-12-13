@@ -6,6 +6,7 @@ use egpui::data_table::{
     CellValue, ColumnAlign, ColumnWidth, DataTable, DataTableColumn, DataTableRow, DeltaPill, RowId, Sort, Sparkline,
 };
 use egpui::tailwind::TailwindText;
+use egpui::text::TrackedText;
 use egpui::{ActiveTheme, focus, tailwind};
 use gpui::{
     AnyView, App, Context, Entity, FontWeight, SharedString, Styled, Task, Window, div, prelude::*, px, relative, rgb,
@@ -284,7 +285,8 @@ impl Render for DataTablePage {
                             } else {
                                 tailwind::NEUTRAL_900
                             }))
-                            .child("Top products"),
+                            // `tracking-[-0.02em]`
+                            .child(TrackedText::new("Top products", -0.02)),
                     )
                     .child(
                         div()
