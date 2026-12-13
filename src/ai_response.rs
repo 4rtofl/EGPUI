@@ -55,6 +55,7 @@ use gpui::{
     StyledText, Window, canvas, div, prelude::*, px, relative,
 };
 
+use crate::canvas_2d::{Mix, gradient_at};
 use crate::data::{self, ButtonLook, Ground, PathIcon, child_id, transition_color};
 use crate::motion::Spring;
 use crate::motion::{self, Easing, Tween};
@@ -1142,12 +1143,15 @@ fn orb(id: ElementId, active: bool, accent: Option<Hsla>, window: &mut Window, c
     if active || angle != 0. {
         window.request_animation_frame();
     }
-    let stops: Vec<Hsla> = match accent {
+    let colors: Vec<Hsla> = match accent {
         Some(accent) => vec![accent, motion::mix_css(accent, gpui::white(), 0.7), accent],
         None => [0xc7d2fe, 0xfbcfe8, 0xfde68a, 0xa7f3d0, 0xc7d2fe]
             .map(data::hex)
             .to_vec(),
     };
+    // Spaced evenly round the circle.
+    let last = (colors.len() - 1) as f32;
+    let stops: Vec<(f32, Hsla)> = colors.iter().enumerate().map(|(i, &c)| (i as f32 / last, c)).collect();
     let gradient = canvas(
         |_, _, _| {},
         move |bounds, _, window, _| {
@@ -1165,7 +1169,11 @@ fn orb(id: ElementId, active: bool, accent: Option<Hsla>, window: &mut Window, c
                 let start = 200. + angle + k as f32 * 360. / WEDGES as f32;
                 // A little past the next wedge, so no seam shows between them.
                 let end = start + 360. / WEDGES as f32 + 0.6;
-                let color = sample(&stops, (k as f32 + 0.5) / WEDGES as f32);
+                let color = Hsla::from(gradient_at(
+                    &stops,
+                    (k as f32 + 0.5) / WEDGES as f32,
+                    Mix::Premultiplied,
+                ));
                 data::paint_fill(window, &[vec![center, at(start), at(end)]], color);
             }
         },
@@ -1193,14 +1201,6 @@ fn orb(id: ElementId, active: bool, accent: Option<Hsla>, window: &mut Window, c
                 .border_1()
                 .border_color(gpui::white().opacity(0.45)),
         )
-}
-
-/// The color at `t` (0 to 1) along evenly spaced `stops`.
-fn sample(stops: &[Hsla], t: f32) -> Hsla {
-    let steps = stops.len() - 1;
-    let at = t.clamp(0., 1.) * steps as f32;
-    let i = (at.floor() as usize).min(steps - 1);
-    motion::mix_css(stops[i], stops[i + 1], at - i as f32)
 }
 
 /// The gray of the "Thinking" shimmer at `x` (0 to 1 across the word), `t` (0 to 1) into its 1.8s: a band of

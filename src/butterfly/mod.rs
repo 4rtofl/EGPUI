@@ -955,7 +955,11 @@ fn paint_ascii(
             };
             let (x, y) = (left + (c as f32 + 0.5) * 0.6 * font_size, (r as f32 + 0.5) * font_size);
             // `linear-gradient(135deg, …)` over the whole box.
-            let color = vector::color_at(stops, (x + y) / (2. * width));
+            let color = Hsla::from(crate::canvas_2d::gradient_at(
+                stops,
+                (x + y) / (2. * width),
+                crate::canvas_2d::Mix::Straight,
+            ));
             let (cx, cy) = place.apply((x, y));
             let origin = (cx - glyph.advance / 2., cy - font_size / 2. + baseline);
             vector::paint_glyph(window, glyph, origin, size, color);

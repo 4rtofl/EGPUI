@@ -13,6 +13,7 @@ use gpui::{
     SharedString, TextRun, Window, bounds, fill, linear_color_stop, linear_gradient, point, px, size,
 };
 
+use crate::canvas_2d::{Mix, gradient_at};
 use crate::svg_path;
 
 /// A point.
@@ -236,34 +237,8 @@ impl Paint<'_> {
 }
 
 /// The color of `stops` (offsets from 0 to 1, ascending) at `t`, mixed in sRGB as SVG and the canvas mix them.
-pub(crate) fn color_at(stops: &[(f32, Hsla)], t: f32) -> Hsla {
-    let Some(&(first_offset, first)) = stops.first() else {
-        return gpui::transparent_black();
-    };
-    if t <= first_offset {
-        return first;
-    }
-    for pair in stops.windows(2) {
-        let ((o0, c0), (o1, c1)) = (pair[0], pair[1]);
-        if t <= o1 {
-            let k = if o1 > o0 { (t - o0) / (o1 - o0) } else { 1. };
-            return mix_srgb(c0, c1, k);
-        }
-    }
-    stops[stops.len() - 1].1
-}
-
-/// Two colors mixed channel by channel in sRGB.
-pub(crate) fn mix_srgb(a: Hsla, b: Hsla, t: f32) -> Hsla {
-    let (a, b): (Rgba, Rgba) = (a.into(), b.into());
-    let lerp = |x: f32, y: f32| x + (y - x) * t;
-    Rgba {
-        r: lerp(a.r, b.r),
-        g: lerp(a.g, b.g),
-        b: lerp(a.b, b.b),
-        a: lerp(a.a, b.a),
-    }
-    .into()
+fn color_at(stops: &[(f32, Hsla)], t: f32) -> Hsla {
+    gradient_at(stops, t, Mix::Straight).into()
 }
 
 /// A GPUI gradient that colors a shape as the gradient from `from` to `to` would, between the colors it takes

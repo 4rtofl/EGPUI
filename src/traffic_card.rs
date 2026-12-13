@@ -447,7 +447,7 @@ impl RenderOnce for TrafficCard {
                     .iter()
                     .map(|segment| {
                         let y = height - (height - segment.y) * scale;
-                        let color = chart::mix_srgb(segment.color, slab, 0.62 * mix);
+                        let color = crate::motion::mix(segment.color, slab, 0.62 * mix);
                         (y, segment.h * scale, color.opacity(e))
                     })
                     .collect();

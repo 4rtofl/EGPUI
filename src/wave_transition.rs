@@ -576,7 +576,13 @@ fn paint_liquid(window: &mut Window, origin: P, geometry: Geometry, progress: f3
         .map(|(i, &color)| (i as f32 / (colors.len() - 1) as f32, color))
         .collect();
     // CSS's conic angles start at the top and turn clockwise; this one starts 12 degrees past the top.
-    let color_at = |degrees: f32| vector::color_at(&stops, (degrees - 12.).rem_euclid(360.) / 360.);
+    let color_at = |degrees: f32| {
+        Hsla::from(crate::canvas_2d::gradient_at(
+            &stops,
+            (degrees - 12.).rem_euclid(360.) / 360.,
+            crate::canvas_2d::Mix::Straight,
+        ))
+    };
     let at = |degrees: f32, t: f32| {
         let (sin, cos) = degrees.to_radians().sin_cos();
         let distance = t / ((sin / rx).powi(2) + (cos / ry).powi(2)).sqrt();

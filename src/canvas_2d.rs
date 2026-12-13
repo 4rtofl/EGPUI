@@ -77,36 +77,61 @@ pub(crate) fn faded(color: Rgba, factor: f32) -> Hsla {
 /// A color stop of a gradient: where it is (0 to 1) and its color.
 pub(crate) type Stop = (f32, Rgba);
 
-/// The color of a gradient at `t`. Canvas gradients mix the channels as they are; CSS gradients mix them multiplied
-/// by alpha (`premultiplied`), so a stop of `transparent` does not darken its neighbour.
-pub(crate) fn gradient_at(stops: &[Stop], t: f32, premultiplied: bool) -> Rgba {
+/// A [`Stop`] of `#rrggbb` written as its three bytes, at `alpha`, for a `const` list of stops.
+pub(crate) const fn rgba_stop(offset: f32, r: u8, g: u8, b: u8, alpha: f32) -> Stop {
+    (
+        offset,
+        Rgba {
+            r: r as f32 / 255.,
+            g: g as f32 / 255.,
+            b: b as f32 / 255.,
+            a: alpha,
+        },
+    )
+}
+
+/// How a gradient mixes the colors of two stops, in sRGB.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Mix {
+    /// Each channel as it is: the gradients of SVG and of the canvas.
+    Straight,
+    /// Each channel multiplied by the alpha: CSS's gradients, where a stop of `transparent` does not darken its
+    /// neighbour.
+    Premultiplied,
+}
+
+/// The color of a gradient at `t`: `stops` are offsets from 0 to 1 in order and their colors. Before the first stop it
+/// is the first stop's color, past the last the last one's.
+pub(crate) fn gradient_at<C: Copy + Into<Rgba>>(stops: &[(f32, C)], t: f32, mix: Mix) -> Rgba {
     let (first, last) = (stops[0], stops[stops.len() - 1]);
     if t <= first.0 {
-        return first.1;
+        return first.1.into();
     }
     if t >= last.0 {
-        return last.1;
+        return last.1.into();
     }
     let index = stops.windows(2).position(|pair| t <= pair[1].0).unwrap_or(0);
     let ((t0, a), (t1, b)) = (stops[index], stops[index + 1]);
+    let (a, b): (Rgba, Rgba) = (a.into(), b.into());
     let k = if t1 > t0 { (t - t0) / (t1 - t0) } else { 1. };
-    let mix = |x: f32, y: f32| x + (y - x) * k;
-    let alpha = mix(a.a, b.a);
-    if premultiplied && alpha > 0. {
-        let channel = |x: f32, y: f32| mix(x * a.a, y * b.a) / alpha;
-        Rgba {
-            r: channel(a.r, b.r),
-            g: channel(a.g, b.g),
-            b: channel(a.b, b.b),
-            a: alpha,
+    let lerp = |x: f32, y: f32| x + (y - x) * k;
+    let alpha = lerp(a.a, b.a);
+    match mix {
+        Mix::Premultiplied if alpha > 0. => {
+            let channel = |x: f32, y: f32| lerp(x * a.a, y * b.a) / alpha;
+            Rgba {
+                r: channel(a.r, b.r),
+                g: channel(a.g, b.g),
+                b: channel(a.b, b.b),
+                a: alpha,
+            }
         }
-    } else {
-        Rgba {
-            r: mix(a.r, b.r),
-            g: mix(a.g, b.g),
-            b: mix(a.b, b.b),
+        _ => Rgba {
+            r: lerp(a.r, b.r),
+            g: lerp(a.g, b.g),
+            b: lerp(a.b, b.b),
             a: alpha,
-        }
+        },
     }
 }
 
@@ -277,7 +302,7 @@ impl Ellipse {
 pub(crate) struct Gradient<'a> {
     pub stops: &'a [Stop],
     pub bands: usize,
-    pub premultiplied: bool,
+    pub mix: Mix,
     pub alpha: f32,
 }
 
@@ -287,7 +312,7 @@ pub(crate) fn radial_gradient(window: &mut Window, ellipse: Ellipse, from: f32, 
     let Gradient {
         stops,
         bands,
-        premultiplied,
+        mix,
         alpha,
     } = gradient;
     let segments = segments_for(ellipse.radius_x.max(ellipse.radius_y) * to);
@@ -309,7 +334,7 @@ pub(crate) fn radial_gradient(window: &mut Window, ellipse: Ellipse, from: f32, 
     for band in 0..bands {
         let r = from + (to - from) * (band + 1) as f32 / bands as f32;
         let outer = ring(r);
-        let color = gradient_at(stops, (band as f32 + 0.5) / bands as f32, premultiplied);
+        let color = gradient_at(stops, (band as f32 + 0.5) / bands as f32, mix);
         if color.a * alpha > 0.002 {
             let mut mesh = Mesh::new();
             match &inner {
@@ -347,7 +372,7 @@ pub(crate) fn gradient_line(
     let at = |t: f32| point(from.x + (to.x - from.x) * t, from.y + (to.y - from.y) * t);
     for piece in 0..pieces {
         let (t0, t1) = (piece as f32 / pieces as f32, (piece + 1) as f32 / pieces as f32);
-        let color = gradient_at(stops, span.0 + (span.1 - span.0) * (t0 + t1) / 2., false);
+        let color = gradient_at(stops, span.0 + (span.1 - span.0) * (t0 + t1) / 2., Mix::Straight);
         if color.a * alpha <= 0.002 {
             continue;
         }
@@ -467,12 +492,12 @@ mod tests {
             (0.5, rgba(0x00ff00, 1.)),
             (1., rgba(0x0000ff, 0.)),
         ];
-        assert_eq!(gradient_at(&stops, -1., false).r, 1.);
-        let quarter = gradient_at(&stops, 0.25, false);
+        assert_eq!(gradient_at(&stops, -1., Mix::Straight).r, 1.);
+        let quarter = gradient_at(&stops, 0.25, Mix::Straight);
         assert!((quarter.r - 0.5).abs() < 1e-5 && (quarter.g - 0.5).abs() < 1e-5);
         // Toward a transparent stop, a premultiplied mix keeps the color; a plain one moves to the stop's channels.
-        let fading = gradient_at(&stops, 0.75, true);
+        let fading = gradient_at(&stops, 0.75, Mix::Premultiplied);
         assert!((fading.g - 1.).abs() < 1e-5 && (fading.a - 0.5).abs() < 1e-5);
-        assert!((gradient_at(&stops, 0.75, false).g - 0.5).abs() < 1e-5);
+        assert!((gradient_at(&stops, 0.75, Mix::Straight).g - 0.5).abs() < 1e-5);
     }
 }

@@ -23,16 +23,13 @@ use gpui::{
     rgb, size,
 };
 
+use crate::canvas_2d::{Mix, Stop, gradient_at, rgba_stop};
 use crate::focus::{is_focus_visible, outline};
 use crate::motion::{self, Easing, Spring, Tween};
-use crate::showcase::{child_id, gradient_at, pointer, tab_stop};
+use crate::showcase::{child_id, pointer, tab_stop};
 use crate::theme::shadow;
 
-type Stops = [(f32, [f32; 4])];
-
-const fn stop(offset: f32, r: u8, g: u8, b: u8, a: f32) -> (f32, [f32; 4]) {
-    (offset, [r as f32 / 255., g as f32 / 255., b as f32 / 255., a])
-}
+type Stops = [Stop];
 
 /// `radial-gradient(ellipse <rx> <ry> at <cx> <cy>, …)`, its sizes and center as shares of the box.
 struct Radial {
@@ -46,43 +43,43 @@ const RADIALS: [Radial; 3] = [
         radii: (0.70, 0.85),
         center: (0.25, 0.65),
         stops: &[
-            stop(0., 11, 70, 225, 0.94),
-            stop(0.48, 19, 43, 199, 0.78),
-            stop(0.78, 0, 0, 0, 0.),
+            rgba_stop(0., 11, 70, 225, 0.94),
+            rgba_stop(0.48, 19, 43, 199, 0.78),
+            rgba_stop(0.78, 0, 0, 0, 0.),
         ],
     },
     Radial {
         radii: (0.48, 0.75),
         center: (0.63, 0.72),
         stops: &[
-            stop(0., 10, 48, 206, 0.95),
-            stop(0.43, 18, 53, 207, 0.68),
-            stop(0.72, 0, 0, 0, 0.),
+            rgba_stop(0., 10, 48, 206, 0.95),
+            rgba_stop(0.43, 18, 53, 207, 0.68),
+            rgba_stop(0.72, 0, 0, 0, 0.),
         ],
     },
     Radial {
         radii: (0.34, 0.68),
         center: (0.88, 0.38),
         stops: &[
-            stop(0., 8, 207, 230, 0.98),
-            stop(0.20, 6, 169, 220, 0.92),
-            stop(0.42, 9, 100, 211, 0.45),
-            stop(0.68, 0, 0, 0, 0.),
+            rgba_stop(0., 8, 207, 230, 0.98),
+            rgba_stop(0.20, 6, 169, 220, 0.92),
+            rgba_stop(0.42, 9, 100, 211, 0.45),
+            rgba_stop(0.68, 0, 0, 0, 0.),
         ],
     },
 ];
-const BASE: [(f32, [f32; 4]); 3] = [
-    stop(0., 0x21, 0x3b, 0xd6, 1.),
-    stop(0.45, 0x12, 0x32, 0xd4, 1.),
-    stop(1., 0x10, 0x2a, 0xc5, 1.),
+const BASE: [Stop; 3] = [
+    rgba_stop(0., 0x21, 0x3b, 0xd6, 1.),
+    rgba_stop(0.45, 0x12, 0x32, 0xd4, 1.),
+    rgba_stop(1., 0x10, 0x2a, 0xc5, 1.),
 ];
-const SWEEP: [(f32, [f32; 4]); 4] = [
-    stop(0., 255, 255, 255, 0.),
-    stop(0.36, 255, 255, 255, 0.025),
-    stop(0.47, 255, 255, 255, 0.07),
-    stop(0.59, 255, 255, 255, 0.),
+const SWEEP: [Stop; 4] = [
+    rgba_stop(0., 255, 255, 255, 0.),
+    rgba_stop(0.36, 255, 255, 255, 0.025),
+    rgba_stop(0.47, 255, 255, 255, 0.07),
+    rgba_stop(0.59, 255, 255, 255, 0.),
 ];
-const SHINE: [(f32, [f32; 4]); 2] = [stop(0., 56, 224, 240, 0.18), stop(0.7, 0, 0, 0, 0.)];
+const SHINE: [Stop; 2] = [rgba_stop(0., 56, 224, 240, 0.18), rgba_stop(0.7, 0, 0, 0, 0.)];
 
 /// Where `(x, y)` falls on CSS's `linear-gradient(<degrees>)` over a `width` × `height` box, from 0 to 1.
 fn linear_share(degrees: f32, width: f32, height: f32, (x, y): (f32, f32)) -> f32 {
@@ -102,17 +99,23 @@ fn over(bottom: [f32; 3], top: Rgba) -> [f32; 3] {
 
 /// The surface's color at `(x, y)` of its `width` × `height`, with the shine at `shine` if the pointer is over the card.
 fn surface_color(width: f32, height: f32, (x, y): (f32, f32), shine: Option<(f32, f32)>) -> [f32; 3] {
-    let base = gradient_at(&BASE, linear_share(145., width, height, (x, y)));
+    let base = gradient_at(&BASE, linear_share(145., width, height, (x, y)), Mix::Premultiplied);
     let mut color = [base.r, base.g, base.b];
     for radial in &RADIALS {
         let dx = (x - radial.center.0 * width) / (radial.radii.0 * width);
         let dy = (y - radial.center.1 * height) / (radial.radii.1 * height);
-        color = over(color, gradient_at(radial.stops, dx.hypot(dy)));
+        color = over(color, gradient_at(radial.stops, dx.hypot(dy), Mix::Premultiplied));
     }
     if let Some((sx, sy)) = shine {
-        color = over(color, gradient_at(&SHINE, (x - sx).hypot(y - sy) / 220.));
+        color = over(
+            color,
+            gradient_at(&SHINE, (x - sx).hypot(y - sy) / 220., Mix::Premultiplied),
+        );
     }
-    over(color, gradient_at(&SWEEP, linear_share(124., width, height, (x, y))))
+    over(
+        color,
+        gradient_at(&SWEEP, linear_share(124., width, height, (x, y)), Mix::Premultiplied),
+    )
 }
 
 type OnClick = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>;

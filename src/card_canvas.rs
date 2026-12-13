@@ -13,6 +13,8 @@ use gpui::{
     TextRun, Window, canvas, point, px, size,
 };
 
+use crate::canvas_2d::{Mix, gradient_at};
+
 /// A key for a piece of state of the component `id`.
 pub(crate) fn key(id: &ElementId, name: &'static str) -> ElementId {
     ElementId::NamedChild(Box::new(id.clone()), name.into())
@@ -81,41 +83,6 @@ pub(crate) fn hex(color: u32) -> Hsla {
 /// `#rrggbb` at `alpha`.
 pub(crate) fn hexa(color: u32, alpha: f32) -> Hsla {
     hex(color).alpha(alpha)
-}
-
-/// The CSS gradient color at `t` along `stops` (offsets from 0 to 1, in order), mixed premultiplied as browsers do.
-pub(crate) fn gradient_at(stops: &[(f32, Hsla)], t: f32) -> Rgba {
-    let premultiplied = |color: Hsla| {
-        let c: Rgba = color.into();
-        [c.r * c.a, c.g * c.a, c.b * c.a, c.a]
-    };
-    let at = match stops.iter().position(|(offset, _)| *offset >= t) {
-        None => premultiplied(stops[stops.len() - 1].1),
-        Some(0) => premultiplied(stops[0].1),
-        Some(i) => {
-            let (o0, c0) = stops[i - 1];
-            let (o1, c1) = stops[i];
-            let f = if o1 > o0 { (t - o0) / (o1 - o0) } else { 1. };
-            let (p0, p1) = (premultiplied(c0), premultiplied(c1));
-            std::array::from_fn(|k| p0[k] + (p1[k] - p0[k]) * f)
-        }
-    };
-    let a = at[3];
-    if a <= 0. {
-        Rgba {
-            r: 0.,
-            g: 0.,
-            b: 0.,
-            a: 0.,
-        }
-    } else {
-        Rgba {
-            r: at[0] / a,
-            g: at[1] / a,
-            b: at[2] / a,
-            a,
-        }
-    }
 }
 
 /* --------------------------------- Polygons --------------------------------- */
@@ -469,7 +436,7 @@ pub(crate) fn gradient_strips(
             let from = if i == 0 { -1. } else { t0 - pad };
             let to = if i + 1 == strips { 2. } else { t1 + pad };
             let band = gradient_band(w, h, radii, angle, from, to)?;
-            Some((band, gradient_at(stops, (t0 + t1) / 2.).into()))
+            Some((band, gradient_at(stops, (t0 + t1) / 2., Mix::Premultiplied).into()))
         })
         .collect()
 }
@@ -618,9 +585,9 @@ impl Radial<'_> {
         let band = |k: usize| {
             let from = last * (1. - k as f32 / bands as f32);
             let to = last * (1. - (k + 1) as f32 / bands as f32);
-            (from, to, gradient_at(self.stops, (from + to) / 2.))
+            (from, to, gradient_at(self.stops, (from + to) / 2., Mix::Premultiplied))
         };
-        let outside = gradient_at(self.stops, 1.);
+        let outside = gradient_at(self.stops, 1., Mix::Premultiplied);
 
         if self.stops.iter().all(|(_, color)| color.a >= 0.999) {
             fill_clipped(window, shape, clips, outside);
@@ -1749,7 +1716,7 @@ mod tests {
     fn gradients_mix_premultiplied() {
         let red = hex(0xff0000);
         let stops = [(0., red), (1., red.alpha(0.))];
-        let mid = gradient_at(&stops, 0.5);
+        let mid = gradient_at(&stops, 0.5, Mix::Premultiplied);
         // Fading to transparent keeps the hue and halves the alpha.
         assert!((mid.r - 1.).abs() < 1e-3 && (mid.a - 0.5).abs() < 1e-3);
     }

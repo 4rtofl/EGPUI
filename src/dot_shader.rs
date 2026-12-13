@@ -21,7 +21,7 @@ use gpui::{
     Styled, Window, canvas, div, point, prelude::*, px,
 };
 
-use crate::canvas_2d::{self, Ellipse, Gradient, radial_gradient};
+use crate::canvas_2d::{self, Ellipse, Gradient, Mix, radial_gradient};
 use crate::theme::ActiveTheme;
 
 /// A grid of dots that moves away from the pointer.
@@ -311,7 +311,7 @@ impl RenderOnce for DotShader {
                         Gradient {
                             stops: &[(0., clear), (1., edge)],
                             bands: 48,
-                            premultiplied: true,
+                            mix: Mix::Premultiplied,
                             alpha: 1.,
                         },
                     )

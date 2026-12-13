@@ -28,8 +28,9 @@ use gpui::{
     SharedString, Styled, Subscription, Window, canvas, div, prelude::*, px, relative,
 };
 
+use crate::canvas_2d::{Mix, gradient_at};
 use crate::card_canvas::{
-    Align, Camera, Face, Lettering, P2, Scene3, Text, Transform3, V3, clip_convex, cubic, ellipse, flag, gradient_at,
+    Align, Camera, Face, Lettering, P2, Scene3, Text, Transform3, V3, clip_convex, cubic, ellipse, flag,
     gradient_strips, hex, hexa, key, lettered_width, measure, rounded_rect, shadow_layers, text_picture, text_width,
     truncate, truncate_lettered, v3,
 };
@@ -812,7 +813,7 @@ fn paint_box(
     // A face filled with a gradient; returns its group if it shows its front.
     let add_face = |scene3: &mut Scene3, hits: &mut Hits, face: &Face, angle: f32, stops: &[(f32, Hsla)], hit: bool| {
         let group = scene3.group(face, false)?;
-        let middle: Hsla = gradient_at(stops, 0.5).into();
+        let middle: Hsla = gradient_at(stops, 0.5, Mix::Premultiplied).into();
         let outline = rounded_rect(0., 0., face.w, face.h, face.radii);
         scene3.decal_local(group, face, &outline, middle);
         for (strip, color) in gradient_strips(face.w, face.h, face.radii, angle, stops, 10) {

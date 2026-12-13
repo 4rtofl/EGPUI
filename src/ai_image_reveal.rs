@@ -31,7 +31,7 @@ use gpui::{
     canvas, div, img, prelude::*, px, rgb,
 };
 
-use crate::canvas_2d::{self, Ellipse, Gradient, radial_gradient, rgba};
+use crate::canvas_2d::{self, Ellipse, Gradient, Mix, radial_gradient, rgba};
 use crate::focus::{is_focus_visible, outline};
 use crate::motion::{self, Easing, Tween};
 use crate::tailwind::TailwindShadow;
@@ -732,7 +732,7 @@ impl RenderOnce for AIImageReveal {
                     Gradient {
                         stops: &[(0., color), (1., Rgba { a: 0., ..color })],
                         bands: 32,
-                        premultiplied: true,
+                        mix: Mix::Premultiplied,
                         alpha: 1.,
                     },
                 );

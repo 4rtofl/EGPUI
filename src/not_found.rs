@@ -30,10 +30,11 @@ use gpui::{
     linear_color_stop, linear_gradient, point, prelude::*, px, relative, rgb, rgba, size,
 };
 
+use crate::canvas_2d::{Mix, Stop, gradient_at, rgba_stop};
 use crate::focus::{is_focus_visible, outline_with_border};
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Spring, Transition, Tween};
-use crate::showcase::{child_id, gradient_at, pointer, scale_box, tab_stop, tracked_text};
+use crate::showcase::{child_id, pointer, scale_box, tab_stop, tracked_text};
 use crate::tailwind::TailwindShadow;
 use crate::tailwind::{
     NEUTRAL_100, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500, NEUTRAL_600, NEUTRAL_700, NEUTRAL_950, WHITE,
@@ -184,22 +185,18 @@ pub fn clip_band(polygon: &[Vec2], along_x: bool, lo: f32, hi: f32) -> Vec<Vec2>
     clip(above, &|value| value <= hi, hi)
 }
 
-const fn rgba_stop(offset: f32, r: u8, g: u8, b: u8, a: f32) -> (f32, [f32; 4]) {
-    (offset, [r as f32 / 255., g as f32 / 255., b as f32 / 255., a])
-}
-
 /// EasyUI's glass gradient for browsers without `backdrop-filter`.
-const GLASS_STOPS: [(f32, [f32; 4]); 3] = [
+const GLASS_STOPS: [Stop; 3] = [
     rgba_stop(0., 236, 238, 252, 0.92),
     rgba_stop(0.52, 150, 150, 225, 0.85),
     rgba_stop(1., 62, 72, 214, 0.9),
 ];
-const RIM_STOPS: [(f32, [f32; 4]); 3] = [
+const RIM_STOPS: [Stop; 3] = [
     rgba_stop(0., 255, 255, 255, 0.85),
     rgba_stop(0.45, 255, 255, 255, 0.18),
     rgba_stop(1., 255, 255, 255, 0.1),
 ];
-const PANEL_STOPS: [(f32, [f32; 4]); 3] = [
+const PANEL_STOPS: [Stop; 3] = [
     rgba_stop(0., 0xfe, 0x55, 0x10, 1.),
     rgba_stop(0.72, 0xfe, 0x55, 0x10, 1.),
     rgba_stop(1., 0xcf, 0x4a, 0x12, 1.),
@@ -353,7 +350,7 @@ fn paint_illustration(window: &mut Window, stage: &Stage, pose: &Pose) {
     let mut x = solid_end;
     while x < 145. {
         let next = (x + 2.).min(145.);
-        let color = gradient_at(&PANEL_STOPS, ((x + next) / 2. + 140.) / 285.);
+        let color = gradient_at(&PANEL_STOPS, ((x + next) / 2. + 140.) / 285., Mix::Premultiplied);
         fill(
             window,
             &[stage.points(clip_band(&panel, true, x, next.max(x)), |p| pose.panel(p))],
@@ -429,7 +426,7 @@ fn paint_illustration(window: &mut Window, stage: &Stage, pose: &Pose) {
     let mut y = 0.;
     while y < GLASS_H {
         let next = (y + 2.).min(GLASS_H);
-        let color = gradient_at(&GLASS_STOPS, (y + next) / 2. / GLASS_H);
+        let color = gradient_at(&GLASS_STOPS, (y + next) / 2. / GLASS_H, Mix::Premultiplied);
         fill(
             window,
             &[stage.points(clip_band(&folder, false, y, next), |p| pose.glass(p))],
@@ -482,7 +479,7 @@ fn paint_rim(window: &mut Window, stage: &Stage, pose: &Pose, folder: &[Vec2]) {
         }
     }
     for (band, points) in pieces {
-        let color = gradient_at(&RIM_STOPS, (band + 0.5) / BANDS);
+        let color = gradient_at(&RIM_STOPS, (band + 0.5) / BANDS, Mix::Premultiplied);
         stroke(
             window,
             &[stage.points(points, |p| pose.glass(p))],

@@ -65,18 +65,6 @@ pub(crate) fn pick(theme: &Theme, light: u32, dark: u32) -> Hsla {
     hex(if theme.is_dark() { dark } else { light })
 }
 
-/// CSS's `color-mix(in srgb, a, b t)`: `t` of `b`, mixed channel by channel in sRGB.
-pub(crate) fn mix_srgb(a: Hsla, b: Hsla, t: f32) -> Hsla {
-    let (a, b): (Rgba, Rgba) = (a.into(), b.into());
-    Rgba {
-        r: motion::lerp(a.r, b.r, t),
-        g: motion::lerp(a.g, b.g, t),
-        b: motion::lerp(a.b, b.b, t),
-        a: motion::lerp(a.a, b.a, t),
-    }
-    .into()
-}
-
 /// CSS's `color-mix(in oklch, a, b t)`: `t` of `b`, mixed in OKLCH along the shorter way round the hue.
 pub(crate) fn mix_oklch(a: Hsla, b: Hsla, t: f32) -> Hsla {
     let (a, b): (Rgba, Rgba) = (a.into(), b.into());
