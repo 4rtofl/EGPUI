@@ -44,13 +44,13 @@ use gpui::{
     div, prelude::*, px, relative, rgb,
 };
 
-use crate::focus::focus_visible;
+use crate::focus::{focus_visible, outline};
 use crate::icon::Icon;
 use crate::motion::{self, Spring, Tween};
 use crate::tailwind::TailwindText;
 use crate::tailwind::{ROSE_400, ROSE_500};
 use crate::text_input::TextInput;
-use crate::theme::{ActiveTheme, shadow};
+use crate::theme::ActiveTheme;
 
 /// A field with a label, icons, a description or an error, and a focus ring that locks into place.
 #[derive(IntoElement)]
@@ -195,7 +195,8 @@ impl RenderOnce for LockInput {
                             })
                             .child(div().flex_1().min_w_0().child(self.input.clone())),
                     )
-                    // The focus ring, locking into place.
+                    // The focus ring, locking into place: a line around the scaled box, as the `box-shadow` paints
+                    // only outside the box (a GPUI shadow would cover the field too).
                     .child(
                         div()
                             .absolute()
@@ -203,14 +204,12 @@ impl RenderOnce for LockInput {
                             .right(inset)
                             .top(inset)
                             .bottom(inset)
-                            .rounded(radius * scale)
-                            .shadow(vec![shadow(
-                                0.,
-                                0.,
-                                0.,
+                            .child(outline(
+                                radius * scale,
                                 2. * scale,
+                                0.,
                                 ring_color.opacity(lock.clamp(0., 1.)),
-                            )]),
+                            )),
                     )
                     // The border lock.
                     .child(
