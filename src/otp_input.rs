@@ -42,6 +42,7 @@ use gpui::{
     SharedString, Styled, Subscription, TextAlign, Window, div, prelude::*, px, rgb,
 };
 
+use crate::focus_outline::focus_visible;
 use crate::tailwind::{GRAY_200, WHITE};
 use crate::text_input::{TextInput, TextInputEvent};
 use crate::theme::ActiveTheme;
@@ -311,13 +312,14 @@ impl Render for OTPInput {
                     (hex(GRAY_200), gpui::black())
                 };
                 let target = input.clone();
-                div()
+                let radius = theme.rounded_md();
+                let digit = div()
                     .id(("otp-input-box", index))
                     .h_12()
                     .w_10()
                     .flex()
                     .items_center()
-                    .rounded(theme.rounded_md())
+                    .rounded(radius)
                     .border_1()
                     .border_color(border)
                     .bg(bg)
@@ -328,7 +330,11 @@ impl Render for OTPInput {
                     .when(disabled, |digit| digit.opacity(0.5).cursor_not_allowed())
                     .when(!disabled, |digit| digit.cursor_text())
                     .on_mouse_down(MouseButton::Left, move |_, window, cx| target.read(cx).focus(window))
-                    .child(input.clone())
+                    .child(input.clone());
+                // The page's `:focus-visible` outline, which the box's `outline-none` does not take away.
+                div().relative().child(digit).when(focused, |digit| {
+                    digit.child(focus_visible(radius, theme.indicator_active))
+                })
             }))
     }
 }

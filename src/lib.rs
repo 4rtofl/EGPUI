@@ -32,6 +32,7 @@ pub mod theme;
 pub mod button;
 pub mod draw_checkbox;
 pub mod expandable_search;
+mod focus_outline;
 pub mod ios_search_bar;
 pub mod lock_input;
 pub mod otp_input;

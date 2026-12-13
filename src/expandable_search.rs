@@ -38,6 +38,7 @@ use gpui::{
     Window, div, prelude::*, px, rgb,
 };
 
+use crate::focus_outline::outline;
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Spring, Tween};
 use crate::text_input::{TextInput, TextInputEvent};
@@ -184,6 +185,7 @@ impl Render for ExpandableSearch {
         let border = motion::mix(hex(0x1f1f1f), hex(0x4a4a4a), open);
         let bg = motion::mix(hex(0x0e0e0e), hex(0x141414), open);
         let has_value = !self.input.read(cx).value().is_empty();
+        let focused = self.input.read(cx).is_focused(window);
         let sm = window.viewport_size().width >= px(SM);
         let hint = motion::presence(window, cx, ("expandable-search-hint", id), !has_value, DEFAULT_OPACITY);
 
@@ -205,6 +207,7 @@ impl Render for ExpandableSearch {
                 .child(Icon::new(IconName::Search).size(px(14.)).color(theme.text_subtle))
                 .child(
                     div()
+                        .relative()
                         .ml_2()
                         .flex_1()
                         .min_w_0()
@@ -216,7 +219,11 @@ impl Render for ExpandableSearch {
                             }
                         })
                         .text_color(theme.text_primary)
-                        .child(self.input.clone()),
+                        .child(self.input.clone())
+                        // `focus-visible:ring-2 focus-visible:ring-[var(--indicator-active)]`, around the field only.
+                        .when(focused, |field| {
+                            field.child(outline(px(0.), 2., 0., theme.indicator_active))
+                        }),
                 )
                 .when(has_value, |pill| {
                     pill.child(

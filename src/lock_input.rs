@@ -44,6 +44,7 @@ use gpui::{
     div, prelude::*, px, relative, rgb,
 };
 
+use crate::focus_outline::focus_visible;
 use crate::icon::Icon;
 use crate::motion::{self, Easing, Spring, Tween};
 use crate::tailwind::{ROSE_400, ROSE_500};
@@ -225,7 +226,15 @@ impl RenderOnce for LockInput {
                     .children(
                         self.right_icon
                             .map(|right| div().absolute().right_3().flex().items_center().child(icon(right))),
-                    ),
+                    )
+                    // The page's `:focus-visible` outline, which `outline-none` does not take away; its color
+                    // tweens from `outline-ring/50` with `transition-colors`.
+                    .when(focused, |field| {
+                        field.child(focus_visible(
+                            radius,
+                            motion::mix(theme.accent_ring.opacity(0.5), theme.indicator_active, colors),
+                        ))
+                    }),
             )
             .when_some(self.description.filter(|_| !error), |column, description| {
                 column.child(
