@@ -49,8 +49,12 @@
 //!   class, so its ring is solid, as in EasyUI.
 //! - The card's `ring-1` and `focus-within` ring do not show, as in EasyUI: its inline `boxShadow` replaces them.
 //! - `safeArea` pads nothing: GPUI windows have no safe area. `tabular-nums` is left out.
-//! - A focused button shows `focusRing`'s ring and, around it, the page's `:focus-visible` outline, which EasyUI's
-//!   `outline-none` does not take away. The text field's outline is clipped by its box, as in EasyUI.
+//! - A button that a key moved the focus to shows `focusRing`'s ring and, around it, the page's `:focus-visible`
+//!   outline, which EasyUI's `outline-none` does not take away; so does the model list when a key opened it. The text
+//!   field's outline is clipped by its box, as in EasyUI.
+//! - GPUI clicks a focused button when Enter comes up, where a browser clicks on its press. A button takes the click
+//!   only from a key pressed on it, so the Enter that picks a model, which comes up on the model button, does not
+//!   open the list again.
 //! - The `aria-*`, `role` and `id` attributes, the screen reader hint and `className` are left out; the
 //!   reduced-motion settings are not read.
 
@@ -60,22 +64,22 @@ use std::rc::Rc;
 use std::time::{Duration, Instant, SystemTime};
 
 use gpui::{
-    AnyElement, App, Bounds, Context, ElementId, Entity, ExternalPaths, FocusHandle, FontWeight, Hsla, IntoElement,
-    KeyDownEvent, MouseButton, MouseDownEvent, ObjectFit, ParentElement, PathBuilder, PathPromptOptions, Pixels,
-    Render, SharedString, Styled, StyledImage, Subscription, Task, Window, canvas, div, img, prelude::*, px, relative,
-    rgb,
+    AnyElement, App, Bounds, ClickEvent, Context, ElementId, Entity, ExternalPaths, FocusHandle, FontWeight, Hsla,
+    IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, ObjectFit, ParentElement, PathBuilder, PathPromptOptions,
+    Pixels, Render, SharedString, Styled, StyledImage, Subscription, Task, Window, canvas, div, img, prelude::*, px,
+    relative, rgb,
 };
 
-use crate::expandable_search::SM;
-use crate::focus::{self, focus_visible, outline};
+use crate::command_menu::focus_after_tab;
+use crate::focus::{self, focus_visible, is_focus_visible, outline};
 use crate::icon::{Icon, IconName};
 use crate::motion::Spring;
 use crate::motion::{self, Easing, Tween};
 use crate::overlay::{arc_points, auto_height, overlay};
 use crate::path_icon::{PathIcon, round_dot};
 use crate::tailwind::{
-    NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500, NEUTRAL_600, NEUTRAL_700, NEUTRAL_800,
-    NEUTRAL_900, ROSE_500,
+    BREAKPOINT_SM, NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500, NEUTRAL_600, NEUTRAL_700,
+    NEUTRAL_800, NEUTRAL_900, ROSE_500,
 };
 use crate::text_input::{TextInput, TextInputEvent};
 use crate::theme::{ActiveTheme, shadow};
@@ -360,8 +364,9 @@ pub struct PromptInput {
     draft: String,
     measured: Option<Pixels>,
     glow: Glow,
-    /// Whether the last press was a key: the buttons show `focus-visible` then.
-    keyboard: bool,
+    /// The button Enter or Space went down on. GPUI clicks the focused element when the key comes up, and the key that
+    /// picks a model comes up on the model button, which takes the focus back.
+    key_target: Option<String>,
     hovered: Option<String>,
     focus: HashMap<String, FocusHandle>,
     focused_once: bool,
@@ -416,7 +421,7 @@ impl PromptInput {
             draft: String::new(),
             measured: None,
             glow: Glow::Off,
-            keyboard: false,
+            key_target: None,
             hovered: None,
             focus: HashMap::new(),
             focused_once: false,
@@ -842,6 +847,7 @@ impl PromptInput {
                 }
             }
             TextInputEvent::Focus | TextInputEvent::Blur => cx.notify(),
+            TextInputEvent::Tab { .. } => focus_after_tab(window, cx),
             _ => {}
         }
     }
@@ -897,7 +903,8 @@ impl PromptInput {
         }
     }
 
-    fn picker_show(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    /// Opens the model list; `by_key` when a key opened it, which makes the list match `:focus-visible`.
+    fn picker_show(&mut self, by_key: bool, window: &mut Window, cx: &mut Context<Self>) {
         let selected = self.current_model().map(|model| model.id);
         self.picker_active = self
             .models
@@ -906,19 +913,31 @@ impl PromptInput {
             .unwrap_or(0);
         self.picker_open = true;
         let list = self.focus_handle("picker-list", cx);
-        window.on_next_frame(move |window, _| list.focus(window));
+        window.on_next_frame(move |window, cx| {
+            if by_key {
+                focus::focus_from_key(&list, window, cx);
+            } else {
+                list.focus(window);
+            }
+        });
         cx.notify();
     }
 
-    fn picker_hide(&mut self, refocus: bool, window: &mut Window, cx: &mut Context<Self>) {
+    /// Closes the model list, and with `refocus` focuses its button, as matching `:focus-visible` when `by_key`.
+    fn picker_hide(&mut self, refocus: bool, by_key: bool, window: &mut Window, cx: &mut Context<Self>) {
         self.picker_open = false;
         if refocus {
-            self.focus_handle("picker", cx).focus(window);
+            let button = self.focus_handle("picker", cx);
+            if by_key {
+                focus::focus_from_key(&button, window, cx);
+            } else {
+                button.focus(window);
+            }
         }
         cx.notify();
     }
 
-    fn picker_choose(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
+    fn picker_choose(&mut self, index: usize, by_key: bool, window: &mut Window, cx: &mut Context<Self>) {
         let Some(model) = self.models.get(index).cloned() else {
             return;
         };
@@ -926,12 +945,11 @@ impl PromptInput {
         if let Some(handler) = self.on_model_change.clone() {
             window.defer(cx, move |window, cx| handler(&model.id, window, cx));
         }
-        self.picker_hide(true, window, cx);
+        self.picker_hide(true, by_key, window, cx);
     }
 
     /// The picker's list keys (`onListKey`).
     fn on_picker_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
-        self.keyboard = true;
         let count = self.models.len();
         if count == 0 {
             return;
@@ -942,9 +960,13 @@ impl PromptInput {
             "up" => self.picker_active = (self.picker_active + count - 1) % count,
             "home" => self.picker_active = 0,
             "end" => self.picker_active = count - 1,
-            "enter" | "space" => self.picker_choose(self.picker_active, window, cx),
-            "escape" => self.picker_hide(true, window, cx),
-            "tab" => self.picker_hide(false, window, cx),
+            "enter" | "space" => self.picker_choose(self.picker_active, true, window, cx),
+            "escape" => self.picker_hide(true, true, window, cx),
+            // The window's root moves the focus on.
+            "tab" => {
+                self.picker_hide(false, false, window, cx);
+                return;
+            }
             _ => {
                 let typed = keystroke.key_char.as_deref().filter(|typed| typed.chars().count() == 1);
                 if let Some(typed) = typed.filter(|_| !keystroke.modifiers.platform && !keystroke.modifiers.control) {
@@ -969,18 +991,19 @@ impl PromptInput {
         cx.stop_propagation();
     }
 
-    /// The handlers of a `softBtn`: hover, a click that does not focus it, and Tab, Space and Enter.
+    /// The handlers of a `softBtn`: hover, and `press` (given whether a key pressed it) on a click, or on Enter or
+    /// Space that went down on it.
     fn soft_button<E: InteractiveElement + StatefulInteractiveElement + Styled>(
         &mut self,
         element: E,
         name: &str,
         handle: &FocusHandle,
-        press: impl Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
+        press: impl Fn(&mut Self, bool, &mut Window, &mut Context<Self>) + 'static,
         cx: &mut Context<Self>,
     ) -> E {
-        let press = Rc::new(press);
-        let click = press.clone();
         let hover_name = name.to_owned();
+        let click_name = name.to_owned();
+        let key_name = name.to_owned();
         let key_handle = handle.clone();
         element
             .track_focus(handle)
@@ -992,24 +1015,20 @@ impl PromptInput {
                 }
                 cx.notify();
             }))
-            .on_mouse_down(
-                MouseButton::Left,
-                cx.listener(|this, _, window, _| {
-                    this.keyboard = false;
-                    window.prevent_default();
-                }),
-            )
-            .on_click(cx.listener(move |this, _, window, cx| click(this, window, cx)))
-            .on_key_down(cx.listener(move |this, event: &KeyDownEvent, window, cx| {
-                this.keyboard = true;
-                if focus::tab(event, window, cx) || !key_handle.is_focused(window) {
-                    cx.notify();
+            .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
+                let key_target = this.key_target.take();
+                if event.is_keyboard() && key_target.as_deref() != Some(click_name.as_str()) {
                     return;
                 }
+                press(this, event.is_keyboard(), window, cx);
+            }))
+            .on_key_down(cx.listener(move |this, event: &KeyDownEvent, window, _| {
                 let keystroke = &event.keystroke;
-                if !keystroke.modifiers.modified() && matches!(keystroke.key.as_str(), "space" | "enter") {
-                    press(this, window, cx);
-                    cx.stop_propagation();
+                if key_handle.is_focused(window)
+                    && !keystroke.modifiers.modified()
+                    && matches!(keystroke.key.as_str(), "space" | "enter")
+                {
+                    this.key_target = Some(key_name.clone());
                 }
             }))
     }
@@ -1069,7 +1088,7 @@ impl PromptInput {
         let ground = tone(dark, gpui::black().opacity(0.05), gpui::white().opacity(0.07));
         (
             ground.opacity(ground.a * t),
-            motion::mix(hex(NEUTRAL_500), tone(dark, rgb(NEUTRAL_900), rgb(NEUTRAL_100)), t),
+            motion::mix_css(hex(NEUTRAL_500), tone(dark, rgb(NEUTRAL_900), rgb(NEUTRAL_100)), t),
         )
     }
 
@@ -1177,14 +1196,14 @@ impl PromptInput {
             .bg(ground)
             .cursor_pointer()
             .child(Icon::new(IconName::X).size(px(14.)).stroke_width(2.).color(ink))
-            .when(self.keyboard && handle.is_focused(window), |button| {
+            .when(is_focus_visible(&handle, window, cx), |button| {
                 button.children(focus_rings(theme.rounded_lg(), dark, theme.indicator_active))
             });
         let remove = self.soft_button(
             remove,
             &name,
             &handle,
-            move |this, _, cx| this.remove_attachment(id, cx),
+            move |this, _, _, cx| this.remove_attachment(id, cx),
             cx,
         );
         div()
@@ -1285,7 +1304,7 @@ impl PromptInput {
                     .color(ink)
                     .rotate(gpui::radians(turn)),
             )
-            .when(self.keyboard && handle.is_focused(window), |button| {
+            .when(is_focus_visible(&handle, window, cx), |button| {
                 button.children(focus_rings(theme.rounded_xl(), dark, theme.indicator_active))
             });
         let button = if disabled {
@@ -1295,8 +1314,7 @@ impl PromptInput {
                 .cursor_pointer()
                 .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
                     if matches!(event.keystroke.key.as_str(), "down" | "up") && !event.keystroke.modifiers.modified() {
-                        this.keyboard = true;
-                        this.picker_show(window, cx);
+                        this.picker_show(true, window, cx);
                         cx.stop_propagation();
                     }
                 }));
@@ -1304,11 +1322,11 @@ impl PromptInput {
                 button,
                 "picker",
                 &handle,
-                |this, window, cx| {
+                |this, by_key, window, cx| {
                     if this.picker_open {
-                        this.picker_hide(false, window, cx);
+                        this.picker_hide(false, false, window, cx);
                     } else {
-                        this.picker_show(window, cx);
+                        this.picker_show(by_key, window, cx);
                     }
                 },
                 cx,
@@ -1371,7 +1389,7 @@ impl PromptInput {
                     cx,
                     self.key(format!("picker-row-{index}")),
                     if active { 1. } else { 0. },
-                    Tween::new(0.1, Easing::CubicBezier(0.4, 0., 0.2, 1.)),
+                    Tween::tailwind(0.1),
                 );
                 let ground = tone(dark, gpui::black().opacity(0.05), gpui::white().opacity(0.07));
                 div()
@@ -1392,10 +1410,7 @@ impl PromptInput {
                         }
                     }))
                     .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        this.keyboard = false;
-                        this.picker_choose(index, window, cx);
-                    }))
+                    .on_click(cx.listener(move |this, _, window, cx| this.picker_choose(index, false, window, cx)))
                     .child(
                         div()
                             .min_w_0()
@@ -1447,10 +1462,9 @@ impl PromptInput {
             .collect();
 
         let list_handle = self.focus_handle("picker-list", cx);
+        let ring = is_focus_visible(&list_handle, window, cx);
         let wrap = self.picker_bounds;
         let list = div()
-            .id(self.key("picker-listbox"))
-            .track_focus(&list_handle.clone().tab_stop(false))
             .absolute()
             .left(px(left))
             .map(|list| {
@@ -1462,27 +1476,40 @@ impl PromptInput {
             })
             .w(px(width))
             .max_h(px(max_h))
-            .overflow_y_scroll()
-            .rounded(theme.rounded_2xl())
-            .bg(tone(dark, gpui::white(), hex(0x161617)))
-            .p_1p5()
-            .shadow(vec![
-                shadow(0., 20., 25., -5., gpui::black().opacity(0.1)),
-                shadow(0., 8., 10., -6., gpui::black().opacity(0.1)),
-            ])
-            .border_1()
-            .border_color(tone(dark, gpui::black().opacity(0.08), gpui::white().opacity(0.1)))
+            .flex()
+            .flex_col()
             .opacity(progress.clamp(0., 1.))
             .line_height(relative(1.5))
             .occlude()
-            .on_key_down(cx.listener(Self::on_picker_key))
             .on_mouse_down_out(cx.listener(move |this, event: &MouseDownEvent, _, cx| {
                 if !wrap.contains(&event.position) && this.picker_open {
                     this.picker_open = false;
                     cx.notify();
                 }
             }))
-            .children(rows);
+            .child(
+                div()
+                    .id(self.key("picker-listbox"))
+                    .track_focus(&list_handle.clone().tab_stop(false))
+                    .min_h_0()
+                    .flex_shrink()
+                    .overflow_y_scroll()
+                    .rounded(theme.rounded_2xl())
+                    .bg(tone(dark, gpui::white(), hex(0x161617)))
+                    .p_1p5()
+                    .shadow(vec![
+                        shadow(0., 20., 25., -5., gpui::black().opacity(0.1)),
+                        shadow(0., 8., 10., -6., gpui::black().opacity(0.1)),
+                    ])
+                    .border_1()
+                    .border_color(tone(dark, gpui::black().opacity(0.08), gpui::white().opacity(0.1)))
+                    .on_key_down(cx.listener(Self::on_picker_key))
+                    .children(rows),
+            )
+            // The page's `:focus-visible` outline: `outline-none` leaves it on an element with a `tabindex`.
+            .when(ring, |list| {
+                list.child(focus_visible(theme.rounded_2xl(), theme.indicator_active))
+            });
         Some(overlay(window, list).into_any_element())
     }
 
@@ -1538,7 +1565,7 @@ impl PromptInput {
         } else {
             (gpui::black().opacity(0.06), hex(NEUTRAL_400))
         };
-        let ink = motion::mix(rest_ink, ready_ink, tint);
+        let ink = motion::mix_css(rest_ink, ready_ink, tint);
 
         // The arc: `strokeDasharray="34 98"` on a circle of radius 21, turning once each 1.1s while streaming.
         let started = window.use_keyed_state(self.key("send-spin"), cx, |_, _| Instant::now());
@@ -1579,7 +1606,7 @@ impl PromptInput {
         let arrow_scale = motion::lerp(1., 0.4, arrow);
         let square_scale = motion::lerp(0.3, 1., square);
         let handle = self.focus_handle("send", cx);
-        let ground = motion::mix(rest_ground, ready_ground, tint);
+        let ground = motion::mix_css(rest_ground, ready_ground, tint);
         let button = div()
             .id(self.key("send-button"))
             .relative()
@@ -1615,7 +1642,7 @@ impl PromptInput {
                     .bg(ink)
                     .opacity(square.clamp(0., 1.)),
             )
-            .when(self.keyboard && handle.is_focused(window), |button| {
+            .when(is_focus_visible(&handle, window, cx), |button| {
                 button.children(focus_rings(px(radius), dark, theme.indicator_active))
             });
         let button = if ready {
@@ -1623,7 +1650,7 @@ impl PromptInput {
                 button,
                 "send",
                 &handle,
-                |this, window, cx| {
+                |this, _, window, cx| {
                     if this.streaming {
                         this.stop(window, cx);
                     } else {
@@ -1659,7 +1686,7 @@ impl Render for PromptInput {
         }
         let theme = cx.theme().clone();
         let dark = theme.is_dark();
-        let wide = f32::from(window.viewport_size().width) >= SM;
+        let wide = window.viewport_size().width >= BREAKPOINT_SM;
         let disabled = self.field.disabled;
         let text = self.text(cx);
         let length = js_len(&text);
@@ -1765,14 +1792,20 @@ impl Render for PromptInput {
                 .rounded(theme.rounded_xl())
                 .bg(ground)
                 .child(PathIcon::stroked(CLIP, 1.8, px(18.), ink))
-                .when(self.keyboard && handle.is_focused(window), |button| {
+                .when(is_focus_visible(&handle, window, cx), |button| {
                     button.children(focus_rings(theme.rounded_xl(), dark, theme.indicator_active))
                 });
             if off {
                 button.opacity(0.4).into_any_element()
             } else {
-                self.soft_button(button.cursor_pointer(), "attach", &handle, Self::pick_files, cx)
-                    .into_any_element()
+                self.soft_button(
+                    button.cursor_pointer(),
+                    "attach",
+                    &handle,
+                    |this, _, window, cx| this.pick_files(window, cx),
+                    cx,
+                )
+                .into_any_element()
             }
         });
         let picker = (!self.models.is_empty()).then(|| self.picker(wide, window, cx));

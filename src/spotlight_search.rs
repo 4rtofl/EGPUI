@@ -40,9 +40,11 @@
 //!   them twice when one of its own items is picked (from the item's `action` and after it).
 //! - `enableGlobalShortcut`'s window listener is GPUI's `intercept_keystrokes`: ⌘K (Ctrl+K) toggles the search and
 //!   Escape closes it, wherever the focus is.
-//! - The ESC button takes the focus from Tab only, and then shows its `focus-ring`; a click does not focus it.
-//! - An item's `icon` is an [`IconName`] (GPUI's `Icon` cannot be copied). As in EasyUI, neither the icon nor the
-//!   `shortcut` is drawn, and `recentSearches` is taken and not used.
+//! - An item's `icon` is an [`IconName`], as the crate's other items take theirs. As in EasyUI, neither the icon nor
+//!   the `shortcut` is drawn, and `recentSearches` is taken and not used.
+//! - Enter picks an item and closes the search on its press, as in EasyUI; the [`Dialog`] then gives the focus back to
+//!   what had it before. GPUI clicks a focused button when Enter comes up, where a browser clicks on the press: if the
+//!   focus goes back to a button, Enter's release clicks it.
 //! - The `role`, `aria-*` and `id` attributes and `className` are left out. The dialog's differences are
 //!   [`Dialog`]'s (no backdrop blur).
 //! - As in EasyUI, the highlight under the selected row shows at once (its `motion.div` has a transition and nothing
@@ -52,19 +54,18 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use gpui::{
-    App, Context, ElementId, Entity, FocusHandle, FontWeight, IntoElement, KeyDownEvent, MouseButton, ParentElement,
-    Render, SharedString, Styled, Subscription, Window, div, prelude::*, px, relative,
+    App, Context, ElementId, Entity, FocusHandle, FontWeight, IntoElement, ParentElement, Render, SharedString, Styled,
+    Subscription, Window, div, prelude::*, px, relative,
 };
 
 use crate::catalog;
-use crate::command_menu::GITHUB_URL;
+use crate::command_menu::{GITHUB_URL, focus_after_tab};
 use crate::dialog::{Dialog, DialogPlacement};
-use crate::expandable_search::SM;
-use crate::focus::focus_ring;
+use crate::focus::{focus_ring, is_focus_visible};
 use crate::icon::{Icon, IconName};
 use crate::motion;
 use crate::motion::Tween;
-use crate::tailwind::TailwindText;
+use crate::tailwind::{BREAKPOINT_SM, TailwindText};
 use crate::text_input::{TextInput, TextInputEvent};
 use crate::theme::ActiveTheme;
 
@@ -256,7 +257,12 @@ impl SpotlightSearch {
     /// A closed search over EasyUI's own items.
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let placeholder: SharedString = "Search components, guides, documentation...".into();
-        let query = cx.new(|cx| TextInput::new(window, cx).placeholder(placeholder.clone()));
+        // Tab goes on to the dialog, which keeps the focus inside it.
+        let query = cx.new(|cx| {
+            TextInput::new(window, cx)
+                .placeholder(placeholder.clone())
+                .tab_navigation(false)
+        });
         let esc = cx.focus_handle().tab_stop(true);
         let subscriptions = vec![
             cx.subscribe_in(&query, window, Self::on_query),
@@ -449,16 +455,8 @@ impl SpotlightSearch {
                 }
             }
             TextInputEvent::Enter => self.pick(self.selected, window, cx),
+            TextInputEvent::Tab { .. } => focus_after_tab(window, cx),
             _ => {}
-        }
-    }
-
-    /// The ESC button's keys: Space and Enter click it, Tab moves on.
-    fn on_esc_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
-        let keystroke = &event.keystroke;
-        if !keystroke.modifiers.modified() && matches!(keystroke.key.as_str(), "space" | "enter") {
-            self.close(window, cx);
-            cx.stop_propagation();
         }
     }
 
@@ -509,9 +507,9 @@ impl Render for SpotlightSearch {
             query.set_placeholder_color(theme.text_muted);
         });
         let query_text = SharedString::from(self.query.read(cx).value().to_owned());
-        let wide = f32::from(window.viewport_size().width) >= SM;
+        let wide = window.viewport_size().width >= BREAKPOINT_SM;
 
-        let esc_focused = self.esc.is_focused(window);
+        let esc_ring = is_focus_visible(&self.esc, window, cx);
         let esc_lit = motion::animate(
             window,
             cx,
@@ -534,18 +532,16 @@ impl Render for SpotlightSearch {
             .bg(theme.surface)
             .font_family(theme.font_mono.clone())
             .text_size(px(10.))
-            .text_color(motion::mix(theme.text_muted, theme.text_primary, esc_lit))
+            .text_color(motion::mix_css(theme.text_muted, theme.text_primary, esc_lit))
             .cursor_pointer()
             .on_hover(cx.listener(|this, hovered: &bool, _, cx| {
                 this.esc_hovered = *hovered;
                 cx.notify();
             }))
-            // A click does not focus it, as a browser shows no `:focus-visible` ring after one.
-            .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
             .on_click(cx.listener(|this, _, window, cx| this.close(window, cx)))
-            .on_key_down(cx.listener(Self::on_esc_key))
             .child("ESC")
-            .when(esc_focused, |button| {
+            // `.focus-ring:focus-visible`.
+            .when(esc_ring, |button| {
                 button.child(focus_ring(theme.rounded(), theme.accent_ring))
             });
 
@@ -576,7 +572,6 @@ impl Render for SpotlightSearch {
                 .flex()
                 .justify_center()
                 .tw_text_xs()
-                .line_height(relative(4. / 3.))
                 .text_color(theme.text_muted)
                 .child("No results found for ")
                 .child(div().text_color(theme.text_primary).child(format!("\"{query_text}\"")))
@@ -602,8 +597,7 @@ impl Render for SpotlightSearch {
                     .py_2p5()
                     .rounded(theme.rounded_xl())
                     .tw_text_sm()
-                    .line_height(relative(1.25 / 0.875))
-                    .text_color(motion::mix(theme.text_secondary, theme.text_primary, lit))
+                    .text_color(motion::mix_css(theme.text_secondary, theme.text_primary, lit))
                     .cursor_pointer()
                     .when(!is_selected, |row| row.hover(|row| row.text_color(theme.text_primary)))
                     .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {

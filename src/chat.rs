@@ -64,20 +64,21 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use gpui::{
     Animation, AnimationExt, AnyElement, App, ClipboardItem, Context, Div, ElementId, Entity, FocusHandle, FontWeight,
-    HighlightStyle, Hsla, IntoElement, KeyDownEvent, MouseButton, ParentElement, PathPromptOptions, Render,
-    ScrollHandle, SharedString, Stateful, Styled, StyledText, Subscription, Task, Window, div, point, prelude::*, px,
-    radians, relative, rgb,
+    HighlightStyle, Hsla, IntoElement, MouseButton, ParentElement, PathPromptOptions, Render, ScrollHandle,
+    SharedString, Stateful, Styled, StyledText, Subscription, Task, Window, div, point, prelude::*, px, radians,
+    relative, rgb,
 };
 
-use crate::focus::{self, focus_ring, focus_visible, outline};
+use crate::command_menu::focus_after_tab;
+use crate::focus::{focus_ring, focus_visible, is_focus_visible, outline};
 use crate::icon::{Icon, IconName};
 use crate::motion::Tween;
 use crate::motion::{self, Easing, Spring};
 use crate::overlay::{auto_height, overlay};
 use crate::prompt_input::{mime_of, to_fixed};
 use crate::tailwind::{
-    EMERALD_400, EMERALD_500, NEUTRAL_50, NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_400, NEUTRAL_600, NEUTRAL_700,
-    NEUTRAL_800, NEUTRAL_900, NEUTRAL_950, ROSE_500,
+    BREAKPOINT_MD, BREAKPOINT_SM, EMERALD_400, EMERALD_500, NEUTRAL_50, NEUTRAL_100, NEUTRAL_200, NEUTRAL_300,
+    NEUTRAL_400, NEUTRAL_600, NEUTRAL_700, NEUTRAL_800, NEUTRAL_900, NEUTRAL_950, ROSE_500, TailwindText,
 };
 use crate::text_input::{TextInput, TextInputEvent};
 use crate::theme::{ActiveTheme, Theme, shadow};
@@ -85,8 +86,6 @@ use crate::theme::{ActiveTheme, Theme, shadow};
 /// `SPRING_PHYSICS`.
 const SPRING_PHYSICS: Spring = Spring::new(320., 34., 0.7);
 /// Tailwind's `sm` and `md`.
-const SM: f32 = 640.;
-const MD: f32 = 768.;
 /// `max-h-40`: the text field's height with its `py-1`.
 const FIELD_MAX: f32 = 160.;
 
@@ -460,8 +459,6 @@ pub struct Chat {
     copied: HashMap<String, Task<()>>,
     hovered: Option<String>,
     focus: HashMap<String, FocusHandle>,
-    /// Whether the last press was a key: the buttons show their outline then.
-    keyboard: bool,
     scroll: ScrollHandle,
     scroll_from: Option<(f32, Instant)>,
 }
@@ -503,7 +500,6 @@ impl Chat {
             copied: HashMap::new(),
             hovered: None,
             focus: HashMap::new(),
-            keyboard: false,
             scroll: ScrollHandle::new(),
             // The list scrolls to its end when it first shows, as the effect runs on mount.
             scroll_from: Some((0., Instant::now())),
@@ -746,10 +742,7 @@ impl Chat {
     fn on_input(&mut self, _: &Entity<TextInput>, event: &TextInputEvent, window: &mut Window, cx: &mut Context<Self>) {
         match event {
             TextInputEvent::Enter => self.send(window, cx),
-            TextInputEvent::Tab { .. } => {
-                self.keyboard = true;
-                cx.notify();
-            }
+            TextInputEvent::Tab { .. } => focus_after_tab(window, cx),
             TextInputEvent::Change | TextInputEvent::Focus | TextInputEvent::Blur => cx.notify(),
             _ => {}
         }
@@ -766,15 +759,23 @@ impl Chat {
     }
 
     /// The outline of the button `name` while a key has focused it.
-    fn ring(&self, name: &str, radius: gpui::Pixels, ring: Ring, theme: &Theme, window: &Window) -> Option<Div> {
+    fn ring(
+        &self,
+        name: &str,
+        radius: gpui::Pixels,
+        ring: Ring,
+        theme: &Theme,
+        window: &Window,
+        cx: &App,
+    ) -> Option<Div> {
         let handle = self.focus.get(name)?;
-        (self.keyboard && handle.is_focused(window)).then(|| match ring {
+        is_focus_visible(handle, window, cx).then(|| match ring {
             Ring::Accent => focus_ring(radius, theme.accent_ring),
             Ring::Page => focus_visible(radius, theme.indicator_active),
         })
     }
 
-    /// Makes `element` a button: hover, a click, and Tab, Space and Enter while it has the focus.
+    /// Makes `element` a button: hover, and a click (Enter and Space click it while it has the focus).
     fn button(
         &mut self,
         element: Stateful<Div>,
@@ -796,32 +797,10 @@ impl Chat {
             return element;
         }
         let handle = self.focus_handle(name, cx);
-        let press = Rc::new(press);
-        let click = press.clone();
-        let key_handle = handle.clone();
         element
             .track_focus(&handle)
             .cursor_pointer()
-            .on_mouse_down(
-                MouseButton::Left,
-                cx.listener(|this, _, _, cx| {
-                    this.keyboard = false;
-                    cx.notify();
-                }),
-            )
-            .on_click(cx.listener(move |this, _, window, cx| click(this, window, cx)))
-            .on_key_down(cx.listener(move |this, event: &KeyDownEvent, window, cx| {
-                this.keyboard = true;
-                if focus::tab(event, window, cx) || !key_handle.is_focused(window) {
-                    cx.notify();
-                    return;
-                }
-                let keystroke = &event.keystroke;
-                if !keystroke.modifiers.modified() && matches!(keystroke.key.as_str(), "space" | "enter") {
-                    press(this, window, cx);
-                    cx.stop_propagation();
-                }
-            }))
+            .on_click(cx.listener(move |this, _, window, cx| press(this, window, cx)))
     }
 }
 
@@ -848,15 +827,14 @@ impl Chat {
             .rounded(theme.rounded_xl())
             .border_1()
             .border_color(line)
-            .bg(motion::mix(raised, raised_hover, lit))
+            .bg(motion::mix_css(raised, raised_hover, lit))
             .shadow(shadow_xs())
-            .text_size(px(12.))
-            .line_height(px(16.))
+            .tw_text_xs()
             .font_weight(FontWeight::MEDIUM)
             .text_color(theme.text_primary)
             .child(Icon::new(IconName::Plus).size(px(14.)).color(theme.text_primary))
             .child("New Conversation")
-            .children(self.ring("new-chat", theme.rounded_xl(), Ring::Accent, &theme, window));
+            .children(self.ring("new-chat", theme.rounded_xl(), Ring::Accent, &theme, window, cx));
         let new_chat = self.button(
             new_chat,
             "new-chat",
@@ -873,7 +851,7 @@ impl Chat {
 
         let close = (!wide).then(|| {
             let lit = self.lit("close-sidebar", true, window, cx);
-            let ink = motion::mix(theme.text_muted, theme.text_primary, lit);
+            let ink = motion::mix_css(theme.text_muted, theme.text_primary, lit);
             let close = div()
                 .id(self.key("close-sidebar"))
                 .relative()
@@ -881,10 +859,10 @@ impl Chat {
                 .rounded(theme.rounded_xl())
                 .border_1()
                 .border_color(line)
-                .bg(motion::mix(raised, raised_hover, lit))
+                .bg(motion::mix_css(raised, raised_hover, lit))
                 .shadow(shadow_xs())
                 .child(Icon::new(IconName::X).size(px(14.)).color(ink))
-                .children(self.ring("close-sidebar", theme.rounded_xl(), Ring::Accent, &theme, window));
+                .children(self.ring("close-sidebar", theme.rounded_xl(), Ring::Accent, &theme, window, cx));
             self.button(
                 close,
                 "close-sidebar",
@@ -911,7 +889,7 @@ impl Chat {
                         let ink = if active {
                             theme.text_primary
                         } else {
-                            motion::mix(theme.text_secondary, theme.text_primary, lit)
+                            motion::mix_css(theme.text_secondary, theme.text_primary, lit)
                         };
                         let hover = tone(dark, hex(NEUTRAL_100).opacity(0.6), hex(NEUTRAL_800).opacity(0.4));
                         let item = div()
@@ -924,8 +902,7 @@ impl Chat {
                             .px_2p5()
                             .py_1p5()
                             .rounded(theme.rounded_lg())
-                            .text_size(px(12.))
-                            .line_height(px(16.))
+                            .tw_text_xs()
                             .text_color(ink)
                             .map(|item| {
                                 if active {
@@ -944,7 +921,7 @@ impl Chat {
                                     .color(ink.opacity(ink.a * 0.5)),
                             )
                             .child(div().min_w_0().truncate().child(thread.title.clone()))
-                            .children(self.ring(&name, theme.rounded_lg(), Ring::Accent, &theme, window));
+                            .children(self.ring(&name, theme.rounded_lg(), Ring::Accent, &theme, window, cx));
                         let id = thread.id.clone();
                         self.button(
                             item,
@@ -1011,7 +988,7 @@ impl Chat {
                     .flex()
                     .flex_col()
                     .gap_3()
-                    .text_size(px(12.))
+                    .tw_text_xs()
                     .children(groups),
             )
     }
@@ -1020,7 +997,7 @@ impl Chat {
     fn header(&mut self, wide: bool, window: &mut Window, cx: &mut Context<Self>) -> Div {
         let theme = cx.theme().clone();
         let dark = theme.is_dark();
-        let sm = f32::from(window.viewport_size().width) >= SM;
+        let sm = window.viewport_size().width >= BREAKPOINT_SM;
         let line = tone(dark, hex(NEUTRAL_200).opacity(0.8), hex(NEUTRAL_800));
         let soft = tone(dark, hex(NEUTRAL_100).opacity(0.6), hex(NEUTRAL_900).opacity(0.6));
 
@@ -1034,12 +1011,12 @@ impl Chat {
                 .border_1()
                 .border_color(line)
                 .bg(soft)
-                .child(Icon::new(IconName::Menu).size(px(16.)).color(motion::mix(
+                .child(Icon::new(IconName::Menu).size(px(16.)).color(motion::mix_css(
                     theme.text_muted,
                     theme.text_primary,
                     lit,
                 )))
-                .children(self.ring("menu", theme.rounded_lg(), Ring::Accent, &theme, window));
+                .children(self.ring("menu", theme.rounded_lg(), Ring::Accent, &theme, window, cx));
             self.button(
                 menu,
                 "menu",
@@ -1060,14 +1037,18 @@ impl Chat {
                 .p_1p5()
                 .rounded(theme.rounded_lg())
                 .border_1()
-                .border_color(motion::mix(line, tone(dark, hex(NEUTRAL_300), hex(NEUTRAL_700)), lit))
+                .border_color(motion::mix_css(
+                    line,
+                    tone(dark, hex(NEUTRAL_300), hex(NEUTRAL_700)),
+                    lit,
+                ))
                 .bg(soft)
-                .child(Icon::new(IconName::Trash2).size(px(14.)).color(motion::mix(
+                .child(Icon::new(IconName::Trash2).size(px(14.)).color(motion::mix_css(
                     theme.text_muted,
                     theme.text_primary,
                     lit,
                 )))
-                .children(self.ring("clear", theme.rounded_lg(), Ring::Accent, &theme, window));
+                .children(self.ring("clear", theme.rounded_lg(), Ring::Accent, &theme, window, cx));
             self.button(
                 clear,
                 "clear",
@@ -1125,8 +1106,7 @@ impl Chat {
                                         div()
                                             .min_w_0()
                                             .truncate()
-                                            .text_size(px(12.))
-                                            .line_height(px(16.))
+                                            .tw_text_xs()
                                             .font_weight(FontWeight::SEMIBOLD)
                                             .text_color(theme.text_primary)
                                             .child(self.title.clone()),
@@ -1162,7 +1142,7 @@ impl Chat {
     fn message_list(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let theme = cx.theme().clone();
         let dark = theme.is_dark();
-        let sm = f32::from(window.viewport_size().width) >= SM;
+        let sm = window.viewport_size().width >= BREAKPOINT_SM;
         if self.messages.is_empty() {
             self.scroll_from = None;
             let placeholder = match self.empty_placeholder.clone() {
@@ -1211,8 +1191,7 @@ impl Chat {
                 .justify_center()
                 .p(px(if sm { 32. } else { 24. }))
                 .text_center()
-                .text_size(px(12.))
-                .line_height(px(16.))
+                .tw_text_xs()
                 .text_color(theme.text_muted)
                 .child(placeholder)
                 .into_any_element();
@@ -1382,7 +1361,7 @@ impl Chat {
                     .id(self.key(name.clone()))
                     .relative()
                     .ml_1()
-                    .text_color(motion::mix(theme.text_primary, gpui::white(), lit))
+                    .text_color(motion::mix_css(theme.text_primary, gpui::white(), lit))
                     .child(StyledText::new("Retry").with_highlights([(
                         0..5,
                         HighlightStyle {
@@ -1394,7 +1373,7 @@ impl Chat {
                             ..Default::default()
                         },
                     )]))
-                    .children(self.ring(&name, px(0.), Ring::Page, &theme, window));
+                    .children(self.ring(&name, px(0.), Ring::Page, &theme, window, cx));
                 let id = message.id.clone();
                 self.button(
                     retry,
@@ -1424,8 +1403,8 @@ impl Chat {
         let bubble = div()
             .p(px(if sm { 14. } else { 12. }))
             .rounded(theme.rounded_2xl())
-            .text_size(px(12.))
-            .line_height(px(19.5))
+            .tw_text_xs()
+            .line_height(relative(1.625))
             .overflow_hidden()
             .border_1()
             .shadow(shadow_xs())
@@ -1456,9 +1435,11 @@ impl Chat {
             let icon = if copied {
                 Icon::new(IconName::Check).size(px(12.)).color(hex(EMERALD_500))
             } else {
-                Icon::new(IconName::Copy)
-                    .size(px(12.))
-                    .color(motion::mix(theme.text_muted, theme.text_primary, lit))
+                Icon::new(IconName::Copy).size(px(12.)).color(motion::mix_css(
+                    theme.text_muted,
+                    theme.text_primary,
+                    lit,
+                ))
             };
             let button = div()
                 .id(self.key(name.clone()))
@@ -1467,7 +1448,7 @@ impl Chat {
                 .rounded(theme.rounded())
                 .bg(ground.opacity(ground.a * lit))
                 .child(icon)
-                .children(self.ring(&name, theme.rounded(), Ring::Accent, &theme, window));
+                .children(self.ring(&name, theme.rounded(), Ring::Accent, &theme, window, cx));
             let text = message.content.to_string();
             let copy_name = name.clone();
             let button = self.button(
@@ -1487,7 +1468,7 @@ impl Chat {
             .flex()
             .when(user, |row| row.flex_row_reverse())
             .gap(px(if sm { 12. } else { 10. }))
-            .text_size(px(12.))
+            .tw_text_xs()
             .child(avatar)
             .child(
                 div()
@@ -1575,7 +1556,7 @@ impl Chat {
         let name = format!("code-{message}-{index}");
         let copied = self.copied.contains_key(&name);
         let lit = self.lit(&name, true, window, cx);
-        let ink = motion::mix(hex(NEUTRAL_400), gpui::white(), lit);
+        let ink = motion::mix_css(hex(NEUTRAL_400), gpui::white(), lit);
         let copy = div()
             .id(self.key(name.clone()))
             .relative()
@@ -1589,7 +1570,7 @@ impl Chat {
                 Icon::new(IconName::Copy).size(px(12.)).color(ink)
             })
             .child(if copied { "Copied" } else { "Copy" })
-            .children(self.ring(&name, px(0.), Ring::Page, &theme, window));
+            .children(self.ring(&name, px(0.), Ring::Page, &theme, window, cx));
         let text = code.to_owned();
         let copy_name = name.clone();
         let copy = self.button(
@@ -1651,7 +1632,7 @@ impl Chat {
     fn composer(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Div {
         let theme = cx.theme().clone();
         let dark = theme.is_dark();
-        let sm = f32::from(window.viewport_size().width) >= SM;
+        let sm = window.viewport_size().width >= BREAKPOINT_SM;
         let line = tone(dark, hex(NEUTRAL_200).opacity(0.8), hex(NEUTRAL_800));
 
         if !self.attachments.is_empty() {
@@ -1676,12 +1657,12 @@ impl Chat {
                         .relative()
                         .ml_1()
                         .p_0p5()
-                        .child(Icon::new(IconName::X).size(px(12.)).color(motion::mix(
+                        .child(Icon::new(IconName::X).size(px(12.)).color(motion::mix_css(
                             theme.text_muted,
                             theme.text_primary,
                             lit,
                         )))
-                        .children(self.ring(&name, px(0.), Ring::Page, &theme, window));
+                        .children(self.ring(&name, px(0.), Ring::Page, &theme, window, cx));
                     let id = attachment.id.clone();
                     let remove = self.button(
                         remove,
@@ -1746,8 +1727,8 @@ impl Chat {
             // The line box a browser puts around the inline `<textarea>`: the parent's 16px text on a 24px line
             // reaches 6.5px under it.
             .mb(px(6.5))
-            .text_size(px(if sm { 14. } else { 12. }))
-            .line_height(px(if sm { 22.75 } else { 19.5 }))
+            .map(|field| if sm { field.tw_text_sm() } else { field.tw_text_xs() })
+            .line_height(relative(1.625))
             .text_color(theme.text_primary)
             .cursor_text()
             .on_mouse_down(MouseButton::Left, move |_, window, cx| input.read(cx).focus(window))
@@ -1766,12 +1747,12 @@ impl Chat {
                 .p_1p5()
                 .rounded(theme.rounded_lg())
                 .bg(ground.opacity(ground.a * lit))
-                .child(Icon::new(IconName::Paperclip).size(px(14.)).color(motion::mix(
+                .child(Icon::new(IconName::Paperclip).size(px(14.)).color(motion::mix_css(
                     theme.text_muted,
                     theme.text_primary,
                     lit,
                 )))
-                .children(self.ring("attach", theme.rounded_lg(), Ring::Accent, &theme, window));
+                .children(self.ring("attach", theme.rounded_lg(), Ring::Accent, &theme, window, cx));
             self.button(attach, "attach", true, Self::pick_files, cx)
         });
 
@@ -1813,15 +1794,14 @@ impl Chat {
             .bg(ground)
             .text_color(ink)
             .font_weight(FontWeight::SEMIBOLD)
-            .text_size(px(12.))
-            .line_height(px(16.))
+            .tw_text_xs()
             .shadow(shadow_xs())
             .opacity(opacity)
             .when(!enabled, |send| send.cursor_not_allowed())
             .child(icon)
             .child("Send")
             .when(enabled, |send| {
-                send.children(self.ring("send", theme.rounded_lg(), Ring::Accent, &theme, window))
+                send.children(self.ring("send", theme.rounded_lg(), Ring::Accent, &theme, window, cx))
             });
         let send = self.button(send, "send", enabled, Self::send, cx);
 
@@ -1837,7 +1817,11 @@ impl Chat {
                     .relative()
                     .rounded(theme.rounded_xl())
                     .border_1()
-                    .border_color(motion::mix(line, tone(dark, hex(NEUTRAL_400), hex(NEUTRAL_600)), edge))
+                    .border_color(motion::mix_css(
+                        line,
+                        tone(dark, hex(NEUTRAL_400), hex(NEUTRAL_600)),
+                        edge,
+                    ))
                     .bg(tone(dark, hex(NEUTRAL_50).opacity(0.6), hex(NEUTRAL_900).opacity(0.6)))
                     .p(px(if sm { 8. } else { 6. }))
                     .shadow(shadow_xs())
@@ -1851,8 +1835,7 @@ impl Chat {
                             .px_1()
                             .border_t_1()
                             .border_color(tone(dark, hex(NEUTRAL_200).opacity(0.6), hex(NEUTRAL_800).opacity(0.6)))
-                            .text_size(px(12.))
-                            .line_height(px(16.))
+                            .tw_text_xs()
                             .child(div().flex().items_center().gap_1p5().children(attach).when(sm, |left| {
                                 left.child(
                                     div()
@@ -1872,9 +1855,9 @@ impl Render for Chat {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme().clone();
         let dark = theme.is_dark();
-        let width = f32::from(window.viewport_size().width);
-        let sm = width >= SM;
-        let wide = width >= MD;
+        let width = window.viewport_size().width;
+        let sm = width >= BREAKPOINT_SM;
+        let wide = width >= BREAKPOINT_MD;
 
         let placeholder = self.placeholder.clone();
         let muted = theme.text_muted;
@@ -1952,7 +1935,6 @@ impl Render for Chat {
             .overflow_hidden()
             .font_family(theme.font_sans.clone())
             .line_height(relative(1.5))
-            .capture_key_down(cx.listener(|this, _: &KeyDownEvent, _, _| this.keyboard = true))
             .children(docked)
             .child(
                 div()

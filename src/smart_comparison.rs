@@ -45,8 +45,7 @@
 //! - The selected card is laid out as a block, the others as `flex justify-between`, as Tailwind's class merge makes
 //!   them in EasyUI.
 //! - `uppercase` is the text in capitals; `tracking-*` (letter spacing) is left out: GPUI has none.
-//! - A click does not focus the buttons and the cards, as a browser shows no `:focus-visible` ring after one; Tab
-//!   reaches them. The `role` and `aria-*` attributes and `className` are left out.
+//! - The `role` and `aria-*` attributes and `className` are left out.
 
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
@@ -57,19 +56,15 @@ use gpui::{
     prelude::*, px, relative, rgb,
 };
 
-use crate::expandable_search::SM;
-use crate::focus::{self, focus_visible, outline};
+use crate::command_menu::focus_after_tab;
+use crate::focus::{focus_visible, is_focus_visible, outline};
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Spring, Tween};
 use crate::overlay::auto_height;
-use crate::tailwind::TailwindText;
+use crate::tailwind::{BREAKPOINT_SM, TailwindText};
 use crate::tailwind::{EMERALD_400, EMERALD_500};
 use crate::text_input::{TextInput, TextInputEvent};
 use crate::theme::{ActiveTheme, shadow};
-
-/// Tailwind's `text-xs` and `text-sm` line heights, as ratios the children inherit.
-const LEADING_XS: f32 = 4. / 3.;
-const LEADING_SM: f32 = 1.25 / 0.875;
 
 type Handler = Rc<dyn Fn(&mut Window, &mut App) + 'static>;
 type ElementBuilder = Rc<dyn Fn(&mut Window, &mut App) -> AnyElement + 'static>;
@@ -298,7 +293,10 @@ impl SmartComparison {
     /// A comparison with no plans: the search field and the filter on.
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let search = cx.new(|cx| TextInput::new(window, cx).placeholder("Filter capabilities..."));
-        let subscriptions = vec![cx.subscribe_in(&search, window, |_, _, event, _, cx| {
+        let subscriptions = vec![cx.subscribe_in(&search, window, |_, _, event, window, cx| {
+            if matches!(event, TextInputEvent::Tab { .. }) {
+                focus_after_tab(window, cx);
+            }
             if matches!(
                 event,
                 TextInputEvent::Change | TextInputEvent::Focus | TextInputEvent::Blur
@@ -422,24 +420,6 @@ impl SmartComparison {
         })
     }
 
-    /// Tab moves on, and Space or Enter on the focused `handle` runs `press`.
-    fn keys(
-        handle: FocusHandle,
-        press: impl Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
-        cx: &mut Context<Self>,
-    ) -> impl Fn(&KeyDownEvent, &mut Window, &mut App) + 'static {
-        cx.listener(move |this, event: &KeyDownEvent, window, cx| {
-            if focus::tab(event, window, cx) || !handle.is_focused(window) {
-                return;
-            }
-            let keystroke = &event.keystroke;
-            if !keystroke.modifiers.modified() && matches!(keystroke.key.as_str(), "space" | "enter") {
-                press(this, window, cx);
-                cx.stop_propagation();
-            }
-        })
-    }
-
     /// The search field and the filter, then the plan switcher on a narrow window.
     fn controls(&mut self, wide: bool, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let theme = cx.theme().clone();
@@ -461,7 +441,6 @@ impl SmartComparison {
                 .border_1()
                 .border_color(theme.border)
                 .tw_text_xs()
-                .line_height(relative(LEADING_XS))
                 .text_color(theme.text_primary)
                 .cursor_text()
                 .on_mouse_down(MouseButton::Left, move |_, window, cx| field.read(cx).focus(window))
@@ -491,8 +470,8 @@ impl SmartComparison {
             } else {
                 (
                     theme.surface_raised,
-                    motion::mix(theme.text_secondary, theme.text_primary, hover),
-                    motion::mix(theme.border, theme.border_hover, hover),
+                    motion::mix_css(theme.text_secondary, theme.text_primary, hover),
+                    motion::mix_css(theme.border, theme.border_hover, hover),
                 )
             };
             let toggle = |this: &mut Self, _: &mut Window, cx: &mut Context<Self>| {
@@ -514,17 +493,15 @@ impl SmartComparison {
                 .border_color(border)
                 .bg(ground)
                 .tw_text_xs()
-                .line_height(relative(LEADING_XS))
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(text)
                 .cursor_pointer()
                 .on_hover(Self::track_hover("diff".into(), cx))
-                .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
                 .on_click(cx.listener(move |this, _, window, cx| toggle(this, window, cx)))
-                .on_key_down(Self::keys(handle.clone(), toggle, cx))
                 .child(Icon::new(IconName::Funnel).size(px(12.)).color(text))
                 .child("Differences only")
-                .when(handle.is_focused(window), |button| {
+                // The page's `:focus-visible` outline: the button has no focus classes.
+                .when(is_focus_visible(&handle, window, cx), |button| {
                     button.child(focus_visible(theme.rounded_lg(), theme.indicator_active))
                 })
         });
@@ -540,9 +517,9 @@ impl SmartComparison {
                     let handle = self.focus_handle(key.clone(), cx);
                     let hover = self.hover(key.clone(), window, cx);
                     let on = self.hover_target(&format!("segment-on-{}", plan.id), plan.id == selected, window, cx);
-                    let rest = motion::mix(theme.text_subtle, theme.text_secondary, hover);
+                    let rest = motion::mix_css(theme.text_subtle, theme.text_secondary, hover);
                     let id = plan.id.clone();
-                    let press_id = plan.id.clone();
+                    let ring = is_focus_visible(&handle, window, cx);
                     div()
                         .id(ElementId::Name(key.clone().into()))
                         .track_focus(&handle)
@@ -554,20 +531,13 @@ impl SmartComparison {
                         .px_2()
                         .rounded(theme.rounded_lg())
                         .tw_text_xs()
-                        .line_height(relative(LEADING_XS))
                         .font_weight(FontWeight::MEDIUM)
-                        .text_color(motion::mix(rest, gpui::white(), on))
+                        .text_color(motion::mix_css(rest, gpui::white(), on))
                         .cursor_pointer()
                         .on_hover(Self::track_hover(key, cx))
-                        .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
                         .on_click(cx.listener(move |this, _, _, cx| this.select(id.clone(), cx)))
-                        .on_key_down(Self::keys(
-                            handle.clone(),
-                            move |this, _, cx| this.select(press_id.clone(), cx),
-                            cx,
-                        ))
                         .child(plan.name.clone())
-                        .when(handle.is_focused(window), |button| {
+                        .when(ring, |button| {
                             button.child(focus_visible(theme.rounded_lg(), theme.indicator_active))
                         })
                         .into_any_element()
@@ -658,7 +628,6 @@ impl SmartComparison {
                         .items_center()
                         .gap_1p5()
                         .tw_text_sm()
-                        .line_height(relative(LEADING_SM))
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(theme.text_primary)
                         .child(plan.name.clone())
@@ -677,15 +646,15 @@ impl SmartComparison {
             );
 
         let (cta_ground, cta_text) = if plan.featured {
-            (motion::mix(hex(0xfafafa), gpui::white(), cta_hover), hex(0x050505))
+            (motion::mix_css(hex(0xfafafa), gpui::white(), cta_hover), hex(0x050505))
         } else {
             (
-                motion::mix(theme.surface_raised, theme.surface, cta_hover),
-                motion::mix(theme.text_secondary, theme.text_primary, cta_hover),
+                motion::mix_css(theme.surface_raised, theme.surface, cta_hover),
+                motion::mix_css(theme.text_secondary, theme.text_primary, cta_hover),
             )
         };
         let on_cta = plan.on_cta_click.clone();
-        let on_cta_key = plan.on_cta_click.clone();
+        let cta_ring = is_focus_visible(&cta_handle, window, cx);
         let cta = div()
             .id(ElementId::Name(cta_key.clone().into()))
             .track_focus(&cta_handle)
@@ -697,7 +666,6 @@ impl SmartComparison {
             .px_3()
             .rounded(theme.rounded_lg())
             .tw_text_xs()
-            .line_height(relative(LEADING_XS))
             .font_weight(if plan.featured {
                 FontWeight::SEMIBOLD
             } else {
@@ -708,7 +676,6 @@ impl SmartComparison {
             .when(!plan.featured, |cta| cta.border_1().border_color(theme.border))
             .cursor_pointer()
             .on_hover(Self::track_hover(cta_key, cx))
-            .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
             .on_click(move |_, window, cx| {
                 // `e.stopPropagation()`: the card does not take the press.
                 cx.stop_propagation();
@@ -716,17 +683,9 @@ impl SmartComparison {
                     handler(window, cx);
                 }
             })
-            .on_key_down(Self::keys(
-                cta_handle.clone(),
-                move |_, window, cx| {
-                    if let Some(handler) = &on_cta_key {
-                        handler(window, cx);
-                    }
-                },
-                cx,
-            ))
             .child(plan.cta_text.clone().unwrap_or_else(|| "Get Started".into()))
-            .when(cta_handle.is_focused(window), |cta| {
+            // `focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white`.
+            .when(cta_ring, |cta| {
                 cta.child(outline(theme.rounded_lg(), 1., 0., gpui::white()))
             });
 
@@ -758,6 +717,8 @@ impl SmartComparison {
 
         let id = plan.id.clone();
         let press_id = plan.id.clone();
+        let card_handle = handle.clone();
+        let ring = is_focus_visible(&handle, window, cx);
         div()
             .id(ElementId::Name(card_key.clone().into()))
             .track_focus(&handle)
@@ -783,21 +744,32 @@ impl SmartComparison {
                     ])
                 } else {
                     card.bg(theme.surface)
-                        .border_color(motion::mix(theme.border, theme.border_hover, hover))
+                        .border_color(motion::mix_css(theme.border, theme.border_hover, hover))
                 }
             })
             .on_hover(Self::track_hover(card_key, cx))
-            .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
-            .on_click(cx.listener(move |this, _, _, cx| this.select(id.clone(), cx)))
-            .on_key_down(Self::keys(
-                handle.clone(),
-                move |this, _, cx| this.select(press_id.clone(), cx),
-                cx,
-            ))
+            // A `div role="button"` takes no click from a key: its `onKeyDown` selects on the press.
+            .on_click(cx.listener(move |this, event: &gpui::ClickEvent, _, cx| {
+                if !event.is_keyboard() {
+                    this.select(id.clone(), cx)
+                }
+            }))
+            .on_key_down(cx.listener(move |this, event: &KeyDownEvent, window, cx| {
+                // `event.target !== event.currentTarget`: a key on the card's button is the button's.
+                let keystroke = &event.keystroke;
+                if card_handle.is_focused(window)
+                    && !keystroke.modifiers.modified()
+                    && matches!(keystroke.key.as_str(), "space" | "enter")
+                {
+                    this.select(press_id.clone(), cx);
+                    cx.stop_propagation();
+                }
+            }))
             .children(badge)
             .child(top)
             .child(bottom)
-            .when(handle.is_focused(window), |card| {
+            // `focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--indicator-active)]`.
+            .when(ring, |card| {
                 card.child(outline(theme.rounded_xl(), 2., 0., theme.indicator_active))
             })
             .into_any_element()
@@ -849,7 +821,6 @@ impl SmartComparison {
                 cx.notify();
             }
         };
-        let click = toggle.clone();
         let header = div()
             .id(ElementId::Name(header_key.clone().into()))
             .track_focus(&handle)
@@ -860,18 +831,16 @@ impl SmartComparison {
             .py_2()
             .cursor_pointer()
             .on_hover(Self::track_hover(header_key, cx))
-            .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
-            .on_click(cx.listener(move |this, _, window, cx| click(this, window, cx)))
-            .on_key_down(Self::keys(handle, toggle, cx))
+            // `focus-visible:outline-none`: no ring.
+            .on_click(cx.listener(move |this, _, window, cx| toggle(this, window, cx)))
             .child(
                 div()
                     .flex()
                     .items_center()
                     .gap_2()
                     .tw_text_xs()
-                    .line_height(relative(LEADING_XS))
                     .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(motion::mix(theme.text_primary, gpui::white(), hover))
+                    .text_color(motion::mix_css(theme.text_primary, gpui::white(), hover))
                     .child(div().size_1p5().rounded_full().bg(gpui::white().opacity(0.7)))
                     .child(category.title.to_uppercase()),
             )
@@ -931,7 +900,6 @@ impl SmartComparison {
                     cx.notify();
                 }
             };
-            let click = toggle.clone();
             let tooltip = open.then(|| {
                 div().absolute().left_0().bottom(relative(1.)).pb_1().child(
                     div()
@@ -971,15 +939,13 @@ impl SmartComparison {
                             }
                             cx.notify();
                         }))
-                        .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
-                        .on_click(cx.listener(move |this, _, window, cx| click(this, window, cx)))
-                        .on_key_down(Self::keys(handle.clone(), toggle, cx))
+                        .on_click(cx.listener(move |this, _, window, cx| toggle(this, window, cx)))
                         .child(Icon::new(IconName::Info).size(px(12.)).color(if hovered {
                             theme.text_primary
                         } else {
                             theme.text_subtle
                         }))
-                        .when(handle.is_focused(window), |button| {
+                        .when(is_focus_visible(&handle, window, cx), |button| {
                             button.child(focus_visible(px(0.), theme.indicator_active))
                         }),
                 )
@@ -997,7 +963,6 @@ impl SmartComparison {
                     .min_w_0()
                     .truncate()
                     .tw_text_xs()
-                    .line_height(relative(LEADING_XS))
                     .text_color(theme.text_primary)
                     .child(feature.name.clone()),
             )
@@ -1047,7 +1012,6 @@ impl SmartComparison {
             .bg(theme.surface_raised.opacity(hover))
             .items_center()
             .tw_text_xs()
-            .line_height(relative(LEADING_XS))
             .on_hover(Self::track_hover(row_key, cx))
             .child(name)
             .children(cells)
@@ -1081,7 +1045,6 @@ fn value_cell(value: &ComparisonValue, window: &mut Window, cx: &mut App) -> Any
             .into_any_element(),
         ComparisonValue::Text(text) => div()
             .tw_text_xs()
-            .line_height(relative(LEADING_XS))
             .font_family(theme.font_mono.clone())
             .text_color(theme.text_primary)
             .child(text.clone())
@@ -1097,7 +1060,7 @@ fn hex(color: u32) -> Hsla {
 impl Render for SmartComparison {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme().clone();
-        let wide = f32::from(window.viewport_size().width) >= SM;
+        let wide = window.viewport_size().width >= BREAKPOINT_SM;
         let controls = self.controls(wide, window, cx);
 
         let selected = self.selected_plan_id();
@@ -1132,7 +1095,6 @@ impl Render for SmartComparison {
                             div()
                                 .mt_0p5()
                                 .tw_text_xs()
-                                .line_height(relative(LEADING_XS))
                                 .text_color(theme.text_secondary)
                                 .child(format!("{total} specifications")),
                         ),
@@ -1147,7 +1109,6 @@ impl Render for SmartComparison {
                 .flex()
                 .justify_center()
                 .tw_text_xs()
-                .line_height(relative(LEADING_XS))
                 .text_color(theme.text_subtle)
                 .child("No features match your current search or difference filters.")
                 .into_any_element()
