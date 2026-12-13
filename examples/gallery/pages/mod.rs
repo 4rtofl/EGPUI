@@ -9,6 +9,7 @@ use gpui::{AnyView, App, IntoElement, ParentElement, Styled, Window, div};
 
 mod button;
 mod dot_field;
+mod dot_shader;
 mod effect_controls;
 mod gravity_particle_burst;
 mod shooting_stars;
@@ -33,6 +34,11 @@ pub const PAGES: &[Page] = &[
         name: "Dot Field",
         slug: "dot-field",
         build: dot_field::build,
+    },
+    Page {
+        name: "Dot Shader",
+        slug: "dot-shader",
+        build: dot_shader::build,
     },
     Page {
         name: "Gravity Particle Burst",
