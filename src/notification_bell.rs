@@ -228,7 +228,8 @@ impl RenderOnce for NotificationBell {
             // `scale: 0 → 1` about the badge's middle.
             let scale = shown.max(0.);
             let side = if self.show_count { 18. } else { 10. };
-            let shift = -4. + side * (1. - scale) / 2.;
+            // `-top-1 -right-1` from inside the button's border, which the badge is drawn outside of (below).
+            let shift = -3. + side * (1. - scale) / 2.;
             let count = if unread > 99 {
                 "99+".to_string()
             } else {
@@ -301,8 +302,10 @@ impl RenderOnce for NotificationBell {
                     1.,
                     &[Ring::tailwind(2., hex(WHITE))],
                 ))
-                .children(badge)
         };
+        // GPUI draws a border after the children: the badge goes next to the button, so that it covers the button's
+        // border as it does in a browser.
+        let button = div().relative().flex_none().child(button).children(badge);
 
         // The panel's tab stops, in EasyUI's order.
         let mut stops = Vec::new();
