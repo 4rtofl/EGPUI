@@ -233,3 +233,79 @@
 - 同じ所: 札の幅の割合（68%・12%・8%・6%）、題と本文の大きさ、色、明るい表示。
 - 直した所: 影を CSS と同じぼけ方にし、ボタンの focus の ring を outline にし、フォーカスの枠を枠の外から描くようにしました。写真の角が四角く出ていたのを、札の角で丸めました。札の幅が動く間も、角の正方形だけを切り抜いて描きます。
 - 残る違い: hover で札は 1.02 倍になりますが、写真の `group-hover:scale-105` は描きません（拡大した写真が札の丸い角の外に出るため）。リンクの `backdrop-blur-md` は描きません。
+
+## 共通の部分をまとめたあとの比較
+
+`feat/easyui-all` の 63deb53（字間の `text::TrackedText`・「…」で切る `truncate::TruncatedText`・`layout`・`focus::keyed_focus`・`canvas_2d::Radial`・Preview の欄と同じ置き方など）を取り込んだ build で、12 部品を暗い表示と明るい表示で写し、easyui.site の見本と比べ直しました。見本の動きは、前と同じく `prefers-reduced-motion` を外したタブで測りました。
+
+- 12 ページとも、`EGPUI_SCRIPT` で Tab・Enter・Space・Escape・Shift-Tab と部品の上の click を送って動かし、落ちず、ログに panic はありませんでした。
+- まとめで変わった所（フォーカスの handle、測る関数、影、`inset_0`、Package Box の光と地面の影、Calendar の下地の動き、Date Picker・Story Cards の「…」で切る文）は、前に比べた形と同じでした。
+- 新しく描けるようになった字間（`TrackedText`）と、数字の幅を揃える `tw_tabular_nums()` を、1 行の文に付けました。`TrackedText` は 1 行だけを描き、`TruncatedText` は字間を持たないので、折り返す文と「…」で切る文は字間なしのままです。
+- gallery は、押してから形が写るまで約 100ms かかります。動きの途中は、押してから 100ms より後の形で比べました。
+
+### AI Agent Activity
+
+- 同じ所: 暗い表示と明るい表示の並びと色、Collapse all を押した形。
+- 直した所: 時間（`42ms` など）に `tabular-nums` を付けました。
+- 残る違い: 題の `tracking-tight` は描きません。題は `truncate` で、`TruncatedText` が字間を持たないためです。
+
+### Bookshelf
+
+- 同じ所: 棚、hover の形、開いた形。開いた本の題（24px）の幅は、gallery の字の範囲が 188.5px、見本が 188.23px です。
+- 直した所: 表紙の題を `tracking-[-0.02em]` で折り返し、開いた本の題を `tracking-[-0.025em]` で描き、評価の数に `tabular-nums` を付けました。開いた本の題は、測った欄の幅に 1 行で収まるときだけ字間を付けます。
+- 残る違い: 欄に収まらない長い題は、字間なしで折り返します。hover で傾いた表紙の題は、表紙の描いた幅に合わせて縮めるので、見本の幅と比べられません（2 行とも見本の 0.816 倍と 0.810 倍で、同じ割合で縮んでいます）。
+
+### Calendar
+
+- 同じ所: 並びと色、選んだ日の下地の動き。見本の下地は、押してから 54ms で 0.302、105ms で 0.681、155ms で 0.864 まで動きます。gallery で最初に写せた形は 86% で、見本の 155ms の形と同じ位置です。
+- 直した所: 日の数に `tabular-nums` を付けました。
+- 残る違い: 日付の書き方（見本は ja、gallery は en-US）は前と同じです。
+
+### Date Picker
+
+- 同じ所: 開いた形、日を選んだあとの trigger の字（`Dec 24, 2026`）。
+- 残る違い: 前と同じです（窓の `scale` を描かないこと、日付の書き方）。
+
+### macOS Folder Cards
+
+- 同じ所: 閉じた形、開いた札の並び、明るい表示。
+
+### Package Box
+
+- 同じ所: 閉じた箱、地面の影（`Radial` で描くようになった影は、見本と同じ広がりの灰色）、開いた伝票の並び。
+- 直した所: 伝票の題と合計に `tracking-[-0.02em]` を付けました。題は gallery 195.0px・見本 195.54px、合計は 68.0px・69.72px です。
+- 残る違い: 伝票の `tabular-nums` は描きません。伝票の字は canvas に描き、群の `card_canvas::Text` が字の font features を持たないためです（Text を作る所が 19 あり、効果は数字の幅の 1〜2px なので、今回は足していません）。
+
+### Photo Box
+
+- 同じ所: 閉じた形、明るい表示。
+- 直した所: 表紙の題に `tracking-[0.02em]` を付けました（84.5px から 86.0px）。表紙に 1 行で収まるときだけ付けます。
+
+### Profile Card
+
+- 同じ所: 帯の絵（見本と同じ形）、カードの大きさ。
+- 直した所: 名前・handle・Follow・数・リンクの 5 つの 1 行の文に `tracking-*` を付けました。名前の左から印までは 83.0px から 75.5px（見本 73.3px）、200K から 72 までは 126.0px（見本 126.7px）になりました。
+- 残る違い: 自己紹介の文（`tracking-[-0.025em]`）は折り返すので、字間なしです。
+
+### Reveal Card
+
+- 同じ所: カードの大きさと色。統合する側が gallery のページを Preview の欄と同じ置き方にしたので、前にページで足した包みは外れています。
+
+### Spotlight Card
+
+- 同じ所: 光の色。pointer の下の色は #434e54 で、元のコードの白 18% と空色 8% を #1c1c1f に重ねた値（#444e55）と同じです。
+
+### Stacked Cards
+
+- 同じ所: 並び、色、写真の角、明るい表示。
+- 残る違い: 題の `tracking-tight` は描きません。題は折り返すためです。
+
+### Story Cards
+
+- 同じ所: 次へ送ったあとの形（同じ写真・題・並び）と途中の形（出ていく札が細くなり、入る札が広がる順）。
+- 残る違い: 見出しの `tracking-tight` は `truncate` と一緒に付いているので描きません。札の題は折り返すので、字間なしです。
+
+### 統合する側に頼みたいこと
+
+1. `TruncatedText` に字間を持たせる（AI Agent Activity の 2 つの題、Story Cards の見出し）。
+2. 字間を付けて折り返す文（Stacked Cards と Story Cards の題、Profile Card の自己紹介、Bookshelf と Photo Box の長い題）。
