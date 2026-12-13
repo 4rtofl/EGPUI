@@ -32,6 +32,7 @@ mod vector;
 
 pub mod button;
 pub mod cursor_follower;
+pub mod glitch_text;
 pub mod meteors;
 pub mod morphing_blob;
 pub mod text_scramble_decoder;
@@ -43,6 +44,7 @@ pub use theme::{ActiveTheme, Appearance, Theme};
 
 pub use button::{Button, ButtonSize, ButtonVariant};
 pub use cursor_follower::CursorFollower;
+pub use glitch_text::{GlitchIntensity, GlitchText, GlitchTrigger, GlitchVariant};
 pub use meteors::Meteors;
 pub use morphing_blob::MorphingBlob;
 pub use text_scramble_decoder::{ScrambleTrigger, TextScrambleDecoder};

@@ -763,10 +763,27 @@ pub(crate) struct Glyph {
     pub(crate) advance: f32,
 }
 
-/// Shapes `text` in `font` at `font_size`: each glyph, and its x from the start of the line.
-pub(crate) fn shape(window: &mut Window, text: &str, font: &Font, font_size: Pixels) -> Vec<(Glyph, f32)> {
+/// A line of text shaped once, to paint many times.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Line {
+    /// Each glyph, and its x from the start of the line.
+    pub(crate) glyphs: Vec<(Glyph, f32)>,
+    pub(crate) width: f32,
+    pub(crate) ascent: f32,
+    pub(crate) descent: f32,
+}
+
+impl Line {
+    /// The baseline's y in a line box `height` high that starts at `top`, as GPUI places text.
+    pub(crate) fn baseline(&self, top: f32, height: f32) -> f32 {
+        top + (height - self.ascent - self.descent) / 2. + self.ascent
+    }
+}
+
+/// Shapes `text` in `font` at `font_size`.
+pub(crate) fn shape(window: &mut Window, text: &str, font: &Font, font_size: Pixels) -> Line {
     if text.is_empty() {
-        return Vec::new();
+        return Line::default();
     }
     let run = TextRun {
         len: text.len(),
@@ -798,7 +815,30 @@ pub(crate) fn shape(window: &mut Window, text: &str, font: &Font, font_size: Pix
             x,
         ));
     }
-    out
+    Line {
+        glyphs: out,
+        width,
+        ascent: f32::from(line.ascent),
+        descent: f32::from(line.descent),
+    }
+}
+
+/// Paints `line` with its baseline at `baseline`, each glyph at the x `place` gives for its index and its x in the
+/// line.
+pub(crate) fn paint_line(
+    window: &mut Window,
+    line: &Line,
+    baseline: f32,
+    font_size: Pixels,
+    color: Hsla,
+    place: impl Fn(usize, f32) -> f32,
+) {
+    if color.a <= 0. {
+        return;
+    }
+    for (index, &(glyph, x)) in line.glyphs.iter().enumerate() {
+        paint_glyph(window, glyph, (place(index, x), baseline), font_size, color);
+    }
 }
 
 /// Paints `glyph` with its baseline's start at `origin`.

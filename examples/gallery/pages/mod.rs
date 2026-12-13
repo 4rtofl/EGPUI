@@ -9,6 +9,7 @@ use gpui::{AnyView, App, IntoElement, ParentElement, Styled, Window, div};
 
 mod button;
 mod cursor_follower;
+mod glitch_text;
 mod meteors;
 mod morphing_blob;
 mod text_scramble_decoder;
@@ -32,6 +33,11 @@ pub const PAGES: &[Page] = &[
         name: "Cursor Follower",
         slug: "cursor-follower",
         build: cursor_follower::build,
+    },
+    Page {
+        name: "Glitch Text",
+        slug: "glitch-text",
+        build: glitch_text::build,
     },
     Page {
         name: "Meteors",
