@@ -18,7 +18,13 @@
 //! # EasyUI との違い
 //!
 //! - The day headers of the time grid stay above the hours as a row of their own instead of `sticky top-0` inside
-//!   the scrolled area, which shows the same; the scrolled areas show no scrollbar.
+//!   the scrolled area, which shows the same. The time grid draws easyui.site's 6px scrollbar (its
+//!   `::-webkit-scrollbar` style) at its right edge, past the day headers too; the agenda beside the calendar (`xl`)
+//!   scrolls without one.
+//! - A title cut with "…" takes the width its box had in the frame before, so the first frame of a new width cuts it
+//!   at the old one.
+//! - The month view's weeks are each as tall as the fullest day (at least 96px) instead of `grid-rows-6`, whose
+//!   `minmax(0, 1fr)` rows taffy leaves with no height in a calendar of unset height.
 //! - The dialog's date, start and duration fields are text fields that take `YYYY-MM-DD`, `HH:MM` and a number
 //!   (↑ and ↓ step it by 15 as the number field does): GPUI has no date or time picker. A value that does not parse
 //!   leaves the task's value as it was.
@@ -784,6 +790,14 @@ fn semibold<E: Styled>(element: E) -> E {
 
 fn medium<E: Styled>(element: E) -> E {
     element.font_weight(FontWeight::MEDIUM)
+}
+
+/// How tall a day of the month view is with `count` tasks: its bottom border, its `p-1.5`, the day's number (24px and
+/// `mb-1`), up to three chips (`py-0.5` round an 11px line, `gap-1` apart) and the "+N more" line after them.
+fn month_cell_height(count: usize) -> f32 {
+    let chips = count.min(3) as f32;
+    let more = if count > 3 { 4. + 15.75 } else { 0. };
+    1. + 12. + 24. + 4. + chips * (2. + 16.5 + 2.) + (chips - 1.).max(0.) * 4. + more
 }
 
 /// `text-[size]`, whose line is 1.5 times as tall (the page's `line-height`).
@@ -1793,7 +1807,9 @@ impl SchedulePlanner {
                     })
                     .child(Icon::new(icon).size(px(16.)).color(color))
                     .when(focused, |button| {
-                        button.child(crate::focus::focus_visible(px(0.), theme.indicator_active))
+                        let outline = crate::focus::focus_visible(px(0.), theme.indicator_active);
+                        // GPUI places it inside the left button's right border, which CSS's outline goes round.
+                        button.child(if dir < 0 { outline.right(px(-5.)) } else { outline })
                     })
                     .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.step(dir, cx)))
             })
@@ -1987,10 +2003,15 @@ impl SchedulePlanner {
         let header = self.day_headers(days, colors, theme, window, cx);
         let all_day = self.all_day_strip(days, tasks, colors, theme, window, cx);
         let hours = self.hour_grid(days, tasks, colors, theme, window, cx);
+        // Chrome gives the overflowing box easyui.site's 6px scrollbar, past the sticky day headers and the hours.
+        let shown = data::Scrollbar::shown(&self.scroll, true);
+        let entity = cx.entity().downgrade();
         div()
+            .relative()
             .flex()
             .flex_col()
             .max_h(px(600.))
+            .when(shown, |grid| grid.pr(px(data::SCROLLBAR)))
             .child(header)
             .child(
                 div()
@@ -2001,6 +2022,24 @@ impl SchedulePlanner {
                     .child(all_day)
                     .child(hours),
             )
+            .when(shown, |grid| {
+                grid.child(
+                    div()
+                        .absolute()
+                        .top_0()
+                        .right_0()
+                        .bottom_0()
+                        .w(px(data::SCROLLBAR))
+                        .child(data::Scrollbar::new(
+                            child_id(&self.id, "scrollbar"),
+                            &self.scroll,
+                            true,
+                        )),
+                )
+            })
+            .child(data::watch_overflow(&self.scroll, true, shown, move |cx| {
+                entity.update(cx, |_, cx| cx.notify()).ok();
+            }))
             .into_any_element()
     }
 
@@ -2167,7 +2206,7 @@ impl SchedulePlanner {
             .bg(gradient(look.from, look.to))
             .text_color(look.text)
             .when(task.done, |chip| chip.opacity(0.6).line_through())
-            .child(div().truncate().child(task.title.clone()))
+            .child(data::truncated(child_id(&id, "title"), task.title.clone(), window, cx))
             .child(inset_ring(radius, look.ring))
             .when(focused, |chip| {
                 chip.child(crate::focus::focus_visible(radius, theme.indicator_active))
@@ -2336,7 +2375,14 @@ impl SchedulePlanner {
                 }
             })
             .when(toggle_focused, |toggle| {
-                toggle.child(crate::focus::focus_visible(px(8.), theme.indicator_active))
+                let border = if task.done { 0. } else { 1. };
+                toggle.child(crate::focus::outline_with_border(
+                    px(8.),
+                    border,
+                    2.,
+                    2.,
+                    theme.indicator_active,
+                ))
             })
             // `onPointerDown={stopPropagation}` keeps the block from starting a drag; the press still focuses the button.
             .on_mouse_down(MouseButton::Left, move |_, window, cx| {
@@ -2353,7 +2399,7 @@ impl SchedulePlanner {
         let resize_task = task.clone();
         let resize_days = days.to_vec();
         let block = div()
-            .id(id)
+            .id(id.clone())
             .relative()
             .size_full()
             .flex()
@@ -2382,11 +2428,11 @@ impl SchedulePlanner {
                     .justify_between()
                     .gap(px(6.))
                     .child(
-                        semibold(div().text_size(px(12.)).line_height(px(15.)))
-                            .min_w_0()
-                            .truncate()
-                            .when(task.done, |title| title.line_through().opacity(0.75))
-                            .child(task.title.clone()),
+                        semibold(data::truncated(child_id(&id, "title"), task.title.clone(), window, cx))
+                            .flex_1()
+                            .text_size(px(12.))
+                            .line_height(px(15.))
+                            .when(task.done, |title| title.line_through().opacity(0.75)),
                     )
                     .child(toggle),
             )
@@ -2450,17 +2496,24 @@ impl SchedulePlanner {
                     .text_color(colors.faint)
                     .child(format_weekday_short(day))
             }));
+        // CSS makes each `minmax(0, 1fr)` row of `grid-rows-6` as tall as the tallest cell in a grid of unset height;
+        // taffy 0.9 gives those rows no height there and draws the weeks over each other. So the rows are left to their
+        // cells, which are all at least as tall as the tallest one's content.
+        let tallest = days
+            .iter()
+            .map(|day| month_cell_height(tasks_on(tasks, day).len()))
+            .fold(96., f32::max);
         let cells: Vec<Stateful<Div>> = days
             .iter()
             .enumerate()
-            .map(|(index, day)| self.month_cell(index, day, tasks, colors, theme, xl, window, cx))
+            .map(|(index, day)| self.month_cell(index, day, tasks, tallest, colors, theme, xl, window, cx))
             .collect();
         div()
             .flex()
-            .flex_1()
+            .flex_grow()
             .flex_col()
             .child(header)
-            .child(div().flex_1().grid().grid_cols(7).grid_rows(6).children(cells))
+            .child(div().flex_grow().grid().grid_cols(7).children(cells))
             .into_any_element()
     }
 
@@ -2470,6 +2523,7 @@ impl SchedulePlanner {
         index: usize,
         day: &SharedString,
         tasks: &[ScheduleTask],
+        height: f32,
         colors: Colors,
         theme: &Theme,
         xl: bool,
@@ -2534,7 +2588,7 @@ impl SchedulePlanner {
         let select = day.clone();
         div()
             .id(id)
-            .min_h(px(96.))
+            .min_h(px(height))
             .cursor_pointer()
             .border_b_1()
             .border_color(colors.border)
@@ -2613,7 +2667,13 @@ impl SchedulePlanner {
             .bg(colors.pick(hex(tw::NEUTRAL_50), theme.surface_raised))
             .child(Icon::new(IconName::Plus).size(px(16.)).color(add_color))
             .when(focused, |add| {
-                add.child(crate::focus::focus_visible(theme.rounded_lg(), theme.indicator_active))
+                add.child(crate::focus::outline_with_border(
+                    theme.rounded_lg(),
+                    1.,
+                    2.,
+                    2.,
+                    theme.indicator_active,
+                ))
             })
             .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
                 let draft = Draft::new(this.selected.clone(), Some(9 * 60), None);
@@ -2894,7 +2954,14 @@ impl SchedulePlanner {
                 )
             })
             .when(focused, |toggle| {
-                toggle.child(crate::focus::focus_visible(px(9.), theme.indicator_active))
+                let border = if task.done { 0. } else { 1. };
+                toggle.child(crate::focus::outline_with_border(
+                    px(9.),
+                    border,
+                    2.,
+                    2.,
+                    theme.indicator_active,
+                ))
             })
             .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| this.toggle_done(&toggle_task, window, cx)));
 
@@ -2921,12 +2988,13 @@ impl SchedulePlanner {
             .flex()
             .flex_col()
             .child(
-                medium(text(div(), 13.))
-                    .truncate()
-                    .when(task.done, |title| {
-                        title.text_color(colors.hex(tw::NEUTRAL_400, 0x737373)).line_through()
-                    })
-                    .child(task.title.clone()),
+                medium(text(
+                    data::truncated(child_id(&id, "title"), task.title.clone(), window, cx),
+                    13.,
+                ))
+                .when(task.done, |title| {
+                    title.text_color(colors.hex(tw::NEUTRAL_400, 0x737373)).line_through()
+                }),
             )
             .child(
                 text(div(), 11.5)
@@ -3190,7 +3258,13 @@ impl SchedulePlanner {
                 .on_mouse_down(MouseButton::Left, move |_, window, cx| target.read(cx).focus(window))
                 .child(input.clone())
                 .when(focused, |field| {
-                    field.child(crate::focus::focus_visible(radius, theme.indicator_active))
+                    field.child(crate::focus::outline_with_border(
+                        radius,
+                        1.,
+                        2.,
+                        2.,
+                        theme.indicator_active,
+                    ))
                 })
         };
         let title_box = text(field(&title, Some(hex(tw::TEAL_500)), window, cx), 13.5)
@@ -3266,7 +3340,13 @@ impl SchedulePlanner {
             .py(px(6.))
             .child("Cancel")
             .when(focused, |button| {
-                button.child(crate::focus::focus_visible(radius, theme.indicator_active))
+                button.child(crate::focus::outline_with_border(
+                    radius,
+                    1.,
+                    2.,
+                    2.,
+                    theme.indicator_active,
+                ))
             })
             .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.close_composer(cx)));
         let save_id = child_id(&self.id, "composer-save");
@@ -3462,6 +3542,16 @@ fn clip_half_plane(points: &[P], side: impl Fn(P) -> f32) -> Vec<P> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_full_month_day_is_as_tall_as_on_easyui_site() {
+        // easyui.site's month view of the demo: a day with four tasks makes every week 130.25px tall.
+        assert_eq!(month_cell_height(4), 130.25);
+        assert_eq!(month_cell_height(9), 130.25);
+        // A day with no tasks keeps to `min-h-[96px]`.
+        assert!(month_cell_height(0) < 96.);
+        assert_eq!(month_cell_height(1), 61.5);
+    }
 
     #[test]
     fn dates_move_as_javascript_dates_do() {
