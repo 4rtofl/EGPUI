@@ -9,9 +9,10 @@ use gpui::{
     linear_color_stop, linear_gradient, point, prelude::*, px, relative, rgb, rgba, size,
 };
 
+use crate::focus::{focus_ring, focus_visible, is_focus_visible};
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Spring, Tween};
-use crate::showcase::{child_id, pointer, tracked_text};
+use crate::showcase::{child_id, pointer, tab_stop, tracked_text};
 use crate::tailwind::TailwindText;
 use crate::tailwind::{
     NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500, NEUTRAL_800, NEUTRAL_900, WHITE,
@@ -524,7 +525,7 @@ impl RenderOnce for FinancialStatsCard {
             child_id(&id, format!("area-{active}")),
             0.,
             1.,
-            Tween::new(0.4, Easing::EASE_IN_OUT),
+            Tween::ease_in_out(0.4),
         );
         let drawn = motion::animate_from(
             window,
@@ -702,6 +703,8 @@ impl RenderOnce for FinancialStatsCard {
             .map(|range| {
                 let key = child_id(&id, format!("tab-{range}"));
                 let pointer = pointer(window, cx, child_id(&key, "pointer"));
+                let focus = tab_stop(window, cx, child_id(&key, "focus"));
+                let focus_shown = is_focus_visible(&focus, window, cx);
                 let is_selected = *range == active;
                 let (rest, hover, chosen) = if dark {
                     (hex(0x737373), theme.text_secondary, hex(WHITE))
@@ -719,12 +722,12 @@ impl RenderOnce for FinancialStatsCard {
                     } else {
                         0.
                     },
-                    Tween::tailwind(0.15),
+                    Tween::TAILWIND,
                 );
                 let color = if shade <= 1. {
-                    motion::mix(rest, hover, shade)
+                    motion::mix_css(rest, hover, shade)
                 } else {
-                    motion::mix(hover, chosen, shade - 1.)
+                    motion::mix_css(hover, chosen, shade - 1.)
                 };
                 let state = state.clone();
                 let on_change = self.on_time_range_change.clone();
@@ -743,7 +746,15 @@ impl RenderOnce for FinancialStatsCard {
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(color)
                     .cursor_pointer()
-                    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                    .track_focus(&focus)
+                    // The press starts no pull; it focuses the tab, as GPUI's own focusing on a press is skipped.
+                    .on_mouse_down(MouseButton::Left, {
+                        let focus = focus.clone();
+                        move |_, window, cx| {
+                            window.focus(&focus);
+                            cx.stop_propagation();
+                        }
+                    })
                     .on_click({
                         let range = range.clone();
                         move |_, window, cx| {
@@ -759,7 +770,9 @@ impl RenderOnce for FinancialStatsCard {
                             }
                         }
                     })
-                    .child(range);
+                    .child(range)
+                    // `focus-ring outline-none`
+                    .when(focus_shown, |tab| tab.child(focus_ring(px(9999.), theme.accent_ring)));
                 pointer.track(tab).into_any_element()
             })
             .collect();
@@ -941,14 +954,16 @@ fn action_button(
     let dark = theme.is_dark();
     let hex = |value: u32| Hsla::from(rgb(value));
     let pointer = pointer(window, cx, child_id(&key, "pointer"));
+    let focus = tab_stop(window, cx, child_id(&key, "focus"));
+    let focus_shown = is_focus_visible(&focus, window, cx);
     let hovered = motion::animate(
         window,
         cx,
         child_id(&key, "hover"),
         if pointer.hovered { 1. } else { 0. },
-        Tween::tailwind(0.15),
+        Tween::TAILWIND,
     );
-    let scale = pointer.scale(window, cx, child_id(&key, "scale"), 1., 0.98, Tween::tailwind(0.15));
+    let scale = pointer.scale(window, cx, child_id(&key, "scale"), 1., 0.98, Tween::TAILWIND);
     let (rest, hover, text, border, icon, label) = match (action, dark) {
         (FinancialAction::Deposit, true) => (
             hex(WHITE),
@@ -998,19 +1013,31 @@ fn action_button(
         .rounded(theme.rounded_xl())
         .tw_text_xs()
         .font_weight(FontWeight::SEMIBOLD)
-        .bg(motion::mix(rest, hover, hovered))
+        .bg(motion::mix_css(rest, hover, hovered))
         .text_color(text)
         .when(action == FinancialAction::Deposit, |button| button.shadow_xs())
         .when_some(border, |button, border| button.border_1().border_color(border))
         .cursor_pointer()
-        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+        .track_focus(&focus)
+        // The press starts no pull; it focuses the button, as GPUI's own focusing on a press is skipped.
+        .on_mouse_down(MouseButton::Left, {
+            let focus = focus.clone();
+            move |_, window, cx| {
+                window.focus(&focus);
+                cx.stop_propagation();
+            }
+        })
         .on_click(move |_, window, cx| {
             if let Some(on_click) = &on_click {
                 on_click(&action, window, cx);
             }
         })
         .child(Icon::new(icon).size(px(14.)).color(text))
-        .child(label);
+        .child(label)
+        // The page's `:focus-visible` outline.
+        .when(focus_shown, |button| {
+            button.child(focus_visible(theme.rounded_xl(), theme.indicator_active))
+        });
     pointer.track(button)
 }
 
