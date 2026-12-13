@@ -229,6 +229,7 @@ impl Render for GlitchTextPage {
                         .color1(hex(0xffffff))
                         .color2(hex(0x737373))
                         .text_size(gpui::rems(3.))
+                        .line_height(gpui::relative(1.))
                         .font_weight(FontWeight::BLACK)
                         .text_color(theme.text_primary)
                         .font_family(theme.font_mono.clone()),

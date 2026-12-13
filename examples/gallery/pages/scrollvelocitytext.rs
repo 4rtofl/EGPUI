@@ -150,7 +150,7 @@ impl Render for ScrollVelocityTextPage {
                     .child(step("weaker", "−", -0.1, cx))
                     .child(
                         div()
-                            .w_8()
+                            .w_6()
                             .font_family(theme.font_mono.clone())
                             .text_size(px(11.))
                             .text_color(theme.text_primary)
@@ -197,6 +197,7 @@ impl Render for ScrollVelocityTextPage {
                             .max_scale(1.4)
                             .fade_start(0.6)
                             .text_size(gpui::rems(3.75))
+                            .line_height(gpui::relative(1.))
                             .font_weight(FontWeight::BLACK)
                             .text_color(theme.text_primary)
                             .font_family(theme.font_mono.clone()),
