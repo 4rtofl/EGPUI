@@ -8,6 +8,7 @@ use egpui::{ActiveTheme, Theme};
 use gpui::{AnyView, App, IntoElement, ParentElement, Styled, Window, div};
 
 mod button;
+mod reveal_card;
 mod spotlight_card;
 
 /// A page: EasyUI's name of the component, its slug (easyui.site/components/<slug>), and how to build it.
@@ -23,6 +24,11 @@ pub const PAGES: &[Page] = &[
         name: "Button",
         slug: "button",
         build: button::build,
+    },
+    Page {
+        name: "Reveal Card",
+        slug: "reveal-card",
+        build: reveal_card::build,
     },
     Page {
         name: "Spotlight Card",
