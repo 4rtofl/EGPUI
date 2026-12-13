@@ -7,8 +7,8 @@ use std::collections::HashMap;
 use std::f32::consts::PI;
 
 use gpui::{
-    App, Bounds, ElementId, Entity, FocusHandle, Hsla, IntoElement, Path, PathBuilder, Pixels, Point, Styled, Window,
-    canvas, point, px, size,
+    App, Bounds, Div, ElementId, Entity, FocusHandle, Hsla, InteractiveElement, IntoElement, MouseButton, Path,
+    PathBuilder, Pixels, Point, Stateful, Styled, Window, canvas, point, px, size,
 };
 
 use crate::motion::{self, Easing, Transition, Tween};
@@ -202,4 +202,45 @@ pub(crate) fn presence_wait<K: Clone + PartialEq + 'static>(
     let shown = drawn.as_ref().map(|(child, _, _)| child.clone());
     state.update(cx, |state, _| *state = shown);
     drawn
+}
+
+/// Whether the pointer is pressed on an element, for framer-motion's `whileTap`: pressed from a mouse down on it to
+/// the mouse up, wherever that is.
+pub(crate) struct Press {
+    state: Entity<bool>,
+    /// Whether the element is pressed.
+    pub(crate) pressed: bool,
+}
+
+impl Press {
+    /// Whether the element of `key` is pressed.
+    pub(crate) fn new(window: &mut Window, cx: &mut App, key: ElementId) -> Self {
+        let state = window.use_keyed_state(self::key(&key, "pressed"), cx, |_, _| false);
+        let pressed = *state.read(cx);
+        Self { state, pressed }
+    }
+
+    /// `element` with the listeners that keep this up to date.
+    pub(crate) fn listen(&self, element: Stateful<Div>) -> Stateful<Div> {
+        let set = |state: Entity<bool>, pressed: bool| {
+            move |_: &gpui::MouseUpEvent, _: &mut Window, cx: &mut App| {
+                state.update(cx, |state, cx| {
+                    if *state != pressed {
+                        *state = pressed;
+                        cx.notify();
+                    }
+                })
+            }
+        };
+        let down = self.state.clone();
+        element
+            .on_mouse_down(MouseButton::Left, move |_, _, cx| {
+                down.update(cx, |state, cx| {
+                    *state = true;
+                    cx.notify();
+                })
+            })
+            .on_mouse_up(MouseButton::Left, set(self.state.clone(), false))
+            .on_mouse_up_out(MouseButton::Left, set(self.state.clone(), false))
+    }
 }

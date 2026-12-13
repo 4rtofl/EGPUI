@@ -10,6 +10,7 @@ use gpui::{AnyView, App, IntoElement, ParentElement, Styled, Window, div};
 mod animated_tabs;
 mod breadcrumb;
 mod button;
+mod floating_action_dock;
 mod hamburger_menu;
 mod pill_navigation;
 mod slide_pagination;
@@ -37,6 +38,11 @@ pub const PAGES: &[Page] = &[
         name: "Button",
         slug: "button",
         build: button::build,
+    },
+    Page {
+        name: "Floating Action Dock",
+        slug: "floating-action-dock",
+        build: floating_action_dock::build,
     },
     Page {
         name: "Hamburger Menu",
