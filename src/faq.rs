@@ -41,35 +41,31 @@
 //!   `span` colors it; `renderIcon` is [`FAQ::render_icon`].
 //! - An answer's height is measured while drawing: the first frame of an item open at first is drawn closed.
 //! - The page's `:focus-visible` outline and `focus-ring` show around the search field while it has the focus. The
-//!   question buttons and the pills take no focus (GPUI gives none to an element without a focus handle), so Tab,
-//!   Space and Enter do not reach them.
+//!   question buttons' `focus-ring` is cut where it leaves the card (its `overflow-hidden`), as in EasyUI.
 //! - The `aria-*`, `role` and `id` attributes and `className` are left out.
 //! - `group-hover:text-white` makes a hovered question white in the light palette too, as in EasyUI.
 
+use std::collections::HashMap;
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, Context, ElementId, Entity, FontWeight, Hsla, IntoElement, ParentElement, Render, SharedString,
-    Styled, Subscription, Window, div, prelude::*, px, relative, rgb,
+    AnyElement, App, Context, ElementId, Entity, FocusHandle, FontWeight, Hsla, IntoElement, ParentElement, Render,
+    SharedString, Styled, Subscription, Window, div, prelude::*, px, relative, rgb,
 };
 
-use crate::expandable_search::SM;
-use crate::focus::outline;
+use crate::command_menu::focus_after_tab;
+use crate::focus::{focus_ring, is_focus_visible, outline};
 use crate::icon::{Icon, IconName};
 use crate::motion::Tween;
 use crate::motion::{self, Spring};
 use crate::overlay::auto_height;
-use crate::tailwind::TailwindText;
+use crate::tailwind::{BREAKPOINT_SM, TailwindText};
 use crate::text_input::{TextInput, TextInputEvent};
 use crate::theme::{ActiveTheme, shadow};
 
 type AnswerBuilder = Rc<dyn Fn(&mut Window, &mut App) -> AnyElement + 'static>;
 type IconRenderer = Rc<dyn Fn(bool, &mut Window, &mut App) -> AnyElement + 'static>;
 type OpenChangeHandler = Rc<dyn Fn(&[SharedString], &mut Window, &mut App) + 'static>;
-
-/// Tailwind's `text-xs` and `text-sm` line heights, as ratios the children inherit.
-const LEADING_XS: f32 = 4. / 3.;
-const LEADING_SM: f32 = 1.25 / 0.875;
 
 /// The indicator of whether an item is open (`iconStyle`).
 #[non_exhaustive]
@@ -178,6 +174,8 @@ pub struct FAQ {
     variant: FAQVariant,
     /// The item whose question the pointer is over (`group-hover`).
     hovered: Option<SharedString>,
+    /// The pills' and the questions' focus handles: they are `<button>`s, so Tab stops at them.
+    focus: HashMap<String, FocusHandle>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -185,7 +183,10 @@ impl FAQ {
     /// A FAQ with no items: one open at a time, chevrons, no search, no pills, one card.
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let search = cx.new(|cx| TextInput::new(window, cx));
-        let subscriptions = vec![cx.subscribe_in(&search, window, |_, _, event, _, cx| {
+        let subscriptions = vec![cx.subscribe_in(&search, window, |_, _, event, window, cx| {
+            if matches!(event, TextInputEvent::Tab { .. }) {
+                focus_after_tab(window, cx);
+            }
             if matches!(
                 event,
                 TextInputEvent::Change | TextInputEvent::Focus | TextInputEvent::Blur
@@ -208,6 +209,7 @@ impl FAQ {
             category: "All".into(),
             variant: FAQVariant::Unified,
             hovered: None,
+            focus: HashMap::new(),
             _subscriptions: subscriptions,
         }
     }
@@ -292,6 +294,13 @@ impl FAQ {
         self
     }
 
+    fn focus_handle(&mut self, name: String, cx: &mut Context<Self>) -> FocusHandle {
+        self.focus
+            .entry(name)
+            .or_insert_with(|| cx.focus_handle().tab_stop(true))
+            .clone()
+    }
+
     /// `All` and each item's category in order, when [`FAQ::show_categories`] and any item has one.
     fn categories(&self) -> Vec<SharedString> {
         if !self.show_categories {
@@ -372,7 +381,7 @@ impl FAQ {
             (FAQIconStyle::PlusMinus, false) => IconName::Plus,
             _ => IconName::ChevronDown,
         };
-        let color = motion::mix(hex(0x6f6f6f), cx.theme().text_primary, hover);
+        let color = motion::mix_css(hex(0x6f6f6f), cx.theme().text_primary, hover);
         Icon::new(name)
             .size(px(16.))
             .color(color)
@@ -389,7 +398,7 @@ impl Render for FAQ {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme().clone();
         let entity = cx.entity_id().as_u64() as usize;
-        let wide = f32::from(window.viewport_size().width) >= SM;
+        let wide = window.viewport_size().width >= BREAKPOINT_SM;
         let key = |name: &'static str, id: &SharedString| {
             ElementId::NamedChild(Box::new(ElementId::from((name, entity))), id.clone())
         };
@@ -433,10 +442,9 @@ impl Render for FAQ {
                     .pr_4()
                     .rounded(radius)
                     .border_1()
-                    .border_color(motion::mix(theme.border, theme.border_hover, lit))
+                    .border_color(motion::mix_css(theme.border, theme.border_hover, lit))
                     .bg(theme.surface_raised)
                     .tw_text_xs()
-                    .line_height(relative(LEADING_XS))
                     .text_color(theme.text_primary)
                     .cursor_text()
                     .on_mouse_down(gpui::MouseButton::Left, move |_, window, cx| {
@@ -464,36 +472,48 @@ impl Render for FAQ {
 
         let categories = self.categories();
         if categories.len() > 1 {
-            let pills = categories.into_iter().enumerate().map(|(index, category)| {
-                let selected = self.category == category;
-                let pick = category.clone();
-                div()
-                    .id(("faq-category", index))
-                    .flex_none()
-                    .px_3()
-                    .py_1p5()
-                    .rounded(theme.rounded_lg())
-                    .tw_text_xs()
-                    .line_height(relative(LEADING_XS))
-                    .font_weight(FontWeight::MEDIUM)
-                    .cursor_pointer()
-                    .map(|pill| {
-                        if selected {
-                            pill.bg(theme.surface_raised)
-                                .text_color(theme.text_primary)
-                                .border_1()
-                                .border_color(theme.border)
-                        } else {
-                            pill.text_color(theme.text_subtle)
-                                .hover(|pill| pill.text_color(theme.text_primary).bg(theme.surface))
-                        }
-                    })
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.category = pick.clone();
-                        cx.notify();
-                    }))
-                    .child(category)
-            });
+            let pills: Vec<AnyElement> = categories
+                .into_iter()
+                .enumerate()
+                .map(|(index, category)| {
+                    let selected = self.category == category;
+                    let pick = category.clone();
+                    let handle = self.focus_handle(format!("category-{category}"), cx);
+                    let ring = is_focus_visible(&handle, window, cx);
+                    div()
+                        .id(("faq-category", index))
+                        .track_focus(&handle)
+                        .relative()
+                        .flex_none()
+                        .px_3()
+                        .py_1p5()
+                        .rounded(theme.rounded_lg())
+                        .tw_text_xs()
+                        .font_weight(FontWeight::MEDIUM)
+                        .cursor_pointer()
+                        .map(|pill| {
+                            if selected {
+                                pill.bg(theme.surface_raised)
+                                    .text_color(theme.text_primary)
+                                    .border_1()
+                                    .border_color(theme.border)
+                            } else {
+                                pill.text_color(theme.text_subtle)
+                                    .hover(|pill| pill.text_color(theme.text_primary).bg(theme.surface))
+                            }
+                        })
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.category = pick.clone();
+                            cx.notify();
+                        }))
+                        .child(category)
+                        // `.focus-ring:focus-visible`.
+                        .when(ring, |pill| {
+                            pill.child(focus_ring(theme.rounded_lg(), theme.accent_ring))
+                        })
+                        .into_any_element()
+                })
+                .collect();
             root = root.child(
                 div()
                     .id(("faq-categories", entity))
@@ -501,6 +521,8 @@ impl Render for FAQ {
                     .items_center()
                     .gap_1p5()
                     .overflow_x_scroll()
+                    // `overflow-x-auto` makes the other axis `auto` too: a pill's outline is cut at the top.
+                    .overflow_y_hidden()
                     .pb_1()
                     .children(pills),
             );
@@ -528,7 +550,6 @@ impl Render for FAQ {
                     .child(
                         div()
                             .tw_text_xs()
-                            .line_height(relative(LEADING_XS))
                             .text_color(theme.text_subtle)
                             .child("No matching questions found."),
                     ),
@@ -561,15 +582,9 @@ impl Render for FAQ {
                 let question = div()
                     .child(
                         div()
-                            .map(|text| {
-                                if wide {
-                                    text.tw_text_sm().line_height(relative(LEADING_SM))
-                                } else {
-                                    text.tw_text_xs().line_height(relative(LEADING_XS))
-                                }
-                            })
+                            .map(|text| if wide { text.tw_text_sm() } else { text.tw_text_xs() })
                             .font_weight(FontWeight::MEDIUM)
-                            .text_color(motion::mix(theme.text_primary, gpui::white(), hover))
+                            .text_color(motion::mix_css(theme.text_primary, gpui::white(), hover))
                             .child(item.question.clone()),
                     )
                     .children(item.badge.clone().map(|badge| {
@@ -592,8 +607,12 @@ impl Render for FAQ {
                 let indicator = self.indicator(&item.id, open, hover, window, cx);
                 let toggle_id = item.id.clone();
                 let hover_id = item.id.clone();
+                let handle = self.focus_handle(format!("question-{}", item.id), cx);
+                let ring = is_focus_visible(&handle, window, cx);
                 let header = div()
                     .id(key("faq-header", &item.id))
+                    .track_focus(&handle)
+                    .relative()
                     .flex()
                     .w_full()
                     .items_center()
@@ -621,7 +640,7 @@ impl Render for FAQ {
                             .gap_3()
                             .pr_4()
                             .children(item.icon.map(|icon| {
-                                Icon::new(icon).size(px(16.)).color(motion::mix(
+                                Icon::new(icon).size(px(16.)).color(motion::mix_css(
                                     theme.text_subtle,
                                     theme.text_primary,
                                     hover,
@@ -629,7 +648,9 @@ impl Render for FAQ {
                             }))
                             .child(question),
                     )
-                    .child(div().flex_none().child(indicator));
+                    .child(div().flex_none().child(indicator))
+                    // `.focus-ring:focus-visible`: the card's `overflow-hidden` cuts it where it leaves the card.
+                    .when(ring, |header| header.child(focus_ring(px(0.), theme.accent_ring)));
 
                 let content = (open || shown > 0.001).then(|| {
                     let answer = match &item.answer {
@@ -661,8 +682,8 @@ impl Render for FAQ {
                         if open { 1. } else { 0. },
                         Tween::tailwind(0.2),
                     );
-                    let border = motion::mix(
-                        motion::mix(theme.border, theme.border_hover, if hovered { 1. } else { 0. }),
+                    let border = motion::mix_css(
+                        motion::mix_css(theme.border, theme.border_hover, if hovered { 1. } else { 0. }),
                         theme.border_hover,
                         lit,
                     );
@@ -670,7 +691,7 @@ impl Render for FAQ {
                         .rounded(theme.rounded_xl())
                         .border_1()
                         .border_color(border)
-                        .bg(motion::mix(theme.surface, theme.surface_raised, lit))
+                        .bg(motion::mix_css(theme.surface, theme.surface_raised, lit))
                         .when(lit > 0., |card| {
                             card.shadow(vec![shadow(0., 4., 20., 0., gpui::black().opacity(0.4 * lit))])
                         })
