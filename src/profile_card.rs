@@ -15,14 +15,16 @@
 use std::rc::Rc;
 
 use gpui::{
-    App, BoxShadow, ElementId, FontWeight, Hsla, IntoElement, MouseButton, ParentElement, RenderOnce, SharedString,
-    Styled, Window, canvas, div, point, prelude::*, px, relative,
+    App, BoxShadow, ClickEvent, ElementId, FocusHandle, FontWeight, Hsla, IntoElement, KeyDownEvent, KeyUpEvent,
+    KeyboardButton, MouseButton, ParentElement, RenderOnce, SharedString, Styled, Window, canvas, div, point,
+    prelude::*, px, relative,
 };
 
 use crate::card_canvas::{
-    self, P2, Radial, cubic, ellipse, fill, fill_even_odd, flag, hex, key, place, rounded_rect, stroke_round,
+    self, P2, Radial, cubic, ellipse, fill, fill_even_odd, flag, hex, hexa, key, place, rounded_rect, stroke_round,
     turned_rounded_rect,
 };
+use crate::focus::{is_focus_visible, outline};
 use crate::motion::{self, Easing, Spring, Tween};
 
 type ActionHandler = Rc<dyn Fn(&mut Window, &mut App) + 'static>;
@@ -120,8 +122,6 @@ const RADIUS: f32 = 30.;
 const COVER_H: f32 = 260.;
 /// Tailwind's `ease-out`.
 const EASE_OUT: Easing = Easing::CubicBezier(0., 0., 0.2, 1.);
-/// framer-motion's default spring for `scale`.
-const SCALE_SPRING: Spring = Spring::new(550., 30., 1.);
 
 impl RenderOnce for ProfileCard {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
@@ -145,7 +145,7 @@ impl RenderOnce for ProfileCard {
             cx,
             key(&id, "follow-tap"),
             if follow_pressed { 0.97 } else { 1. },
-            SCALE_SPRING,
+            Spring::FRAMER_SCALE,
         );
         let x_light = motion::animate(window, cx, key(&id, "x-color"), if x_hovered { 1. } else { 0. }, fast);
         let avatar_lift = motion::animate(
@@ -163,17 +163,35 @@ impl RenderOnce for ProfileCard {
             fast,
         );
 
+        // The `<button>`s and the `<a>`, each a tab stop with its `focus-visible:ring-*` (and
+        // `focus-visible:outline-none`, which takes the page's outline away).
+        let handle = |name, window: &mut Window, cx: &mut App| -> (FocusHandle, bool) {
+            let focus = window
+                .use_keyed_state(key(&id, name), cx, |_, cx| cx.focus_handle().tab_stop(true))
+                .read(cx)
+                .clone();
+            let ring = is_focus_visible(&focus, window, cx);
+            (focus, ring)
+        };
+        let (follow_focus, follow_ring) = handle("follow-focus", window, cx);
+        let (x_focus, x_ring) = handle("x-focus", window, cx);
+        let (link_focus, link_ring) = handle("link-focus", window, cx);
+        // `ring-2 ring-offset-2 ring-offset-black`: 2px of black, then 2px of the ring's color.
+        let offset_ring = |color: Hsla| [outline(px(0.), 2., 0., hex(0x000000)), outline(px(0.), 2., 2., color)];
+
         let scale = hover_scale * tap_scale;
         let grow = relative(-(scale - 1.) / 2.);
         let follow_ground = brightness(hex(0xe4e9f9), 1. + 0.02 * ((hover_scale - 1.) / 0.025));
-        let x_color = motion::mix(hex(0xa5acbd), hex(0xffffff), x_light);
+        let x_color = motion::mix_css(hex(0xa5acbd), hex(0xffffff), x_light);
 
         let follow = {
             let on_action = self.on_action.clone();
             let press_up = follow_press.clone();
             let press_leave = follow_press.clone();
+            let (key_press, key_release) = (follow_press.clone(), follow_press.clone());
             div()
                 .id(key(&id, "follow"))
+                .track_focus(&follow_focus)
                 .relative()
                 .h(px(36.))
                 .min_w(px(112.))
@@ -201,7 +219,11 @@ impl RenderOnce for ProfileCard {
                         .whitespace_nowrap()
                         .text_size(px(15. * scale))
                         .text_color(hex(0x141414))
-                        .child(self.action_label.clone()),
+                        .child(self.action_label.clone())
+                        // `focus-visible:ring-4 focus-visible:ring-white/30`, scaled with the button.
+                        .when(follow_ring, |ground| {
+                            ground.child(outline(px(18. * scale), 4. * scale, 0., hexa(0xffffff, 0.3)))
+                        }),
                 )
                 .on_hover(move |hovered, _, cx| {
                     follow_hover.set(*hovered, cx);
@@ -211,6 +233,17 @@ impl RenderOnce for ProfileCard {
                 })
                 .on_mouse_down(MouseButton::Left, move |_, _, cx| follow_press.set(true, cx))
                 .on_mouse_up(MouseButton::Left, move |_, _, cx| press_up.set(false, cx))
+                // framer-motion's `whileTap` also follows Enter on a focused element.
+                .on_key_down(move |event: &KeyDownEvent, _, cx| {
+                    if event.keystroke.key == "enter" {
+                        key_press.set(true, cx);
+                    }
+                })
+                .on_key_up(move |event: &KeyUpEvent, _, cx| {
+                    if event.keystroke.key == "enter" {
+                        key_release.set(false, cx);
+                    }
+                })
                 .on_click(move |_, window, cx| {
                     if let Some(on_action) = &on_action {
                         on_action(window, cx);
@@ -220,6 +253,8 @@ impl RenderOnce for ProfileCard {
 
         let x_button = div()
             .id(key(&id, "x"))
+            .track_focus(&x_focus)
+            .relative()
             .size(px(36.))
             .flex()
             .items_center()
@@ -232,7 +267,9 @@ impl RenderOnce for ProfileCard {
                     move |bounds, _, window, _| paint_x_logo(window, origin(bounds), 20. / 24., x_color),
                 )
                 .size(px(20.)),
-            );
+            )
+            // `focus-visible:ring-2 focus-visible:ring-white/40 focus-visible:ring-offset-2`
+            .when(x_ring, |x| x.children(offset_ring(hexa(0xffffff, 0.4))));
 
         let cover = div()
             .relative()
@@ -293,6 +330,8 @@ impl RenderOnce for ProfileCard {
         let url: SharedString = format!("https://{}", self.website).into();
         let link = div()
             .id(key(&id, "link"))
+            .track_focus(&link_focus)
+            .relative()
             .mt(px(18.))
             .flex()
             .items_center()
@@ -303,7 +342,12 @@ impl RenderOnce for ProfileCard {
             .font_weight(FontWeight::MEDIUM)
             .text_color(hex(0x6285d5))
             .on_hover(move |hovered, _, cx| link_hover.set(*hovered, cx))
-            .on_click(move |_, _, cx| cx.open_url(&url))
+            // A link follows Enter, and not Space.
+            .on_click(move |event, _, cx| {
+                if !matches!(event, ClickEvent::Keyboard(click) if click.button == KeyboardButton::Space) {
+                    cx.open_url(&url)
+                }
+            })
             .child(
                 canvas(
                     |_, _, _| {},
@@ -311,7 +355,9 @@ impl RenderOnce for ProfileCard {
                 )
                 .size(px(20.)),
             )
-            .child(self.website.clone());
+            .child(self.website.clone())
+            // `focus-visible:ring-2 focus-visible:ring-[#6285D5] focus-visible:ring-offset-2`
+            .when(link_ring, |link| link.children(offset_ring(hex(0x6285d5))));
 
         let details = div()
             .relative()

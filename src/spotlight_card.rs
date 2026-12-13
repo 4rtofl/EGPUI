@@ -12,7 +12,7 @@ use gpui::{
 };
 
 use crate::card_canvas::{self, key, rounded_rect};
-use crate::motion::{self, Easing, Tween};
+use crate::motion::{self, Tween};
 use crate::theme::ActiveTheme;
 
 /// A card with a soft light under the pointer: a glow of [`SpotlightCard::spotlight_color`] and a fainter white
@@ -78,7 +78,7 @@ impl Styled for SpotlightCard {
 }
 
 /// Tailwind's `transition-* duration-300`.
-const FADE: Tween = Tween::new(0.3, Easing::CubicBezier(0.4, 0., 0.2, 1.));
+const FADE: Tween = Tween::tailwind(0.3);
 
 impl RenderOnce for SpotlightCard {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
@@ -97,7 +97,7 @@ impl RenderOnce for SpotlightCard {
             .overflow_hidden()
             .rounded(theme.rounded_xl())
             .border_1()
-            .border_color(motion::mix(theme.border, theme.border_hover, lit))
+            .border_color(motion::mix_css(theme.border, theme.border_hover, lit))
             .bg(theme.surface)
             .p_6();
         card.style().refine(&self.style);

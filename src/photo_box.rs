@@ -11,24 +11,25 @@
 //!   GPUI has neither. The cover's frosted strip is its gradient through its mask, without the blur.
 //! - `inset` shadows are a 1px light line along the top edge; the latch's inner shadow is not drawn.
 //! - Text that EasyUI sets in `"Hiragino Sans","Noto Sans JP",…` is in Hiragino Sans; `tracking` is not drawn.
-//! - Mouse only: the cursor is a pointing hand over the prints (`zoom-in`) and over the opened print (`zoom-out`).
-//!   The keyboard's Enter and Space on the focused box pin it open, and Escape puts a print back or unpins the box, as
-//!   EasyUI's do for keyboard and touch.
+//! - The cursor is a pointing hand over the prints (`zoom-in`) and over the opened print (`zoom-out`).
+//! - Touch is not handled: GPUI has no touch events.
 
 use std::rc::Rc;
 
 use gpui::{
-    App, BoxShadow, ElementId, FontWeight, Hsla, IntoElement, KeyDownEvent, MouseButton, MouseMoveEvent, ParentElement,
-    RenderOnce, SharedString, Styled, Window, canvas, div, linear_color_stop, linear_gradient, point, prelude::*, px,
-    relative,
+    App, BoxShadow, ElementId, FocusHandle, FontWeight, Hsla, IntoElement, KeyDownEvent, KeyUpEvent, MouseButton,
+    MouseMoveEvent, ParentElement, RenderOnce, SharedString, Styled, Window, canvas, div, linear_color_stop,
+    linear_gradient, point, prelude::*, px, relative,
 };
 
 use crate::card_canvas::{
     Align, P2, Text, cubic, ellipse, fill, fill_clipped, fill_outside, gradient_at, hex, hexa, indexed_key, key,
     measure, paint_text, quadratic, rounded_rect, soft_shadow, stroke, stroke_round,
 };
+use crate::focus::{focus_from_key, focus_visible, is_focus_visible};
 use crate::motion::Spring;
 use crate::motion::{self, Easing, Transition, Tween};
+use crate::theme::ActiveTheme;
 
 /// The picture on a print: one of EasyUI's three drawings.
 #[non_exhaustive]
@@ -193,6 +194,9 @@ struct PhotoState {
     /// The last print opened, whose caption stays while the layer fades out.
     caption: Option<usize>,
     over_print: bool,
+    /// The print to give the focus back to when the key that put it back is released, so that its release does not
+    /// click the print.
+    refocus: Option<usize>,
     reported_open: Option<bool>,
     reported_selected: Option<Option<usize>>,
 }
@@ -214,10 +218,25 @@ impl RenderOnce for PhotoBox {
             .clone()
             .unwrap_or_else(|| format!("Photo Box · {count} prints").into());
         let state = window.use_keyed_state(key(&id, "state"), cx, |_, _| PhotoState::default());
-        let focus = window
-            .use_keyed_state(key(&id, "focus"), cx, |_, cx| cx.focus_handle())
-            .read(cx)
-            .clone();
+        // The prints' `<button>`s, the cover's, and the layer over an opened print (`tabIndex={-1}`).
+        let handle = |name, window: &mut Window, cx: &mut App| -> FocusHandle {
+            window
+                .use_keyed_state(key(&id, name), cx, |_, cx| cx.focus_handle())
+                .read(cx)
+                .clone()
+        };
+        let cover_focus = handle("cover-focus", window, cx).tab_stop(true);
+        let layer_focus = handle("layer-focus", window, cx);
+        let print_focus: Rc<Vec<FocusHandle>> = Rc::new(
+            (0..count)
+                .map(|i| {
+                    window
+                        .use_keyed_state(indexed_key(&id, "print-focus", i), cx, |_, cx| cx.focus_handle())
+                        .read(cx)
+                        .clone()
+                })
+                .collect(),
+        );
         let (bounds, probe) = measure(window, cx, key(&id, "wrap"));
         let width = bounds.map_or(0., |b| f32::from(b.size.width));
         let origin = bounds.map_or((0., 0.), |b| (f32::from(b.origin.x), f32::from(b.origin.y)));
@@ -233,6 +252,10 @@ impl RenderOnce for PhotoBox {
         let open = self.open.unwrap_or(hover) || pinned || selected.is_some();
         let expanded = selected.is_some();
         self.report(&state, open, selected, &list, window, cx);
+        let indicator = cx.theme().indicator_active;
+        let print_ring = (0..count).find(|i| is_focus_visible(&print_focus[*i], window, cx));
+        let cover_ring = is_focus_visible(&cover_focus, window, cx);
+        let layer_ring = is_focus_visible(&layer_focus, window, cx);
 
         let fade = Tween::new(0.28, EASE_OUT);
         let away = motion::animate(window, cx, key(&id, "away"), if expanded { 1. } else { 0. }, fade);
@@ -414,6 +437,8 @@ impl RenderOnce for PhotoBox {
                     .absolute()
                     .size_full(),
                 )
+                // Its style's `boxShadow` takes the place of `focus-visible:ring-2`, so only the page's outline shows.
+                .when(cover_ring, |cover| cover.child(focus_visible(px(14. * k), indicator)))
                 .child(
                     div()
                         .absolute()
@@ -444,12 +469,12 @@ impl RenderOnce for PhotoBox {
         };
 
         let print_layer = |i: usize| {
-            let (print, pose) = (list[i].clone(), poses[i]);
+            let (print, pose, ring) = (list[i].clone(), poses[i], print_ring == Some(i));
             canvas(
                 |_, _, _| {},
                 move |bounds, _, window, cx| {
                     let at = (f32::from(bounds.origin.x), f32::from(bounds.origin.y));
-                    paint_print(window, cx, &print, i, pose, at, k, oy)
+                    paint_print(window, cx, &print, i, pose, at, k, oy, ring.then_some(indicator))
                 },
             )
             .absolute()
@@ -521,21 +546,83 @@ impl RenderOnce for PhotoBox {
             );
         }
 
+        // What takes the focus. GPUI needs an element for each; they take no room, as the drawing does the rest.
+        let anchor = |name, i: usize| div().id(indexed_key(&id, name, i)).absolute().size_0();
+        let mut anchors = Vec::with_capacity(count + 2);
+        for (i, focus) in print_focus.iter().enumerate() {
+            let (state, layer_focus) = (state.clone(), layer_focus.clone());
+            anchors.push(
+                anchor("print-anchor", i)
+                    .track_focus(&focus.clone().tab_stop(open && !expanded))
+                    .on_click(move |_, window, cx| {
+                        if !open || expanded {
+                            return;
+                        }
+                        update(&state, cx, |s| {
+                            s.lifted = Some(i);
+                            s.selected = Some(i);
+                            s.caption = Some(i);
+                        });
+                        // `layerRef.current?.focus()` after a key: the layer matches `:focus-visible`.
+                        focus_from_key(&layer_focus, window, cx);
+                    }),
+            );
+        }
+        let cover_state = state.clone();
+        anchors.push(
+            anchor("cover-anchor", 0)
+                .track_focus(&cover_focus)
+                // `onTap`: only a click from the keyboard (`detail === 0`) pins the box; the mouse opens it by hovering.
+                .on_click(move |event, _, cx| {
+                    if event.is_keyboard() {
+                        update(&cover_state, cx, |s| s.pinned = !s.pinned);
+                    }
+                }),
+        );
+        let (down_state, up_state, up_focus) = (state.clone(), state.clone(), print_focus.clone());
+        anchors.push(
+            anchor("layer-anchor", 0)
+                .track_focus(&layer_focus)
+                .on_key_down(move |event: &KeyDownEvent, _, cx| {
+                    if matches!(event.keystroke.key.as_str(), "enter" | "space" | "escape") {
+                        update(&down_state, cx, |s| {
+                            if let Some(i) = s.selected.take() {
+                                s.refocus = Some(i);
+                            }
+                        });
+                        cx.stop_propagation();
+                    }
+                })
+                .on_key_up(move |_: &KeyUpEvent, window, cx| {
+                    let refocus = up_state.update(cx, |s, _| s.refocus.take());
+                    if let Some(focus) = refocus.and_then(|i| up_focus.get(i)) {
+                        focus_from_key(focus, window, cx);
+                    }
+                }),
+        );
+
         let mut wrap = div()
             .id(id.clone())
-            .track_focus(&focus)
             .relative()
             .mx_auto()
             .w_full()
             .max_w(px(640.))
             .h(px(width * stage_h / W))
             .opacity(if width > 0. { 1. } else { 0. })
-            .child(stage);
+            .child(stage)
+            .children(anchors)
+            // The layer's `outline-none` gives way to the page's outline, which fades with the layer.
+            .when(layer_ring, |wrap| {
+                wrap.child(focus_visible(px(0.), indicator.opacity(layer.clamp(0., 1.))))
+            });
         if over_print || expanded {
             wrap = wrap.cursor_pointer();
         }
 
-        let hit_poses = poses.clone();
+        let (hit_poses, down_poses) = (poses.clone(), poses.clone());
+        let (click_focus, click_layer) = (print_focus.clone(), layer_focus.clone());
+        let (down_focus, down_layer, down_cover) = (print_focus.clone(), layer_focus.clone(), cover_focus.clone());
+        let key_focus = print_focus.clone();
         let (move_state, leave_state, click_state, key_state, out_state) = (
             state.clone(),
             state.clone(),
@@ -576,18 +663,36 @@ impl RenderOnce for PhotoBox {
                 });
             }
         })
-        .on_mouse_down(MouseButton::Left, {
-            let focus = focus.clone();
-            move |_, window, _| window.focus(&focus)
+        // A press focuses what is under it, as a browser focuses a clicked `<button>` or `tabIndex` element.
+        .on_mouse_down(MouseButton::Left, move |event, window, _| {
+            let (x, y) = stage_point(event.position);
+            let target = if expanded {
+                Some(&down_layer)
+            } else if let Some(i) = open.then(|| hit_print(&down_poses, on_top, (x, y + oy), oy)).flatten() {
+                down_focus.get(i)
+            } else {
+                in_cover((x, y + oy), oy).then_some(&down_cover)
+            };
+            if let Some(target) = target {
+                window.focus(target);
+                window.prevent_default();
+            }
         })
         .on_mouse_down_out(move |_, _, cx| {
             if out_state.read(cx).pinned {
                 update(&out_state, cx, |s| s.pinned = false);
             }
         })
-        .on_click(move |event, _, cx| {
+        .on_click(move |event, window, cx| {
             if expanded {
-                update(&click_state, cx, |s| s.selected = None);
+                // `collapse`, and the focus back on the print.
+                let back = click_state.update(cx, |s, cx| {
+                    cx.notify();
+                    s.selected.take()
+                });
+                if let Some(focus) = back.and_then(|i| click_focus.get(i)) {
+                    window.focus(focus);
+                }
                 return;
             }
             if !open {
@@ -601,30 +706,25 @@ impl RenderOnce for PhotoBox {
                     s.caption = Some(i);
                     s.over_print = false;
                 });
+                window.focus(&click_layer);
             }
         })
-        .on_key_down(move |event: &KeyDownEvent, _, cx| match event.keystroke.key.as_str() {
-            "escape" => {
-                update(&key_state, cx, |s| {
-                    if s.selected.is_some() {
-                        s.selected = None;
-                    } else {
-                        s.pinned = false;
-                    }
-                });
-                cx.stop_propagation();
+        // The root's `onKeyDown`: Escape puts an opened print back, or unpins the box.
+        .on_key_down(move |event: &KeyDownEvent, window, cx| {
+            if event.keystroke.key != "escape" {
+                return;
             }
-            "enter" | "space" => {
-                update(&key_state, cx, |s| {
-                    if s.selected.is_some() {
-                        s.selected = None;
-                    } else {
-                        s.pinned = !s.pinned;
-                    }
-                });
-                cx.stop_propagation();
+            let back = key_state.update(cx, |s, cx| {
+                cx.notify();
+                let back = s.selected.take();
+                if back.is_none() {
+                    s.pinned = false;
+                }
+                back
+            });
+            if let Some(focus) = back.and_then(|i| key_focus.get(i)) {
+                focus_from_key(focus, window, cx);
             }
-            _ => {}
         })
     }
 }
@@ -667,6 +767,10 @@ fn hit_print(poses: &[Pose], on_top: Option<usize>, at: P2, oy: f32) -> Option<u
         .into_iter()
         .chain((0..poses.len()).rev().filter(|i| Some(*i) != on_top));
     for i in order {
+        // The cover (`z-index: 20`) lies over every print but the lifted or opened one (30).
+        if Some(i) != on_top && in_cover(at, oy) {
+            return None;
+        }
         let pose = poses[i];
         let (icx, icy, _) = IDLE[i];
         let center = (BOX_LEFT + icx + pose.x, icy + oy + pose.y);
@@ -678,6 +782,12 @@ fn hit_print(poses: &[Pose], on_top: Option<usize>, at: P2, oy: f32) -> Option<u
         }
     }
     None
+}
+
+/// Whether `at` (stage coordinates) is on the frosted cover.
+fn in_cover(at: P2, oy: f32) -> bool {
+    let (x, y, w, h) = COVER;
+    (x..=x + w).contains(&at.0) && (y + oy..=y + oy + h).contains(&at.1)
 }
 
 /// The frosted cover's glass, its strip and its top highlight, with its shadows outside it; `at` is its top-left
@@ -764,9 +874,20 @@ fn paint_cover(window: &mut Window, at: P2, k: f32, dim: f32) {
     fill_clipped(window, &line, &[&outline], hexa(0xffffff, 0.4 * dim));
 }
 
-/// Paints print `i` at its pose; `at` is the stage's top-left corner on the window, `k` its scale.
+/// Paints print `i` at its pose; `at` is the stage's top-left corner on the window, `k` its scale. `ring` is the
+/// page's outline color when the print matches `:focus-visible`.
 #[allow(clippy::too_many_arguments)]
-fn paint_print(window: &mut Window, cx: &mut App, print: &PhotoPrint, i: usize, pose: Pose, at: P2, k: f32, oy: f32) {
+fn paint_print(
+    window: &mut Window,
+    cx: &mut App,
+    print: &PhotoPrint,
+    i: usize,
+    pose: Pose,
+    at: P2,
+    k: f32,
+    oy: f32,
+    ring: Option<Hsla>,
+) {
     let (icx, icy, _) = IDLE[i];
     let center = (BOX_LEFT + icx + pose.x, icy + oy + pose.y);
     let (sin, cos) = pose.rotate.to_radians().sin_cos();
@@ -786,6 +907,25 @@ fn paint_print(window: &mut Window, cx: &mut App, print: &PhotoPrint, i: usize, 
         ..color
     };
     let (hw, hh) = (PRINT_W / 2., PRINT_H / 2.);
+    // The band from `from` to `to` px outside the button's `rounded-[4px]` box, turned with it.
+    let band = |from: f32, to: f32| {
+        let edge = |d: f32| {
+            map_all(rounded_rect(
+                -hw - d,
+                -hh - d,
+                PRINT_W + 2. * d,
+                PRINT_H + 2. * d,
+                [4. + d; 4],
+            ))
+        };
+        (edge(to), edge(from))
+    };
+    // `focus-visible:ring-2 ring-offset-2`: the offset's white, under the print. Its #e8742f ring lies where the
+    // page's outline is drawn over it.
+    if ring.is_some() {
+        let (outer, inner) = band(0., 2.);
+        fill_outside(window, &outer, &inner, alpha(hex(0xffffff)));
+    }
 
     // `0 1px 2px rgba(60,40,20,0.28), 0 8px 16px -6px rgba(60,40,20,0.3)`, turned with the print.
     for (offset, blur, spread, color) in [(1., 2., 0., hexa(0x3c2814, 0.28)), (8., 16., -6., hexa(0x3c2814, 0.3))] {
@@ -852,6 +992,12 @@ fn paint_print(window: &mut Window, cx: &mut App, print: &PhotoPrint, i: usize, 
         },
         title_center,
     );
+
+    // The page's `:focus-visible` outline, 2px wide and 2px out, over the print.
+    if let Some(color) = ring {
+        let (outer, inner) = band(2., 4.);
+        fill_outside(window, &outer, &inner, alpha(color));
+    }
 }
 
 /// Paints one of the drawings (`viewBox="0 0 106 104"`); `map` takes its coordinates to the window, `clip` is the

@@ -21,10 +21,11 @@ use gpui::{
     ParentElement, Radians, RenderOnce, SharedString, Styled, Window, div, point, prelude::*, px, relative,
 };
 
-use crate::card_canvas::{TextSize, flag, hex, hexa, indexed_key, key, measure};
+use crate::card_canvas::{flag, hex, hexa, indexed_key, key, measure};
+use crate::focus::{focus_visible, is_focus_visible};
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Spring, Tween};
-use crate::tailwind::{EMERALD_400, EMERALD_500, EMERALD_600, ROSE_500};
+use crate::tailwind::{EMERALD_400, EMERALD_500, EMERALD_600, ROSE_500, TailwindText};
 use crate::theme::{ActiveTheme, Theme};
 
 /// What an agent's step does (`ActivityType`). EasyUI keeps it without drawing it, and so does this.
@@ -436,8 +437,6 @@ impl AIAgentActivity {
 
 /// `SPRING_PHYSICS`
 const SPRING: Spring = Spring::new(300., 32., 0.6);
-/// Tailwind's `transition-colors`.
-const COLORS: Tween = Tween::new(0.15, Easing::CubicBezier(0.4, 0., 0.2, 1.));
 
 type Expanded = gpui::Entity<HashSet<SharedString>>;
 
@@ -549,14 +548,31 @@ fn render_header(
         div().child(format!("{completed} of {} completed", activity.activities.len()))
     };
 
+    // `<button>`s: tab stops with the page's `:focus-visible` outline.
     let control = |name: &'static str, label: &'static str, window: &mut Window, cx: &mut App| {
         let (hovered, hover) = flag(window, cx, key(id, name));
-        let light = motion::animate(window, cx, key(id, label), if hovered { 1. } else { 0. }, COLORS);
+        let light = motion::animate(
+            window,
+            cx,
+            key(id, label),
+            if hovered { 1. } else { 0. },
+            Tween::TAILWIND,
+        );
+        let focus = window
+            .use_keyed_state(indexed_key(id, name, 0), cx, |_, cx| cx.focus_handle().tab_stop(true))
+            .read(cx)
+            .clone();
+        let ring = is_focus_visible(&focus, window, cx);
         div()
             .id(key(id, name))
+            .relative()
             .py_1()
             .cursor_pointer()
-            .text_color(motion::mix(theme.text_secondary, theme.text_primary, light))
+            .track_focus(&focus)
+            .when(ring, |control| {
+                control.child(focus_visible(px(0.), theme.indicator_active))
+            })
+            .text_color(motion::mix_css(theme.text_secondary, theme.text_primary, light))
             .on_hover(move |hovered, _, cx| hover.set(*hovered, cx))
             .child(label)
     };
@@ -634,12 +650,7 @@ fn pulse_dot(id: ElementId) -> impl IntoElement {
 
 /// `@keyframes pulse { 50% { opacity: .5 } }` with `cubic-bezier(0.4, 0, 0.6, 1)` in each half.
 fn pulse(t: f32) -> f32 {
-    let ease = Easing::CubicBezier(0.4, 0., 0.6, 1.);
-    if t < 0.5 {
-        1. - 0.5 * ease.apply(t / 0.5)
-    } else {
-        0.5 + 0.5 * ease.apply((t - 0.5) / 0.5)
-    }
+    motion::keyframes(&[1., 0.5, 1.], t, Easing::CubicBezier(0.4, 0., 0.6, 1.))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -658,7 +669,13 @@ fn render_item(
     let has_details = activity.has_details();
     let (hovered, hover) = flag(window, cx, item_key("hover"));
     let row_hover = hovered && has_details;
-    let light = motion::animate(window, cx, item_key("light"), if row_hover { 1. } else { 0. }, COLORS);
+    let light = motion::animate(
+        window,
+        cx,
+        item_key("light"),
+        if row_hover { 1. } else { 0. },
+        Tween::TAILWIND,
+    );
     let chevron_turn = motion::animate(
         window,
         cx,
@@ -666,16 +683,18 @@ fn render_item(
         if is_expanded { 180. } else { 0. },
         SPRING,
     );
+    // `role="button"` with `tabIndex={0}` when it has details: a tab stop with the page's `:focus-visible` outline.
     let focus = window
-        .use_keyed_state(item_key("focus"), cx, |_, cx| cx.focus_handle())
+        .use_keyed_state(item_key("focus"), cx, |_, cx| cx.focus_handle().tab_stop(true))
         .read(cx)
         .clone();
+    let ring = has_details && is_focus_visible(&focus, window, cx);
 
     let running = activity.status == ActivityStatus::Running;
     let title_color = if running {
         theme.text_primary
     } else {
-        motion::mix(theme.text_primary.opacity(0.9), theme.text_primary, light)
+        motion::mix_css(theme.text_primary.opacity(0.9), theme.text_primary, light)
     };
 
     let mut meta = div()
@@ -692,7 +711,7 @@ fn render_item(
         meta = meta.child(
             Icon::new(IconName::ChevronDown)
                 .size(px(14.))
-                .color(motion::mix(
+                .color(motion::mix_css(
                     theme.text_secondary.opacity(0.6),
                     theme.text_primary,
                     light,
@@ -703,6 +722,7 @@ fn render_item(
 
     let mut row = div()
         .id(item_key("row"))
+        .relative()
         .child(
             div()
                 .flex()
@@ -753,13 +773,20 @@ fn render_item(
         row = row
             .cursor_pointer()
             .track_focus(&focus)
-            .on_click(move |_, _, cx| toggle(cx))
+            // Enter and Space act on key down, as EasyUI's `onKeyDown` does, so the click GPUI sends on their key up
+            // is left alone.
+            .on_click(move |event, _, cx| {
+                if !event.is_keyboard() {
+                    toggle(cx)
+                }
+            })
             .on_key_down(move |event: &KeyDownEvent, _, cx| {
-                if matches!(event.keystroke.key.as_str(), "enter" | "space") {
+                if matches!(event.keystroke.key.as_str(), "enter" | "space") && !event.keystroke.modifiers.modified() {
                     on_key(cx);
                     cx.stop_propagation();
                 }
-            });
+            })
+            .when(ring, |row| row.child(focus_visible(px(0.), theme.indicator_active)));
     }
 
     let mut body = div().flex_1().min_w_0().pb_5().child(row);

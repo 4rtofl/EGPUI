@@ -24,11 +24,11 @@ use gpui::{
 };
 
 use crate::card_canvas::{
-    Align, Camera, Face, P2, Scene3, Text, Transform3, clip_convex, ellipse, gradient_strips, hex, hexa, indexed_key,
-    key, measure, mix_srgb, repeating_bands, rounded_rect, text_width, truncate,
+    Align, Camera, Face, P2, Scene3, Text, Transform3, clip_convex, ellipse, fill_outside, gradient_strips, hex, hexa,
+    indexed_key, key, measure, repeating_bands, rounded_rect, text_width, truncate,
 };
-use crate::motion::Spring;
-use crate::motion::{self, Easing, Transition, Tween};
+use crate::focus::{focus_from_key, focus_visible, is_focus_visible, outline};
+use crate::motion::{self, Easing, Spring, Transition, Tween};
 use crate::tailwind::{
     AMBER_400, NEUTRAL_50, NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500, NEUTRAL_600, NEUTRAL_700,
     NEUTRAL_800, NEUTRAL_900,
@@ -372,6 +372,7 @@ struct ShelfState {
     hover: Option<usize>,
     hover_ticket: u64,
     focus_index: usize,
+    /// Whether the mouse gave a slot the focus: it does not match `:focus-visible`. Cleared when the shelf loses it.
     by_mouse: bool,
     prev_open: Option<SharedString>,
     /// The details panels shown and still leaving, newest last, and whether each was there from the first frame.
@@ -403,6 +404,8 @@ struct BookDraw {
     title_page: f32,
     alpha: f32,
     on_top: bool,
+    /// The slot's `focus-visible:ring-2` and the page's outline over it, when a key moved the focus to it.
+    ring: Option<(Hsla, Hsla)>,
 }
 
 impl RenderOnce for Bookshelf {
@@ -447,14 +450,28 @@ impl RenderOnce for Bookshelf {
                 s.centered_for,
             )
         };
-        let kbd_focus = focused.filter(|_| !by_mouse);
+        // `onFocus`: `kbdFocus` is the slot focused by a key, which `:focus-visible` matches.
+        let kbd_focus = focused.filter(|i| !by_mouse && is_focus_visible(&handles[*i], window, cx));
         if let Some(focused) = focused {
             state.update(cx, |s, _| s.focus_index = focused);
+        } else if by_mouse {
+            state.update(cx, |s, _| s.by_mouse = false);
         }
+        // The roving `tabIndex`: only the last focused slot is a tab stop.
         let focus_index = state.read(cx).focus_index.min(count.saturating_sub(1));
-        for (i, handle) in handles.iter().enumerate() {
-            let _ = handle.clone().tab_stop(i == focus_index);
-        }
+        let handles: Vec<FocusHandle> = handles
+            .into_iter()
+            .enumerate()
+            .map(|(i, handle)| handle.tab_stop(i == focus_index))
+            .collect();
+        let (ring_color, indicator) = (
+            if dark {
+                hexa(0xffffff, 0.4)
+            } else {
+                hexa(NEUTRAL_400, 0.7)
+            },
+            cx.theme().indicator_active,
+        );
         let any_open = open.is_some();
         if any_open && prev_open != open {
             state.update(cx, |s, _| s.prev_open = open.clone());
@@ -595,7 +612,7 @@ impl RenderOnce for Bookshelf {
                 cx,
                 indexed_key(&id, "title-page", i),
                 if is_open { 1. } else { 0. },
-                Transition::from(Tween::new(0.5, Easing::EASE_IN_OUT)).delay(if is_open { 0.75 } else { 0. }),
+                Transition::from(Tween::ease_in_out(0.5)).delay(if is_open { 0.75 } else { 0. }),
             );
             draws.push(BookDraw {
                 book: book.clone(),
@@ -607,6 +624,7 @@ impl RenderOnce for Bookshelf {
                 title_page,
                 alpha: slot_o,
                 on_top: is_open || peek,
+                ring: (kbd_focus == Some(i)).then_some((ring_color, indicator)),
             });
 
             // The shadow on the shelf.
@@ -676,12 +694,11 @@ impl RenderOnce for Bookshelf {
             .left_0()
             .size_full();
 
-            let ring = kbd_focus == Some(i);
             let (hover_state, down_state, handle) = (state.clone(), state.clone(), handles[i].clone());
             let click_open = set_open.clone();
             let key_open = set_open.clone();
             let (key_state, key_handles) = (state.clone(), handles.clone());
-            let mut slot = div()
+            let slot = div()
                 .id(indexed_key(&id, "book", i))
                 .track_focus(&handles[i])
                 .relative()
@@ -721,14 +738,19 @@ impl RenderOnce for Bookshelf {
                     down_state.update(cx, |s, _| s.by_mouse = true);
                     window.focus(&handle);
                 })
-                .on_click(move |_, window, cx| click_open(if is_open { None } else { Some(i) }, window, cx))
+                // Enter and Space act on key down (`onKey`), so the click GPUI sends on their key up is left alone.
+                .on_click(move |event, window, cx| {
+                    if !event.is_keyboard() {
+                        click_open(if is_open { None } else { Some(i) }, window, cx)
+                    }
+                })
                 .on_key_down(move |event: &KeyDownEvent, window, cx| {
                     let next = match event.keystroke.key.as_str() {
                         "right" => Some((i + 1).min(count - 1)),
                         "left" => Some(i.saturating_sub(1)),
                         "home" => Some(0),
                         "end" => Some(count - 1),
-                        "enter" | "space" => {
+                        "enter" | "space" if !event.keystroke.modifiers.modified() => {
                             key_open(if is_open { None } else { Some(i) }, window, cx);
                             cx.stop_propagation();
                             None
@@ -740,22 +762,10 @@ impl RenderOnce for Bookshelf {
                             s.by_mouse = false;
                             s.focus_index = next;
                         });
-                        window.focus(&key_handles[next]);
+                        focus_from_key(&key_handles[next], window, cx);
                         cx.stop_propagation();
                     }
                 });
-            if ring {
-                slot = slot.shadow(vec![BoxShadow {
-                    color: if dark {
-                        hexa(0xffffff, 0.4)
-                    } else {
-                        hexa(NEUTRAL_400, 0.7)
-                    },
-                    offset: point(px(0.), px(0.)),
-                    blur_radius: px(0.),
-                    spread_radius: px(2.),
-                }]);
-            }
             slots.push(slot);
         }
 
@@ -771,7 +781,20 @@ impl RenderOnce for Bookshelf {
                 for on_top in [false, true] {
                     for draw in draws.iter().filter(|d| d.on_top == on_top) {
                         let Some(slot) = *draw.bounds.read(cx) else { continue };
+                        // The ring goes under the book and the outline over it, as CSS paints them.
+                        let band = |from: f32, to: f32, color: Hsla, window: &mut Window| {
+                            let (x, y) = (f32::from(slot.origin.x), f32::from(slot.origin.y));
+                            let (w, h) = (f32::from(slot.size.width), f32::from(slot.size.height));
+                            let edge = |d: f32| rounded_rect(x - d, y - d, w + 2. * d, h + 2. * d, [4. + d; 4]);
+                            fill_outside(window, &edge(to), &edge(from), color.opacity(draw.alpha));
+                        };
+                        if let Some((ring, _)) = draw.ring {
+                            band(0., 2., ring, window);
+                        }
                         paint_book(window, cx, slot, &paint_geo, draw, &fonts);
+                        if let Some((_, outline)) = draw.ring {
+                            band(2., 4., outline, window);
+                        }
                     }
                 }
             },
@@ -912,7 +935,7 @@ impl Bookshelf {
             let transition = if is_current {
                 Tween::new(0.3, EASE_OUT)
             } else {
-                Tween::new(0.15, Easing::EASE_IN_OUT)
+                Tween::ease_in_out(0.15)
             };
             let progress = motion::animate_from(
                 window,
@@ -931,7 +954,28 @@ impl Bookshelf {
             } else {
                 -6. * (1. - progress)
             };
-            let content = self.panel(&panel, books, close.clone(), dark, sans);
+            // The `<button>`s under an open book, each a tab stop.
+            let pill_focus = ["read", "close"].map(|name| {
+                let focus = window
+                    .use_keyed_state(
+                        ElementId::Name(format!("{id}-panel-{panel}-{name}").into()),
+                        cx,
+                        |_, cx| cx.focus_handle().tab_stop(true),
+                    )
+                    .read(cx)
+                    .clone();
+                let ring = is_focus_visible(&focus, window, cx);
+                (focus, ring)
+            });
+            let rings = (
+                if dark {
+                    hexa(0xffffff, 0.4)
+                } else {
+                    hexa(NEUTRAL_400, 0.7)
+                },
+                cx.theme().indicator_active,
+            );
+            let content = self.panel(&panel, books, close.clone(), dark, sans, &pill_focus, rings);
             let wrapper = div()
                 .relative()
                 .top(px(shift))
@@ -964,14 +1008,24 @@ impl Bookshelf {
     }
 
     /// One panel of the details, by its key.
-    fn panel(&self, panel: &str, books: &[BookItem], close: CloseBook, dark: bool, sans: &SharedString) -> AnyElement {
+    #[allow(clippy::too_many_arguments)]
+    fn panel(
+        &self,
+        panel: &str,
+        books: &[BookItem],
+        close: CloseBook,
+        dark: bool,
+        sans: &SharedString,
+        focus: &[(FocusHandle, bool); 2],
+        rings: (Hsla, Hsla),
+    ) -> AnyElement {
         let find = |prefix: &str| {
             panel
                 .strip_prefix(prefix)
                 .and_then(|id| books.iter().find(|b| b.id.as_ref() == id))
         };
         if let Some(book) = find("open-") {
-            return self.open_details(book, close, dark, sans);
+            return self.open_details(book, close, dark, sans, focus, rings);
         }
         let Some(book) = find("peek-") else {
             return div().into_any_element();
@@ -997,7 +1051,15 @@ impl Bookshelf {
             .into_any_element()
     }
 
-    fn open_details(&self, book: &BookItem, close: CloseBook, dark: bool, sans: &SharedString) -> AnyElement {
+    fn open_details(
+        &self,
+        book: &BookItem,
+        close: CloseBook,
+        dark: bool,
+        sans: &SharedString,
+        focus: &[(FocusHandle, bool); 2],
+        (ring_color, indicator): (Hsla, Hsla),
+    ) -> AnyElement {
         let byline = match &book.year {
             Some(year) => format!("{} · {year}", book.author),
             None => book.author.to_string(),
@@ -1092,9 +1154,11 @@ impl Bookshelf {
                 .gap(px(10.))
                 .child(actions(book, close)),
             None => {
-                let pill = |name: &'static str, background: Hsla, color: Hsla| {
+                let pill = |name: &'static str, background: Hsla, color: Hsla, (focus, ring): &(FocusHandle, bool)| {
                     div()
                         .id(name)
+                        .track_focus(focus)
+                        .relative()
                         .flex()
                         .items_center()
                         .h_11()
@@ -1109,6 +1173,12 @@ impl Bookshelf {
                         .cursor_pointer()
                         .active(|s| s.text_size(px(13.5 * 0.97)))
                         .child(name)
+                        // `focusRing`'s `focus-visible:ring-2`, and the page's outline, which `outline-none` does not
+                        // take away.
+                        .when(*ring, |pill| {
+                            pill.child(outline(px(22.), 2., 0., ring_color))
+                                .child(focus_visible(px(22.), indicator))
+                        })
                 };
                 let (read_bg, read_text) = if dark {
                     (hex(0xffffff), hex(NEUTRAL_900))
@@ -1127,12 +1197,17 @@ impl Bookshelf {
                     .flex_wrap()
                     .items_center()
                     .gap(px(10.))
-                    .child(pill("Read", read_bg, read_text).on_click(move |_, window, cx| {
-                        if let Some(read) = &read {
-                            read(&book, window, cx);
-                        }
-                    }))
-                    .child(pill("Close", close_bg, close_text).on_click(move |_, window, cx| close.close(window, cx)))
+                    .child(
+                        pill("Read", read_bg, read_text, &focus[0]).on_click(move |_, window, cx| {
+                            if let Some(read) = &read {
+                                read(&book, window, cx);
+                            }
+                        }),
+                    )
+                    .child(
+                        pill("Close", close_bg, close_text, &focus[1])
+                            .on_click(move |_, window, cx| close.close(window, cx)),
+                    )
             }
         };
         panel.child(buttons).into_any_element()
@@ -1187,7 +1262,7 @@ fn paint_book(window: &mut Window, cx: &mut App, slot: Bounds<Pixels>, geo: &Geo
         _ => fonts.sans.clone(),
     };
     let (white, black) = (hex(0xffffff), hex(0x000000));
-    let mix = |a: Hsla, b: Hsla, pct: f32| mix_srgb(a, b, pct / 100.);
+    let mix = |a: Hsla, b: Hsla, pct: f32| motion::mix_css(a, b, pct / 100.);
     let centered = |transform: Transform3, fw: f32, fh: f32| transform.translate(-fw / 2., -fh / 2., 0.);
     let mut scene = Scene3::new(camera);
 
@@ -1520,9 +1595,9 @@ fn paint_book(window: &mut Window, cx: &mut App, slot: Bounds<Pixels>, geo: &Geo
     if let Some(group) = scene.group(&inside, false) {
         let paper = hex(0xf4eedf);
         let outline = rounded_rect(0., 0., w, h, inside.radii);
-        scene.decal_local(group, &inside, &outline, fade(mix_srgb(paper, book.color, 0.09)));
+        scene.decal_local(group, &inside, &outline, fade(motion::mix_css(paper, book.color, 0.09)));
         for band in repeating_bands(w, h, inside.radii, 135., 0., 3.) {
-            scene.decal_local(group, &inside, &band, fade(mix_srgb(paper, book.color, 0.16)));
+            scene.decal_local(group, &inside, &band, fade(motion::mix_css(paper, book.color, 0.16)));
         }
         // `inset -10px 0 14px -10px rgba(0,0,0,0.25)` along the right edge.
         for n in 0..5 {

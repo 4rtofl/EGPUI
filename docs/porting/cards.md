@@ -2,6 +2,8 @@
 
 群 cards の 12 部品を、ブランチ `feat/cards` で作りました。部品ごとに 1 つの commit です。push と PR はしていません。
 
+そのあと `feat/easyui-all` に進め、12 部品の Tab で止まる要素・フォーカスの枠・キーの操作を EasyUI に合わせました。共通の部分に入った `motion`（`Spring::from_duration` など）と `TailwindText` を使い、群の中の同じ写し（`TextSize`・`mix_srgb`・Tailwind の曲線や framer-motion の既定の spring の定数）は消しました。
+
 ## 確かめたこと
 
 - `cargo fmt --all`・`cargo clippy --all-targets --locked --features gpui/runtime_shaders -- -D warnings`・`cargo test --locked --features gpui/runtime_shaders`・`cargo build --example gallery --features gpui/runtime_shaders` が通ります（単体の test 24 件、doc の test 17 件）。
@@ -9,11 +11,12 @@
 
 ## 統合する側に直してほしいところ
 
-共通の部分は直さずに、群の中で代わりを作りました。
+共通の部分は直さずに、群の中で代わりを作りました。前に書いた `spring_for` と `TextSize` は、統合する側が `Spring::from_duration` と `TailwindText` にしたので、群の中から消しました。
 
-1. `motion` に、framer-motion の `{ type: "spring", duration, bounce }` から spring を作る関数がありません。群の中で `src/card_canvas.rs` の `spring_for` を作りました（framer-motion の `findSpring` と同じ計算です）。`motion` に移せば、ほかの群も使えます。
-2. GPUI の `text_xs()`・`text_sm()` などは文字の大きさだけを決め、Tailwind の行の高さを付けません。群の中で `src/card_canvas.rs` の `TextSize`（`tw_text_xs()`・`tw_text_sm()`）を作りました。`tailwind` の近くに置くとよいです。
-3. `src/card_canvas.rs`（3D の面を写して前後を決めて描く `Scene3`、放射状のグラデーション、グラデーションの帯、canvas に文字を描く関数）は、群の中だけで使っています（`pub` でない `mod card_canvas;`）。ほかの群も要るなら、共通の場所へ移してください。
+1. `focus::is_focus_visible` は、Tab や `focus_from_key` が最後にフォーカスを移した handle を覚えたままで、mouse でフォーカスが移っても消えません。Tab で X に移り、ほかを click し、もう一度 X を click すると、X に枠が出ます（Button も同じです）。browser では click で移ったフォーカスに `:focus-visible` は当たりません。root の `on_mouse_down` で覚えた handle を消すか、`focus::focus_from_mouse` のような関数があると直ります。群の中では、1 つの handle で日の並び全体を受ける Calendar と、本ごとの handle を持つ Bookshelf が、click されたことを自分で覚えて枠を消しています。Date Picker は、日を選んで閉じたとき、そのときのフォーカスが `is_focus_visible` かで trigger の枠を決めるので、Tab で日の並びに入ってから mouse で日を選ぶと trigger に枠が出ます。
+2. GPUI は、フォーカスのある要素の `on_click` を Enter と Space の key up で呼びます。browser のリンク（`<a href>`）は Enter だけで開くので、群の中では、Space の click（`ClickEvent::Keyboard` の `KeyboardButton::Space`）を除いて開いています（Profile Card・Stacked Cards・Story Cards）。ほかの群にもリンクがあれば、`focus` に「リンクとして click を受けるか」を返す関数があると、同じ形で書けます。
+3. GPUI の Tab は、フォーカスのある要素が描かれなくなると、window の最初の tab stop へ進みます。browser は消えた要素の位置の次へ進みます。群の中では、macOS Folder Cards が、消えた側の handle を大きさの無い要素に持たせて、browser と同じ所へ進むようにしています。
+4. `src/card_canvas.rs`（3D の面を写して前後を決めて描く `Scene3`、放射状のグラデーション、グラデーションの帯、canvas に文字を描く関数）は、群の中だけで使っています（`pub` でない `mod card_canvas;`）。ほかの群も要るなら、共通の場所へ移してください。
 
 ## 自分で決めたこと
 
@@ -21,6 +24,11 @@
 - web の画像は読み込めないので（gallery の GPUI のアプリに HTTP の client が無い）、Stacked Cards と Story Cards では暗い 2 色のグラデーションを代わりに出します。Photo Box と Bookshelf では、画像を回せないので、画像を受け取る props を作らず、EasyUI が描く絵と表紙だけにしました。
 - 日付の書き方は en-US だけです。今日の日付は、Unix（macOS・Linux）では `localtime_r` で取った地域の日付、ほかでは UTC の日付です。
 - Package Box の伝票の題は、ink の色にしました。easyui.site では、サイトの `h3` の色（ほぼ白）が当たって、白い紙の上で見えません。`AGENTS.md` の `bg-surface` の扱いと同じく、部品の意図に合わせました。
+- フォーカスの枠は、`outline-none` の要素にも全体の outline（2px の `indicator_active`、2px 外）を出しました。`index.css` の決まりが `@layer utilities` の中で Tailwind の class より後にあり、`outline-none` に勝つためです（`focus-visible:outline-none` だけが消します）。easyui.site の Photo Box で、写真と表紙に Tab で移り、そう描かれることを確かめました。写真では白い `ring-offset` の外に青い outline が重なって橙の ring は隠れ、表紙では style の `boxShadow` が ring を上書きして outline だけが出ます。
+- 枠を描く要素が canvas の絵のとき（Bookshelf の本、Photo Box の写真）は、ring を絵の下に、outline を絵の上に、canvas で描きました。CSS が box-shadow を中身の下に、outline を上に描くのと同じ順です。
+- Photo Box の写真・表紙・拡大の層のフォーカスは、大きさの無い要素に持たせ、mouse は今までどおり絵の当たり判定で受けました。写真は回っていて、GPUI の要素は回せないためです。
+- Photo Box の拡大の層で Enter・Space・Escape を押して写真を戻すとき、写真にフォーカスを戻すのを、そのキーの key up まで待ちます。GPUI は key up で click を送るので、key down ですぐ戻すと、写真がもう一度開くためです。EasyUI は次の frame（`requestAnimationFrame`）で戻します。
+- framer-motion の `whileTap` は、フォーカスのある要素で Enter にも従うので、Profile Card の Follow と Story Cards の矢印ボタンは、Enter を押している間も縮めます。
 
 ## 部品ごとの型と EasyUI との違い
 
@@ -54,7 +62,8 @@
 - 日付は JavaScript の `Date` でなく、`CalendarDate`（年・月・日）です。今日の日付は上の「自分で決めたこと」のとおりです。
 - `locale` はありません。月と曜日の名前は英語（en-US）で、gallery のページと同じです。
 - 選んだ日の `layoutId` の pill は、同じ月の日の間を動きます。月をまたいだ選択には付いていきません。
-- `focus-visible` はキーボードで動かしたときだけです。矢印・Home・End・Page Up・Page Down のあと、フォーカスのある日に輪を出し、click のあとは出しません。Enter と Space で、フォーカスのある日を選びます。
+- 日の並びは、EasyUI の roving `tabIndex` と同じく 1 つの tab stop です。ただしフォーカスは日ごとの要素でなく並び全体の 1 つの handle が持ち、キーで日を動かす間もそこに残ります。枠は、フォーカスのある日に描きます。
+- Enter と Space は、どちらも key down で日を選びます（browser の `<button>` では、Space は key up で選びます）。
 - `tabular-nums` には従いません。
 
 ### Date Picker（`date-picker`）
@@ -63,7 +72,6 @@
 
 - popover は、`scale`（出るとき 0.96 から 1、消えるとき 0.97 へ）無しで、不透明度だけを変えて出入りします。GPUI は Calendar の要素をまとめて拡大縮小できません。popover は、`z-50` と同じく window のほかのものより上に描きます。
 - 日付は locale によらず en-US の書き方（`Dec 13, 2026`）で出します。
-- trigger の `focus-visible` の輪は描きません。
 - `className` は部品の `Styled` のメソッドです。部品の root に、部品の style のあとで効きます。
 
 ### macOS Folder Cards（`mac-os-folder-cards`）
@@ -73,7 +81,6 @@
 - フォルダー（本体・タブ・ポケットからのぞく 3 枚のカード・前の蓋）は canvas の絵です。カードは `rotate` で回し、`scale` で大きさを変えます。文字は回せないので、回った位置に水平に描きます。蓋の `rotateX` は、本体の `perspective` 700px で写します。フォルダーの `scale`（hover・`whileTap`・出入り）は、絵をその中心から拡大縮小します。
 - のぞくカードの小さな影（`shadow-sm`・`shadow-md`）は、回さずに描きます。
 - 開いた grid は、EasyUI と同じく不透明度と位置を変えて出入りし、`scale`（0.98 から）はありません。
-- `focus-ring` は描きません。click でキーボードのフォーカスを取り、Enter か Space で開きます。
 
 ### Package Box（`package-box`）
 
@@ -85,7 +92,7 @@
 - `ui-serif` は Georgia です（macOS の New York は名前で指定できません）。題の色は上の「自分で決めたこと」のとおりです。
 - 判子の `mix-blend-mode: multiply` は、判子の色に紙の色を掛けた色にしました。
 - `PackageBox::child` は、`children` と同じく伝票の代わりになります。ただし、紙が正面を向くときに、紙が描かれた大きさの箱に、縮めずに出します。紙が回っている間は白紙です。`label` と `symbols` は隠せるだけで、ほかのものに替えられません。`className`・`paperClassName`・`prefers-reduced-motion` はありません。
-- 下のボタンは hover で色がすぐ変わります（150ms の transition はありません）。`active:scale-[0.97]` は、文字を 0.97 倍にします。
+- 下のボタンの `active:scale-[0.97]` は、文字を 0.97 倍にします。
 
 ### Photo Box（`photo-box`）
 
@@ -96,7 +103,8 @@
 - 開いた写真の後ろの `filter: blur(2px)` と、表紙の `backdrop-filter` は描きません。表紙のすりガラスの帯は、ぼかさずに、グラデーションとマスクの形で描きます。
 - `inset` の影は、上の縁の 1px の明るい線です。留め具の内側の影は描きません。
 - `"Hiragino Sans","Noto Sans JP",…` の文字は Hiragino Sans です。`tracking` は描きません。
-- 操作はマウスで行います。カーソルは、写真の上と開いた写真の上で指の形です（`zoom-in`・`zoom-out` の代わり）。フォーカスのある箱で Enter か Space を押すと開いたままになり、Escape で写真を戻すか、開いたままをやめます。EasyUI でキーボードとタッチに当てている動きです。
+- カーソルは、写真の上と開いた写真の上で指の形です（`zoom-in`・`zoom-out` の代わり）。
+- タッチは扱いません。GPUI にタッチの event がありません。
 
 ### Profile Card（`profile-card`）
 
@@ -140,6 +148,5 @@
 - 下見の画像の `group-hover:scale-105` は描きません。カードの `whileHover` の `scale` は、描いた箱を中心から大きくし、文字の大きさは変えません。
 - リンクの `backdrop-blur-md` は描きません。GPUI に backdrop の filter がありません。
 - 矢印キーは、EasyUI の `window` の listener と同じく、window のどこからでも物語を動かします。ただし、キーを受けて止めた要素（文字入力や Calendar）があれば動かしません。
-- タッチのスワイプは扱いません。GPUI にタッチの event がありません。カードの Tab と Enter も扱いません。
+- タッチのスワイプは扱いません。GPUI にタッチの event がありません。
 - `useReducedMotion` と `tracking-tight` には従いません。
-- click した矢印ボタンのフォーカスの輪は、マウスのもの（`focus:ring-zinc-400`）です。キーボードのもの（`focus-visible`）は描きません。

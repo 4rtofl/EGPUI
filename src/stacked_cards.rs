@@ -15,15 +15,16 @@
 //!   viewport's.
 
 use gpui::{
-    AnyElement, App, Bounds, BoxShadow, ElementId, Entity, FontWeight, GlobalElementId, Hsla, ImageSource,
-    InspectorElementId, IntoElement, LayoutId, MouseButton, ObjectFit, ParentElement, Pixels, Refineable, RenderOnce,
-    SharedString, Style, Styled, StyledImage, Window, canvas, div, img, linear_color_stop, linear_gradient, point,
-    prelude::*, px, relative,
+    AnyElement, App, Bounds, BoxShadow, ClickEvent, ElementId, Entity, FontWeight, GlobalElementId, Hsla, ImageSource,
+    InspectorElementId, IntoElement, KeyboardButton, LayoutId, MouseButton, ObjectFit, ParentElement, Pixels,
+    Refineable, RenderOnce, SharedString, Style, Styled, StyledImage, Window, canvas, div, img, linear_color_stop,
+    linear_gradient, point, prelude::*, px, relative,
 };
 
-use crate::card_canvas::{P2, TextSize, flag, hex, hexa, key, place, stroke_round};
-use crate::motion::{self, Easing, Tween};
-use crate::tailwind::{ZINC_200, ZINC_300, ZINC_400, ZINC_600, ZINC_800, ZINC_900, ZINC_950};
+use crate::card_canvas::{P2, flag, hex, hexa, key, place, stroke_round};
+use crate::focus::{is_focus_visible, outline};
+use crate::motion::{self, Tween};
+use crate::tailwind::{TailwindText, ZINC_200, ZINC_300, ZINC_400, ZINC_600, ZINC_800, ZINC_900, ZINC_950};
 use crate::theme::ActiveTheme;
 
 /// One card in [`StackedCards`] (`StackedCard`).
@@ -189,8 +190,6 @@ impl Screen {
     }
 }
 
-/// Tailwind's `transition-all duration-200`.
-const BUTTON: Tween = Tween::new(0.2, Easing::CubicBezier(0.4, 0., 0.2, 1.));
 /// The sticky offset of the first card (`4.5rem`); each next one is 16px lower.
 const STICKY_TOP: f32 = 72.;
 
@@ -438,14 +437,14 @@ impl CardLook<'_> {
             cx,
             key(&link_key, "light"),
             if hovered { 1. } else { 0. },
-            BUTTON,
+            Tween::tailwind(0.2),
         );
         let press_scale = motion::animate(
             window,
             cx,
             key(&link_key, "scale"),
             if pressed { 0.98 } else { 1. },
-            BUTTON,
+            Tween::tailwind(0.2),
         );
         let (ground, lit, color) = if even || self.dark {
             (hex(0xffffff), hex(ZINC_200), hex(ZINC_950))
@@ -460,15 +459,24 @@ impl CardLook<'_> {
         };
         let href = href.clone();
         let release = press.clone();
+        // An `<a href>`: a tab stop with the page's `:focus-visible` outline, scaled with the card.
+        let focus = window
+            .use_keyed_state(key(&link_key, "focus"), cx, |_, cx| cx.focus_handle().tab_stop(true))
+            .read(cx)
+            .clone();
+        let ring = is_focus_visible(&focus, window, cx);
+        let indicator = cx.theme().indicator_active;
         div()
             .id(link_key)
+            .track_focus(&focus)
+            .relative()
             .flex()
             .items_center()
             .gap(px(8. * s))
             .rounded(px(19.6 * s))
             .px(px(20. * s))
             .py(px(10. * s))
-            .bg(motion::mix(ground, lit, light))
+            .bg(motion::mix_css(ground, lit, light))
             .text_color(color)
             .font_weight(FontWeight::SEMIBOLD)
             .text_size(px(size * s))
@@ -477,9 +485,17 @@ impl CardLook<'_> {
             .on_hover(move |hovered, _, cx| hover.set(*hovered, cx))
             .on_mouse_down(MouseButton::Left, move |_, _, cx| press.set(true, cx))
             .on_mouse_up(MouseButton::Left, move |_, _, cx| release.set(false, cx))
-            .on_click(move |_, _, cx| cx.open_url(&href))
+            // A link follows Enter, and not Space.
+            .on_click(move |event, _, cx| {
+                if !matches!(event, ClickEvent::Keyboard(click) if click.button == KeyboardButton::Space) {
+                    cx.open_url(&href)
+                }
+            })
             .child(label.clone())
             .child(arrow(15. * s, color))
+            .when(ring, |link| {
+                link.child(outline(px(19.6 * s), 2. * s, 2. * s, indicator))
+            })
     }
 }
 

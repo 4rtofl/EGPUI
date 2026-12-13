@@ -14,7 +14,7 @@ use gpui::{
 };
 
 use crate::card_canvas::{self, Camera, Face, Radial, Scene3, Transform3, key, measure};
-use crate::motion::{self, Easing, Spring, Tween};
+use crate::motion::{self, Spring, Tween};
 use crate::theme::ActiveTheme;
 
 /// A card that tilts toward the pointer, lights up under it, and shows more content while hovered.
@@ -109,9 +109,9 @@ impl RenderOnce for RevealCard {
             cx,
             key(&self.id, "border"),
             if state.hovered { 1. } else { 0. },
-            Tween::new(0.2, Easing::CubicBezier(0.4, 0., 0.2, 1.)),
+            Tween::tailwind(0.2),
         );
-        let reveal = Tween::new(0.2, Easing::EASE_IN_OUT);
+        let reveal = Tween::ease_in_out(0.2);
         let reveal_opacity = motion::animate_from(
             window,
             cx,
@@ -137,7 +137,7 @@ impl RenderOnce for RevealCard {
             .and_then(|fill| fill.color())
             .unwrap_or(theme.surface.into());
         let border: Hsla = self.style.border_color.take().unwrap_or(theme.border);
-        let border = motion::mix(border, theme.border_hover, border_hover);
+        let border = motion::mix_css(border, theme.border_hover, border_hover);
         let radius = f32::from(theme.rounded_xl());
 
         let mut card = div()
