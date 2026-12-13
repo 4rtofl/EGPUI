@@ -57,6 +57,7 @@ mod sheet;
 mod skeleton;
 mod smooth_accordion;
 mod split_button;
+mod spotlight_search;
 mod spring_select;
 mod stack_unfold_panel;
 mod stretch_switch;
@@ -327,6 +328,11 @@ pub const PAGES: &[Page] = &[
         name: "Split Button",
         slug: "split-button",
         build: split_button::build,
+    },
+    Page {
+        name: "Spotlight Search",
+        slug: "spotlight-search",
+        build: spotlight_search::build,
     },
     Page {
         name: "SpringSelect",
