@@ -11,6 +11,7 @@ mod airport_matrix_clock;
 mod animated_number;
 mod batch_gesture_tray;
 mod button;
+mod density_lens;
 mod dependency_trace;
 
 /// A page: EasyUI's name of the component, its slug (easyui.site/components/<slug>), and how to build it.
@@ -41,6 +42,11 @@ pub const PAGES: &[Page] = &[
         name: "Button",
         slug: "button",
         build: button::build,
+    },
+    Page {
+        name: "Density Lens",
+        slug: "density-lens",
+        build: density_lens::build,
     },
     Page {
         name: "Dependency Trace",
