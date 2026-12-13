@@ -13,6 +13,9 @@
 //! - The filled line's three-color gradient (blue, 80% blue, transparent) is two 2-color gradients one above the other.
 //! - The details' height is measured while drawing: the first frame of an open step is drawn closed.
 //! - No `aria-*` and no `title` tooltips.
+//! - The In Progress badge's glow (`shadow-[0_0_12px_…]`) also lightens the badge through its 15% white background:
+//!   GPUI draws a `BoxShadow` under the element too, where CSS draws it only outside. The status rings are lines
+//!   outside the border for the same reason.
 
 use std::rc::Rc;
 use std::time::Duration;

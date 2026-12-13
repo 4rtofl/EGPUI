@@ -18,6 +18,8 @@
 //! - `show_lang_badge` is taken but not drawn, as in EasyUI. The greeting is not announced to screen readers
 //!   (`aria-live`): GPUI has no accessibility tree.
 //! - The timings come from the time it started, not from a repeating timer.
+//! - The Skip button's `shadow-sm` also darkens it a little through its 90% background: GPUI draws a `BoxShadow` under
+//!   the element too, where CSS draws it only outside.
 
 use std::rc::Rc;
 use std::time::{Duration, Instant};

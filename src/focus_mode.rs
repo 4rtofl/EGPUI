@@ -16,6 +16,10 @@
 //! - A card's border does not lighten on hover: in EasyUI the animated `borderColor` is an inline style, which wins
 //!   over `hover:border-border-hover`.
 //! - No `title` tooltips.
+//! - The cards are not `overflow-hidden`: taffy sizes a grid row to a clipped item's padding only, so the cards would
+//!   lose their content. Nothing in a card reaches past its edge.
+//! - A dimmed card (20% opacity) shows its own shadow through it: GPUI draws a `BoxShadow` under the element too, where
+//!   CSS draws it only outside.
 
 use std::rc::Rc;
 use std::time::Duration;

@@ -12,6 +12,8 @@
 //! - The panel is drawn over the window (`deferred`), which puts its buttons at the end of GPUI's tab order: Tab on
 //!   the bell moves to them, and on from the last of them to what follows the bell, as in EasyUI's DOM. Shift+Tab
 //!   from what follows the bell moves to the bell, where a browser moves to the panel's last button.
+//! - The panel's shadow also darkens the panel a little through its 95% background: GPUI draws a `BoxShadow` under the
+//!   element too, where CSS draws it only outside.
 
 use std::rc::Rc;
 use std::time::Instant;

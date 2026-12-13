@@ -9,6 +9,8 @@
 //!
 //! - The body's height is measured while drawing: the first frame of an open card is drawn closed.
 //! - No `aria-expanded`/`aria-controls`.
+//! - An open `minimal` card, which has no background, shows its shadow inside too: GPUI draws a `BoxShadow` under the
+//!   element as well, where CSS draws it only outside.
 
 use std::rc::Rc;
 
