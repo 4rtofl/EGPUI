@@ -70,6 +70,7 @@ const DISMISS_VELOCITY: f32 = 500.;
 ///
 /// ```no_run
 /// use egpui::sheet::{Sheet, SheetBody, SheetDescription, SheetHeader, SheetSide, SheetTitle};
+/// use gpui::prelude::*;
 /// # fn view(open: bool) -> impl gpui::IntoElement {
 /// Sheet::new("profile")
 ///     .open(open)
