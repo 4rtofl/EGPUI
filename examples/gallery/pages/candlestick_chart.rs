@@ -1,0 +1,218 @@
+use egpui::chart::SegmentedControl;
+use egpui::tailwind::{
+    EMERALD_400, EMERALD_500, NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_500, NEUTRAL_600, NEUTRAL_800,
+    NEUTRAL_900, WHITE,
+};
+use egpui::theme::{ActiveTheme, shadow};
+use egpui::{CandlestickChart, CandlestickChartTheme};
+use gpui::{AnyView, App, Context, Hsla, Window, div, prelude::*, px, rgb, rgba};
+
+pub fn build(_: &mut Window, cx: &mut App) -> AnyView {
+    cx.new(|_| CandlestickPage {
+        preview: Preview::Live,
+        theme: CandlestickChartTheme::Auto,
+        width: Width::Desktop,
+        show_grid: true,
+        show_volume: true,
+    })
+    .into()
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Preview {
+    Live,
+    Loading,
+    Empty,
+    Error,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Width {
+    Desktop,
+    Mobile,
+}
+
+struct CandlestickPage {
+    preview: Preview,
+    theme: CandlestickChartTheme,
+    width: Width,
+    show_grid: bool,
+    show_volume: bool,
+}
+
+fn color(hex: u32) -> Hsla {
+    rgb(hex).into()
+}
+
+/// The demo's `ToggleChip`.
+fn toggle_chip(
+    id: &'static str,
+    label: &'static str,
+    pressed: bool,
+    cx: &mut Context<CandlestickPage>,
+    on_click: impl Fn(&mut CandlestickPage) + 'static,
+) -> impl IntoElement {
+    let dark = cx.theme().is_dark();
+    let pick = |light: u32, dark_color: u32| color(if dark { dark_color } else { light });
+    let mut chip = div()
+        .id(id)
+        .flex()
+        .h_8()
+        .items_center()
+        .gap_1p5()
+        .rounded_full()
+        .px_3()
+        .text_size(px(12.))
+        .font_weight(gpui::FontWeight::MEDIUM)
+        .child(div().size_1p5().rounded_full().bg(if pressed {
+            pick(EMERALD_400, EMERALD_500)
+        } else {
+            pick(NEUTRAL_300, NEUTRAL_600)
+        }))
+        .child(label)
+        .on_click(cx.listener(move |this, _, _, cx| {
+            on_click(this);
+            cx.notify();
+        }));
+    if pressed {
+        chip = chip
+            .bg(pick(NEUTRAL_900, WHITE))
+            .text_color(pick(WHITE, NEUTRAL_900))
+            .shadow(vec![shadow(0., 1., 2., 0., rgba(0x0000000d).into())]);
+    } else {
+        let ring: Hsla = if dark { rgba(0xffffff17) } else { rgba(0x00000012) }.into();
+        let hover_ground: Hsla = if dark { rgba(0xffffff0f) } else { rgba(0x0000000a) }.into();
+        let hover_text = pick(NEUTRAL_800, NEUTRAL_200);
+        chip = chip
+            .text_color(color(NEUTRAL_500))
+            .shadow(vec![shadow(0., 0., 0., 1., ring)])
+            .hover(move |style| style.bg(hover_ground).text_color(hover_text));
+    }
+    chip
+}
+
+impl Render for CandlestickPage {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let dark = cx.theme().is_dark();
+        let mobile = self.width == Width::Mobile;
+        let mut chart = CandlestickChart::new("candles")
+            .theme(self.theme)
+            .height(if mobile { 300. } else { 360. })
+            .show_grid(self.show_grid)
+            .show_volume(self.show_volume)
+            .loading(self.preview == Preview::Loading)
+            .on_retry({
+                let page = cx.entity().downgrade();
+                move |_, cx| {
+                    let _ = page.update(cx, |this, cx| {
+                        this.preview = Preview::Live;
+                        cx.notify();
+                    });
+                }
+            });
+        if self.preview == Preview::Error {
+            chart = chart.error("The market data feed is unavailable right now. Check the connection and try again.");
+        }
+        if self.preview == Preview::Empty {
+            chart = chart.data(Vec::new());
+        }
+        let mut frame = div().w_full();
+        if mobile {
+            frame = frame.mx_auto().max_w(px(380.));
+        }
+        div()
+            .w_full()
+            .max_w(px(896.))
+            .min_w_0()
+            .child(
+                div()
+                    .mb_3()
+                    .flex()
+                    .flex_wrap()
+                    .items_end()
+                    .justify_between()
+                    .gap_x_4()
+                    .gap_y_3()
+                    .child(
+                        div()
+                            .min_w_0()
+                            .child(
+                                div()
+                                    .text_size(px(10.))
+                                    .font_weight(gpui::FontWeight::MEDIUM)
+                                    .text_color(color(NEUTRAL_500))
+                                    .child("MARKET DATA · NASDAQ"),
+                            )
+                            .child(
+                                div()
+                                    .mt_0p5()
+                                    .text_size(px(14.))
+                                    .font_weight(gpui::FontWeight::SEMIBOLD)
+                                    .text_color(color(if dark { NEUTRAL_100 } else { NEUTRAL_900 }))
+                                    .child("Candlestick chart preview"),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .flex_wrap()
+                            .items_center()
+                            .gap_2()
+                            .child(
+                                SegmentedControl::new("candle-theme", self.theme)
+                                    .option(CandlestickChartTheme::Auto, "Auto")
+                                    .option(CandlestickChartTheme::Light, "Light")
+                                    .option(CandlestickChartTheme::Dark, "Dark")
+                                    .on_change(cx.listener(|this, theme: &CandlestickChartTheme, _, cx| {
+                                        this.theme = *theme;
+                                        cx.notify();
+                                    })),
+                            )
+                            .child(
+                                SegmentedControl::new("candle-width", self.width)
+                                    .option(Width::Desktop, "Desktop")
+                                    .option(Width::Mobile, "Mobile")
+                                    .on_change(cx.listener(|this, width: &Width, _, cx| {
+                                        this.width = *width;
+                                        cx.notify();
+                                    })),
+                            ),
+                    ),
+            )
+            .child(frame.child(chart))
+            .child(
+                div()
+                    .mt_3()
+                    .flex()
+                    .flex_wrap()
+                    .items_center()
+                    .justify_between()
+                    .gap_x_4()
+                    .gap_y_2()
+                    .child(
+                        SegmentedControl::new("candle-state", self.preview)
+                            .option(Preview::Live, "Live")
+                            .option(Preview::Loading, "Loading")
+                            .option(Preview::Empty, "Empty")
+                            .option(Preview::Error, "Error")
+                            .on_change(cx.listener(|this, preview: &Preview, _, cx| {
+                                this.preview = *preview;
+                                cx.notify();
+                            })),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .flex_wrap()
+                            .items_center()
+                            .gap_1p5()
+                            .child(toggle_chip("candle-grid", "Grid", self.show_grid, cx, |this| {
+                                this.show_grid = !this.show_grid
+                            }))
+                            .child(toggle_chip("candle-volume", "Volume", self.show_volume, cx, |this| {
+                                this.show_volume = !this.show_volume
+                            })),
+                    ),
+            )
+    }
+}

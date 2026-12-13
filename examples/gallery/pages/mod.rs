@@ -7,18 +7,22 @@
 use egpui::{ActiveTheme, Theme};
 use gpui::{AnyView, App, IntoElement, ParentElement, Styled, Window, div};
 
+mod activity_heatmap;
 mod airport_matrix_clock;
 mod alert;
 mod animated_number;
 mod animated_tabs;
 mod avatar_stack;
 mod badge;
+mod bar_chart;
 mod batch_gesture_tray;
 mod book_call_button;
 mod branching_submenu;
 mod breadcrumb;
 mod butterfly;
 mod button;
+mod candlestick_chart;
+mod chart_demo_data;
 mod circular_orbit;
 mod combobox;
 mod cursor_follower;
@@ -26,28 +30,34 @@ mod density_lens;
 mod dependency_trace;
 mod depth_corridor;
 mod directional_tooltip;
+mod donut_chart;
 mod drag_to_confirm;
 mod draw_checkbox;
 mod dynamic_island;
+mod earnings;
 mod evil_eye;
 mod expandable_data_row;
 mod expandable_search;
 mod floating_action_dock;
 mod focus_mode;
 mod form;
+mod funnel_chart;
 mod glass_navbar;
 mod glitch_text;
 mod gooey_menu;
 mod hamburger_menu;
+mod interactive_area_chart;
 mod interactive_timeline;
 mod intro_loader;
 mod ios_search_bar;
 mod liquid_ripple_button;
 mod liquid_toggle;
+mod live_line_chart;
 mod loader;
 mod lock_input;
 mod magnetic_button;
 mod meteors;
+mod metric_hud;
 mod morphing_blob;
 mod morphing_button;
 mod morphing_dialog;
@@ -85,16 +95,19 @@ mod smooth_accordion;
 mod split_button;
 mod spring_select;
 mod stack_unfold_panel;
+mod stat_card;
 mod stepper;
 mod sticky_pages;
 mod stretch_switch;
 mod text_scramble_decoder;
 mod thinking_orb;
 mod torque_dial;
+mod traffic_card;
 mod typewriter_button;
 mod undo_toast;
 mod unfold_accordion;
 mod velocity_toast;
+mod wallet_balance;
 mod wallet_card;
 mod wave_transition;
 
@@ -107,6 +120,11 @@ pub struct Page {
 
 /// The pages, in the order of EasyUI's names.
 pub const PAGES: &[Page] = &[
+    Page {
+        name: "Activity Heatmap",
+        slug: "activity-heatmap",
+        build: activity_heatmap::build,
+    },
     Page {
         name: "Airport Matrix Clock",
         slug: "airport-matrix-clock",
@@ -138,6 +156,11 @@ pub const PAGES: &[Page] = &[
         build: badge::build,
     },
     Page {
+        name: "Bar Chart",
+        slug: "bar-chart",
+        build: bar_chart::build,
+    },
+    Page {
         name: "Batch Gesture Tray",
         slug: "batch-gesture-tray",
         build: batch_gesture_tray::build,
@@ -166,6 +189,11 @@ pub const PAGES: &[Page] = &[
         name: "Button",
         slug: "button",
         build: button::build,
+    },
+    Page {
+        name: "Candlestick Chart",
+        slug: "candlestick-chart",
+        build: candlestick_chart::build,
     },
     Page {
         name: "Circular Orbit",
@@ -203,6 +231,11 @@ pub const PAGES: &[Page] = &[
         build: directional_tooltip::build,
     },
     Page {
+        name: "Donut Chart",
+        slug: "donut-chart",
+        build: donut_chart::build,
+    },
+    Page {
         name: "Drag to Confirm",
         slug: "drag-to-confirm",
         build: drag_to_confirm::build,
@@ -216,6 +249,11 @@ pub const PAGES: &[Page] = &[
         name: "Dynamic Island",
         slug: "dynamic-island",
         build: dynamic_island::build,
+    },
+    Page {
+        name: "Earnings",
+        slug: "earnings",
+        build: earnings::build,
     },
     Page {
         name: "Evil Eye",
@@ -248,6 +286,11 @@ pub const PAGES: &[Page] = &[
         build: form::build,
     },
     Page {
+        name: "Funnel Chart",
+        slug: "funnel-chart",
+        build: funnel_chart::build,
+    },
+    Page {
         name: "Glass Navbar",
         slug: "glass-navbar",
         build: glass_navbar::build,
@@ -266,6 +309,11 @@ pub const PAGES: &[Page] = &[
         name: "Hamburger Menu",
         slug: "hamburger-menu",
         build: hamburger_menu::build,
+    },
+    Page {
+        name: "Interactive Area Chart",
+        slug: "interactive-area-chart",
+        build: interactive_area_chart::build,
     },
     Page {
         name: "Interactive Timeline",
@@ -293,6 +341,11 @@ pub const PAGES: &[Page] = &[
         build: liquid_toggle::build,
     },
     Page {
+        name: "Live Line Chart",
+        slug: "live-line-chart",
+        build: live_line_chart::build,
+    },
+    Page {
         name: "Loader",
         slug: "loader",
         build: loader::build,
@@ -311,6 +364,11 @@ pub const PAGES: &[Page] = &[
         name: "Meteors",
         slug: "meteors",
         build: meteors::build,
+    },
+    Page {
+        name: "Metric HUD",
+        slug: "metric-hud",
+        build: metric_hud::build,
     },
     Page {
         name: "Morphing Blob",
@@ -498,6 +556,11 @@ pub const PAGES: &[Page] = &[
         build: stack_unfold_panel::build,
     },
     Page {
+        name: "Stat Card",
+        slug: "stat-card",
+        build: stat_card::build,
+    },
+    Page {
         name: "Stepper",
         slug: "stepper",
         build: stepper::build,
@@ -528,6 +591,11 @@ pub const PAGES: &[Page] = &[
         build: torque_dial::build,
     },
     Page {
+        name: "Traffic Card",
+        slug: "traffic-card",
+        build: traffic_card::build,
+    },
+    Page {
         name: "Typewriter Button",
         slug: "typewriter-button",
         build: typewriter_button::build,
@@ -546,6 +614,11 @@ pub const PAGES: &[Page] = &[
         name: "VelocityToast",
         slug: "velocity-toast",
         build: velocity_toast::build,
+    },
+    Page {
+        name: "Wallet Balance",
+        slug: "wallet-balance",
+        build: wallet_balance::build,
     },
     Page {
         name: "Wallet Card",

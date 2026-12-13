@@ -1,0 +1,596 @@
+//! EasyUI's Funnel Chart (<https://easyui.site/components/funnel-chart>).
+//!
+//! # EasyUI との違い
+//!
+//! - The SVG bars, bridges and chips are drawn on GPUI's `canvas`; a bridge's shape springs by its four corners.
+//! - The headline's `tracking-[-0.03em]` is left out: GPUI 0.2.2 has no letter spacing.
+//! - The table for screen readers, `role="img"`, `ariaLabel` and `className` are left out: GPUI 0.2.2 has no
+//!   accessibility tree.
+//! - The keyboard (up, down, Escape) works once the chart has been clicked; Tab does not reach it, and no focus ring
+//!   is drawn. A press outside the chart clears the selection, which covers the original's `onBlur`.
+//! - The chart is drawn from its second frame, once its width is known: React measures it before the first paint.
+//! - `prefers-reduced-motion` is not read: turn the motion off with [`FunnelChart::animated`].
+
+use std::rc::Rc;
+
+use gpui::{
+    App, ElementId, FocusHandle, FontWeight, Hsla, IntoElement, KeyDownEvent, ParentElement, PathBuilder, RenderOnce,
+    SharedString, Styled, Window, canvas, div, linear_color_stop, linear_gradient, point, prelude::*, px, relative,
+};
+
+use crate::chart::{
+    self, Anchor, Baseline, TextStyle, Tooltip, card_ground, css, ease_in_out, key, key_at, muted, pct_text, spring,
+    strong, tabular,
+};
+use crate::motion::{self, Transition};
+use crate::tailwind::{NEUTRAL_400, NEUTRAL_600, NEUTRAL_900, ROSE_400, ROSE_500, WHITE};
+use crate::theme::ActiveTheme;
+
+/// A stage of a [`FunnelChart`].
+#[derive(Clone, Debug)]
+pub struct FunnelStage {
+    label: SharedString,
+    value: f64,
+    color: Option<Hsla>,
+}
+
+impl FunnelStage {
+    /// The stage `label`, reached by `value`.
+    pub fn new(label: impl Into<SharedString>, value: f64) -> Self {
+        Self {
+            label: label.into(),
+            value,
+            color: None,
+        }
+    }
+
+    /// The color of its bar (by default a blend from indigo to teal down the funnel).
+    pub fn color(mut self, color: impl Into<Hsla>) -> Self {
+        self.color = Some(color.into());
+        self
+    }
+}
+
+type Format = Rc<dyn Fn(f64) -> String>;
+
+/// A conversion funnel: a bar per stage, with curved bridges for the users lost between them and a chip with the
+/// drop. Hovering a stage shows its numbers.
+///
+/// ```no_run
+/// use egpui::{FunnelChart, FunnelStage};
+/// # fn view() -> impl gpui::IntoElement {
+/// FunnelChart::new("signup").stages(vec![
+///     FunnelStage::new("Visited site", 48200.),
+///     FunnelStage::new("Signed up", 15840.),
+/// ])
+/// # }
+/// ```
+#[derive(IntoElement)]
+pub struct FunnelChart {
+    id: ElementId,
+    stages: Vec<FunnelStage>,
+    format_value: Format,
+    show_summary: bool,
+    animated: bool,
+}
+
+impl FunnelChart {
+    /// A funnel with no stages yet.
+    pub fn new(id: impl Into<ElementId>) -> Self {
+        Self {
+            id: id.into(),
+            stages: Vec::new(),
+            format_value: Rc::new(chart::full_format),
+            show_summary: true,
+            animated: true,
+        }
+    }
+
+    /// The stages, from the top.
+    pub fn stages(mut self, stages: Vec<FunnelStage>) -> Self {
+        self.stages = stages;
+        self
+    }
+
+    /// How the values are written (`1,234.5` by default).
+    pub fn format_value(mut self, format: impl Fn(f64) -> String + 'static) -> Self {
+        self.format_value = Rc::new(format);
+        self
+    }
+
+    /// Whether to show the overall conversion and the biggest drop above the chart (by default it is shown).
+    pub fn show_summary(mut self, show: bool) -> Self {
+        self.show_summary = show;
+        self
+    }
+
+    /// Whether the bars grow in when first shown (by default they do).
+    pub fn animated(mut self, animated: bool) -> Self {
+        self.animated = animated;
+        self
+    }
+}
+
+const TEXT: f32 = 22.;
+const BAR: f32 = 30.;
+const BRIDGE: f32 = 30.;
+const BLOCK: f32 = TEXT + BAR + BRIDGE;
+
+/// The bars of a funnel `width` wide: each stage's left edge and width, no narrower than 28px.
+fn bar_extents(values: &[f64], width: f32) -> Vec<(f32, f32)> {
+    let top = values.first().copied().unwrap_or(1.).max(1e-9);
+    let max = values.iter().copied().fold(top, f64::max);
+    values
+        .iter()
+        .map(|v| {
+            let w = (width * (v.max(0.) / max) as f32).max(28.).min(width);
+            ((width - w) / 2., w)
+        })
+        .collect()
+}
+
+/// The share of stage `i` lost before the next one, in percent.
+fn drop_pct(values: &[f64], i: usize) -> f64 {
+    if values[i] > 0. {
+        (1. - values[i + 1] / values[i]) * 100.
+    } else {
+        0.
+    }
+}
+
+struct FunnelState {
+    active: Option<usize>,
+    focus: FocusHandle,
+}
+
+struct PaintedBridge {
+    corners: [f32; 4],
+    top_color: Hsla,
+    bottom_color: Hsla,
+    opacity: f32,
+}
+
+struct PaintedStage {
+    label: SharedString,
+    value: String,
+    pct: Option<String>,
+    label_color: Hsla,
+    bar: (f32, f32),
+    color: Hsla,
+    opacity: f32,
+}
+
+struct PaintedChip {
+    text: String,
+    hot: bool,
+    opacity: f32,
+}
+
+impl RenderOnce for FunnelChart {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let theme = cx.theme().clone();
+        let id = self.id.clone();
+        let state = window.use_keyed_state(key(&id, "state"), cx, |_, cx| FunnelState {
+            active: None,
+            focus: cx.focus_handle(),
+        });
+        let size_state = chart::measured(window, cx, key(&id, "size"));
+        let n = self.stages.len();
+        if n == 0 {
+            return chart::no_data();
+        }
+        let measured = size_state.read(cx).is_measured();
+        let width = size_state.read(cx).width(480.);
+        let anim = self.animated;
+        let active = state.read(cx).active.filter(|a| *a < n);
+        let values: Vec<f64> = self.stages.iter().map(|s| s.value).collect();
+        let top = values[0].max(1e-9);
+        let pct = |i: usize| values[i] / top * 100.;
+        let h = n as f32 * (TEXT + BAR) + (n as f32 - 1.) * BRIDGE;
+        let colors: Vec<Hsla> = (0..n)
+            .map(|i| {
+                self.stages[i].color.unwrap_or_else(|| {
+                    let p = if n > 1 {
+                        chart::js_round(i as f64 / (n - 1) as f64 * 100.)
+                    } else {
+                        0.
+                    };
+                    chart::mix_oklch(chart::hex(0x6d7cff), chart::hex(0x34d1bf), p as f32 / 100.)
+                })
+            })
+            .collect();
+        let extents = bar_extents(&values, width);
+        let reshape = spring(0.7, 0.1);
+
+        let mut bridges = Vec::new();
+        let mut painted = Vec::new();
+        let mut chips = Vec::new();
+        if measured {
+            for i in 0..n.saturating_sub(1) {
+                let target = [
+                    extents[i].0,
+                    extents[i].0 + extents[i].1,
+                    extents[i + 1].0,
+                    extents[i + 1].0 + extents[i + 1].1,
+                ];
+                let mut corners = [0.; 4];
+                for (c, t) in target.iter().enumerate() {
+                    corners[c] = motion::animate(window, cx, key(&id, format!("bridge-{i}-{c}")), *t, reshape);
+                }
+                let opacity_target = if active.is_none() || active == Some(i) {
+                    1.
+                } else {
+                    0.35
+                };
+                let opacity = if anim {
+                    let fade = Transition::from(ease_in_out(0.4)).delay(0.3 + i as f32 * 0.1);
+                    motion::animate_from(window, cx, key_at(&id, "bridge-o", i), 0., opacity_target, fade)
+                } else {
+                    motion::animate(window, cx, key_at(&id, "bridge-o", i), opacity_target, ease_in_out(0.2))
+                };
+                bridges.push(PaintedBridge {
+                    corners,
+                    top_color: colors[i].opacity(0.34),
+                    bottom_color: colors[i + 1].opacity(0.08),
+                    opacity,
+                });
+            }
+            for (i, stage) in self.stages.iter().enumerate() {
+                let grow: Transition = if anim {
+                    Transition::from(spring(0.9, 0.12)).delay(i as f32 * 0.09)
+                } else {
+                    reshape.into()
+                };
+                let (bx, bw) = extents[i];
+                let (x0, w0) = if anim { (width / 2., 0.) } else { (bx, bw) };
+                let x = motion::animate_from(window, cx, key_at(&id, "bar-x", i), x0, bx, grow);
+                let w = motion::animate_from(window, cx, key_at(&id, "bar-w", i), w0, bw, grow);
+                let dim = active.is_some() && active != Some(i);
+                let opacity = motion::animate(
+                    window,
+                    cx,
+                    key_at(&id, "stage-o", i),
+                    if dim { 0.5 } else { 1. },
+                    css(0.2),
+                );
+                let label_color = if active == Some(i) {
+                    chart::pick(&theme, NEUTRAL_900, WHITE)
+                } else {
+                    chart::pick(&theme, NEUTRAL_600, NEUTRAL_400)
+                };
+                painted.push(PaintedStage {
+                    label: stage.label.clone(),
+                    value: (self.format_value)(stage.value),
+                    pct: (width >= 300.).then(|| format!(" · {}", pct_text(pct(i)))),
+                    label_color,
+                    bar: (x, w.max(0.)),
+                    color: colors[i],
+                    opacity,
+                });
+            }
+            for i in 0..n.saturating_sub(1) {
+                let hot = active == Some(i);
+                let target = if active.is_none() || hot { 1. } else { 0.4 };
+                let delay = if anim && active.is_none() {
+                    0.6 + i as f32 * 0.1
+                } else {
+                    0.
+                };
+                let fade = Transition::from(ease_in_out(0.3)).delay(delay);
+                let from = if anim { 0. } else { target };
+                let opacity = motion::animate_from(window, cx, key_at(&id, "chip-o", i), from, target, fade);
+                chips.push(PaintedChip {
+                    text: format!("−{}", pct_text(drop_pct(&values, i))),
+                    hot,
+                    opacity,
+                });
+            }
+        }
+
+        let summary = (self.show_summary && n >= 2).then(|| {
+            let mut worst = 0;
+            for i in 0..n - 1 {
+                if drop_pct(&values, i) > drop_pct(&values, worst) {
+                    worst = i;
+                }
+            }
+            div()
+                .mb_4()
+                .flex()
+                .flex_wrap()
+                .items_baseline()
+                .gap_x_5()
+                .gap_y_1()
+                .child(
+                    div()
+                        .flex()
+                        .items_baseline()
+                        .gap(px(3.5))
+                        .text_size(px(13.))
+                        .text_color(strong(&theme))
+                        .child(
+                            tabular(div())
+                                .text_size(px(22.))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .child(pct_text(pct(n - 1))),
+                        )
+                        .child(div().text_color(muted()).child("overall conversion")),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .items_baseline()
+                        .gap(px(3.))
+                        .text_size(px(12.))
+                        .text_color(muted())
+                        .child(format!(
+                            "Biggest drop: {} → {}",
+                            self.stages[worst].label,
+                            self.stages[worst + 1].label
+                        ))
+                        .child(
+                            tabular(div())
+                                .text_color(chart::hex(ROSE_500))
+                                .child(format!("−{}", pct_text(drop_pct(&values, worst)))),
+                        ),
+                )
+        });
+
+        let chip_ground = card_ground(&theme);
+        let chip_border = if theme.is_dark() {
+            chart::white(0.12)
+        } else {
+            chart::black(0.1)
+        };
+        let value_color = strong(&theme);
+        let plot = {
+            let state = state.clone();
+            let bridges = Rc::new(bridges);
+            let painted = Rc::new(painted);
+            let chips = Rc::new(chips);
+            canvas(
+                move |bounds, window, _| window.insert_hitbox(bounds, gpui::HitboxBehavior::Normal),
+                move |bounds, hitbox, window, cx| {
+                    if !measured {
+                        return;
+                    }
+                    let origin = bounds.origin;
+                    let p = |x: f32, y: f32| point(origin.x + px(x), origin.y + px(y));
+                    for (i, bridge) in bridges.iter().enumerate() {
+                        let [l1, r1, l2, r2] = bridge.corners;
+                        let yb = i as f32 * BLOCK + TEXT + BAR;
+                        let m = BRIDGE / 2.;
+                        let mut path = PathBuilder::fill();
+                        path.move_to(p(l1, yb));
+                        path.line_to(p(r1, yb));
+                        path.cubic_bezier_to(p(r2, yb + BRIDGE), p(r1, yb + m), p(r2, yb + m));
+                        path.line_to(p(l2, yb + BRIDGE));
+                        path.cubic_bezier_to(p(l1, yb), p(l2, yb + m), p(l1, yb + m));
+                        path.close();
+                        if let Ok(path) = path.build() {
+                            let top = bridge.top_color.opacity(bridge.top_color.a * bridge.opacity);
+                            let bottom = bridge.bottom_color.opacity(bridge.bottom_color.a * bridge.opacity);
+                            window.paint_path(
+                                path,
+                                linear_gradient(180., linear_color_stop(top, 0.), linear_color_stop(bottom, 1.)),
+                            );
+                        }
+                    }
+                    for (i, stage) in painted.iter().enumerate() {
+                        let y = i as f32 * BLOCK;
+                        let o = stage.opacity;
+                        let label = TextStyle::new(cx, 12.5, stage.label_color.opacity(o));
+                        chart::text(
+                            window,
+                            cx,
+                            origin,
+                            (0., y + 14.),
+                            &stage.label,
+                            Anchor::Start,
+                            Baseline::Alphabetic,
+                            &label,
+                        );
+                        let value = TextStyle::new(cx, 12.5, value_color.opacity(o)).tabular();
+                        let mut right = width;
+                        if let Some(pct) = &stage.pct {
+                            let style = value.clone().color(muted().opacity(o));
+                            chart::text(
+                                window,
+                                cx,
+                                origin,
+                                (right, y + 14.),
+                                pct,
+                                Anchor::End,
+                                Baseline::Alphabetic,
+                                &style,
+                            );
+                            right -= chart::text_width(window, pct, &style);
+                        }
+                        chart::text(
+                            window,
+                            cx,
+                            origin,
+                            (right, y + 14.),
+                            &stage.value,
+                            Anchor::End,
+                            Baseline::Alphabetic,
+                            &value,
+                        );
+                        let (x, w) = stage.bar;
+                        chart::rect(window, origin, x, y + TEXT, w, BAR, 9., stage.color.opacity(o));
+                    }
+                    for (i, chip) in chips.iter().enumerate() {
+                        let yc = i as f32 * BLOCK + TEXT + BAR + BRIDGE / 2.;
+                        let o = chip.opacity;
+                        let border = if chip.hot {
+                            chart::hex(ROSE_400).opacity(0.6)
+                        } else {
+                            chip_border
+                        };
+                        // The SVG stroke is centered on the rect's outline.
+                        chart::rect(
+                            window,
+                            origin,
+                            width / 2. - 28.5,
+                            yc - 10.5,
+                            57.,
+                            21.,
+                            10.5,
+                            border.opacity(border.a * o),
+                        );
+                        chart::rect(
+                            window,
+                            origin,
+                            width / 2. - 27.5,
+                            yc - 9.5,
+                            55.,
+                            19.,
+                            9.5,
+                            chip_ground.opacity(o),
+                        );
+                        let color = if chip.hot { chart::hex(ROSE_500) } else { muted() };
+                        let style = TextStyle::new(cx, 11., color.opacity(o)).tabular();
+                        chart::text(
+                            window,
+                            cx,
+                            origin,
+                            (width / 2., yc),
+                            &chip.text,
+                            Anchor::Middle,
+                            Baseline::Central,
+                            &style,
+                        );
+                    }
+                    let stage_at = move |(_, y): chart::P| -> Option<usize> {
+                        let i = (y / BLOCK).floor();
+                        if i < 0. {
+                            return None;
+                        }
+                        let i = (i as usize).min(n - 1);
+                        (i < n - 1 || y - i as f32 * BLOCK < TEXT + BAR).then_some(i)
+                    };
+                    let move_state = state.clone();
+                    chart::on_pointer_move(window, &hitbox, bounds, move |local, _, _, cx| {
+                        let next = local.and_then(stage_at);
+                        move_state.update(cx, |s, cx| {
+                            if s.active != next {
+                                s.active = next;
+                                cx.notify();
+                            }
+                        });
+                    });
+                    let down_state = state.clone();
+                    chart::on_pointer_down(window, &hitbox, bounds, move |local, _, window, cx| {
+                        let Some(local) = local else {
+                            down_state.update(cx, |s, cx| {
+                                if s.active.take().is_some() {
+                                    cx.notify();
+                                }
+                            });
+                            return;
+                        };
+                        let focus = down_state.read(cx).focus.clone();
+                        window.focus(&focus);
+                        if let Some(i) = stage_at(local) {
+                            down_state.update(cx, |s, cx| {
+                                s.active = Some(i);
+                                cx.notify();
+                            });
+                        }
+                    });
+                },
+            )
+            .size_full()
+        };
+
+        let tooltip = Tooltip::new(
+            key(&id, "tooltip"),
+            active.map(|a| (width / 2., a as f32 * BLOCK + TEXT)),
+            width,
+        )
+        .children(active.map(|a| {
+            let stage = &self.stages[a];
+            let row = |label: &'static str, value: String, color: Hsla| {
+                div()
+                    .flex()
+                    .justify_between()
+                    .gap_4()
+                    .child(div().text_color(muted()).child(label))
+                    .child(tabular(div()).text_color(color).child(value))
+            };
+            div()
+                .child(
+                    div()
+                        .mb_1()
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(strong(&theme))
+                        .child(stage.label.clone()),
+                )
+                .child(row("Users", (self.format_value)(stage.value), strong(&theme)))
+                .child(row("Of top", pct_text(pct(a)), strong(&theme)))
+                .children((a < n - 1).then(|| {
+                    row(
+                        "Lost next",
+                        format!(
+                            "−{} ({})",
+                            (self.format_value)(stage.value - self.stages[a + 1].value),
+                            pct_text(drop_pct(&values, a))
+                        ),
+                        chart::hex(ROSE_500),
+                    )
+                    .mt_1p5()
+                    .pt_1p5()
+                    .border_t_1()
+                    .border_color(if theme.is_dark() {
+                        chart::white(0.08)
+                    } else {
+                        chart::black(0.06)
+                    })
+                }))
+        }));
+
+        let focus = state.read(cx).focus.clone();
+        let key_state = state.clone();
+        div()
+            .relative()
+            .w_full()
+            .line_height(relative(1.5))
+            .child(chart::measure(&size_state))
+            .children(summary)
+            .child(
+                div()
+                    .id(key(&id, "plot"))
+                    .relative()
+                    .h(px(h))
+                    .track_focus(&focus)
+                    .on_key_down(move |event: &KeyDownEvent, _, cx| {
+                        key_state.update(cx, |s, cx| {
+                            s.active = match event.keystroke.key.as_str() {
+                                "down" => Some(s.active.map_or(0, |a| (a + 1).min(n - 1))),
+                                "up" => Some(s.active.map_or(n - 1, |a| a.saturating_sub(1))),
+                                "escape" => None,
+                                _ => return,
+                            };
+                            cx.notify();
+                        });
+                    })
+                    .child(plot)
+                    .child(tooltip),
+            )
+            .into_any_element()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bars_are_centred_and_never_too_thin() {
+        let bars = bar_extents(&[100., 50., 0.], 400.);
+        assert_eq!(bars[0], (0., 400.));
+        assert_eq!(bars[1], (100., 200.));
+        assert_eq!(bars[2], (186., 28.));
+        assert!((drop_pct(&[100., 30.], 0) - 70.).abs() < 1e-9);
+    }
+}
