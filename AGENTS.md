@@ -10,7 +10,8 @@ EGPUI で作業するエージェント（Claude Code・Codex など）が守る
 |---|---|
 | 部品のソース | `src/components/ui/<Name>.tsx`（部品ごとのファイルは `registry.json` の `files`） |
 | props・特徴・説明 | `src/components/registry/details/<slug>.ts` |
-| easyui.site の見本 | `src/components/registry/previews/items/<slug>.tsx` |
+| easyui.site の部品のページで動く見本 | `src/components/docs/detail/demos/items/<slug>.demo.tsx`。中身が `INLINE_DEMO_COMPONENTS` を返すだけなら、`docs/detail/inline-demo-registry.tsx` が指す `docs/detail/demos/<slug>.demo.tsx` |
+| 部品の一覧に出す小さな絵 | `src/components/registry/previews/items/<slug>.tsx`（部品を使わない模型が多いので、gallery の見本にしない） |
 | 共通の部品 | `src/lib/`（`chart-primitives.tsx`・`AccessibleDialog.tsx`・`dashboard-chart-utils.ts`・`motion-tokens.ts`） |
 | 色と角丸 | `src/styles/tokens.css` と `src/styles/index.css` の `@theme`（EGPUI の `Theme` に移してある） |
 
@@ -21,7 +22,7 @@ EGPUI で作業するエージェント（Claude Code・Codex など）が守る
 - 部品 1 つにモジュール 1 つ: `src/<slug を snake_case にした名前>.rs`（`smooth-accordion` なら `src/smooth_accordion.rs`）。1 ファイルに収まらなければ `src/<名前>/mod.rs` と下のファイルにします
 - `src/lib.rs` の部品の節に `pub mod <名前>;` を英字順の位置に足し、主な型を下の `pub use` の節に足します
 - 自分の群の部品だけが使う共通の部分（グラフの軸、ダイアログの土台など）は、群の中のモジュールに置きます（`src/chart.rs` など）。先に、既にある `motion`・`icon`・`theme`・`tailwind` で済まないかを見ます
-- gallery: `examples/gallery/pages/<名前>.rs` に `pub fn build(window: &mut Window, cx: &mut App) -> AnyView` を書き、`examples/gallery/pages/mod.rs` に `mod` の行と `PAGES` の項目を英字順の位置に足します。中身は easyui.site の見本（`previews/items/<slug>.tsx`）と同じにします
+- gallery: `examples/gallery/pages/<名前>.rs` に `pub fn build(window: &mut Window, cx: &mut App) -> AnyView` を書き、`examples/gallery/pages/mod.rs` に `mod` の行と `PAGES` の項目を英字順の位置に足します。中身は easyui.site の部品のページで動く見本（`demos/items/<slug>.demo.tsx`）と同じにします
 - `cargo run --example gallery -- <slug>` で、その部品のページから開きます
 
 ## API の形
