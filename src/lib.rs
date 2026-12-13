@@ -40,6 +40,7 @@ pub mod scroll_progress_nav;
 pub mod slide_pagination;
 pub mod small_floating_dock;
 pub mod stepper;
+pub mod sticky_pages;
 
 pub use assets::{Assets, init};
 pub use icon::{Icon, IconName};
@@ -58,3 +59,4 @@ pub use small_floating_dock::{
     SmallFloatingDockVariant,
 };
 pub use stepper::{Step, StepPanels, Stepper, StepperOrientation};
+pub use sticky_pages::{StickyPage, StickyPageItem, StickyPages};

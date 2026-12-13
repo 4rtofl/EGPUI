@@ -79,6 +79,30 @@ pub(crate) fn measure(measured: &Entity<Measured>, slot: usize) -> impl IntoElem
     .size_full()
 }
 
+/// [`measure`] for an element inside the element `scroll` tracks: records its bounds as they would be unscrolled, so
+/// that adding `scroll`'s offset gives where it is this frame, whatever it was scrolled since.
+pub(crate) fn measure_in(measured: &Entity<Measured>, slot: usize, scroll: &ScrollHandle) -> impl IntoElement {
+    let (measured, scroll) = (measured.clone(), scroll.clone());
+    canvas(
+        move |bounds, _, cx| {
+            let bounds = Bounds {
+                origin: bounds.origin - scroll.offset(),
+                size: bounds.size,
+            };
+            measured.update(cx, |measured, cx| {
+                if measured.bounds.insert(slot, bounds) != Some(bounds) {
+                    cx.notify();
+                }
+            });
+        },
+        |_, _, _, _| {},
+    )
+    .absolute()
+    .top_0()
+    .left_0()
+    .size_full()
+}
+
 /// framer-motion's `layoutId`: bounds that move to `target` with `transition` when it changes. The first frame they
 /// are drawn, they are `target`.
 pub(crate) fn animate_bounds(
