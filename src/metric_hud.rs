@@ -516,6 +516,13 @@ impl RenderOnce for MetricHUD {
                 let border = motion::mix_css(theme.border, blue.opacity(0.6), t);
                 let ground = motion::mix_css(theme.surface, theme.surface_raised, t);
                 let (delta_ground, delta_text, delta_border) = delta_colors(&m.delta);
+                // `items-baseline` (GPUI aligns the bottoms): the value, the unit, and the badge, whose baseline is the
+                // bottom of its first item, the 12px icon centered in a 15px line, inside 1px of border and 2px of padding.
+                let baselines = chart::baseline_margins([
+                    chart::baseline(20., 28.),
+                    chart::baseline(10., 15.),
+                    1. + 2. + (15. - 12.) / 2. + 12.,
+                ]);
                 let trend_icon = match m.delta.trend {
                     MetricTrend::Up => IconName::TrendingUp,
                     MetricTrend::Down => IconName::TrendingDown,
@@ -640,13 +647,13 @@ impl RenderOnce for MetricHUD {
                 .child(
                     div()
                         .flex()
-                        .items_baseline()
+                        .items_start()
                         .justify_between()
                         .gap_2()
                         .child(
                             div()
                                 .flex()
-                                .items_baseline()
+                                .items_start()
                                 .gap_1()
                                 .child(
                                     div()
@@ -658,6 +665,7 @@ impl RenderOnce for MetricHUD {
                                 )
                                 .children(m.unit.clone().map(|unit| {
                                     div()
+                                        .mt(baselines[1])
                                         .text_size(px(10.))
                                         .font_family(theme.font_mono.clone())
                                         .text_color(theme.text_subtle)
@@ -666,6 +674,7 @@ impl RenderOnce for MetricHUD {
                         )
                         .child(
                             div()
+                                .mt(baselines[2])
                                 .flex()
                                 .items_center()
                                 .gap_1()
