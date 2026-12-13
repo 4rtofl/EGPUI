@@ -23,12 +23,13 @@ use gpui::{
     prelude::*, px, relative,
 };
 
+use crate::canvas_2d::{Mix, gradient_at};
 use crate::card_canvas::{
-    Align, Lettering, P2, Text, cubic, ellipse, fill, fill_clipped, fill_outside, gradient_at, hex, hexa, indexed_key,
-    key, lettered_line, measure, paint_linear_gradient, paint_turned, quadratic, rounded_rect, soft_shadow, stroke,
-    stroke_round,
+    Align, Lettering, P2, Text, cubic, ellipse, fill, fill_clipped, fill_outside, hex, hexa, indexed_key, key,
+    lettered_line, paint_linear_gradient, paint_turned, quadratic, rounded_rect, soft_shadow, stroke, stroke_round,
 };
 use crate::focus::{focus_from_key, focus_visible, is_focus_visible, keyed_focus};
+use crate::layout::measure;
 use crate::motion::Spring;
 use crate::motion::{self, Easing, Transition, Tween};
 use crate::theme::{ActiveTheme, shadow};
@@ -427,7 +428,7 @@ impl RenderOnce for PhotoBox {
                         },
                     )
                     .absolute()
-                    .size_full(),
+                    .inset_0(),
                 )
                 // Its style's `boxShadow` takes the place of `focus-visible:ring-2`, so only the page's outline shows.
                 .when(cover_ring, |cover| cover.child(focus_visible(px(14. * k), indicator)))
@@ -470,7 +471,7 @@ impl RenderOnce for PhotoBox {
                 },
             )
             .absolute()
-            .size_full()
+            .inset_0()
         };
         let on_top = selected.or(lifted);
 
@@ -497,7 +498,7 @@ impl RenderOnce for PhotoBox {
             );
             let top = (exp_cy + PRINT_H * s_exp / 2. + 16.) * k;
             stage = stage.child(
-                div().absolute().size_full().opacity(layer.clamp(0., 1.)).child(
+                div().absolute().inset_0().opacity(layer.clamp(0., 1.)).child(
                     div()
                         .absolute()
                         .left_0()
@@ -926,7 +927,7 @@ fn paint_print(
             (hw + 1., -hh + PRINT_H * t1 + 0.3),
             (-hw - 1., -hh + PRINT_H * t1 + 0.3),
         ]);
-        let color: Hsla = gradient_at(&paper_stops, (t0 + t1) / 2.).into();
+        let color: Hsla = gradient_at(&paper_stops, (t0 + t1) / 2., Mix::Premultiplied).into();
         fill_clipped(window, &band, &[&paper], alpha(color));
     }
 
@@ -980,7 +981,7 @@ fn paint_art(window: &mut Window, art: PhotoArt, map: &dyn Fn(P2) -> P2, clip: &
             let bands = 14;
             for b in 0..bands {
                 let (t0, t1) = (b as f32 / bands as f32, (b + 1) as f32 / bands as f32);
-                let color: Hsla = gradient_at(&stops, (t0 + t1) / 2.).into();
+                let color: Hsla = gradient_at(&stops, (t0 + t1) / 2., Mix::Premultiplied).into();
                 put(
                     window,
                     rect(0., 104. * t0 - 0.3, 106., 104. * (t1 - t0) + 0.6),

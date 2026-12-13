@@ -22,6 +22,7 @@ use crate::icon::{Icon, IconName};
 use crate::motion::{self, Transition};
 use crate::motion::{Spring, Tween};
 use crate::overlay::{Ring, child_id, focus_rings};
+use crate::tailwind::BREAKPOINT_SM;
 use crate::tailwind::TailwindText;
 use crate::theme::{ActiveTheme, shadow};
 
@@ -117,7 +118,7 @@ impl RenderOnce for MorphingDialog {
         };
 
         let theme = cx.theme().clone();
-        let sm = window.viewport_size().width >= px(640.);
+        let sm = window.viewport_size().width >= BREAKPOINT_SM;
         let dialog = Dialog::new(child_id(&id, "dialog"))
             .open(is_open)
             .on_open_change({

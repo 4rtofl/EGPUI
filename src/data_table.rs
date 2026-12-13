@@ -92,17 +92,17 @@ use gpui::{
 };
 
 use crate::data::{self, EASE_OUT, NativeSelect, PathIcon, child_id, hex};
-use crate::focus::keyed_focus;
 use crate::motion::{self, Spring, Tween, transition_color};
 use crate::scrollbar::{self, Scrollbar};
 use crate::tailwind::{
-    EMERALD_400, EMERALD_500, EMERALD_600, NEUTRAL_50, NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500,
-    NEUTRAL_600, NEUTRAL_700, NEUTRAL_800, NEUTRAL_900, ROSE_400, ROSE_500, ROSE_600,
+    BREAKPOINT_SM, EMERALD_400, EMERALD_500, EMERALD_600, NEUTRAL_50, NEUTRAL_100, NEUTRAL_200, NEUTRAL_300,
+    NEUTRAL_400, NEUTRAL_500, NEUTRAL_600, NEUTRAL_700, NEUTRAL_800, NEUTRAL_900, ROSE_400, ROSE_500, ROSE_600,
 };
 use crate::text_input::{TextInput, TextInputEvent};
 use crate::theme::{ActiveTheme, Theme};
 use crate::truncate::TruncatedText;
 use crate::vector::{self, P, Paint};
+use {crate::canvas_2d, crate::focus::keyed_focus, crate::layout, crate::tailwind::TailwindText};
 
 /// The height of the header row: `h-11` and its 1px bottom border.
 const HEADER_HEIGHT: f32 = 45.;
@@ -1680,18 +1680,13 @@ impl<T: DataTableRow> DataTable<T> {
         let measure = {
             let entity = cx.entity().downgrade();
             let id = id.clone();
-            canvas(
-                move |bounds, _, cx| {
-                    entity
-                        .update(cx, |this, _| {
-                            this.motion.heights.insert(id, f32::from(bounds.size.height));
-                        })
-                        .ok();
-                },
-                |_, _, _, _| {},
-            )
-            .absolute()
-            .size_full()
+            layout::on_bounds(move |bounds, _, cx| {
+                entity
+                    .update(cx, |this, _| {
+                        this.motion.heights.insert(id, f32::from(bounds.size.height));
+                    })
+                    .ok();
+            })
         };
         let mut card = div()
             .id(child_id(&self.id, format!("card-{key}")))
@@ -1846,7 +1841,7 @@ impl<T: DataTableRow> DataTable<T> {
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
         let theme = cx.theme().clone();
-        let sm = window.viewport_size().width >= px(640.);
+        let sm = window.viewport_size().width >= BREAKPOINT_SM;
         let rows = format!("{processed} rows");
         let left = if self.searchable {
             if self.placeholder_shown != self.search_placeholder {
@@ -1930,9 +1925,13 @@ impl<T: DataTableRow> DataTable<T> {
                 .items_center()
                 .gap_2()
                 .when(self.searchable && sm, |right| {
-                    right.child(data::tabular_nums(
-                        div().text_size(px(12.5)).text_color(colors.muted).child(rows),
-                    ))
+                    right.child(
+                        div()
+                            .text_size(px(12.5))
+                            .text_color(colors.muted)
+                            .child(rows)
+                            .tw_tabular_nums(),
+                    )
                 })
                 .children(toolbar)
                 .into_any_element(),
@@ -2035,11 +2034,12 @@ impl<T: DataTableRow> DataTable<T> {
             .text_size(px(12.5))
             .when(!cards, |footer| footer.border_t_1().border_color(colors.hairline))
             .when(cards, |footer| footer.pt_4())
-            .child(data::tabular_nums(
+            .child(
                 div()
                     .text_color(colors.muted)
-                    .child(format!("Showing {} of {processed}", self.visible.len())),
-            ))
+                    .child(format!("Showing {} of {processed}", self.visible.len()))
+                    .tw_tabular_nums(),
+            )
             .child(
                 self.soft_button("show-more", format!("Show {more} more"), true, colors, window, cx)
                     .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
@@ -2260,23 +2260,18 @@ impl<T: DataTableRow> Render for DataTable<T> {
 
         let measure = {
             let entity = cx.entity().downgrade();
-            canvas(
-                move |bounds, _, cx| {
-                    let width = f32::from(bounds.size.width).round();
-                    entity
-                        .update(cx, |this, cx| {
-                            let width = if width > 0. { width } else { 960. };
-                            if (this.width - width).abs() > 0.5 {
-                                this.width = width;
-                                cx.notify();
-                            }
-                        })
-                        .ok();
-                },
-                |_, _, _, _| {},
-            )
-            .absolute()
-            .size_full()
+            layout::on_bounds(move |bounds, _, cx| {
+                let width = f32::from(bounds.size.width).round();
+                entity
+                    .update(cx, |this, cx| {
+                        let width = if width > 0. { width } else { 960. };
+                        if (this.width - width).abs() > 0.5 {
+                            this.width = width;
+                            cx.notify();
+                        }
+                    })
+                    .ok();
+            })
         };
         div()
             .relative()
@@ -2696,10 +2691,10 @@ impl RenderOnce for Sparkline {
                     },
                     1.,
                 );
-                let stroke: Vec<P> = data::partial(&line, drawn).into_iter().map(map).collect();
+                let stroke: Vec<P> = crate::svg_path::partial(&line, drawn).into_iter().map(map).collect();
                 data::paint_round_stroke(window, &stroke, false, 1.6, color);
                 if !fill {
-                    vector::dot(window, map(end), 2.2, color);
+                    canvas_2d::circle(window, canvas_2d::to_point(map(end)), 2.2, color);
                 }
             },
         )
@@ -2772,13 +2767,13 @@ fn monotone(points: &[P]) -> Vec<P> {
     for i in 0..n - 1 {
         let h = dx[i] / 3.;
         let (p, q) = (points[i], points[i + 1]);
-        vector::cubic(
-            &mut line,
+        line.extend(crate::svg_path::cubic(
             p,
             (p.0 + h, p.1 + t[i] * h),
             (q.0 - h, q.1 - t[i + 1] * h),
             q,
-        );
+            16,
+        ));
     }
     line
 }
@@ -2840,29 +2835,28 @@ impl RenderOnce for DeltaPill {
             ),
             Some(false) => (hex(ROSE_500).opacity(0.1), hex(if dark { ROSE_400 } else { ROSE_600 })),
         };
-        data::tabular_nums(
-            div()
-                .flex()
-                .flex_none()
-                .items_center()
-                .gap_1()
-                .rounded_full()
-                .px_2()
-                .py(px(2.))
-                .bg(bg)
-                .text_size(px(11.5))
-                .font_weight(FontWeight::MEDIUM)
-                .text_color(text)
-                .when(r != 0., |pill| {
-                    pill.child(
-                        PathIcon::new(10., 10.)
-                            .size(px(8.))
-                            .fill("M5 1.5 9 7.5H1Z", text)
-                            .flip(r < 0.),
-                    )
-                })
-                .child(format!("{:.1}%", r.abs())),
-        )
+        div()
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap_1()
+            .rounded_full()
+            .px_2()
+            .py(px(2.))
+            .bg(bg)
+            .text_size(px(11.5))
+            .font_weight(FontWeight::MEDIUM)
+            .text_color(text)
+            .when(r != 0., |pill| {
+                pill.child(
+                    PathIcon::new(10., 10.)
+                        .size(px(8.))
+                        .fill("M5 1.5 9 7.5H1Z", text)
+                        .flip(r < 0.),
+                )
+            })
+            .child(format!("{:.1}%", r.abs()))
+            .tw_tabular_nums()
     }
 }
 

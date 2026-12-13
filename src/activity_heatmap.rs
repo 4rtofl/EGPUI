@@ -18,11 +18,14 @@ use gpui::{
     Styled, Window, canvas, div, point, prelude::*, px, relative,
 };
 
-use crate::chart::{self, Anchor, Baseline, EASE_OUT, TextStyle, Tooltip, key, muted, strong, tabular};
+use crate::chart::{self, Anchor, Baseline, EASE_OUT, TextStyle, Tooltip, key, muted, strong};
 use crate::focus;
+use crate::layout::Measured;
 use crate::motion;
 use crate::motion::Tween;
+use crate::tailwind::TailwindText;
 use crate::tailwind::{NEUTRAL_900, WHITE};
+use crate::text;
 use crate::theme::ActiveTheme;
 
 /// A day's value in an [`ActivityHeatmap`] calendar.
@@ -399,9 +402,9 @@ impl RenderOnce for ActivityHeatmap {
                 cx.notify();
             }
         });
-        let size_state = chart::measured(window, cx, key(&id, "size"));
-        let measured = size_state.read(cx).is_measured();
-        let width = size_state.read(cx).width(720.);
+        let size_state = Measured::new(window, cx, key(&id, "size"));
+        let measured = size_state.is_measured(cx);
+        let width = size_state.width(cx, 720.);
         let anim = self.animated;
 
         let hours = self.mode == HeatmapMode::Hours;
@@ -592,14 +595,14 @@ impl RenderOnce for ActivityHeatmap {
             };
             format!("{} {} in the last {span}", chart::full_format(model.total), self.unit)
         };
-        let header_margins = chart::baseline_margins([chart::baseline(13., 19.5), chart::baseline(12., 18.)]);
+        let header_margins = text::baseline_margins([text::baseline(13., 19.5), text::baseline(12., 18.)]);
         let peak = model.best.map(|b| &model.cells[b]).filter(|b| b.v > 0.).map(|best| {
             div()
                 .mt(header_margins[1])
                 .text_size(px(12.))
                 .text_color(muted())
                 .child(format!("Peak {} · ", best.title))
-                .child(tabular(div()).child(chart::full_format(best.v)))
+                .child(div().tw_tabular_nums().child(chart::full_format(best.v)))
                 .flex()
         });
         let header = div()
@@ -611,7 +614,8 @@ impl RenderOnce for ActivityHeatmap {
             .gap_x_4()
             .gap_y_1()
             .child(
-                tabular(div())
+                div()
+                    .tw_tabular_nums()
                     .mt(header_margins[0])
                     .text_size(px(13.))
                     .font_weight(FontWeight::MEDIUM)
@@ -726,7 +730,8 @@ impl RenderOnce for ActivityHeatmap {
         .children(cur.map(|cur| {
             div()
                 .child(
-                    tabular(div())
+                    div()
+                        .tw_tabular_nums()
                         .flex()
                         .gap_1()
                         .font_weight(FontWeight::MEDIUM)
@@ -771,7 +776,7 @@ impl RenderOnce for ActivityHeatmap {
             .relative()
             .w_full()
             .line_height(relative(1.5))
-            .child(chart::measure(&size_state))
+            .child(size_state.probe())
             .child(header)
             .child(
                 div()

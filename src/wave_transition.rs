@@ -27,6 +27,7 @@ use gpui::{
 };
 
 use crate::focus;
+use crate::layout;
 use crate::motion::{Easing, lerp};
 use crate::vector::{self, P, Paint};
 
@@ -115,9 +116,7 @@ impl WaveSource {
     /// An element covering its parent that records where the parent is. Put it in the element the wave opens from.
     pub fn marker(&self) -> impl IntoElement + use<> {
         let cell = self.0.clone();
-        canvas(move |bounds, _, _| cell.set(Some(bounds)), |_, _, _, _| {})
-            .absolute()
-            .inset_0()
+        layout::on_bounds(move |bounds, _, _| cell.set(Some(bounds)))
     }
 }
 
@@ -576,7 +575,13 @@ fn paint_liquid(window: &mut Window, origin: P, geometry: Geometry, progress: f3
         .map(|(i, &color)| (i as f32 / (colors.len() - 1) as f32, color))
         .collect();
     // CSS's conic angles start at the top and turn clockwise; this one starts 12 degrees past the top.
-    let color_at = |degrees: f32| vector::color_at(&stops, (degrees - 12.).rem_euclid(360.) / 360.);
+    let color_at = |degrees: f32| {
+        Hsla::from(crate::canvas_2d::gradient_at(
+            &stops,
+            (degrees - 12.).rem_euclid(360.) / 360.,
+            crate::canvas_2d::Mix::Straight,
+        ))
+    };
     let at = |degrees: f32, t: f32| {
         let (sin, cos) = degrees.to_radians().sin_cos();
         let distance = t / ((sin / rx).powi(2) + (cos / ry).powi(2)).sqrt();

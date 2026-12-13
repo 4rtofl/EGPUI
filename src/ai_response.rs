@@ -43,6 +43,8 @@
 //! - Links open with `cx.open_url`. `title` tooltips, `aria-*`, `sourceType` (EasyUI shows it nowhere) and
 //!   `className` are left out.
 //! - `useReducedMotion` is not followed: GPUI does not read the system's setting.
+//! - A source's title and host sit on one baseline (`items-baseline`) by the top margins
+//!   `text::baseline_margins` gives: GPUI's text gives taffy no baseline, and `items_baseline()` lines the bottoms up.
 
 use std::cell::RefCell;
 use std::f32::consts::TAU;
@@ -55,15 +57,17 @@ use gpui::{
     StyledText, Window, canvas, div, prelude::*, px, relative,
 };
 
+use crate::canvas_2d::{Mix, gradient_at};
 use crate::data::{self, ButtonLook, Ground, PathIcon, child_id};
-use crate::focus::keyed_focus;
 use crate::motion::{self, Easing, Spring, Tween, transition_color};
 use crate::tailwind::{
-    AMBER_400, EMERALD_500, NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500, NEUTRAL_600, NEUTRAL_700,
-    NEUTRAL_800, NEUTRAL_900, NEUTRAL_950, ROSE_500,
+    AMBER_400, BREAKPOINT_SM, EMERALD_500, NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500,
+    NEUTRAL_600, NEUTRAL_700, NEUTRAL_800, NEUTRAL_900, NEUTRAL_950, ROSE_500,
 };
+use crate::text;
 use crate::theme::{ActiveTheme, Theme};
 use crate::truncate::TruncatedText;
+use {crate::focus::keyed_focus, crate::layout, crate::pointer::Pointer, crate::tailwind::TailwindText};
 
 // ---------------------------------------------------------------------------------------------------------------
 // Links
@@ -930,7 +934,7 @@ impl RenderOnce for AIResponse {
         let ink = Ink {
             dark: cx.theme().is_dark(),
         };
-        let sm = window.viewport_size().width >= px(640.);
+        let sm = window.viewport_size().width >= BREAKPOINT_SM;
         let copied = window.use_keyed_state(child_id(&self.id, "copy"), cx, |_, _| Copied::default());
         let feedback = window.use_keyed_state(child_id(&self.id, "feedback"), cx, |_, _| None::<Feedback>);
         let has_sources = !self.sources.is_empty();
@@ -1098,7 +1102,7 @@ impl AIResponseHeader {
             .children(
                 self.timestamp
                     .filter(|_| ctx.sm)
-                    .map(|timestamp| data::tabular_nums(div().child(timestamp))),
+                    .map(|timestamp| div().child(timestamp).tw_tabular_nums()),
             );
         div()
             .flex()
@@ -1149,12 +1153,15 @@ fn orb(id: ElementId, active: bool, accent: Option<Hsla>, window: &mut Window, c
     if active || angle != 0. {
         window.request_animation_frame();
     }
-    let stops: Vec<Hsla> = match accent {
+    let colors: Vec<Hsla> = match accent {
         Some(accent) => vec![accent, motion::mix_css(accent, gpui::white(), 0.7), accent],
         None => [0xc7d2fe, 0xfbcfe8, 0xfde68a, 0xa7f3d0, 0xc7d2fe]
             .map(data::hex)
             .to_vec(),
     };
+    // Spaced evenly round the circle.
+    let last = (colors.len() - 1) as f32;
+    let stops: Vec<(f32, Hsla)> = colors.iter().enumerate().map(|(i, &c)| (i as f32 / last, c)).collect();
     let gradient = canvas(
         |_, _, _| {},
         move |bounds, _, window, _| {
@@ -1172,13 +1179,17 @@ fn orb(id: ElementId, active: bool, accent: Option<Hsla>, window: &mut Window, c
                 let start = 200. + angle + k as f32 * 360. / WEDGES as f32;
                 // A little past the next wedge, so no seam shows between them.
                 let end = start + 360. / WEDGES as f32 + 0.6;
-                let color = sample(&stops, (k as f32 + 0.5) / WEDGES as f32);
+                let color = Hsla::from(gradient_at(
+                    &stops,
+                    (k as f32 + 0.5) / WEDGES as f32,
+                    Mix::Premultiplied,
+                ));
                 data::paint_fill(window, &[vec![center, at(start), at(end)]], color);
             }
         },
     )
     .absolute()
-    .size_full();
+    .inset_0();
     div()
         .relative()
         .flex_none()
@@ -1200,14 +1211,6 @@ fn orb(id: ElementId, active: bool, accent: Option<Hsla>, window: &mut Window, c
                 .border_1()
                 .border_color(gpui::white().opacity(0.45)),
         )
-}
-
-/// The color at `t` (0 to 1) along evenly spaced `stops`.
-fn sample(stops: &[Hsla], t: f32) -> Hsla {
-    let steps = stops.len() - 1;
-    let at = t.clamp(0., 1.) * steps as f32;
-    let i = (at.floor() as usize).min(steps - 1);
-    motion::mix_css(stops[i], stops[i + 1], at - i as f32)
 }
 
 /// The gray of the "Thinking" shimmer at `x` (0 to 1 across the word), `t` (0 to 1) into its 1.8s: a band of
@@ -1440,8 +1443,8 @@ impl Flow<'_> {
         cx: &mut App,
     ) -> AnyElement {
         let id = child_id(self.key, format!("link-{path}"));
-        let pointer = crate::pressable::pointer(window, cx, &id);
-        let hovered = pointer.read(cx).hovered;
+        let pointer = Pointer::of(window, cx, &id);
+        let hovered = pointer.hovered;
         let strong = self.ink.strong();
         let decoration = transition_color(
             window,
@@ -1522,7 +1525,7 @@ impl Flow<'_> {
                     cx.open_url(&open)
                 }
             });
-        data::tab_button(crate::pressable::track_pointer(element, &pointer), &focus).into_any_element()
+        data::tab_button(pointer.track(element), &focus).into_any_element()
     }
 }
 
@@ -1697,7 +1700,9 @@ fn content(ctx: &Ctx, key: ElementId, window: &mut Window, cx: &mut App) -> AnyE
                     .gap(px(6.))
                     .children(items.iter().enumerate().map(|(j, item)| {
                         let marker = if *ordered {
-                            data::tabular_nums(div().child(format!("{}.", j + 1)))
+                            div()
+                                .child(format!("{}.", j + 1))
+                                .tw_tabular_nums()
                                 // The marker's trailing space.
                                 .mr(px(14.5 * 0.25))
                         } else {
@@ -1848,18 +1853,11 @@ fn md_table(
             .flex_none()
             .items_center()
             .children(flow.boxes(tokens))
-            .child(
-                canvas(
-                    move |bounds, _, _| {
-                        let width = f32::from(bounds.size.width) + 28.;
-                        let mut measuring = measuring.borrow_mut();
-                        measuring[column] = measuring[column].max(width);
-                    },
-                    |_, _, _, _| {},
-                )
-                .absolute()
-                .size_full(),
-            );
+            .child(layout::on_bounds(move |bounds, _, _| {
+                let width = f32::from(bounds.size.width) + 28.;
+                let mut measuring = measuring.borrow_mut();
+                measuring[column] = measuring[column].max(width);
+            }));
         div()
             .w(px(widths[column]))
             .flex_none()
@@ -1893,26 +1891,21 @@ fn md_table(
                 }))
         })
         .collect();
-    let commit = canvas(
-        move |bounds, window, cx| {
-            let room = f32::from(bounds.size.width);
-            let measured = measuring.borrow().clone();
-            let changed = state.update(cx, |state, _| {
-                let changed = (state.room - room).abs() > 0.5
-                    || state.natural.len() != measured.len()
-                    || state.natural.iter().zip(&measured).any(|(a, b)| (a - b).abs() > 0.5);
-                state.room = room;
-                state.natural = measured;
-                changed
-            });
-            if changed {
-                window.request_animation_frame();
-            }
-        },
-        |_, _, _, _| {},
-    )
-    .absolute()
-    .size_full();
+    let commit = layout::on_bounds(move |bounds, window, cx| {
+        let room = f32::from(bounds.size.width);
+        let measured = measuring.borrow().clone();
+        let changed = state.update(cx, |state, _| {
+            let changed = (state.room - room).abs() > 0.5
+                || state.natural.len() != measured.len()
+                || state.natural.iter().zip(&measured).any(|(a, b)| (a - b).abs() > 0.5);
+            state.room = room;
+            state.natural = measured;
+            changed
+        });
+        if changed {
+            window.request_animation_frame();
+        }
+    });
     // The ring goes outside the box that scrolls, which would clip it.
     div()
         .relative()
@@ -2177,12 +2170,13 @@ impl AIResponseSources {
             .text_color(color)
             .child(ico(CHEVRON, 14., 1.7, color).rotate(angle.to_radians()))
             .child(div().relative().child(self.title))
-            .child(data::tabular_nums(
+            .child(
                 div()
                     .relative()
                     .text_color(ink.faint())
-                    .child(sources.len().to_string()),
-            ))
+                    .child(sources.len().to_string())
+                    .tw_tabular_nums(),
+            )
             .on_click(move |_, _, cx| {
                 state.update(cx, |open, cx| {
                     *open = !*open;
@@ -2206,7 +2200,7 @@ impl AIResponseSources {
                     )
                 })
                 .collect();
-            crate::overlay::auto_height(
+            crate::layout::auto_height(
                 window,
                 cx,
                 child_id(&key, "list-height"),
@@ -2246,19 +2240,23 @@ fn source_row(
     let href = source.url.as_ref().and_then(|url| safe_href(url));
     let host = href.as_deref().map(host_of).unwrap_or_default();
     let external = href.as_deref().is_some_and(is_external);
+    // `items-baseline` (GPUI aligns the bottoms): the 13px title and the 11.5px host, each on a line 1.5 times its size.
+    let [title_top, host_top] = text::baseline_margins([text::baseline(13., 19.5), text::baseline(11.5, 17.25)]);
     let middle = div()
         .min_w_0()
         .flex_1()
         .child(
             div()
                 .flex()
-                .items_end()
+                .items_start()
                 .gap_2()
                 .child(
                     div()
+                        .mt(title_top)
                         .min_w_0()
                         .truncate()
                         .text_size(px(13.))
+                        .line_height(px(19.5))
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(ink.strong())
                         .child(TruncatedText::new(source.title.clone())),
@@ -2266,8 +2264,10 @@ fn source_row(
                 .when(!host.is_empty(), |row| {
                     row.child(
                         div()
+                            .mt(host_top)
                             .flex_none()
                             .text_size(px(11.5))
+                            .line_height(px(17.25))
                             .text_color(ink.faint())
                             .child(host),
                     )
@@ -2281,21 +2281,20 @@ fn source_row(
                 .text_color(ink.muted())
                 .child(TruncatedText::new(snippet))
         }));
-    let number = data::tabular_nums(
-        div()
-            .mt(px(1.))
-            .w_4()
-            .flex_none()
-            .flex()
-            .justify_end()
-            .text_size(px(11.5))
-            .text_color(ink.faint())
-            .child((index + 1).to_string()),
-    );
+    let number = div()
+        .mt(px(1.))
+        .w_4()
+        .flex_none()
+        .flex()
+        .justify_end()
+        .text_size(px(11.5))
+        .text_color(ink.faint())
+        .child((index + 1).to_string())
+        .tw_tabular_nums();
     let arrow = external.then(|| div().mt(px(2.)).child(ico(EXTERNAL, 12., 1.7, ink.faint())));
     match href {
         Some(href) => {
-            let hovered = crate::pressable::pointer(window, cx, &id).read(cx).hovered;
+            let hovered = Pointer::of(window, cx, &id).hovered;
             let bg = transition_color(
                 window,
                 cx,
@@ -2382,7 +2381,7 @@ impl AIResponseToolsSummary {
             press: Tween::tailwind(0.15).into(),
             ring: Some(data::focus_ring_color(&theme)),
             outline: true,
-            shadow: data::TwShadow::None,
+            shadow: crate::tailwind::ShadowSize::None,
         }
         .build(window, cx, button_id.clone(), |_| Ground {
             bg: ink.alpha(0.03, 0.03),
@@ -2461,12 +2460,16 @@ impl AIResponseToolsSummary {
                             ),
                         )
                         .children(tool.duration.clone().map(|duration| {
-                            data::tabular_nums(div().flex_none().text_color(ink.faint()).child(duration))
+                            div()
+                                .flex_none()
+                                .text_color(ink.faint())
+                                .child(duration)
+                                .tw_tabular_nums()
                         }))
                         .into_any_element()
                 })
                 .collect();
-            crate::overlay::auto_height(
+            crate::layout::auto_height(
                 window,
                 cx,
                 child_id(&key, "list-height"),
@@ -2525,7 +2528,7 @@ fn icon_button(
 ) -> Stateful<Div> {
     let ink = ctx.ink;
     let theme = cx.theme().clone();
-    let hovered = enabled && crate::pressable::pointer(window, cx, &id).read(cx).hovered;
+    let hovered = enabled && Pointer::of(window, cx, &id).hovered;
     let bg = transition_color(
         window,
         cx,
@@ -2559,7 +2562,7 @@ fn icon_button(
         press: Tween::tailwind(0.15).into(),
         ring: Some(data::focus_ring_color(&theme)),
         outline: true,
-        shadow: data::TwShadow::None,
+        shadow: crate::tailwind::ShadowSize::None,
     }
     .build_scaled(window, cx, id, |_| Ground::from(bg));
     let size = px(if ctx.sm { 32. } else { 40. });

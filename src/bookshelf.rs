@@ -28,8 +28,7 @@ use gpui::{
 
 use crate::card_canvas::{
     Align, Camera, Face, Lettering, P2, Scene3, Text, Transform3, clip_convex, ellipse, fill_outside, gradient_strips,
-    hex, hexa, indexed_key, key, lettered_width, measure, repeating_bands, rounded_rect, text_picture,
-    truncate_lettered,
+    hex, hexa, indexed_key, key, lettered_width, repeating_bands, rounded_rect, text_picture, truncate_lettered,
 };
 use crate::focus::{focus_from_key, focus_visible, is_focus_visible, keyed_focus, outline};
 use crate::motion::{self, Easing, Spring, Transition, Tween};
@@ -38,6 +37,7 @@ use crate::tailwind::{
     NEUTRAL_800, NEUTRAL_900,
 };
 use crate::theme::{ActiveTheme, gaussian_shadow, shadow};
+use {crate::layout, crate::layout::measure};
 
 /// The typeface on a book's cover and spine (`type`).
 #[non_exhaustive]
@@ -679,22 +679,7 @@ impl RenderOnce for Bookshelf {
                     hexa(0x000000, if dark { 0.7 } else { 0.45 } * shadow_o),
                 )]);
 
-            let probe_entity = slot_bounds[i].clone();
-            let probe = canvas(
-                move |laid_out, _, cx| {
-                    probe_entity.update(cx, |bounds, cx| {
-                        if *bounds != Some(laid_out) {
-                            *bounds = Some(laid_out);
-                            cx.notify();
-                        }
-                    });
-                },
-                |_, _, _, _| {},
-            )
-            .absolute()
-            .top_0()
-            .left_0()
-            .size_full();
+            let probe = layout::write_bounds(&slot_bounds[i], |bounds, laid_out| layout::set(bounds, Some(laid_out)));
 
             let (hover_state, down_state, handle) = (state.clone(), state.clone(), handles[i].clone());
             let click_open = set_open.clone();
@@ -1270,7 +1255,7 @@ fn paint_book(window: &mut Window, cx: &mut App, slot: Bounds<Pixels>, geo: &Geo
     let mut scene = Scene3::new(camera);
 
     let gradient = |scene: &mut Scene3, group: usize, face: &Face, angle: f32, stops: &[(f32, Hsla)], strips: usize| {
-        let base: Hsla = crate::card_canvas::gradient_at(stops, 0.5).into();
+        let base: Hsla = crate::canvas_2d::gradient_at(stops, 0.5, crate::canvas_2d::Mix::Premultiplied).into();
         scene.decal_local(
             group,
             face,

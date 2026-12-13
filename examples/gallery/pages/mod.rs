@@ -890,7 +890,8 @@ pub fn row(items: impl IntoIterator<Item = impl IntoElement>) -> impl IntoElemen
     div().flex().flex_wrap().items_center().gap_3().children(items)
 }
 
-/// The column the sections of a page stack in.
+/// The column the sections of a page stack in, as wide as the Preview panel's stage: each section is as wide as
+/// its content, in the middle, as the panel puts a demo.
 pub fn page() -> gpui::Div {
-    div().flex().flex_col().gap_8()
+    div().w_full().flex().flex_col().items_center().gap_8()
 }

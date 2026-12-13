@@ -21,7 +21,7 @@ use crate::icon::{Icon, IconName};
 use crate::motion::{self, Spring};
 use crate::overlay::{Countdown, EdgeAlign, Ring, child_id, edge_layer, focus_rings};
 use crate::tailwind::TailwindText;
-use crate::tailwind::{AMBER_400, EMERALD_400, ROSE_400, SKY_400};
+use crate::tailwind::{AMBER_400, BREAKPOINT_SM, EMERALD_400, ROSE_400, SKY_400};
 use crate::theme::{ActiveTheme, Theme, shadow};
 use crate::truncate::TruncatedText;
 
@@ -302,7 +302,7 @@ impl RenderOnce for UndoToast {
         let y = (1. - presence) * if top { -travel } else { travel };
 
         let theme = cx.theme().clone();
-        let sm = window.viewport_size().width >= px(640.);
+        let sm = window.viewport_size().width >= BREAKPOINT_SM;
         let progress = if duration.is_zero() {
             1.
         } else {

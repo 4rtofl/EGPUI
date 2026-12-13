@@ -17,13 +17,15 @@
 
 use gpui::{
     App, Bounds, ClickEvent, Context, ElementId, FocusHandle, Focusable, FontWeight, Hsla, IntoElement, KeyDownEvent,
-    KeyboardButton, KeyboardClickEvent, ParentElement, Pixels, Render, SharedString, Styled, Window, canvas, div,
-    prelude::*, px, rgb, rgba,
+    KeyboardButton, KeyboardClickEvent, ParentElement, Pixels, Render, SharedString, Styled, Window, div, prelude::*,
+    px, rgb, rgba,
 };
 
 use crate::focus;
 use crate::icon::{Icon, IconName};
+use crate::layout;
 use crate::motion::{self, Easing, Spring, Transition, Tween};
+use crate::pointer::Pointer;
 use crate::pressable::{self, OutlineTransition, child_id};
 use crate::tailwind::TailwindShadow;
 use crate::tailwind::TailwindText;
@@ -399,23 +401,14 @@ impl Render for BranchingSubmenu {
                 .on_click(
                     cx.listener(move |this, event: &ClickEvent, window, cx| this.entry_click(index, event, window, cx)),
                 )
-                .child(
-                    canvas(
-                        move |bounds, _, cx| {
-                            this.update(cx, |this, _| {
-                                if let Some(entry) = this.entries.get_mut(index) {
-                                    *entry = Some(bounds);
-                                }
-                            })
-                            .ok();
-                        },
-                        |_, _, _, _| {},
-                    )
-                    .absolute()
-                    .top_0()
-                    .left_0()
-                    .size_full(),
-                )
+                .child(layout::on_bounds(move |bounds, _, cx| {
+                    this.update(cx, |this, _| {
+                        if let Some(entry) = this.entries.get_mut(index) {
+                            *entry = Some(bounds);
+                        }
+                    })
+                    .ok();
+                }))
                 .child(
                     div()
                         .relative()
@@ -452,18 +445,9 @@ impl Render for BranchingSubmenu {
             .flex()
             .flex_col()
             .gap_1()
-            .child(
-                canvas(
-                    move |bounds, _, cx| {
-                        this.update(cx, |this, _| this.column = bounds).ok();
-                    },
-                    |_, _, _, _| {},
-                )
-                .absolute()
-                .top_0()
-                .left_0()
-                .size_full(),
-            )
+            .child(layout::on_bounds(move |bounds, _, cx| {
+                this.update(cx, |this, _| this.column = bounds).ok();
+            }))
             .children(pill)
             .children(entries);
 
@@ -496,8 +480,8 @@ impl Render for BranchingSubmenu {
                 } else {
                     1.
                 };
-                let pointer = pressable::pointer(window, cx, &key);
-                let hovered = pointer.read(cx).hovered;
+                let pointer = Pointer::of(window, cx, &key);
+                let hovered = pointer.hovered;
                 let hover = motion::animate(
                     window,
                     cx,
@@ -559,7 +543,7 @@ impl Render for BranchingSubmenu {
                             })),
                     )
                     .children(outline.map(|outline| pressable::border_box(1.).child(outline)));
-                pressable::track_pointer(row, &pointer)
+                pointer.track(row)
             });
             let children: Vec<_> = children.collect();
             let this = cx.entity().downgrade();
@@ -570,18 +554,9 @@ impl Render for BranchingSubmenu {
                 .opacity(progress.clamp(0., 1.))
                 .flex()
                 .flex_col()
-                .child(
-                    canvas(
-                        move |bounds, _, cx| {
-                            this.update(cx, |this, _| this.content = Some(bounds)).ok();
-                        },
-                        |_, _, _, _| {},
-                    )
-                    .absolute()
-                    .top_0()
-                    .left_0()
-                    .size_full(),
-                )
+                .child(layout::on_bounds(move |bounds, _, cx| {
+                    this.update(cx, |this, _| this.content = Some(bounds)).ok();
+                }))
                 .child(
                     div()
                         .mb_2p5()

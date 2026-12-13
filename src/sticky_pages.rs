@@ -15,7 +15,8 @@ use gpui::{
     SharedString, Styled, Window, div, px, relative, rgb,
 };
 
-use crate::nav_layout::{key, measure_in, use_measured};
+use crate::layout::{slot_probe_in, use_slots};
+use crate::nav_layout::key;
 use crate::tailwind::TailwindText;
 use crate::tailwind::{SKY_400, SKY_800, SKY_950, SLATE_400, WHITE};
 use crate::theme::ActiveTheme;
@@ -269,7 +270,7 @@ impl RenderOnce for StickyPages {
         let mono = cx.theme().font_mono.clone();
         let id = self.id;
         let scroll = self.scroll;
-        let measured = use_measured(window, cx, key(&id, "bounds"));
+        let measured = use_slots(window, cx, key(&id, "bounds"));
         let page_height = self.page_height.unwrap_or(window.viewport_size().height);
 
         let pages: Vec<(AnyElement, Option<Hsla>)> = if self.children.is_empty() {
@@ -297,7 +298,10 @@ impl RenderOnce for StickyPages {
             .get(COLUMN)
             .map(|column| f32::from(column.bottom()) + offset);
 
-        let mut column = div().relative().w_full().child(measure_in(&measured, COLUMN, &scroll));
+        let mut column = div()
+            .relative()
+            .w_full()
+            .child(slot_probe_in(&measured, COLUMN, &scroll));
         for (index, (content, bg)) in pages.into_iter().enumerate() {
             let shift = match (measured.read(cx).get(index), column_end) {
                 (Some(place), Some(end)) => sticky_shift(
@@ -333,7 +337,7 @@ impl RenderOnce for StickyPages {
                     .relative()
                     .w_full()
                     .h(page_height)
-                    .child(measure_in(&measured, index, &scroll))
+                    .child(slot_probe_in(&measured, index, &scroll))
                     .child(
                         div()
                             .absolute()

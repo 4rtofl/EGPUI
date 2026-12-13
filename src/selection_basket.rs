@@ -19,9 +19,10 @@ use gpui::{
 use crate::focus::{focus_visible, is_focus_visible, keyed_focus, outline_with_border};
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Spring, Transition, Tween};
-use crate::showcase::{RemScaled, child_id, pointer};
+use crate::pointer::Pointer;
+use crate::showcase::{RemScaled, child_id};
 use crate::tailwind::TailwindText;
-use crate::tailwind::{ROSE_400, ROSE_500, WHITE};
+use crate::tailwind::{BREAKPOINT_SM, ROSE_400, ROSE_500, WHITE};
 use crate::theme::{ActiveTheme, Theme, shadow};
 
 /// How a [`SelectionAction`] is colored.
@@ -243,7 +244,7 @@ impl RenderOnce for SelectionBasket {
             window.refresh();
         }
 
-        let sm = window.viewport_size().width >= px(640.);
+        let sm = window.viewport_size().width >= BREAKPOINT_SM;
         let hex = |value: u32| Hsla::from(rgb(value));
         let all_selected = self.total_count.is_some_and(|total| total > 0 && count == total);
 
@@ -252,7 +253,7 @@ impl RenderOnce for SelectionBasket {
             .clone()
             .zip(self.total_count.filter(|total| *total > 0))
             .map(|(on_select_all, total)| {
-                let link = pointer(window, cx, child_id(&id, "all"));
+                let link = Pointer::new(window, cx, child_id(&id, "all"));
                 let focus = keyed_focus(window, cx, child_id(&id, "all-focus"), true);
                 let focus_shown = is_focus_visible(&focus, window, cx);
                 let hover = motion::animate(
@@ -325,7 +326,7 @@ impl RenderOnce for SelectionBasket {
             .iter()
             .map(|action| {
                 let key = child_id(&id, action.id.clone());
-                let button = pointer(window, cx, child_id(&key, "pointer"));
+                let button = Pointer::new(window, cx, child_id(&key, "pointer"));
                 let focus = keyed_focus(window, cx, child_id(&key, "focus"), true);
                 let focus_shown = is_focus_visible(&focus, window, cx);
                 let hover = motion::animate(
@@ -390,7 +391,7 @@ impl RenderOnce for SelectionBasket {
             .collect();
 
         let clear = self.on_clear_selection.clone().map(|on_clear| {
-            let button = pointer(window, cx, child_id(&id, "clear"));
+            let button = Pointer::new(window, cx, child_id(&id, "clear"));
             let focus = keyed_focus(window, cx, child_id(&id, "clear-focus"), true);
             let focus_shown = is_focus_visible(&focus, window, cx);
             let hover = motion::animate(

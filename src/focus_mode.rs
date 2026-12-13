@@ -26,16 +26,16 @@ use std::time::Duration;
 
 use gpui::{
     Animation, AnimationExt, AnyElement, App, ElementId, Entity, FontWeight, Hsla, IntoElement, Pixels, Refineable,
-    RenderOnce, SharedString, StyleRefinement, Styled, Subscription, Window, canvas, div, prelude::*, px, relative,
-    rgb, rgba,
+    RenderOnce, SharedString, StyleRefinement, Styled, Subscription, Window, div, prelude::*, px, relative, rgb, rgba,
 };
 
 use crate::focus::{is_focus_visible, keyed_focus};
 use crate::icon::{Icon, IconName};
+use crate::layout;
 use crate::motion::{self, Spring};
 use crate::overlay::{Ring, child_id, focus_rings, pulse};
 use crate::tailwind::TailwindText;
-use crate::tailwind::{EMERALD_400, WHITE};
+use crate::tailwind::{BREAKPOINT_MD, BREAKPOINT_SM, EMERALD_400, WHITE};
 use crate::theme::{ActiveTheme, Theme, shadow};
 
 type Content = Rc<dyn Fn(&mut Window, &mut App) -> AnyElement + 'static>;
@@ -297,27 +297,6 @@ fn set_focus(state: &Entity<FocusState>, id: Option<SharedString>, window: &mut 
     }
 }
 
-/// A canvas the size of its parent that keeps the parent's height in `slot`.
-fn measure(state: &Entity<FocusState>, slot: fn(&mut FocusState) -> &mut Pixels) -> impl IntoElement + use<> {
-    let state = state.clone();
-    canvas(
-        move |bounds, window, cx| {
-            let changed = state.update(cx, |state, _| {
-                let height = slot(state);
-                let changed = *height != bounds.size.height;
-                *height = bounds.size.height;
-                changed
-            });
-            if changed {
-                window.request_animation_frame();
-            }
-        },
-        |_, _, _, _| {},
-    )
-    .absolute()
-    .size_full()
-}
-
 fn card_key(id: &ElementId, name: &'static str, item: &SharedString) -> ElementId {
     ElementId::NamedChild(Box::new(child_id(id, name)), item.clone())
 }
@@ -356,8 +335,12 @@ impl RenderOnce for FocusMode {
             let state = state.read(cx);
             (state.banner_height, state.button_height)
         };
-        let wide = window.viewport_size().width >= px(640.);
-        let columns = if window.viewport_size().width >= px(768.) { 3 } else { 1 };
+        let wide = window.viewport_size().width >= BREAKPOINT_SM;
+        let columns = if window.viewport_size().width >= BREAKPOINT_MD {
+            3
+        } else {
+            1
+        };
 
         let exit_focus = keyed_focus(window, cx, child_id(&id, "exit-focus"), true);
         let exit_visible = is_focus_visible(&exit_focus, window, cx);
@@ -388,7 +371,9 @@ impl RenderOnce for FocusMode {
                     .border_1()
                     .border_color(theme.border)
                     .tw_text_xs()
-                    .child(measure(&state, |state| &mut state.banner_height))
+                    .child(layout::write_bounds(&state, |state, bounds| {
+                        layout::set(&mut state.banner_height, bounds.size.height)
+                    }))
                     .child(
                         div()
                             .flex()
@@ -678,7 +663,9 @@ fn card(
                 .left_0()
                 .right_0()
                 .pt_4()
-                .child(measure(&state, |state| &mut state.button_height))
+                .child(layout::write_bounds(&state, |state, bounds| {
+                    layout::set(&mut state.button_height, bounds.size.height)
+                }))
                 .child(
                     div()
                         .id(card_key(id, "quick", &item.id))

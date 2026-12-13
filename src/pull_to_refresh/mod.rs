@@ -10,8 +10,8 @@
 //!   both are kept here, the release starting from rest.
 //! - The card's value crossfades without its 2px blur, and its chart's glow (`feGaussianBlur`) is wider, fainter
 //!   lines under it. The indicator has no `backdrop-blur`.
-//! - The letter-spacing of the card's labels is drawn by spacing their characters apart; `tracking-wide` on the tabs
-//!   and the negative tracking of the value go.
+//! - The letter-spacing of the card's labels is drawn by `text::TrackedText`, which paints each glyph after the
+//!   spacing of the characters before it; `tracking-wide` on the tabs and the negative tracking of the value go.
 //! - The card's chart is drawn at its box's width by 116px as EasyUI stretches it, its circles and lines keeping
 //!   their shape.
 //! - The selected range's pill shows behind its label. On easyui.site its `-z-10` puts it under the card's own ground
@@ -19,6 +19,8 @@
 //! - The screen-reader button (`sr-only`) is an empty tab stop after the content, refreshing on Enter and Space; its
 //!   text is not read out, as GPUI has no accessibility tree. `className` and `prefers-reduced-motion` are not
 //!   taken.
+//! - The card's value, its whole part and its cents, sit on one baseline (`items-baseline`) by the top margins
+//!   `text::baseline_margins` gives: GPUI's text gives taffy no baseline, and `items_baseline()` lines the bottoms up.
 
 mod financial_stats_card;
 
@@ -30,14 +32,15 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use gpui::{
-    Animation, AnimationExt, AnyElement, App, DispatchPhase, ElementId, Entity, FocusHandle, FontWeight, Hsla,
-    IntoElement, MouseButton, MouseMoveEvent, MouseUpEvent, ParentElement, PathBuilder, Pixels, Point, RenderOnce,
-    Result, SharedString, Styled, Task, Window, canvas, div, percentage, point, prelude::*, px, rems, rgb, size,
+    Animation, AnimationExt, AnyElement, App, ElementId, Entity, FocusHandle, FontWeight, Hsla, IntoElement,
+    MouseButton, ParentElement, PathBuilder, Pixels, Point, RenderOnce, Result, SharedString, Styled, Task, Window,
+    canvas, div, percentage, point, prelude::*, px, rems, rgb, size,
 };
 
 use crate::focus::{focus_visible, is_focus_visible, keyed_focus};
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Spring, Transition, Tween};
+use crate::pointer;
 use crate::showcase::{RemScaled, child_id};
 use crate::tailwind::TailwindText;
 use crate::tailwind::{NEUTRAL_200, NEUTRAL_400, NEUTRAL_600, NEUTRAL_800, WHITE};
@@ -606,27 +609,12 @@ impl RenderOnce for PullToRefresh {
         let listeners = {
             let state = state.clone();
             let settings = settings.clone();
-            canvas(
-                |_, _, _| {},
-                move |_, _, window, _| {
-                    let moved = state.clone();
-                    let move_settings = settings.clone();
-                    window.on_mouse_event(move |event: &MouseMoveEvent, phase, _, cx| {
-                        if phase == DispatchPhase::Bubble {
-                            pull_moved(&moved, &move_settings, event.position, cx);
-                        }
-                    });
-                    let released = state.clone();
-                    let up_settings = settings.clone();
-                    window.on_mouse_event(move |_: &MouseUpEvent, phase, window, cx| {
-                        if phase == DispatchPhase::Bubble {
-                            pull_released(&released, &up_settings, window, cx);
-                        }
-                    });
-                },
+            let moved = state.clone();
+            let move_settings = settings.clone();
+            pointer::follow(
+                move |event, _, cx| pull_moved(&moved, &move_settings, event.position, cx),
+                move |_, window, cx| pull_released(&state, &settings, window, cx),
             )
-            .absolute()
-            .size_0()
         };
 
         let disabled = self.disabled;

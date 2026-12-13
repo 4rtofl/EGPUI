@@ -16,6 +16,7 @@ use gpui::{
     canvas, div, px,
 };
 
+use crate::canvas_2d;
 use crate::theme::ActiveTheme;
 use crate::vector::{self, Affine, P, Paint, Radial};
 
@@ -200,11 +201,11 @@ fn particles(count: usize) -> Vec<Particle> {
             // A golden spiral over the sphere.
             phi: (1. - 2. * (i as f32 + 0.5) / count as f32).acos(),
             theta: PI * (1. + 5f32.sqrt()) * i as f32,
-            radius: 0.75 + vector::random() * 0.25,
-            speed: 0.15 + vector::random() * 0.85,
-            size: 0.4 + vector::random() * 1.1,
-            phase: vector::random() * PI * 2.,
-            depth: vector::random(),
+            radius: 0.75 + canvas_2d::random() * 0.25,
+            speed: 0.15 + canvas_2d::random() * 0.85,
+            size: 0.4 + canvas_2d::random() * 1.1,
+            phase: canvas_2d::random() * PI * 2.,
+            depth: canvas_2d::random(),
         })
         .collect()
 }
@@ -430,7 +431,7 @@ fn paint_orb(
         } else {
             rgba(20., 20., 28., alpha)
         };
-        vector::dot(window, screen, radius, fill);
+        canvas_2d::circle(window, canvas_2d::to_point(screen), radius, fill);
 
         let sparkle = (time * (1.5 + particle.speed) + particle.phase * 5.).sin();
         if sparkle > 0.99 && depth > 0.7 && size >= 48. {
@@ -489,7 +490,7 @@ fn paint_orb(
     let bloom_radius = core_radius * 4.2;
     vector::fill_radial(
         window,
-        &vector::ellipse(center, center, bloom_radius, bloom_radius, 64),
+        &canvas_2d::ellipse((center, center), bloom_radius, bloom_radius, 0., 64),
         Radial {
             center: (center, center),
             radius: (bloom_radius, bloom_radius),
@@ -516,7 +517,7 @@ fn paint_orb(
     let hot_radius = core_radius * 0.95;
     vector::fill_radial(
         window,
-        &vector::ellipse(center, center, hot_radius, hot_radius, 48),
+        &canvas_2d::ellipse((center, center), hot_radius, hot_radius, 0., 48),
         Radial {
             center: (center, center),
             radius: (hot_radius, hot_radius),

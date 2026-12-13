@@ -21,10 +21,13 @@ use gpui::{
 use crate::chart::{self, P, PillStyle, PillSwitch, key, key_at};
 use crate::focus;
 use crate::icon::{Icon, IconName};
+use crate::layout::Measured;
 use crate::motion::Tween;
 use crate::motion::{self, Easing, Spring};
+use crate::tailwind::ShadowSize;
 use crate::tailwind::TailwindText;
 use crate::tailwind::{AMBER_400, EMERALD_400, EMERALD_500, ROSE_400, ROSE_500, WHITE};
+use crate::text;
 use crate::theme::{ActiveTheme, Theme, shadow};
 use crate::truncate::TruncatedText;
 
@@ -381,9 +384,9 @@ impl RenderOnce for MetricHUD {
             copied: None,
             copy_hover: None,
         });
-        let size_state = chart::measured(window, cx, key(&id, "size"));
-        let measured = size_state.read(cx).is_measured();
-        let spark_w = size_state.read(cx).width(400.);
+        let size_state = Measured::new(window, cx, key(&id, "size"));
+        let measured = size_state.is_measured(cx);
+        let spark_w = size_state.width(cx, 400.);
         let (selected, range, hover, copied, copy_hover) = {
             let s = state.read(cx);
             (
@@ -521,9 +524,9 @@ impl RenderOnce for MetricHUD {
                 let (delta_ground, delta_text, delta_border) = delta_colors(&m.delta);
                 // `items-baseline` (GPUI aligns the bottoms): the value, the unit, and the badge, whose baseline is the
                 // bottom of its first item, the 12px icon centered in a 15px line, inside 1px of border and 2px of padding.
-                let baselines = chart::baseline_margins([
-                    chart::baseline(20., 28.),
-                    chart::baseline(10., 15.),
+                let baselines = text::baseline_margins([
+                    text::mono_baseline(20., 28.),
+                    text::mono_baseline(10., 15.),
                     1. + 2. + (15. - 12.) / 2. + 12.,
                 ]);
                 let trend_icon = match m.delta.trend {
@@ -569,10 +572,11 @@ impl RenderOnce for MetricHUD {
                     .border_1()
                     .border_color(border)
                     .bg(ground)
-                    .shadow(vec![
-                        shadow(0., 0., 0., 1., blue.opacity(0.2 * t)),
-                        shadow(0., 1., 2., 0., chart::black(0.05 * t)),
-                    ]);
+                    .shadow({
+                        let mut shadows = vec![shadow(0., 0., 0., 1., blue.opacity(0.2 * t))];
+                        shadows.extend(ShadowSize::Xs.colored(chart::black(0.05 * t)));
+                        shadows
+                    });
                 if !on {
                     let (hover_border, hover_ground) = (theme.border_hover, theme.surface_raised);
                     card = card.hover(move |s| s.border_color(hover_border).bg(hover_ground));
@@ -831,7 +835,7 @@ impl RenderOnce for MetricHUD {
                         .relative()
                         .w_full()
                         .h(px(SPARK_H))
-                        .child(chart::measure(&size_state))
+                        .child(size_state.probe())
                         .child(plot),
                 )
                 .child(

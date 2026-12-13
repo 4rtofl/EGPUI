@@ -51,9 +51,9 @@
 //!   backdrop, `blur(3px)` of the last transaction as it changes, `blur-[9px]` of the Send button's shine) are left out
 //!   or drawn as a blurred shadow; the shadows `inset` are drawn as borders.
 //! - GPUI has no letter spacing. The `tracking-*` of the balance, "YOUR BALANCE", the last transaction's amount and
-//!   the amount typed is drawn by placing each character at its advance and the spacing; the rest (the page's
-//!   `letter-spacing: -0.011em` too) is left out, so the info popover's text wraps a word earlier. The amounts use
-//!   tabular figures (`tnum`).
+//!   the amount typed is drawn by `text::TrackedText`, which paints each glyph after the spacing of the characters
+//!   before it; the rest (the page's `letter-spacing: -0.011em` too) is left out, so the info popover's text wraps a
+//!   word earlier. The amounts use tabular figures (`tnum`).
 //! - The sheet's buttons take no focus from Tab, and show no ring; Tab stays on the sheet and its note field, Escape
 //!   closes it, and the keys type the amount as in EasyUI. Enter and Space press no button.
 //! - The bottom sheet of a narrow window (under 640px) is dragged down by its top with the mouse; GPUI has no touch.
@@ -69,17 +69,21 @@ use std::rc::Rc;
 use std::time::{Duration, SystemTime};
 
 use gpui::{
-    AlignSelf, AnyElement, App, BoxShadow, Context, ElementId, Entity, FocusHandle, FontFeatures, FontWeight, Hsla,
-    IntoElement, ParentElement, Render, SharedString, Styled, Subscription, Task, Window, canvas, deferred, div,
-    linear_color_stop, linear_gradient, point, prelude::*, px, rgb,
+    AlignSelf, AnyElement, App, BoxShadow, Context, ElementId, FocusHandle, FontWeight, Hsla, IntoElement,
+    ParentElement, Render, SharedString, Styled, Subscription, Task, Window, canvas, deferred, div, linear_color_stop,
+    linear_gradient, point, prelude::*, px, rgb,
 };
 
 use crate::focus::{self, keyed_focus};
 use crate::icon::IconName;
+use crate::layout::Measured;
 use crate::motion::{self, Easing, Spring, Tween};
 use crate::overlay::child_id;
+use crate::pointer::Pointer;
 use crate::pressable::{self};
 use crate::tailwind::{BLUE_500, EMERALD_600, NEUTRAL_400, NEUTRAL_800, NEUTRAL_900, WHITE};
+use crate::tailwind::{TailwindShadow, TailwindText};
+use crate::text::TrackedText;
 use crate::theme::{ActiveTheme, gaussian_shadow, shadow};
 use crate::truncate::TruncatedText;
 use crate::vector::{self, Affine, Radial};
@@ -532,60 +536,6 @@ impl Cq {
     }
 }
 
-/// `text` in `tracking-*` of `spacing` px, in `size` px of the sans font in `weight` (with `tabular-nums` when
-/// `tabular`). GPUI has no letter spacing, so each character is an element as wide as its advance in the shaped line
-/// and `spacing`, as CSS adds it after every character, the last too. The advances are read from the shaped line:
-/// GPUI rounds a text's measured width up, which would add up along the characters.
-pub(super) fn tracked(
-    window: &Window,
-    cx: &App,
-    text: impl AsRef<str>,
-    size: f32,
-    weight: FontWeight,
-    tabular: bool,
-    spacing: f32,
-) -> gpui::Div {
-    let text = text.as_ref();
-    let mut font = gpui::font(cx.theme().font_sans.clone());
-    font.weight = weight;
-    if tabular {
-        font.features = FontFeatures(std::sync::Arc::new(vec![("tnum".into(), 1)]));
-    }
-    let run = gpui::TextRun {
-        len: text.len(),
-        font,
-        color: gpui::black(),
-        background_color: None,
-        underline: None,
-        strikethrough: None,
-    };
-    let line = window
-        .text_system()
-        .shape_line(SharedString::from(text.to_string()), px(size), &[run], None);
-    let x = |index: usize| {
-        if index >= text.len() {
-            line.width
-        } else {
-            line.x_for_index(index)
-        }
-    };
-    div().flex().children(text.char_indices().map(|(index, c)| {
-        let advance = x(index + c.len_utf8()) - x(index);
-        div()
-            .flex_none()
-            .w(advance + px(spacing))
-            .whitespace_nowrap()
-            .when(c != ' ', |cell| cell.child(SharedString::from(c.to_string())))
-    }))
-}
-
-/// `tabular-nums`.
-fn tabular<E: Styled>(mut element: E) -> E {
-    element.text_style().get_or_insert_with(Default::default).font_features =
-        Some(FontFeatures(std::sync::Arc::new(vec![("tnum".into(), 1)])));
-    element
-}
-
 /// The scale of an element pressed (`active:scale-[…]`), along `transition`.
 fn pressed_scale(
     window: &mut Window,
@@ -593,12 +543,9 @@ fn pressed_scale(
     id: &ElementId,
     scale: f32,
     transition: impl Into<motion::Transition>,
-) -> (Entity<pressable::Pointer>, f32, bool) {
-    let pointer = pressable::pointer(window, cx, id);
-    let (pressed, hovered) = {
-        let pointer = pointer.read(cx);
-        (pointer.pressed, pointer.hovered)
-    };
+) -> (Pointer, f32, bool) {
+    let pointer = Pointer::of(window, cx, id);
+    let (pressed, hovered) = (pointer.pressed, pointer.hovered);
     let value = motion::animate(
         window,
         cx,
@@ -610,13 +557,9 @@ fn pressed_scale(
 }
 
 /// `circleBtn` with `lightSurface`, `height` square, its ground at `scale`.
-fn circle_button(
-    id: ElementId,
-    pointer: &Entity<pressable::Pointer>,
-    height: f32,
-    scale: f32,
-) -> gpui::Stateful<gpui::Div> {
-    pressable::track_pointer(div().id(id), pointer)
+fn circle_button(id: ElementId, pointer: &Pointer, height: f32, scale: f32) -> gpui::Stateful<gpui::Div> {
+    pointer
+        .track(div().id(id))
         .relative()
         .flex_none()
         .size(px(height))
@@ -742,7 +685,8 @@ impl MoneyCard {
         let info_id = self.key(cx, "info");
         let (pointer, scale, hovered) = pressed_scale(window, cx, &info_id, 0.94, Tween::tailwind(0.15));
         let (focus, focus_shown) = button_focus(window, cx, &info_id);
-        let info_button = pressable::track_pointer(div().id(info_id.clone()), &pointer)
+        let info_button = pointer
+            .track(div().id(info_id.clone()))
             .track_focus(&focus)
             .relative()
             .size_9()
@@ -779,7 +723,7 @@ impl MoneyCard {
             .when(focus_shown, |button| {
                 button.children(focus_marks(FULL, None, false, cx))
             });
-        let info_bounds = pressable::bounds(window, cx, &child_id(&info_id, "wrap"));
+        let info_bounds = Measured::new(window, cx, child_id(&child_id(&info_id, "wrap"), "bounds"));
         let popover = self.info_popover(&info_bounds, window, cx);
 
         let balance = if self.hidden {
@@ -867,7 +811,7 @@ impl MoneyCard {
                     .child(
                         div()
                             .relative()
-                            .child(pressable::measure(&info_bounds))
+                            .child(info_bounds.probe())
                             .child(info_button)
                             .children(popover),
                     ),
@@ -885,17 +829,9 @@ impl MoneyCard {
                     .line_height(px(size * 1.5))
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(white.opacity(0.85))
-                    .child(tracked(
-                        window,
-                        cx,
-                        "YOUR BALANCE",
-                        size,
-                        FontWeight::MEDIUM,
-                        false,
-                        size * 0.05,
-                    ))
+                    .child(TrackedText::new("YOUR BALANCE", 0.05))
             }))
-            .child(tabular(
+            .child(
                 div()
                     .relative()
                     .mt(px(cq.of(4.4)))
@@ -905,21 +841,19 @@ impl MoneyCard {
                     .text_color(white)
                     // As wide as the panel: a row sized by its characters is centred at a width taffy measured first.
                     .child(
-                        tracked(window, cx, balance, font, FontWeight::SEMIBOLD, true, font * -0.035)
+                        div()
                             .w_full()
-                            .justify_center(),
-                    ),
-            ))
+                            .flex()
+                            .justify_center()
+                            .child(TrackedText::new(balance, -0.035)),
+                    )
+                    .tw_tabular_nums(),
+            )
             .into_any_element()
     }
 
     /// The popover of "i": it fades in 0.16 seconds, closes on a press outside it or Escape.
-    fn info_popover(
-        &mut self,
-        button: &Entity<gpui::Bounds<gpui::Pixels>>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> Option<AnyElement> {
+    fn info_popover(&mut self, button: &Measured, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
         let button = button.clone();
         let key = self.key(cx, "info-popover");
         let progress = motion::presence(window, cx, key.clone(), self.info, Tween::new(0.16, EASE_OUT))?;
@@ -941,16 +875,13 @@ impl MoneyCard {
                     .line_height(px(13. * 1.375))
                     .text_color(hex(crate::tailwind::NEUTRAL_600))
                     .opacity(progress.clamp(0., 1.))
-                    .shadow(vec![
-                        shadow(0., 20., 25., -5., gpui::black().opacity(0.1)),
-                        shadow(0., 8., 10., -6., gpui::black().opacity(0.1)),
-                    ])
+                    .tw_shadow_xl()
                     .border_1()
                     .border_color(gpui::black().opacity(0.05))
                     .when(open, |popover| {
                         // A press on "i" is inside too: its click toggles the popover.
                         popover.on_mouse_down_out(cx.listener(move |this, event: &gpui::MouseDownEvent, _, cx| {
-                            if !button.read(cx).contains(&event.position) {
+                            if !button.bounds_or_default(cx).contains(&event.position) {
                                 this.info = false;
                                 cx.notify();
                             }
@@ -983,7 +914,8 @@ impl MoneyCard {
             let (focus, focus_shown) = button_focus(window, cx, &id);
             let contact_id = contact.id.clone();
             buttons.push(
-                pressable::track_pointer(div().id(id), &pointer)
+                pointer
+                    .track(div().id(id))
                     .track_focus(&focus)
                     .relative()
                     .top(px(lift))
@@ -1071,7 +1003,7 @@ impl MoneyCard {
                             .child(format::format_date(transaction.date, &self.locale)),
                     ),
             )
-            .child(tabular(
+            .child(
                 {
                     let mut amount = div();
                     amount.style().align_self = Some(AlignSelf::FlexEnd);
@@ -1082,20 +1014,16 @@ impl MoneyCard {
                 .line_height(px(amount * 1.5))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(hex(if incoming { EMERALD_600 } else { NEUTRAL_900 }))
-                .child(tracked(
-                    window,
-                    cx,
+                .child(TrackedText::new(
                     format!(
                         "{}{}",
                         if incoming { "+" } else { "" },
                         self.money.full(transaction.amount.abs())
                     ),
-                    amount,
-                    FontWeight::SEMIBOLD,
-                    true,
-                    amount * -0.02,
-                )),
-            ))
+                    -0.02,
+                ))
+                .tw_tabular_nums(),
+            )
     }
 
     fn last_transaction(&mut self, window: &mut Window, cx: &mut Context<Self>, cq: Cq) -> AnyElement {
@@ -1259,7 +1187,8 @@ impl MoneyCard {
         let receive_id = self.key(cx, "receive");
         let (pointer, scale, _) = pressed_scale(window, cx, &receive_id, 0.97, press);
         let (focus, focus_shown) = button_focus(window, cx, &receive_id);
-        let receive = pressable::track_pointer(div().id(receive_id), &pointer)
+        let receive = pointer
+            .track(div().id(receive_id))
             .track_focus(&focus)
             .relative()
             .min_w_0()
@@ -1298,7 +1227,8 @@ impl MoneyCard {
         let send_id = self.key(cx, "send");
         let (pointer, scale, _) = pressed_scale(window, cx, &send_id, 0.97, press);
         let (focus, focus_shown) = button_focus(window, cx, &send_id);
-        let send = pressable::track_pointer(div().id(send_id), &pointer)
+        let send = pointer
+            .track(div().id(send_id))
             .track_focus(&focus)
             .relative()
             .min_w_0()
@@ -1385,8 +1315,8 @@ fn corner_rect(w: f32, h: f32, top: f32, bottom: f32) -> Vec<vector::P> {
 impl Render for MoneyCard {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let card_key = self.key(cx, "card");
-        let bounds = pressable::bounds(window, cx, &card_key);
-        let width = f32::from(bounds.read(cx).size.width);
+        let bounds = Measured::new(window, cx, child_id(&card_key, "bounds"));
+        let width = f32::from(bounds.bounds_or_default(cx).size.width);
         let cq = Cq(if width > 0. { width.min(480.) } else { 480. } / 100.);
 
         let panel = self.balance_panel(window, cx, cq);
@@ -1401,7 +1331,7 @@ impl Render for MoneyCard {
             .w_full()
             .max_w(px(480.))
             .font_family(cx.theme().font_sans.clone())
-            .child(pressable::measure(&bounds))
+            .child(bounds.probe())
             .child(
                 div()
                     .relative()

@@ -17,6 +17,7 @@ use gpui::{
 use crate::focus::{self, keyed_focus};
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Spring, Tween};
+use crate::pointer::Pointer;
 use crate::pressable::{self, OutlineTransition, TAP_KEYS, child_id};
 use crate::tailwind::TailwindShadow;
 use crate::tailwind::TailwindText;
@@ -241,8 +242,8 @@ impl RenderOnce for MorphingButton {
         let id = self.id;
         let status = self.status;
         let blocked = self.disabled || status == MorphingButtonStatus::Loading;
-        let pointer = pressable::pointer(window, cx, &id);
-        let now = *pointer.read(cx);
+        let pointer = Pointer::of(window, cx, &id);
+        let now = pointer.clone();
         // A `<button>`: a tab stop unless disabled. A browser takes the focus away from a button that turns disabled;
         // GPUI would then send the keys to no element, so the button keeps the focus (Tab goes on from it) but is
         // `away`: no outline and no keys, until the focus leaves it.
@@ -361,7 +362,7 @@ impl RenderOnce for MorphingButton {
             OutlineTransition::All(Tween::tailwind(0.2), text),
         );
         let element = div().id(id).relative().flex().flex_none().track_focus(&focus);
-        let element = pressable::track_key_press(pressable::track_pointer(element, &pointer), &key_press, TAP_KEYS)
+        let element = pressable::track_key_press(pointer.track(element), &key_press, TAP_KEYS)
             .when(!blocked, |button| button.cursor_pointer())
             .when(self.disabled, |button| button.opacity(0.3));
         let element = match self.on_click {

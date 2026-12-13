@@ -28,11 +28,11 @@ use gpui::{
 
 use crate::focus::{is_focus_visible, keyed_focus};
 use crate::icon::{Icon, IconName};
+use crate::layout::auto_height;
 use crate::motion::{self, Easing, Spring, Tween};
-use crate::overlay::{Ring, auto_height, child_id, focus_rings};
+use crate::overlay::{Ring, child_id, focus_rings};
 use crate::smooth_accordion::item_key;
-use crate::tailwind::TailwindText;
-use crate::tailwind::{ROSE_300, ROSE_400, ROSE_500, WHITE};
+use crate::tailwind::{BREAKPOINT_SM, ROSE_300, ROSE_400, ROSE_500, ShadowSize, TailwindShadow, TailwindText, WHITE};
 use crate::theme::{ActiveTheme, Theme, shadow};
 use crate::truncate::TruncatedText;
 
@@ -259,9 +259,7 @@ fn status_node(item: &TimelineItem, selected: bool, focus_visible: bool, id: &El
             Some(Ring::tailwind(1., hex(BLUE).opacity(0.2))),
         ),
         TimelineStatus::InProgress => (
-            node.bg(theme.surface_raised)
-                .border_color(hex(BLUE))
-                .shadow(theme_shadow_xs()),
+            node.bg(theme.surface_raised).border_color(hex(BLUE)).tw_shadow_xs(),
             Some(Ring::tailwind(2., hex(BLUE).opacity(0.3))),
         ),
         TimelineStatus::Failed => (
@@ -335,11 +333,6 @@ fn status_node(item: &TimelineItem, selected: bool, focus_visible: bool, id: &El
             .into_any_element(),
     };
     node.child(icon)
-}
-
-/// Tailwind's `shadow-xs`.
-fn theme_shadow_xs() -> Vec<gpui::BoxShadow> {
-    vec![shadow(0., 1., 2., 0., gpui::rgba(0x0000000d).into())]
 }
 
 fn badge(status: TimelineStatus, theme: &Theme) -> gpui::Div {
@@ -551,7 +544,7 @@ impl RenderOnce for InteractiveTimeline {
                 state.copied.as_ref().map(|(hash, _)| hash.clone()),
             )
         };
-        let wide = window.viewport_size().width >= px(640.);
+        let wide = window.viewport_size().width >= BREAKPOINT_SM;
         let filled = motion::animate_from(
             window,
             cx,
@@ -700,7 +693,7 @@ impl RenderOnce for InteractiveTimeline {
                         if is_selected {
                             card.bg(theme.surface_raised)
                                 .border_color(theme.border_hover)
-                                .shadow(theme_shadow_xs())
+                                .tw_shadow_xs()
                         } else {
                             card.bg(theme.surface)
                                 .border_color(theme.border)
@@ -711,7 +704,7 @@ impl RenderOnce for InteractiveTimeline {
                     .when(card_visible, |card| {
                         let mut shadows = vec![shadow(0., 0., 0., 2., theme.indicator_active)];
                         if is_selected {
-                            shadows.extend(theme_shadow_xs());
+                            shadows.extend(ShadowSize::Xs.shadows());
                         }
                         card.shadow(shadows)
                     })

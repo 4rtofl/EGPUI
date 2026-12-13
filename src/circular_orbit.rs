@@ -4,7 +4,7 @@
 //!
 //! - `scale` は、タイルの幅・高さ・角丸・影を掛けて代えた
 //! - タイルの `rotate`（±4°）と、遠いタイルの `filter: blur` は無い（GPUI の div と画像は回せず、ぼかせない）
-//! - 見出しの `tracking-[-0.065em]` は、行を字の形にしてから、字を 1 つごとに 0.065em ずつ左へずらして描いて代えた
+//! - 見出しの `tracking-[-0.065em]` は、`text::TrackedText` で、行を字の形にしてから、字を 1 つごとに 0.065em ずつ左へずらして描いて代えた
 //! - 見出しの大きさ（`text-5xl sm:text-7xl md:text-8xl`）は、画面の幅の代わりに窓の幅で選ぶ
 //! - `className`・`containerClassName`・`titleClassName` は無い
 //! - 画像は GPUI の `img` で読む。アプリが http client を渡していないと読めず、タイルの地の色だけが出る
@@ -13,13 +13,14 @@
 use std::time::Instant;
 
 use gpui::{
-    App, ElementId, FontWeight, IntoElement, ObjectFit, ParentElement, RenderOnce, SharedString, Window, canvas, div,
-    hsla, img, prelude::*, px, relative,
+    App, ElementId, FontWeight, IntoElement, ObjectFit, ParentElement, RenderOnce, SharedString, Window, div, hsla,
+    img, prelude::*, px, relative,
 };
 
+use crate::layout;
 use crate::tailwind::{self, BREAKPOINT_MD, BREAKPOINT_SM};
+use crate::text::TrackedText;
 use crate::theme::{self, ActiveTheme};
-use crate::vector;
 
 const TILE_RADIUS: f32 = 6.;
 const TILE_SIZE: f32 = 92.;
@@ -343,34 +344,26 @@ impl RenderOnce for CircularOrbit {
             48.
         };
         let font_size = window.rem_size() * (title_size / 16.);
-        let font = gpui::Font {
-            weight: FontWeight::NORMAL,
-            ..gpui::font(theme.font_sans.clone())
-        };
-        let title = div().absolute().inset_0().flex().items_center().justify_center().child(
+        let title = div()
+            .absolute()
+            .inset_0()
+            .flex()
+            .items_center()
+            .justify_center()
+            .font_family(theme.font_sans.clone())
+            .font_weight(FontWeight::NORMAL)
+            .text_size(font_size)
+            .line_height(font_size)
+            .text_color(title_color)
             // `tracking-[-0.065em]`
-            vector::tracked(
-                window,
-                &self.title,
-                &font,
-                font_size,
-                font_size,
-                font_size * -0.065,
-                title_color,
-            ),
-        );
+            .child(TrackedText::new(self.title.clone(), -0.065));
 
         let measure = {
             let state = state.clone();
-            canvas(
-                move |bounds, _, cx| {
-                    let width = f32::from(bounds.size.width);
-                    state.update(cx, |orbit, _| orbit.width = Some(width));
-                },
-                |_, _, _, _| {},
-            )
-            .absolute()
-            .inset_0()
+            layout::on_bounds(move |bounds, _, cx| {
+                let width = f32::from(bounds.size.width);
+                state.update(cx, |orbit, _| orbit.width = Some(width));
+            })
         };
 
         let mut orbit = div().relative().w_full().max_w(px(760.)).max_h(px(760.));

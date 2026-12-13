@@ -55,9 +55,9 @@ use gpui::{
 
 use crate::focus::{accepts_click, focus_ring, is_focus_visible, outline_with_border};
 use crate::icon::{Icon, IconName};
+use crate::layout::auto_height;
 use crate::motion::Tween;
 use crate::motion::{self, Spring};
-use crate::overlay::auto_height;
 use crate::tailwind::{BREAKPOINT_SM, TailwindText};
 use crate::text_input::{TextInput, TextInputEvent};
 use crate::theme::{ActiveTheme, shadow};

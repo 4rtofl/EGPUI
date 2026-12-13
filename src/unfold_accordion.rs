@@ -16,10 +16,11 @@ use gpui::{
 
 use crate::focus::{is_focus_visible, keyed_focus};
 use crate::icon::{Icon, IconName};
+use crate::layout::auto_height;
 use crate::motion::{self, Easing, Spring, Tween};
-use crate::overlay::{Ring, auto_height, child_id, focus_rings};
+use crate::overlay::{Ring, child_id, focus_rings};
 use crate::smooth_accordion::{item_key, toggle};
-use crate::tailwind::TailwindText;
+use crate::tailwind::{BREAKPOINT_SM, TailwindText};
 use crate::theme::ActiveTheme;
 
 /// A section of an [`UnfoldAccordion`].
@@ -105,7 +106,7 @@ impl RenderOnce for UnfoldAccordion {
         let default_open = self.default_open.clone();
         let state = window.use_keyed_state(child_id(&id, "open"), cx, move |_, _| default_open);
         let open_ids = state.read(cx).clone();
-        let wide = window.viewport_size().width >= px(640.);
+        let wide = window.viewport_size().width >= BREAKPOINT_SM;
         let allow_multiple = self.allow_multiple;
 
         let sections: Vec<AnyElement> = self

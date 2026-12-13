@@ -21,6 +21,7 @@ use crate::focus::{is_focus_visible, keyed_focus};
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Tween};
 use crate::overlay::{Ring, child_id, focus_rings};
+use crate::tailwind::BREAKPOINT_SM;
 use crate::tailwind::TailwindText;
 use crate::theme::ActiveTheme;
 
@@ -186,7 +187,7 @@ impl RenderOnce for SettleModal {
         }
 
         let theme = cx.theme().clone();
-        let sm = window.viewport_size().width >= px(640.);
+        let sm = window.viewport_size().width >= BREAKPOINT_SM;
         let panel_tween = Tween::new(0.42, SETTLE);
         let content_tween = motion::Transition::from(Tween::new(0.4, SETTLE)).delay(0.05);
         let id = &self.id;

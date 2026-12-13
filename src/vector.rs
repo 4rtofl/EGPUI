@@ -1,17 +1,17 @@
 //! Vector drawing for the motion-effects components (Butterfly, Evil Eye, Glitch Text, Meteors, Morphing Blob, Nimbu
-//! Mirchi, Scroll Velocity Text, Text Scramble Decoder, Thinking Orb and Wave Transition): SVG path data, affine
-//! transforms, gradients and single glyphs, painted from a `gpui::canvas`.
+//! Mirchi, Scroll Velocity Text, Text Scramble Decoder, Thinking Orb and Wave Transition): affine transforms,
+//! gradients and single glyphs, painted from a `gpui::canvas`. SVG path data is read by [`crate::svg_path`].
 //!
 //! Points are `(x, y)` pairs of `f32`. Shapes are flattened to polygons before they are transformed, so a transform
 //! may scale one axis more than the other (a folding wing) and the result is still exact.
 
-use std::cell::Cell;
-use std::time::{SystemTime, UNIX_EPOCH};
-
 use gpui::{
     Background, Corners, FillOptions, Font, FontId, GlyphId, Hsla, PathBuilder, PathStyle, Pixels, Point, Rgba,
-    SharedString, TextRun, Window, bounds, fill, linear_color_stop, linear_gradient, point, px, size,
+    SharedString, TextRun, Window, bounds, linear_color_stop, linear_gradient, point, px, size,
 };
+
+use crate::canvas_2d::{self, Mix, clip_convex, gradient_at, to_point};
+use crate::svg_path;
 
 /// A point.
 pub(crate) type P = (f32, f32);
@@ -100,218 +100,8 @@ impl Affine {
     }
 }
 
-/// One subpath of an SVG path, flattened.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub(crate) struct Contour {
-    pub(crate) points: Vec<P>,
-    pub(crate) closed: bool,
-}
-
+/// The lines of each Bézier curve.
 const CURVE_STEPS: usize = 16;
-
-/// The subpaths of SVG path data (`M`, `L`, `H`, `V`, `C`, `S`, `Q`, `T` and `Z`, absolute or relative), with
-/// each curve flattened to line segments.
-pub(crate) fn parse_path(data: &str) -> Vec<Contour> {
-    let tokens = tokenize(data);
-    let mut contours: Vec<Contour> = Vec::new();
-    let mut current = Contour::default();
-    let (mut x, mut y) = (0f32, 0f32);
-    let (mut start_x, mut start_y) = (0f32, 0f32);
-    // The control point a smooth curve (`S`, `T`) mirrors.
-    let mut last_cubic: Option<P> = None;
-    let mut last_quad: Option<P> = None;
-    let mut index = 0;
-    let mut command = 'M';
-
-    let flush = |current: &mut Contour, contours: &mut Vec<Contour>| {
-        if current.points.len() > 1 {
-            contours.push(std::mem::take(current));
-        } else {
-            current.points.clear();
-            current.closed = false;
-        }
-    };
-
-    while index < tokens.len() {
-        if let Token::Command(c) = tokens[index] {
-            command = c;
-            index += 1;
-            if c == 'Z' || c == 'z' {
-                current.closed = true;
-                flush(&mut current, &mut contours);
-                x = start_x;
-                y = start_y;
-                last_cubic = None;
-                last_quad = None;
-                continue;
-            }
-        }
-        let relative = command.is_ascii_lowercase();
-        let arity = match command.to_ascii_uppercase() {
-            'M' | 'L' | 'T' => 2,
-            'H' | 'V' => 1,
-            'C' => 6,
-            'S' | 'Q' => 4,
-            _ => {
-                index += 1;
-                continue;
-            }
-        };
-        let mut values = [0f32; 6];
-        for value in values.iter_mut().take(arity) {
-            match tokens.get(index) {
-                Some(Token::Number(n)) => *value = *n,
-                _ => return contours_with(contours, current),
-            }
-            index += 1;
-        }
-        let (ox, oy) = if relative { (x, y) } else { (0., 0.) };
-        let at = |i: usize| (values[i] + ox, values[i + 1] + oy);
-        match command.to_ascii_uppercase() {
-            'M' => {
-                flush(&mut current, &mut contours);
-                (x, y) = at(0);
-                (start_x, start_y) = (x, y);
-                current.points.push((x, y));
-                // Pairs after a move are lines.
-                command = if relative { 'l' } else { 'L' };
-                last_cubic = None;
-                last_quad = None;
-            }
-            'L' => {
-                (x, y) = at(0);
-                current.points.push((x, y));
-                last_cubic = None;
-                last_quad = None;
-            }
-            'H' => {
-                x = values[0] + ox;
-                current.points.push((x, y));
-                last_cubic = None;
-                last_quad = None;
-            }
-            'V' => {
-                y = values[0] + oy;
-                current.points.push((x, y));
-                last_cubic = None;
-                last_quad = None;
-            }
-            'C' | 'S' => {
-                let (c1, c2, to) = if command.eq_ignore_ascii_case(&'C') {
-                    (at(0), at(2), at(4))
-                } else {
-                    let c1 = last_cubic.map_or((x, y), |(cx, cy)| (2. * x - cx, 2. * y - cy));
-                    (c1, at(0), at(2))
-                };
-                if current.points.is_empty() {
-                    current.points.push((x, y));
-                }
-                cubic(&mut current.points, (x, y), c1, c2, to);
-                (x, y) = to;
-                last_cubic = Some(c2);
-                last_quad = None;
-            }
-            'Q' | 'T' => {
-                let (c, to) = if command.eq_ignore_ascii_case(&'Q') {
-                    (at(0), at(2))
-                } else {
-                    let c = last_quad.map_or((x, y), |(cx, cy)| (2. * x - cx, 2. * y - cy));
-                    (c, at(0))
-                };
-                if current.points.is_empty() {
-                    current.points.push((x, y));
-                }
-                quadratic(&mut current.points, (x, y), c, to);
-                (x, y) = to;
-                last_quad = Some(c);
-                last_cubic = None;
-            }
-            _ => {}
-        }
-    }
-    contours_with(contours, current)
-}
-
-fn contours_with(mut contours: Vec<Contour>, current: Contour) -> Vec<Contour> {
-    if current.points.len() > 1 {
-        contours.push(current);
-    }
-    contours
-}
-
-enum Token {
-    Command(char),
-    Number(f32),
-}
-
-fn tokenize(data: &str) -> Vec<Token> {
-    let mut tokens = Vec::new();
-    let chars: Vec<char> = data.chars().collect();
-    let mut i = 0;
-    while i < chars.len() {
-        let c = chars[i];
-        if c.is_ascii_alphabetic() && c != 'e' && c != 'E' {
-            tokens.push(Token::Command(c));
-            i += 1;
-        } else if c.is_ascii_digit() || c == '-' || c == '+' || c == '.' {
-            let start = i;
-            let mut seen_dot = false;
-            let mut seen_exp = false;
-            i += 1;
-            if c == '.' {
-                seen_dot = true;
-            }
-            while i < chars.len() {
-                let d = chars[i];
-                if d.is_ascii_digit() {
-                    i += 1;
-                } else if d == '.' && !seen_dot && !seen_exp {
-                    seen_dot = true;
-                    i += 1;
-                } else if (d == 'e' || d == 'E') && !seen_exp {
-                    seen_exp = true;
-                    i += 1;
-                    if i < chars.len() && (chars[i] == '-' || chars[i] == '+') {
-                        i += 1;
-                    }
-                } else {
-                    break;
-                }
-            }
-            let text: String = chars[start..i].iter().collect();
-            if let Ok(n) = text.parse::<f32>() {
-                tokens.push(Token::Number(n));
-            }
-        } else {
-            i += 1;
-        }
-    }
-    tokens
-}
-
-/// Appends a cubic Bézier from `from` (already in `points`) to `to`.
-pub(crate) fn cubic(points: &mut Vec<P>, from: P, c1: P, c2: P, to: P) {
-    for step in 1..=CURVE_STEPS {
-        let t = step as f32 / CURVE_STEPS as f32;
-        let u = 1. - t;
-        let (a, b, c, d) = (u * u * u, 3. * u * u * t, 3. * u * t * t, t * t * t);
-        points.push((
-            a * from.0 + b * c1.0 + c * c2.0 + d * to.0,
-            a * from.1 + b * c1.1 + c * c2.1 + d * to.1,
-        ));
-    }
-}
-
-fn quadratic(points: &mut Vec<P>, from: P, c: P, to: P) {
-    for step in 1..=CURVE_STEPS {
-        let t = step as f32 / CURVE_STEPS as f32;
-        let u = 1. - t;
-        points.push((
-            u * u * from.0 + 2. * u * t * c.0 + t * t * to.0,
-            u * u * from.1 + 2. * u * t * c.1 + t * t * to.1,
-        ));
-    }
-}
 
 /// A closed Catmull-Rom spline through `points` as cubic Béziers, flattened: the smooth outline that EasyUI's
 /// `smoothClosedPath` (Butterfly) and `catmullRomPath` (Morphing Blob) draw.
@@ -329,73 +119,10 @@ pub(crate) fn catmull_rom_closed(points: &[P]) -> Vec<P> {
         let p3 = points[(i + 2) % n];
         let c1 = (p1.0 + (p2.0 - p0.0) / 6., p1.1 + (p2.1 - p0.1) / 6.);
         let c2 = (p2.0 - (p3.0 - p1.0) / 6., p2.1 - (p3.1 - p1.1) / 6.);
-        cubic(&mut out, p1, c1, c2, p2);
+        out.extend(svg_path::cubic(p1, c1, c2, p2, CURVE_STEPS));
     }
     out.pop();
     out
-}
-
-/// An ellipse as a polygon of `segments` points, clockwise on the screen.
-pub(crate) fn ellipse(cx: f32, cy: f32, rx: f32, ry: f32, segments: usize) -> Vec<P> {
-    (0..segments)
-        .map(|i| {
-            let angle = i as f32 / segments as f32 * std::f32::consts::TAU;
-            (cx + rx * angle.cos(), cy + ry * angle.sin())
-        })
-        .collect()
-}
-
-/// A rectangle with corners of radius `r`, as a polygon.
-pub(crate) fn rounded_rect(x: f32, y: f32, w: f32, h: f32, r: f32) -> Vec<P> {
-    let r = r.min(w / 2.).min(h / 2.).max(0.);
-    if r == 0. {
-        return vec![(x, y), (x + w, y), (x + w, y + h), (x, y + h)];
-    }
-    let corners = [
-        (x + w - r, y + r, -90f32),
-        (x + w - r, y + h - r, 0.),
-        (x + r, y + h - r, 90.),
-        (x + r, y + r, 180.),
-    ];
-    let mut out = Vec::new();
-    for (cx, cy, start) in corners {
-        for step in 0..=6 {
-            let angle = (start + step as f32 * 15.).to_radians();
-            out.push((cx + r * angle.cos(), cy + r * angle.sin()));
-        }
-    }
-    out
-}
-
-/// One line of `text` with CSS's `letter-spacing`, which GPUI's text has no way to set: the line is shaped whole (so
-/// the font's kerning stays) and its glyphs are painted `spacing` apart more, with `spacing` after the last one too,
-/// as the browser does. The box is as wide as the spaced line and `line_height` high.
-pub(crate) fn tracked(
-    window: &mut Window,
-    text: &str,
-    font: &Font,
-    font_size: Pixels,
-    line_height: Pixels,
-    spacing: Pixels,
-    color: Hsla,
-) -> impl gpui::IntoElement {
-    use gpui::Styled;
-    let line = shape(window, text, font, font_size);
-    let spacing = f32::from(spacing);
-    let width = line.width + spacing * line.glyphs.len() as f32;
-    gpui::canvas(
-        |_, _, _| {},
-        move |bounds, _, window, _| {
-            let (x, y) = origin_of(bounds);
-            let baseline = line.baseline(y, f32::from(bounds.size.height));
-            paint_line(window, &line, baseline, font_size, color, |index, at| {
-                x + at + spacing * index as f32
-            });
-        },
-    )
-    .flex_none()
-    .w(px(width.max(0.)))
-    .h(line_height)
 }
 
 /// The id of a part of the element `id` names.
@@ -411,10 +138,6 @@ pub(crate) fn origin_of(bounds: gpui::Bounds<Pixels>) -> P {
 /// The width and the height of `bounds`.
 pub(crate) fn size_of(bounds: gpui::Bounds<Pixels>) -> P {
     (f32::from(bounds.size.width), f32::from(bounds.size.height))
-}
-
-fn to_point((x, y): P) -> Point<Pixels> {
-    point(px(x), px(y))
 }
 
 fn bounds_of(points: impl IntoIterator<Item = P>) -> Option<(P, P)> {
@@ -444,34 +167,8 @@ impl Paint<'_> {
 }
 
 /// The color of `stops` (offsets from 0 to 1, ascending) at `t`, mixed in sRGB as SVG and the canvas mix them.
-pub(crate) fn color_at(stops: &[(f32, Hsla)], t: f32) -> Hsla {
-    let Some(&(first_offset, first)) = stops.first() else {
-        return gpui::transparent_black();
-    };
-    if t <= first_offset {
-        return first;
-    }
-    for pair in stops.windows(2) {
-        let ((o0, c0), (o1, c1)) = (pair[0], pair[1]);
-        if t <= o1 {
-            let k = if o1 > o0 { (t - o0) / (o1 - o0) } else { 1. };
-            return mix_srgb(c0, c1, k);
-        }
-    }
-    stops[stops.len() - 1].1
-}
-
-/// Two colors mixed channel by channel in sRGB.
-pub(crate) fn mix_srgb(a: Hsla, b: Hsla, t: f32) -> Hsla {
-    let (a, b): (Rgba, Rgba) = (a.into(), b.into());
-    let lerp = |x: f32, y: f32| x + (y - x) * t;
-    Rgba {
-        r: lerp(a.r, b.r),
-        g: lerp(a.g, b.g),
-        b: lerp(a.b, b.b),
-        a: lerp(a.a, b.a),
-    }
-    .into()
+fn color_at(stops: &[(f32, Hsla)], t: f32) -> Hsla {
+    gradient_at(stops, t, Mix::Straight).into()
 }
 
 /// A GPUI gradient that colors a shape as the gradient from `from` to `to` would, between the colors it takes
@@ -612,26 +309,9 @@ pub(crate) fn stroke_round(window: &mut Window, points: &[P], width: f32, paint:
                     color_at(stops, t)
                 }
             };
-            dot(window, end, width / 2., color.opacity(opacity));
+            canvas_2d::circle(window, to_point(end), width / 2., color.opacity(opacity));
         }
     }
-}
-
-/// A filled circle (a quad with round corners, which GPUI smooths at its edge).
-pub(crate) fn dot(window: &mut Window, (x, y): P, radius: f32, color: Hsla) {
-    if radius <= 0. || color.a <= 0. {
-        return;
-    }
-    window.paint_quad(
-        fill(
-            bounds(
-                point(px(x - radius), px(y - radius)),
-                size(px(radius * 2.), px(radius * 2.)),
-            ),
-            color,
-        )
-        .corner_radii(Corners::all(px(radius))),
-    );
 }
 
 /// A blurred circle: the canvas's `shadowBlur` around a dot, or CSS's `box-shadow` of a round element. `blur` is their
@@ -699,7 +379,7 @@ pub(crate) fn fill_radial(window: &mut Window, shape: &[P], gradient: Radial, tr
         if t <= 0. {
             Vec::new()
         } else {
-            clip_convex(&ellipse(cx, cy, rx * t, ry * t, 64), shape)
+            clip_convex(&canvas_2d::ellipse((cx, cy), rx * t, ry * t, 0., 64), shape)
         }
     };
     let to_window = |points: Vec<P>| transform.apply_all(&points);
@@ -884,56 +564,9 @@ pub(crate) fn stroke_outline(points: &[P], width: f32) -> Vec<Vec<P>> {
     let (start, end) = (points[0], points[last]);
     vec![
         body,
-        ellipse(start.0, start.1, half, half, 16),
-        ellipse(end.0, end.1, half, half, 16),
+        canvas_2d::ellipse((start.0, start.1), half, half, 0., 16),
+        canvas_2d::ellipse((end.0, end.1), half, half, 0., 16),
     ]
-}
-
-/// The part of convex polygon `subject` inside convex polygon `clip` (Sutherland–Hodgman).
-pub(crate) fn clip_convex(subject: &[P], clip: &[P]) -> Vec<P> {
-    if clip.len() < 3 {
-        return Vec::new();
-    }
-    let area: f32 = clip
-        .iter()
-        .zip(clip.iter().cycle().skip(1))
-        .map(|(a, b)| a.0 * b.1 - b.0 * a.1)
-        .sum();
-    let sign = if area >= 0. { 1. } else { -1. };
-    let mut output = subject.to_vec();
-    for i in 0..clip.len() {
-        if output.is_empty() {
-            break;
-        }
-        let a = clip[i];
-        let b = clip[(i + 1) % clip.len()];
-        let inside = |p: P| sign * ((b.0 - a.0) * (p.1 - a.1) - (b.1 - a.1) * (p.0 - a.0)) >= 0.;
-        let intersect = |p: P, q: P| {
-            let (ex, ey) = (b.0 - a.0, b.1 - a.1);
-            let (dx, dy) = (q.0 - p.0, q.1 - p.1);
-            let denominator = ex * dy - ey * dx;
-            if denominator.abs() < 1e-9 {
-                return p;
-            }
-            let t = (ex * (a.1 - p.1) - ey * (a.0 - p.0)) / denominator;
-            (p.0 + dx * t, p.1 + dy * t)
-        };
-        let input = std::mem::take(&mut output);
-        for j in 0..input.len() {
-            let current = input[j];
-            let previous = input[(j + input.len() - 1) % input.len()];
-            match (inside(previous), inside(current)) {
-                (true, true) => output.push(current),
-                (true, false) => output.push(intersect(previous, current)),
-                (false, true) => {
-                    output.push(intersect(previous, current));
-                    output.push(current);
-                }
-                (false, false) => {}
-            }
-        }
-    }
-    output
 }
 
 /// A glyph shaped once, to paint many times.
@@ -1030,28 +663,6 @@ pub(crate) fn paint_glyph(window: &mut Window, glyph: Glyph, origin: P, font_siz
     let _ = window.paint_glyph(to_point(origin), glyph.font_id, glyph.id, font_size, color);
 }
 
-thread_local! {
-    static SEED: Cell<u64> = Cell::new(
-        SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map_or(0x2545_f491_4f6c_dd1d, |d| d.as_nanos() as u64)
-            | 1,
-    );
-}
-
-/// A random number from 0 (included) to 1 (excluded), as `Math.random()`.
-pub(crate) fn random() -> f32 {
-    SEED.with(|seed| {
-        // xorshift64*
-        let mut x = seed.get();
-        x ^= x >> 12;
-        x ^= x << 25;
-        x ^= x >> 27;
-        seed.set(x);
-        ((x.wrapping_mul(0x2545_f491_4f6c_dd1d) >> 40) as f32) / (1u64 << 24) as f32
-    })
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1081,34 +692,6 @@ mod tests {
         assert!((x - 70.).abs() < 1e-4 && (y - 7.).abs() < 1e-4);
         let (x, y) = Affine::rotate_about(90., 10., 10.).apply((20., 10.));
         assert!((x - 10.).abs() < 1e-4 && (y - 20.).abs() < 1e-4, "{x} {y}");
-    }
-
-    #[test]
-    fn parse_path_reads_relative_and_implicit_commands() {
-        let contours = parse_path("M254 332 q 6 -2 10 4 q -2 8 -10 6 z");
-        assert_eq!(contours.len(), 1);
-        assert!(contours[0].closed);
-        let last = *contours[0].points.last().unwrap();
-        assert!((last.0 - 254.).abs() < 1e-3 && (last.1 - 342.).abs() < 1e-3, "{last:?}");
-
-        let contours = parse_path("M100 115V164");
-        assert_eq!(contours[0].points, vec![(100., 115.), (100., 164.)]);
-
-        let contours = parse_path("M 1,2 3,4 5,6");
-        assert_eq!(contours[0].points, vec![(1., 2.), (3., 4.), (5., 6.)]);
-    }
-
-    #[test]
-    fn clip_convex_keeps_the_overlap() {
-        let square = [(0., 0.), (10., 0.), (10., 10.), (0., 10.)];
-        let shifted = [(5., 5.), (15., 5.), (15., 15.), (5., 15.)];
-        let overlap = clip_convex(&shifted, &square);
-        let ((x0, y0), (x1, y1)) = bounds_of(overlap.iter().copied()).unwrap();
-        assert!((x0 - 5.).abs() < 1e-4 && (y0 - 5.).abs() < 1e-4);
-        assert!((x1 - 10.).abs() < 1e-4 && (y1 - 10.).abs() < 1e-4);
-        // The other way round the polygon is, the same overlap.
-        let reversed: Vec<P> = square.iter().rev().copied().collect();
-        assert_eq!(clip_convex(&shifted, &reversed).len(), overlap.len());
     }
 
     #[test]

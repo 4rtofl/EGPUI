@@ -20,14 +20,16 @@ use gpui::{
 
 use crate::focus::{focus_visible, is_focus_visible, keyed_focus, outline_with_border};
 use crate::icon::{Icon, IconName};
+use crate::layout::Measured;
 use crate::motion::Tween;
 use crate::motion::{self, Spring};
-use crate::showcase::{child_id, pointer, scale_box};
+use crate::showcase::{child_id, scale_box};
 use crate::tailwind::TailwindShadow;
 use crate::tailwind::TailwindText;
 use crate::tailwind::{ROSE_400, ROSE_500, WHITE};
 use crate::theme::{ActiveTheme, Theme, shadow};
 use crate::truncate::TruncatedText;
+use {crate::pointer::Pointer, crate::tailwind::ShadowSize};
 
 /// An item that can be picked.
 pub struct BatchItem {
@@ -322,7 +324,8 @@ fn item_row(
     toggle: WindowAction,
 ) -> impl IntoElement {
     let key = child_id(id, item.id.clone());
-    let pointer = pointer(window, cx, child_id(&key, "pointer"));
+    let pointer = Pointer::new(window, cx, child_id(&key, "pointer"));
+    let ground = Measured::new(window, cx, child_id(&key, "size"));
     // `role="checkbox" tabIndex={0}`, toggled by Enter and Space in its `onKeyDown`.
     let focus = keyed_focus(window, cx, child_id(&key, "focus"), true);
     let scale = pointer.scale(window, cx, child_id(&key, "scale"), 1.005, 0.995, Spring::SNAPPY);
@@ -372,7 +375,7 @@ fn item_row(
     // row: a spread shadow in GPUI paints under the row's ground too.
     let ring_width = motion::lerp(selected, 2., ring);
     let ring_color = theme.text_primary.opacity(motion::lerp(0.1 * selected, 1., ring));
-    let shadows = vec![shadow(0., 1., 2., 0., gpui::black().opacity(0.05 * selected))];
+    let shadows = ShadowSize::Xs.colored(gpui::black().opacity(0.05 * selected));
 
     let box_bg = motion::mix_css(theme.surface_raised, theme.text_primary, selected);
     let box_border = motion::mix_css(
@@ -471,7 +474,12 @@ fn item_row(
         .when(ring_width > 0., |row| {
             row.child(outline_with_border(theme.rounded_xl(), 1., ring_width, 0., ring_color))
         });
-    scale_box(pointer.track(row), scale, pointer.size, size(px(12.), px(12.)))
+    scale_box(
+        pointer.track(row).child(ground.probe()),
+        scale,
+        ground.bounds_or_default(cx).size,
+        size(px(12.), px(12.)),
+    )
 }
 
 /// The tray of the selection's count and the actions, entering with `progress` from 0 to 1.
@@ -504,7 +512,8 @@ fn tray(
         .into_iter()
         .map(|action| {
             let key = child_id(id, format!("action-{}", action.id));
-            let pointer = pointer(window, cx, child_id(&key, "pointer"));
+            let pointer = Pointer::new(window, cx, child_id(&key, "pointer"));
+            let ground = Measured::new(window, cx, child_id(&key, "size"));
             // `disabled` while an action runs: out of the tab order then.
             let focus = keyed_focus(window, cx, child_id(&key, "focus"), true);
             let focus_shown = !busy && is_focus_visible(&focus, window, cx);
@@ -612,7 +621,7 @@ fn tray(
                 .gap_1p5()
                 .whitespace_nowrap()
                 // `shadow-xs`; `focus-visible:ring-2 ring-text-primary` is a line around it, below.
-                .shadow(vec![shadow(0., 1., 2., 0., gpui::black().opacity(0.05))])
+                .tw_shadow_xs()
                 .border_1()
                 .border_color(border)
                 .bg(if hovered { hover_bg } else { bg })
@@ -632,7 +641,13 @@ fn tray(
                 .when(focus_shown, |button| {
                     button.child(outline_with_border(theme.rounded_xl(), 1., 2., 0., theme.text_primary))
                 });
-            scale_box(pointer.track(button), scale, pointer.size, size(px(12.), px(6.))).into_any_element()
+            scale_box(
+                pointer.track(button).child(ground.probe()),
+                scale,
+                ground.bounds_or_default(cx).size,
+                size(px(12.), px(6.)),
+            )
+            .into_any_element()
         })
         .collect();
 
@@ -735,7 +750,7 @@ fn dismiss(
     theme: &Theme,
     clear: impl Fn(&mut Window, &mut App) + 'static,
 ) -> impl IntoElement {
-    let pointer = pointer(window, cx, child_id(&id, "pointer"));
+    let pointer = Pointer::new(window, cx, child_id(&id, "pointer"));
     let focus = keyed_focus(window, cx, child_id(&id, "focus"), true);
     let focus_shown = is_focus_visible(&focus, window, cx);
     let button = div()

@@ -11,8 +11,9 @@
 //!   The ambient lights' blurred radial gradients and the glow under the glass are blurred box shadows.
 //! - The strokes' round joins are bevels with a disc over each corner.
 //! - The heading's gradient is drawn as horizontal strips of the text, each in the gradient's color there.
-//! - The letter-spacing of the label above the heading is drawn by spacing its characters apart, and the heading's
-//!   `tracking-[-0.03em]` by drawing its glyphs closer, which breaks its lines at the words itself.
+//! - The letter-spacing of the label above the heading and the heading's `tracking-[-0.03em]` are drawn by
+//!   `text::TrackedText` and its shaped line, which paint each glyph after the spacing of the characters before it;
+//!   the heading breaks its lines at the words itself.
 //! - Without a browser, the path is not read from the location, the "Go back" button shows only when `on_back`,
 //!   `on_secondary_action` or `secondary_action_label` is given, and links run `on_navigate` (opening `http(s)` links
 //!   when it is not given) in place of `LinkComponent`. `include_document_metadata` sets the window's title.
@@ -30,16 +31,20 @@ use gpui::{
     linear_color_stop, linear_gradient, point, prelude::*, px, relative, rgb, rgba, size,
 };
 
+use crate::canvas_2d::{self, Mix, Stop, gradient_at, rgba_stop};
 use crate::focus::{is_focus_visible, keyed_focus, outline_with_border};
 use crate::icon::{Icon, IconName};
+use crate::layout::Measured;
 use crate::motion::{self, Easing, Spring, Transition, Tween};
-use crate::showcase::{child_id, gradient_at, pointer, scale_box, tracked_text};
+use crate::showcase::{child_id, scale_box};
 use crate::tailwind::TailwindShadow;
 use crate::tailwind::{
-    NEUTRAL_100, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500, NEUTRAL_600, NEUTRAL_700, NEUTRAL_950, WHITE,
+    BREAKPOINT_SM, NEUTRAL_100, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500, NEUTRAL_600, NEUTRAL_700, NEUTRAL_950, WHITE,
 };
+use crate::text::{TrackedLine, TrackedText};
 use crate::theme::{ActiveTheme, gaussian_shadow};
 use crate::truncate::TruncatedText;
+use {crate::pointer::Pointer, crate::svg_path};
 
 /// The illustration's stage, which is scaled to the illustration's width.
 const W: f32 = 460.;
@@ -87,60 +92,22 @@ const FOUR: [Vec2; 11] = [
 ];
 const FOUR_COUNTER: [Vec2; 3] = [(76., 46.), (76., 102.), (36., 102.)];
 
-fn ellipse(center: Vec2, rx: f32, ry: f32) -> Vec<Vec2> {
-    const STEPS: usize = 72;
-    (0..STEPS)
-        .map(|step| {
-            let angle = step as f32 / STEPS as f32 * std::f32::consts::TAU;
-            (center.0 + rx * angle.cos(), center.1 + ry * angle.sin())
-        })
-        .collect()
-}
-
-/// The quadratic Bézier from `from` through `ctrl` to `to`, without its first point.
-fn quad(from: Vec2, ctrl: Vec2, to: Vec2) -> impl Iterator<Item = Vec2> {
-    const STEPS: usize = 8;
-    (1..=STEPS).map(move |step| {
-        let t = step as f32 / STEPS as f32;
-        let u = 1. - t;
-        (
-            u * u * from.0 + 2. * u * t * ctrl.0 + t * t * to.0,
-            u * u * from.1 + 2. * u * t * ctrl.1 + t * t * to.1,
-        )
-    })
-}
-
 /// EasyUI's folder outline, the tab on its top left, in the glass's coordinates.
 fn folder_outline() -> Vec<Vec2> {
     let mut points = vec![(12., 0.), (64., 0.)];
-    points.extend(quad((64., 0.), (72., 0.), (78., 6.)));
+    points.extend(svg_path::quadratic((64., 0.), (72., 0.), (78., 6.), 8));
     points.push((90., 20.));
-    points.extend(quad((90., 20.), (94., 26.), (102., 26.)));
+    points.extend(svg_path::quadratic((90., 20.), (94., 26.), (102., 26.), 8));
     points.push((276., 26.));
-    points.extend(quad((276., 26.), (288., 26.), (288., 38.)));
+    points.extend(svg_path::quadratic((276., 26.), (288., 26.), (288., 38.), 8));
     points.push((288., 130.));
-    points.extend(quad((288., 130.), (288., 142.), (276., 142.)));
+    points.extend(svg_path::quadratic((288., 130.), (288., 142.), (276., 142.), 8));
     points.push((12., 142.));
-    points.extend(quad((12., 142.), (0., 142.), (0., 130.)));
+    points.extend(svg_path::quadratic((12., 142.), (0., 142.), (0., 130.), 8));
     points.push((0., 12.));
-    points.extend(quad((0., 12.), (0., 0.), (12., 0.)));
+    points.extend(svg_path::quadratic((0., 12.), (0., 0.), (12., 0.), 8));
     points.pop();
     points
-}
-
-/// A rectangle with corners of `radius`.
-fn rounded_rect(x: f32, y: f32, w: f32, h: f32, radius: f32) -> Vec<Vec2> {
-    let corner = |center: Vec2, start: f32| {
-        (0..=6).map(move |step| {
-            let angle = (start + step as f32 * 15.).to_radians();
-            (center.0 + radius * angle.cos(), center.1 + radius * angle.sin())
-        })
-    };
-    corner((x + w - radius, y + radius), -90.)
-        .chain(corner((x + w - radius, y + h - radius), 0.))
-        .chain(corner((x + radius, y + h - radius), 90.))
-        .chain(corner((x + radius, y + radius), 180.))
-        .collect()
 }
 
 /// A bar `length` long and `thickness` thick with round ends, centered on the origin along x.
@@ -185,22 +152,18 @@ pub fn clip_band(polygon: &[Vec2], along_x: bool, lo: f32, hi: f32) -> Vec<Vec2>
     clip(above, &|value| value <= hi, hi)
 }
 
-const fn rgba_stop(offset: f32, r: u8, g: u8, b: u8, a: f32) -> (f32, [f32; 4]) {
-    (offset, [r as f32 / 255., g as f32 / 255., b as f32 / 255., a])
-}
-
 /// EasyUI's glass gradient for browsers without `backdrop-filter`.
-const GLASS_STOPS: [(f32, [f32; 4]); 3] = [
+const GLASS_STOPS: [Stop; 3] = [
     rgba_stop(0., 236, 238, 252, 0.92),
     rgba_stop(0.52, 150, 150, 225, 0.85),
     rgba_stop(1., 62, 72, 214, 0.9),
 ];
-const RIM_STOPS: [(f32, [f32; 4]); 3] = [
+const RIM_STOPS: [Stop; 3] = [
     rgba_stop(0., 255, 255, 255, 0.85),
     rgba_stop(0.45, 255, 255, 255, 0.18),
     rgba_stop(1., 255, 255, 255, 0.1),
 ];
-const PANEL_STOPS: [(f32, [f32; 4]); 3] = [
+const PANEL_STOPS: [Stop; 3] = [
     rgba_stop(0., 0xfe, 0x55, 0x10, 1.),
     rgba_stop(0.72, 0xfe, 0x55, 0x10, 1.),
     rgba_stop(1., 0xcf, 0x4a, 0x12, 1.),
@@ -322,16 +285,6 @@ fn stroke(
     }
 }
 
-fn disc(window: &mut Window, center: Point<Pixels>, radius: Pixels, color: impl Into<Background>) {
-    window.paint_quad(
-        gpui::fill(
-            Bounds::new(center - point(radius, radius), size(radius * 2., radius * 2.)),
-            color,
-        )
-        .corner_radii(radius),
-    );
-}
-
 fn faded(color: Rgba, opacity: f32) -> Hsla {
     Hsla::from(Rgba {
         a: color.a * opacity.clamp(0., 1.),
@@ -343,7 +296,7 @@ fn paint_illustration(window: &mut Window, stage: &Stage, pose: &Pose) {
     let scale = stage.scale;
 
     // 1 · The orange panel, its gradient sliced along its width.
-    let panel = rounded_rect(-140., -63., 285., 168., 9.);
+    let panel = canvas_2d::rounded_rect(-140., -63., 285., 168., [9.; 4]);
     let opacity = pose.panel;
     let solid_end = -140. + 285. * 0.72;
     fill(
@@ -354,7 +307,7 @@ fn paint_illustration(window: &mut Window, stage: &Stage, pose: &Pose) {
     let mut x = solid_end;
     while x < 145. {
         let next = (x + 2.).min(145.);
-        let color = gradient_at(&PANEL_STOPS, ((x + next) / 2. + 140.) / 285.);
+        let color = gradient_at(&PANEL_STOPS, ((x + next) / 2. + 140.) / 285., Mix::Premultiplied);
         fill(
             window,
             &[stage.points(clip_band(&panel, true, x, next.max(x)), |p| pose.panel(p))],
@@ -370,7 +323,11 @@ fn paint_illustration(window: &mut Window, stage: &Stage, pose: &Pose) {
             FOUR_COUNTER.iter().map(|&p| add(p, (-177., -117.))).collect(),
             true,
         ),
-        (ellipse((-6., -40.), 63., 77.), ellipse((-6., -40.), 37., 49.), false),
+        (
+            canvas_2d::ellipse((-6., -40.), 63., 77., 0., 72),
+            canvas_2d::ellipse((-6., -40.), 37., 49., 0., 72),
+            false,
+        ),
         (
             FOUR.iter().map(|&p| add(p, (45., -117.))).collect(),
             FOUR_COUNTER.iter().map(|&p| add(p, (45., -117.))).collect(),
@@ -408,7 +365,7 @@ fn paint_illustration(window: &mut Window, stage: &Stage, pose: &Pose) {
             let top = outline.iter().map(|p| p.1).fold(f32::MAX, f32::min);
             for corner in outline.iter().chain(counter.iter()) {
                 let color = motion::mix_css(ink_top, ink_bottom, (corner.1 - top) / 154.);
-                disc(window, stage.at(pose.ink(*corner)), px(3. * scale), color);
+                canvas_2d::circle(window, stage.at(pose.ink(*corner)), f32::from(px(3. * scale)), color);
             }
         }
     }
@@ -430,7 +387,7 @@ fn paint_illustration(window: &mut Window, stage: &Stage, pose: &Pose) {
     let mut y = 0.;
     while y < GLASS_H {
         let next = (y + 2.).min(GLASS_H);
-        let color = gradient_at(&GLASS_STOPS, (y + next) / 2. / GLASS_H);
+        let color = gradient_at(&GLASS_STOPS, (y + next) / 2. / GLASS_H, Mix::Premultiplied);
         fill(
             window,
             &[stage.points(clip_band(&folder, false, y, next), |p| pose.glass(p))],
@@ -483,7 +440,7 @@ fn paint_rim(window: &mut Window, stage: &Stage, pose: &Pose, folder: &[Vec2]) {
         }
     }
     for (band, points) in pieces {
-        let color = gradient_at(&RIM_STOPS, (band + 0.5) / BANDS);
+        let color = gradient_at(&RIM_STOPS, (band + 0.5) / BANDS, Mix::Premultiplied);
         stroke(
             window,
             &[stage.points(points, |p| pose.glass(p))],
@@ -957,35 +914,10 @@ fn gradient_text(
         underline: None,
         strikethrough: None,
     };
-    let shaped = window.text_system().shape_line(text.clone(), font_size, &[run], None);
-    let spacing = font_size * tracking;
+    let shaped = TrackedLine::shape(window, text.clone(), font_size, run, font_size * tracking);
+    let chars: Vec<char> = text.chars().collect();
     // Where each character starts, with the spacing of those before it, and where the text ends.
-    let chars: Vec<(usize, char)> = text.char_indices().collect();
-    let glyph_x = |byte: usize| {
-        shaped
-            .runs
-            .iter()
-            .flat_map(|run| &run.glyphs)
-            .find(|glyph| glyph.index == byte)
-            .map(|glyph| glyph.position.x)
-    };
-    let mut starts: Vec<Pixels> = chars
-        .iter()
-        .enumerate()
-        .map(|(index, (byte, _))| glyph_x(*byte).unwrap_or(px(0.)) + spacing * index as f32)
-        .collect();
-    starts.push(shaped.width + spacing * chars.len() as f32);
-    // Each glyph: its character, its font and id, and its offset from where its character starts.
-    let glyphs: Vec<(usize, gpui::FontId, gpui::GlyphId, Pixels)> = shaped
-        .runs
-        .iter()
-        .flat_map(|run| run.glyphs.iter().map(move |glyph| (run.font_id, glyph)))
-        .filter_map(|(font_id, glyph)| {
-            let index = chars.iter().position(|(byte, _)| *byte == glyph.index)?;
-            let start = glyph_x(glyph.index).unwrap_or(glyph.position.x);
-            Some((index, font_id, glyph.id, glyph.position.x - start))
-        })
-        .collect();
+    let starts = shaped.starts.clone();
     let (ascent, descent) = (shaped.ascent, shaped.descent);
     // Lines of whole words, as `[first, end)` character ranges, the spaces between lines left out.
     let mut lines: Vec<(usize, usize)> = Vec::new();
@@ -993,7 +925,7 @@ fn gradient_text(
     let mut line_end = 0;
     let mut index = 0;
     while index < chars.len() {
-        let word_end = (index..chars.len()).find(|&i| chars[i].1 == ' ').unwrap_or(chars.len());
+        let word_end = (index..chars.len()).find(|&i| chars[i] == ' ').unwrap_or(chars.len());
         if line_end > line_start && available > px(0.) && starts[word_end] - starts[line_start] > available {
             lines.push((line_start, line_end));
             line_start = index;
@@ -1029,14 +961,9 @@ fn gradient_text(
                             let line_width = starts[*end] - starts[*first];
                             let left = bounds.origin.x + (bounds.size.width - line_width) / 2.;
                             let baseline = bounds.origin.y + line_height * row as f32 + padding_top + ascent;
-                            for (index, font_id, glyph_id, offset) in
-                                glyphs.iter().filter(|(index, ..)| (*first..*end).contains(index))
-                            {
-                                let x = left + starts[*index] - starts[*first] + *offset;
-                                window
-                                    .paint_glyph(point(x, baseline), *font_id, *glyph_id, font_size, color)
-                                    .ok();
-                            }
+                            shaped.paint_glyphs(point(left - starts[*first], baseline), color, window, |glyph| {
+                                (*first..*end).contains(&glyph.char_index)
+                            });
                         }
                     });
                 }
@@ -1062,7 +989,7 @@ fn house(color: Hsla) -> impl IntoElement {
                 lines.iter().map(|line| line.iter().map(|&p| at(p)).collect()).collect();
             stroke(window, &polylines, false, unit * 2., color);
             for corner in polylines.iter().flatten() {
-                disc(window, *corner, unit, color);
+                canvas_2d::circle(window, *corner, f32::from(unit), color);
             }
         },
     )
@@ -1099,7 +1026,7 @@ impl RenderOnce for NotFound {
         let theme = cx.theme().clone();
         let id = self.id.clone();
         let viewport = window.viewport_size();
-        let sm = viewport.width >= px(640.);
+        let sm = viewport.width >= BREAKPOINT_SM;
         let state = window.use_keyed_state(id.clone(), cx, |window, cx| {
             // `headingRef.current?.focus()` on mount, so that Tab goes on from the heading.
             let heading = cx.focus_handle();
@@ -1142,10 +1069,6 @@ impl RenderOnce for NotFound {
             .clone()
             .unwrap_or_else(|| format!("Error {}", self.error_code).into())
             .to_uppercase();
-        let badge_font = gpui::Font {
-            weight: FontWeight::MEDIUM,
-            ..font(theme.font_sans.clone())
-        };
         let badge = risen(rise(window, cx, &id, "badge", 0.15))
             .mt_2()
             .flex()
@@ -1153,7 +1076,7 @@ impl RenderOnce for NotFound {
             .text_size(px(11.5))
             .font_weight(FontWeight::MEDIUM)
             .text_color(neutral(NEUTRAL_500))
-            .child(tracked_text(window, &badge_text, badge_font.clone(), 11.5, 0.22));
+            .child(TrackedText::new(badge_text, 0.22));
 
         let heading = risen(rise(window, cx, &id, "title", 0.22))
             .id(child_id(&id, "heading"))
@@ -1226,7 +1149,8 @@ impl RenderOnce for NotFound {
                 .map(|row| if sm { row.flex_row() } else { row.w_full().flex_col() })
                 .children(self.children)
         } else {
-            let home = pointer(window, cx, child_id(&id, "home"));
+            let home = Pointer::new(window, cx, child_id(&id, "home"));
+            let home_size = Measured::new(window, cx, child_id(&id, "home-size"));
             let home_focus = keyed_focus(window, cx, child_id(&id, "home-focus"), true);
             let home_focus_shown = is_focus_visible(&home_focus, window, cx);
             let home_hover = motion::animate(
@@ -1270,13 +1194,14 @@ impl RenderOnce for NotFound {
                         button.children(focus_marks(px(22. * home_scale), 0., theme.indicator_active))
                     }),
                 home_scale,
-                home.size,
+                home_size.bounds_or_default(cx).size,
                 size(px(24.), px(0.)),
             )
             .h(px(44. * home_scale));
             let back = back_visible.then(|| {
                 let dark = theme.is_dark();
-                let back = pointer(window, cx, child_id(&id, "back"));
+                let back = Pointer::new(window, cx, child_id(&id, "back"));
+                let back_size = Measured::new(window, cx, child_id(&id, "back-size"));
                 let back_focus = keyed_focus(window, cx, child_id(&id, "back-focus"), true);
                 let back_focus_shown = is_focus_visible(&back_focus, window, cx);
                 let hover = motion::animate(
@@ -1326,11 +1251,11 @@ impl RenderOnce for NotFound {
                             button.children(focus_marks(px(22. * scale), 1., theme.indicator_active))
                         }),
                     scale,
-                    back.size,
+                    back_size.bounds_or_default(cx).size,
                     size(px(23.), px(0.)),
                 )
                 .h(px(44. * scale));
-                back.track(button)
+                back.track(button).child(back_size.probe())
             });
             risen(actions_progress)
                 .mt_8()
@@ -1343,7 +1268,7 @@ impl RenderOnce for NotFound {
                         row.w_full().flex_col()
                     }
                 })
-                .child(home.track(home_button))
+                .child(home.track(home_button).child(home_size.probe()))
                 .children(back)
         };
 
@@ -1355,7 +1280,8 @@ impl RenderOnce for NotFound {
                 .enumerate()
                 .map(|(index, suggestion)| {
                     let key = child_id(&id, format!("suggestion-{index}"));
-                    let card = pointer(window, cx, child_id(&key, "pointer"));
+                    let card = Pointer::new(window, cx, child_id(&key, "pointer"));
+                    let card_size = Measured::new(window, cx, child_id(&key, "size"));
                     let focus = keyed_focus(window, cx, child_id(&key, "focus"), true);
                     let focus_shown = is_focus_visible(&focus, window, cx);
                     let hover = motion::animate(
@@ -1418,16 +1344,12 @@ impl RenderOnce for NotFound {
                                 card.children(focus_marks(theme.rounded_2xl() * scale, 1., theme.indicator_active))
                             }),
                         scale,
-                        card.size,
+                        card_size.bounds_or_default(cx).size,
                         size(px(15.), px(15.)),
                     );
-                    card.track(element).into_any_element()
+                    card.track(element).child(card_size.probe()).into_any_element()
                 })
                 .collect();
-            let label_font = gpui::Font {
-                weight: FontWeight::MEDIUM,
-                ..font(theme.font_sans.clone())
-            };
             risen(rise(window, cx, &id, "suggestions", 0.5))
                 .mt_12()
                 .w_full()
@@ -1439,13 +1361,7 @@ impl RenderOnce for NotFound {
                         .text_size(px(11.5))
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(neutral(NEUTRAL_600))
-                        .child(tracked_text(
-                            window,
-                            "MAYBE YOU WERE LOOKING FOR",
-                            label_font,
-                            11.5,
-                            0.18,
-                        )),
+                        .child(TrackedText::new("MAYBE YOU WERE LOOKING FOR", 0.18)),
                 )
                 .child(
                     div()

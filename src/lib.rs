@@ -45,6 +45,12 @@
 //! `.flex_col()`. GPUI's layout engine (taffy 0.9) lays out the children of a flex element whose width it has not
 //! worked out at the whole width it may take, before the element's `max_w` narrows it, and then keeps the heights it
 //! found. A component with a `max_w` (EasyUI's Login card is `max-w-md`) would cut or overlap its wrapped text.
+//!
+//! A line of text is 2 to 3% longer than on easyui.site. EasyUI's page sets `letter-spacing: -0.011em`
+//! (`--tracking-body`) on `body` and `p`: on the 16px body that is -0.176px, which the text inside inherits as it
+//! is. `h1`, `h2` and `h3` take -0.035em, -0.028em and -0.02em. GPUI has no letter spacing, and the components leave
+//! this spacing out: "Forever" in 14px Geist is 48.13px wide here and 46.91px there. The `tracking-*` classes of a
+//! component are drawn by [`text::TrackedText`].
 #![warn(missing_docs)]
 
 mod assets;
@@ -54,15 +60,19 @@ mod catalog;
 mod hanging;
 pub mod icon;
 mod icon_names;
+mod layout;
 mod layout_motion;
 pub mod motion;
 mod nav_layout;
 mod overlay;
 mod path_icon;
+mod photo;
+mod pointer;
 mod pressable;
 pub mod scrollbar;
 mod showcase;
 pub mod tailwind;
+pub mod text;
 pub mod theme;
 mod truncate;
 mod vector;
@@ -221,6 +231,7 @@ pub mod wave_transition;
 pub use assets::{Assets, init};
 pub use icon::{Icon, IconName};
 pub use tailwind::{TailwindShadow, TailwindText};
+pub use text::TrackedText;
 pub use theme::{ActiveTheme, Appearance, Theme};
 
 pub use activity_feed::ActivityFeed;

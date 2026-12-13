@@ -52,13 +52,15 @@ use std::time::Duration;
 use gpui::{
     AnyElement, Bounds, ClickEvent, ClipboardItem, Context, ElementId, Entity, FocusHandle, FontWeight, Hsla,
     IntoElement, KeyDownEvent, KeyboardButton, MouseButton, ParentElement, Pixels, Render, SharedString, Styled,
-    Subscription, Task, Window, canvas, deferred, div, prelude::*, px, relative, rgb,
+    Subscription, Task, Window, deferred, div, prelude::*, px, relative, rgb,
 };
 
 use crate::focus::{accepts_click, focus_visible, is_focus_visible, outline_with_border};
 use crate::icon::{Icon, IconName};
+use crate::layout;
 use crate::motion;
 use crate::motion::Tween;
+use crate::tailwind::TailwindShadow;
 use crate::tailwind::{BREAKPOINT_SM, TailwindText};
 use crate::text_input::{TextInput, TextInputEvent};
 use crate::theme::{ActiveTheme, shadow};
@@ -545,21 +547,12 @@ impl CodeSnippetDeck {
                             .child(div().child(value.clone())),
                     )
                     .child(Icon::new(IconName::ChevronDown).size(px(12.)).color(theme.text_primary))
-                    .child(
-                        canvas(
-                            move |bounds, _, cx| {
-                                this.update(cx, |this, _| {
-                                    this.select_bounds.insert(measure_id.clone(), bounds);
-                                })
-                                .ok();
-                            },
-                            |_, _, _, _| {},
-                        )
-                        .absolute()
-                        .top_0()
-                        .left_0()
-                        .size_full(),
-                    )
+                    .child(layout::on_bounds(move |bounds, _, cx| {
+                        this.update(cx, |this, _| {
+                            this.select_bounds.insert(measure_id.clone(), bounds);
+                        })
+                        .ok();
+                    }))
                     // `focus-visible:ring-2 focus-visible:ring-[var(--indicator-active)]`, with the outline off.
                     .when(focused, |select| {
                         select.child(outline_with_border(
@@ -1037,7 +1030,7 @@ impl Render for CodeSnippetDeck {
             .overflow_hidden()
             .text_color(theme.text_primary)
             .line_height(relative(1.5))
-            .shadow(vec![shadow(0., 25., 50., -12., gpui::black().opacity(0.25))])
+            .tw_shadow_2xl()
             .child(header)
             .children(config)
             .child(code_view)

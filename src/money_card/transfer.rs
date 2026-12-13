@@ -10,7 +10,9 @@ use gpui::{
 
 use crate::motion::{self, Transition, Tween};
 use crate::overlay::child_id;
+use crate::pointer::Pointer;
 use crate::pressable::{self};
+use crate::tailwind::TailwindShadow;
 use crate::tailwind::{
     BLUE_500, EMERALD_50, EMERALD_600, NEUTRAL_50, NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500,
     NEUTRAL_600, NEUTRAL_900, RED_600,
@@ -22,10 +24,9 @@ use super::art::{BACK, COPY, check_mark, face, ico, ico_scaled, spinner, tx_icon
 use super::format::{self, cents, js_length, press, show_raw};
 use super::{
     EASE_OUT, FULL, MoneyCard, SheetConfig, TransferRequest, blue_ring, button_focus, focus_marks, hex, pressed_scale,
-    tabular, tracked,
 };
 use crate::motion::Spring;
-use crate::truncate::TruncatedText;
+use {crate::tailwind::TailwindText, crate::text::TrackedText, crate::truncate::TruncatedText};
 
 /// The state of `TransferSheet`.
 pub(super) struct Transfer {
@@ -222,7 +223,7 @@ impl MoneyCard {
     ) -> (gpui::Stateful<gpui::Div>, f32, bool) {
         let (pointer, value, _) = pressed_scale(window, cx, &id, scale, Tween::tailwind(seconds));
         let (focus, focus_shown) = button_focus(window, cx, &id);
-        let button = pressable::track_pointer(div().id(id), &pointer).relative();
+        let button = pointer.track(div().id(id)).relative();
         if disabled {
             (button, value, false)
         } else {
@@ -406,8 +407,8 @@ impl MoneyCard {
             let mut buttons = Vec::new();
             for &key in row {
                 let id = ElementId::NamedChild(Box::new(child_id(&base, "key")), key.into());
-                let pointer = pressable::pointer(window, cx, &id);
-                let pressed = pointer.read(cx).pressed;
+                let pointer = Pointer::of(window, cx, &id);
+                let pressed = pointer.pressed;
                 let (button, scale, focus_shown) = self.pill(window, cx, id, 0.95, 0.1, false);
                 let active = motion::animate(
                     window,
@@ -419,16 +420,15 @@ impl MoneyCard {
                 let label = if key == "⌫" {
                     ico_scaled(BACK, px(24.), 1.8, hex(NEUTRAL_900), scale).into_any_element()
                 } else {
-                    tabular(
-                        div()
-                            .relative()
-                            .text_size(px(22. * scale))
-                            .line_height(px(33. * scale))
-                            .font_weight(FontWeight::MEDIUM)
-                            .text_color(hex(NEUTRAL_900))
-                            .child(key),
-                    )
-                    .into_any_element()
+                    div()
+                        .relative()
+                        .text_size(px(22. * scale))
+                        .line_height(px(33. * scale))
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(hex(NEUTRAL_900))
+                        .child(key)
+                        .tw_tabular_nums()
+                        .into_any_element()
                 };
                 buttons.push(
                     button
@@ -545,7 +545,7 @@ impl MoneyCard {
                     .flex()
                     .flex_col()
                     .items_center()
-                    .child(tabular(
+                    .child(
                         div()
                             .flex()
                             .items_center()
@@ -554,29 +554,18 @@ impl MoneyCard {
                             .text_size(px(size))
                             .line_height(px(size * 1.5))
                             .font_weight(FontWeight::SEMIBOLD)
-                            .child(div().text_color(hex(NEUTRAL_300)).child(tracked(
-                                window,
-                                cx,
-                                &self.money.symbol,
-                                size,
-                                FontWeight::SEMIBOLD,
-                                true,
-                                size * -0.03,
-                            )))
+                            .child(
+                                div()
+                                    .text_color(hex(NEUTRAL_300))
+                                    .child(TrackedText::new(self.money.symbol.clone(), -0.03)),
+                            )
                             .child(
                                 div()
                                     .text_color(hex(if raw.is_empty() { NEUTRAL_300 } else { NEUTRAL_900 }))
-                                    .child(tracked(
-                                        window,
-                                        cx,
-                                        &shown,
-                                        size,
-                                        FontWeight::SEMIBOLD,
-                                        true,
-                                        size * -0.03,
-                                    )),
-                            ),
-                    ))
+                                    .child(TrackedText::new(shown.clone(), -0.03)),
+                            )
+                            .tw_tabular_nums(),
+                    )
                     .child(
                         div()
                             .mt_1()
@@ -754,7 +743,7 @@ impl MoneyCard {
                                     .child(format::format_date(transaction.date, &self.locale)),
                             ),
                     )
-                    .child(tabular(
+                    .child(
                         div()
                             .flex_none()
                             .text_size(px(16.))
@@ -765,8 +754,9 @@ impl MoneyCard {
                                 "{}{}",
                                 if incoming { "+" } else { "" },
                                 self.money.full(transaction.amount.abs())
-                            )),
-                    ))
+                            ))
+                            .tw_tabular_nums(),
+                    )
             })
             .collect();
         div().flex().flex_col().pt_1().children(items).into_any_element()
@@ -815,10 +805,7 @@ impl MoneyCard {
                     .size_6()
                     .rounded_full()
                     .bg(gpui::white())
-                    .shadow(vec![
-                        crate::theme::shadow(0., 1., 3., 0., gpui::black().opacity(0.1)),
-                        crate::theme::shadow(0., 1., 2., -1., gpui::black().opacity(0.1)),
-                    ]),
+                    .tw_shadow_sm(),
             )
             .when(switch_focus_shown, |switch| {
                 switch.children(focus_marks(FULL, Some(blue_ring()), true, cx))
@@ -897,7 +884,8 @@ impl MoneyCard {
             .flex()
             .when(pull_left, |row| row.ml(px(-16.)))
             .child(
-                pressable::track_pointer(div().id(id), &pointer)
+                pointer
+                    .track(div().id(id))
                     .track_focus(&focus)
                     .relative()
                     .h_11()

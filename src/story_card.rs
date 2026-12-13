@@ -22,11 +22,13 @@ use gpui::{
     linear_color_stop, linear_gradient, prelude::*, px, relative,
 };
 
-use crate::card_canvas::{self, P2, flag, hex, hexa, key, measure, place, stroke_round};
+use crate::card_canvas::{self, P2, flag, hex, hexa, key, place, stroke_round};
 use crate::focus::{clicked_by, is_focus_visible, keyed_focus, outline, outline_with_border};
+use crate::layout::measure;
 use crate::motion::{self, Spring, Transition, Tween};
 use crate::tailwind::{
-    TailwindText, ZINC_50, ZINC_200, ZINC_300, ZINC_400, ZINC_600, ZINC_700, ZINC_800, ZINC_900, ZINC_950,
+    BREAKPOINT_LG, BREAKPOINT_SM, TailwindText, ZINC_50, ZINC_200, ZINC_300, ZINC_400, ZINC_600, ZINC_700, ZINC_800,
+    ZINC_900, ZINC_950,
 };
 use crate::theme::{ActiveTheme, shadow};
 use crate::truncate::TruncatedText;
@@ -364,10 +366,10 @@ impl RenderOnce for StoryCards {
             listeners.update(cx, |listeners, _| listeners.timer = Some((interval, task)));
         }
 
-        let viewport = f32::from(window.viewport_size().width);
-        let screen = if viewport < 640. {
+        let viewport = window.viewport_size().width;
+        let screen = if viewport < BREAKPOINT_SM {
             Screen::Mobile
-        } else if viewport < 1024. {
+        } else if viewport < BREAKPOINT_LG {
             Screen::Tablet
         } else {
             Screen::Desktop
@@ -557,13 +559,7 @@ impl StoryCards {
                     (false, false) => 0.2,
                 };
                 face = face
-                    .child(
-                        div()
-                            .absolute()
-                            .size_full()
-                            .rounded(px(radius))
-                            .bg(hexa(0x000000, tint)),
-                    )
+                    .child(div().absolute().inset_0().rounded(px(radius)).bg(hexa(0x000000, tint)))
                     .child(
                         div()
                             .absolute()
@@ -594,7 +590,7 @@ impl StoryCards {
             face = face.child(
                 div()
                     .absolute()
-                    .size_full()
+                    .inset_0()
                     .rounded(px(radius))
                     .border_1()
                     .border_color(if dark {
@@ -710,7 +706,7 @@ fn story_image(card: &StoryCard, index: usize, radius: f32, window: &mut Window,
             let (top, bottom) = FALLBACKS[index % FALLBACKS.len()];
             div()
                 .absolute()
-                .size_full()
+                .inset_0()
                 .rounded(px(radius))
                 .bg(linear_gradient(
                     180.,

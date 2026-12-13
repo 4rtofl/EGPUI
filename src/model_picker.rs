@@ -58,13 +58,14 @@ use std::time::{Duration, Instant};
 use gpui::{
     AnyElement, App, Bounds, ClickEvent, Context, ElementId, Entity, FocusHandle, FontWeight, Hsla, IntoElement,
     KeyDownEvent, MouseButton, MouseDownEvent, ParentElement, Pixels, Point, Render, ScrollHandle, SharedString,
-    Styled, Subscription, Task, Window, canvas, div, linear_color_stop, linear_gradient, prelude::*, px, relative, rgb,
+    Styled, Subscription, Task, Window, div, linear_color_stop, linear_gradient, prelude::*, px, relative, rgb,
 };
 
 use crate::focus::{self, accepts_click, focus_visible, is_focus_visible, outline};
 use crate::icon::{Icon, IconName};
+use crate::layout;
 use crate::motion::{self, Easing, Spring, Tween};
-use crate::overlay::{SpringValue, overlay, track_pointer, trap_tab};
+use crate::overlay::{SpringValue, overlay, trap_tab};
 use crate::path_icon::PathIcon;
 use crate::scrollbar::{self, Scrollbar};
 use crate::tailwind::{
@@ -74,6 +75,7 @@ use crate::tailwind::{
 use crate::text_input::{TextInput, TextInputEvent};
 use crate::theme::{ActiveTheme, shadow};
 use crate::truncate::TruncatedText;
+use {crate::pointer, crate::tailwind::TailwindShadow};
 
 /// `EASE_OUT`: `[0.23, 1, 0.32, 1]`.
 const EASE_OUT: Easing = Easing::CubicBezier(0.23, 1., 0.32, 1.);
@@ -993,16 +995,9 @@ impl ModelPicker {
         let total: usize = groups.iter().map(|group| group.items.len()).sum();
         let selected_id = self.selected_id();
         let this = cx.entity().downgrade();
-        let measure_content = canvas(
-            move |bounds, _, cx| {
-                this.update(cx, |this, _| this.content_origin = bounds.origin).ok();
-            },
-            |_, _, _, _| {},
-        )
-        .absolute()
-        .top_0()
-        .left_0()
-        .size_full();
+        let measure_content = layout::on_bounds(move |bounds, _, cx| {
+            this.update(cx, |this, _| this.content_origin = bounds.origin).ok();
+        });
 
         let mut content = div().relative().child(measure_content);
         if total == 0 {
@@ -1025,24 +1020,19 @@ impl ModelPicker {
                     .any(|model| &model.id == id && !model.disabled)
             });
             if let Some(row) = active.and_then(|id| self.rows.get(&id).copied()) {
+                let target = Bounds {
+                    origin: row.origin - self.content_origin,
+                    size: row.size,
+                };
                 let spring = Spring::from_duration(0.3, 0.08);
-                let top = f32::from(row.origin.y - self.content_origin.y);
-                let left = f32::from(row.origin.x - self.content_origin.x);
-                let top = motion::animate(window, cx, self.key("highlight-top"), top, spring);
-                let height = motion::animate(
-                    window,
-                    cx,
-                    self.key("highlight-height"),
-                    f32::from(row.size.height),
-                    spring,
-                );
+                let bounds = layout::animate_bounds(window, cx, &self.key("highlight"), target, spring);
                 content = content.child(
                     div()
                         .absolute()
-                        .top(px(top))
-                        .left(px(left))
-                        .w(row.size.width)
-                        .h(px(height))
+                        .top(bounds.top())
+                        .left(bounds.left())
+                        .w(bounds.size.width)
+                        .h(bounds.size.height)
                         .rounded(theme.rounded_lg())
                         .bg(tone(dark, gpui::black().opacity(0.05), gpui::white().opacity(0.07))),
                 );
@@ -1256,19 +1246,12 @@ impl ModelPicker {
 
         let this = cx.entity().downgrade();
         let measure_id = model.id.clone();
-        let measure = canvas(
-            move |bounds, _, cx| {
-                this.update(cx, |this, _| {
-                    this.rows.insert(measure_id.clone(), bounds);
-                })
-                .ok();
-            },
-            |_, _, _, _| {},
-        )
-        .absolute()
-        .top_0()
-        .left_0()
-        .size_full();
+        let measure = layout::on_bounds(move |bounds, _, cx| {
+            this.update(cx, |this, _| {
+                this.rows.insert(measure_id.clone(), bounds);
+            })
+            .ok();
+        });
 
         let hover_id = model.id.clone();
         let disabled = model.disabled;
@@ -1418,17 +1401,10 @@ impl ModelPicker {
         let y = (1. - slide) * height + slide.clamp(0., 1.) * drag;
 
         let this = cx.entity().downgrade();
-        let measure = canvas(
-            move |bounds, _, cx| {
-                this.update(cx, |this, _| this.sheet_height = Some(bounds.size.height))
-                    .ok();
-            },
-            |_, _, _, _| {},
-        )
-        .absolute()
-        .top_0()
-        .left_0()
-        .size_full();
+        let measure = layout::on_bounds(move |bounds, _, cx| {
+            this.update(cx, |this, _| this.sheet_height = Some(bounds.size.height))
+                .ok();
+        });
 
         let close_ring = is_focus_visible(&self.close_button, window, cx);
         let handle = div()
@@ -1523,7 +1499,7 @@ impl ModelPicker {
             .overflow_hidden()
             .rounded_t(px(26.))
             .bg(tone(dark, gpui::white(), hex(0x121213)))
-            .shadow(vec![shadow(0., 25., 50., -12., gpui::black().opacity(0.25))])
+            .tw_shadow_2xl()
             .pb_2()
             .occlude()
             .child(measure)
@@ -1531,7 +1507,7 @@ impl ModelPicker {
             .child(panel);
 
         let tracker = self.drag.is_some().then(|| {
-            track_pointer(
+            pointer::follow(
                 cx.listener(|this, event: &gpui::MouseMoveEvent, _, cx| {
                     if let Some(drag) = &mut this.drag {
                         let now = Instant::now();
@@ -1708,16 +1684,9 @@ impl Render for ModelPicker {
         let name = self.trigger_name(window, cx);
 
         let this = cx.entity().downgrade();
-        let measure = canvas(
-            move |bounds, _, cx| {
-                this.update(cx, |this, _| this.trigger_bounds = bounds).ok();
-            },
-            |_, _, _, _| {},
-        )
-        .absolute()
-        .top_0()
-        .left_0()
-        .size_full();
+        let measure = layout::on_bounds(move |bounds, _, cx| {
+            this.update(cx, |this, _| this.trigger_bounds = bounds).ok();
+        });
 
         let trigger = div()
             .id(self.key("trigger"))

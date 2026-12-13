@@ -68,11 +68,14 @@ use gpui::{
 
 use crate::focus::{self, accepts_click, focus_visible, is_focus_visible, outline};
 use crate::icon::{Icon, IconName};
+use crate::layout;
+use crate::layout::auto_height;
 use crate::motion::Spring;
 use crate::motion::{self, Easing, Tween};
-use crate::overlay::{arc_points, auto_height, overlay};
-use crate::path_icon::{PathIcon, round_dot};
+use crate::overlay::{arc_points, overlay};
+use crate::path_icon::PathIcon;
 use crate::scrollbar::{self, Scrollbar};
+use crate::tailwind::TailwindShadow;
 use crate::tailwind::{
     BREAKPOINT_SM, NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500, NEUTRAL_600, NEUTRAL_700,
     NEUTRAL_800, NEUTRAL_900, ROSE_500,
@@ -1272,16 +1275,9 @@ impl PromptInput {
             Tween::tailwind(0.2),
         );
         let this = cx.entity().downgrade();
-        let measure = canvas(
-            move |bounds, _, cx| {
-                this.update(cx, |this, _| this.picker_bounds = bounds).ok();
-            },
-            |_, _, _, _| {},
-        )
-        .absolute()
-        .top_0()
-        .left_0()
-        .size_full();
+        let measure = layout::on_bounds(move |bounds, _, cx| {
+            this.update(cx, |this, _| this.picker_bounds = bounds).ok();
+        });
         let button = div()
             .id(self.key("picker-button"))
             .relative()
@@ -1508,10 +1504,7 @@ impl PromptInput {
                     .p_1p5()
                     // Chrome takes the scrollbar's width from the list's content.
                     .when(bar_shown, |list| list.pr(px(6. + scrollbar::WIDTH)))
-                    .shadow(vec![
-                        shadow(0., 20., 25., -5., gpui::black().opacity(0.1)),
-                        shadow(0., 8., 10., -6., gpui::black().opacity(0.1)),
-                    ])
+                    .tw_shadow_xl()
                     .on_key_down(cx.listener(Self::on_picker_key))
                     .children(rows),
             )
@@ -1626,7 +1619,7 @@ impl PromptInput {
                     window.paint_path(path, ring_color);
                 }
                 for end in [points.first(), points.last()].into_iter().flatten() {
-                    round_dot(window, *end, width, ring_color);
+                    crate::canvas_2d::circle(window, *end, width / 2., ring_color);
                 }
             },
         )
@@ -1774,22 +1767,15 @@ impl Render for PromptInput {
             None => px(40.),
         };
         let this = cx.entity().downgrade();
-        let measure = canvas(
-            move |bounds, window, cx| {
-                this.update(cx, |this, _| {
-                    if this.measured != Some(bounds.size.height) {
-                        this.measured = Some(bounds.size.height);
-                        window.request_animation_frame();
-                    }
-                })
-                .ok();
-            },
-            |_, _, _, _| {},
-        )
-        .absolute()
-        .top_0()
-        .left_0()
-        .size_full();
+        let measure = layout::on_bounds(move |bounds, window, cx| {
+            this.update(cx, |this, _| {
+                if this.measured != Some(bounds.size.height) {
+                    this.measured = Some(bounds.size.height);
+                    window.request_animation_frame();
+                }
+            })
+            .ok();
+        });
         let input = self.input.clone();
         let field = div()
             .relative()

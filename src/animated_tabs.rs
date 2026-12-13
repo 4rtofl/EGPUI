@@ -18,9 +18,11 @@ use gpui::{
 
 use crate::focus::{self, focus_ring, keyed_focus};
 use crate::icon::{Icon, IconName};
+use crate::layout::{animate_bounds, slot_probe, use_slots};
 use crate::motion::Tween;
 use crate::motion::{self, Spring};
-use crate::nav_layout::{Hover, animate_bounds, key, key_n, measure, ring, use_measured};
+use crate::nav_layout::{key, key_n, ring};
+use crate::pointer::Hover;
 use crate::tailwind::BREAKPOINT_SM;
 use crate::tailwind::TailwindShadow;
 use crate::tailwind::TailwindText;
@@ -193,7 +195,7 @@ impl RenderOnce for AnimatedTabs {
         });
         let active = self.active_tab.clone().unwrap_or_else(|| state.read(cx).active.clone());
         let controlled = self.active_tab.is_some();
-        let measured = use_measured(window, cx, key(&id, "bounds"));
+        let measured = use_slots(window, cx, key(&id, "bounds"));
         let ids: Rc<Vec<SharedString>> = Rc::new(self.tabs.iter().map(|tab| tab.id.clone()).collect());
         let focus: Rc<Vec<_>> = Rc::new(
             (0..self.tabs.len())
@@ -245,7 +247,7 @@ impl RenderOnce for AnimatedTabs {
             .border_color(row_border)
             .bg(row_bg)
             .rounded(if glass { px(9999.) } else { theme.rounded_lg() })
-            .child(measure(&measured, ROW));
+            .child(slot_probe(&measured, ROW));
 
         let active_index = self.tabs.iter().position(|tab| tab.id == active);
         if let Some(target) = active_index.and_then(|index| measured.read(cx).relative(index, ROW)) {
@@ -320,7 +322,7 @@ impl RenderOnce for AnimatedTabs {
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(color)
                     .cursor_pointer()
-                    .child(measure(&measured, index))
+                    .child(slot_probe(&measured, index))
                     .on_hover(hover.listener())
                     .on_click(on_click)
                     .on_key_down(on_key)

@@ -10,7 +10,7 @@
 //!   `aria-label`).
 //! - The pouch and the eye are drawn on GPUI's `canvas`. The pouch's `drop-shadow` is the shadow of a box with its
 //!   corners under it. The stitches' round ends are 1px longer square ends: GPUI 0.2.2 does not expose the line caps.
-//! - Letter spacing (`tracking-*`) is made by drawing each character on its own with a margin after it; the label's
+//! - Letter spacing (`tracking-*`) is drawn by `text::TrackedText`, which paints each glyph after the spacing of the characters before it; the label's
 //!   `tracking-[0.01em]` (0.15px) is left out.
 //! - The cross-fade between a value and its mask fades the opacity only: GPUI 0.2.2 has no `filter: blur`.
 //! - A card's `inset` top highlight is a 1px top border on the card's corners.
@@ -30,10 +30,13 @@ use gpui::{
     prelude::*, px, relative,
 };
 
-use crate::chart::{self, EASE_OUT, P, key, spaced, tabular};
+use crate::chart::{self, EASE_OUT, P, key};
 use crate::focus::{self, keyed_focus};
+use crate::layout::Measured;
 use crate::motion::Spring;
 use crate::motion::{self, Easing, Transition, Tween};
+use crate::tailwind::TailwindText;
+use crate::text::tracked;
 use crate::theme::{ActiveTheme, shadow};
 
 const STAGE_W: f32 = 340.;
@@ -101,7 +104,7 @@ impl WalletAccount {
 }
 
 fn stripe_mark(scale: f32) -> AnyElement {
-    spaced("stripe", 22. * scale, -0.045)
+    tracked("stripe", 22. * scale, -0.045)
         .font_weight(FontWeight::BOLD)
         .line_height(relative(1.))
         .text_color(chart::hex(0xffffff))
@@ -141,7 +144,7 @@ fn wise_mark(scale: f32) -> AnyElement {
             .h(px(14. * scale)),
         )
         .child(
-            spaced("WISE", 21. * scale, -0.04)
+            tracked("WISE", 21. * scale, -0.04)
                 .font_weight(FontWeight::EXTRA_BOLD)
                 .italic()
                 .line_height(relative(1.)),
@@ -155,8 +158,8 @@ fn paypal_mark(scale: f32) -> AnyElement {
         .font_weight(FontWeight::EXTRA_BOLD)
         .italic()
         .line_height(relative(1.))
-        .child(spaced("Pay", 21. * scale, -0.04).text_color(chart::hex(0x253b80)))
-        .child(spaced("Pal", 21. * scale, -0.04).text_color(chart::hex(0x179bd7)))
+        .child(tracked("Pay", 21. * scale, -0.04).text_color(chart::hex(0x253b80)))
+        .child(tracked("Pal", 21. * scale, -0.04).text_color(chart::hex(0x179bd7)))
         .into_any_element()
 }
 
@@ -397,9 +400,9 @@ impl RenderOnce for WalletBalance {
             visible: default_visible,
             pressed: false,
         });
-        let size_state = chart::measured(window, cx, key(&id, "size"));
-        let measured = size_state.read(cx).is_measured();
-        let s = size_state.read(cx).width(STAGE_W) / STAGE_W;
+        let size_state = Measured::new(window, cx, key(&id, "size"));
+        let measured = size_state.is_measured(cx);
+        let s = size_state.width(cx, STAGE_W) / STAGE_W;
         let visible = self.visible.unwrap_or(state.read(cx).visible);
         let pressed = state.read(cx).pressed;
 
@@ -430,7 +433,8 @@ impl RenderOnce for WalletBalance {
                     );
                     let f = s * k;
                     let amount_style = |text: &str| {
-                        tabular(spaced(text, 15. * f, 0.05))
+                        tracked(text, 15. * f, 0.05)
+                            .tw_tabular_nums()
                             .font_family(theme.font_mono.clone())
                             .font_weight(FontWeight::MEDIUM)
                     };
@@ -505,10 +509,11 @@ impl RenderOnce for WalletBalance {
                 &id,
                 "total",
                 visible,
-                tabular(spaced(&chart::format_number(total, 0, 0), 28. * s, 0.1))
+                tracked(&chart::format_number(total, 0, 0), 28. * s, 0.1)
+                    .tw_tabular_nums()
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(chart::hex(0xe0e6d8)),
-                spaced(MASK, 26. * s, 0.34)
+                tracked(MASK, 26. * s, 0.34)
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(chart::hex(0xa2aa98)),
             );
@@ -691,7 +696,7 @@ impl RenderOnce for WalletBalance {
             .w_full()
             .max_w(px(400.))
             .font_family(theme.font_sans.clone())
-            .child(chart::measure(&size_state))
+            .child(size_state.probe())
             .children(stage);
         wallet.style().aspect_ratio = Some(STAGE_W / STAGE_H);
         wallet

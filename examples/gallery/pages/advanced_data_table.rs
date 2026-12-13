@@ -1,7 +1,6 @@
 //! The demo of easyui.site/components/advanced-data-table: a registry of 12 components, 5 to a page, with bulk
 //! delete and export and a specifications drawer.
 
-use std::sync::Arc;
 use std::time::Duration;
 
 use egpui::TailwindText;
@@ -9,8 +8,7 @@ use egpui::advanced_data_table::{AdvancedDataTable, AdvancedDataTableRow, Column
 use egpui::data_table::CellValue;
 use egpui::{ActiveTheme, Icon, IconName, tailwind};
 use gpui::{
-    AnyView, App, Context, Entity, FontFeatures, FontWeight, Hsla, SharedString, Styled, Window, div, prelude::*, px,
-    relative, rgb,
+    AnyView, App, Context, Entity, FontWeight, Hsla, SharedString, Styled, Window, div, prelude::*, px, relative, rgb,
 };
 
 pub fn build(window: &mut Window, cx: &mut App) -> AnyView {
@@ -226,12 +224,6 @@ const SAMPLE_COMPONENTS_DATA: [ComponentRecord; 12] = [
     ),
 ];
 
-fn tabular(mut element: gpui::Div) -> gpui::Div {
-    element.text_style().get_or_insert_with(Default::default).font_features =
-        Some(FontFeatures(Arc::new(vec![("tnum".into(), 1)])));
-    element
-}
-
 fn text(value: &CellValue) -> SharedString {
     match value {
         CellValue::Text(text) => text.clone(),
@@ -285,7 +277,8 @@ fn columns() -> Vec<ColumnDef<ComponentRecord>> {
             .sortable(true)
             .align(ColumnAlign::Right)
             .cell(|_, value, _, cx| {
-                tabular(div())
+                div()
+                    .tw_tabular_nums()
                     .text_color(cx.theme().text_primary.opacity(0.85))
                     .child(text(value))
             }),
@@ -293,7 +286,12 @@ fn columns() -> Vec<ColumnDef<ComponentRecord>> {
             .accessor_key("bundleSize")
             .sortable(true)
             .align(ColumnAlign::Right)
-            .cell(|_, value, _, cx| tabular(div()).text_color(cx.theme().text_secondary).child(text(value))),
+            .cell(|_, value, _, cx| {
+                div()
+                    .tw_tabular_nums()
+                    .text_color(cx.theme().text_secondary)
+                    .child(text(value))
+            }),
         ColumnDef::new("status", "Status")
             .accessor_key("status")
             .sortable(true)
@@ -377,7 +375,7 @@ fn specifications(row: &ComponentRecord, window: &mut Window, cx: &mut App) -> i
                 .grid_cols(if sm { 3 } else { 1 })
                 .gap_3()
                 .pt_1()
-                .child(tile("Tree-shake efficiency").child(tabular(strong("99.4%"))))
+                .child(tile("Tree-shake efficiency").child(strong("99.4%").tw_tabular_nums()))
                 .child(
                     tile("Dependencies").child(
                         div()

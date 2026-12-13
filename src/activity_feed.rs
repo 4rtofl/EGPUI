@@ -59,20 +59,20 @@ use gpui::{
     Window, div, prelude::*, px, rgb,
 };
 
-use crate::expandable_search::SM;
+use crate::canvas_2d;
 use crate::focus::{self, keyed_focus};
 use crate::icon::{Icon, IconName};
+use crate::layout::auto_height;
 use crate::layout_motion::layout_motion;
 use crate::motion::Tween;
 use crate::motion::{self, Easing, Spring};
-use crate::overlay::{self, auto_height};
-use crate::pressable::{self};
+use crate::overlay::{self};
+use crate::pointer::Pointer;
 use crate::tailwind::TailwindText;
-use crate::tailwind::{AMBER_400, EMERALD_400, EMERALD_500, ROSE_400, SKY_400, WHITE};
+use crate::tailwind::{AMBER_400, BREAKPOINT_SM, EMERALD_400, EMERALD_500, ROSE_400, SKY_400, WHITE};
 use crate::text_input::{TextInput, TextInputEvent};
 use crate::theme::ActiveTheme;
 use crate::truncate::TruncatedText;
-use crate::vector;
 
 /// What an event is about: its icon, and the filter it falls under.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -374,28 +374,20 @@ fn js_number(value: f64) -> String {
     }
 }
 
-/// `n` characters of `Math.random().toString(36)`.
-fn random_base36(n: usize) -> String {
-    const DIGITS: &[u8] = b"0123456789abcdefghijklmnopqrstuvwxyz";
-    (0..n)
-        .map(|_| DIGITS[((vector::random() * 36.) as usize).min(35)] as char)
-        .collect()
-}
-
 /// One of the events the live stream makes up every 3.5 seconds.
 fn live_event() -> ActivityEvent {
     let millis = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |since| since.as_millis());
-    let id = format!("live-{millis}-{}", random_base36(4));
-    let trace = || format!("trc_{}", random_base36(6));
+    let id = format!("live-{millis}-{}", canvas_2d::random_base36(4));
+    let trace = || format!("trc_{}", canvas_2d::random_base36(6));
     let types = [
         ActivityEventType::Deploy,
         ActivityEventType::Api,
         ActivityEventType::Security,
         ActivityEventType::System,
     ];
-    let event_type = types[((vector::random() * types.len() as f32) as usize).min(types.len() - 1)];
+    let event_type = types[((canvas_2d::random() * types.len() as f32) as usize).min(types.len() - 1)];
     match event_type {
         ActivityEventType::Deploy => ActivityEvent::new(
             id,
@@ -658,20 +650,15 @@ impl ActivityFeed {
 
 /// The focus of the `<button>` `id`: a tab stop, and whether it shows the page's `:focus-visible` outline.
 fn button_focus(window: &mut Window, cx: &mut App, id: &ElementId) -> (FocusHandle, bool) {
-    let focus = keyed_focus(window, cx, pressable::child_id(id, "focus"), true);
+    let focus = keyed_focus(window, cx, overlay::child_id(id, "focus"), true);
     let shown = focus::is_focus_visible(&focus, window, cx);
     (focus, shown)
 }
 
 /// How far the pointer over the element `id` has turned it to its hover look: 0 to 1, along `transition`, or at once.
-fn hover(
-    window: &mut Window,
-    cx: &mut App,
-    id: &ElementId,
-    transition: Option<motion::Tween>,
-) -> (Entity<pressable::Pointer>, f32) {
-    let pointer = pressable::pointer(window, cx, id);
-    let target = if pointer.read(cx).hovered { 1. } else { 0. };
+fn hover(window: &mut Window, cx: &mut App, id: &ElementId, transition: Option<motion::Tween>) -> (Pointer, f32) {
+    let pointer = Pointer::of(window, cx, id);
+    let target = if pointer.hovered { 1. } else { 0. };
     let amount = match transition {
         Some(transition) => motion::animate(window, cx, overlay::child_id(id, "hover"), target, transition),
         None => target,
@@ -797,7 +784,8 @@ impl ActivityFeed {
                 .color(theme.text_subtle)
                 .into_any_element()
         };
-        pressable::track_pointer(div().id(id), &pointer)
+        pointer
+            .track(div().id(id))
             .track_focus(&focus)
             .relative()
             .flex()
@@ -860,7 +848,8 @@ impl ActivityFeed {
                     if selected { 1. } else { 0. },
                     Tween::tailwind(0.15),
                 );
-                pressable::track_pointer(div().id(id), &pointer)
+                pointer
+                    .track(div().id(id))
                     .track_focus(&focus)
                     .relative()
                     .flex()
@@ -933,7 +922,8 @@ impl ActivityFeed {
         let (pointer, hovered) = hover(window, cx, &id, Some(Tween::tailwind(0.15)));
         let (focus, focus_shown) = button_focus(window, cx, &id);
         let color = motion::mix_css(theme.text_subtle, hsla(WHITE), hovered);
-        pressable::track_pointer(div().id(id), &pointer)
+        pointer
+            .track(div().id(id))
             .track_focus(&focus)
             .relative()
             .flex()
@@ -964,7 +954,8 @@ impl ActivityFeed {
             let (focus, focus_shown) = button_focus(window, cx, &id);
             let copied = self.copied.as_ref() == Some(&trace);
             let copy = trace.clone();
-            pressable::track_pointer(div().id(id), &pointer)
+            pointer
+                .track(div().id(id))
                 .track_focus(&focus)
                 .relative()
                 .flex()
@@ -1053,7 +1044,8 @@ impl ActivityFeed {
                             .text_color(theme.text_subtle)
                             .child("PAYLOAD SNAPSHOT (JSON)")
                             .child(
-                                pressable::track_pointer(div().id(copy_id), &pointer)
+                                pointer
+                                    .track(div().id(copy_id))
                                     .track_focus(&focus)
                                     .relative()
                                     .flex()
@@ -1108,7 +1100,8 @@ impl ActivityFeed {
                     .child(div().text_color(theme.text_secondary).child(actor.name.clone()))
             });
 
-        pressable::track_pointer(div().id(overlay::child_id(key, "card")), &card_pointer)
+        card_pointer
+            .track(div().id(overlay::child_id(key, "card")))
             .overflow_hidden()
             .p(px(14.))
             .rounded(theme.rounded_xl())
@@ -1202,7 +1195,7 @@ impl ActivityFeed {
 impl Render for ActivityFeed {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme().clone();
-        let sm = window.viewport_size().width >= px(SM);
+        let sm = window.viewport_size().width >= BREAKPOINT_SM;
         let entity = cx.entity_id().as_u64() as usize;
 
         let filtered = self.filtered(cx);

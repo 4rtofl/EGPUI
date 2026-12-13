@@ -34,8 +34,9 @@ use gpui::{
 use crate::canvas_2d::{Rng, rgba};
 use crate::focus::{self, focus_visible, is_focus_visible, outline};
 use crate::html_title;
+use crate::layout;
 use crate::motion::{self, Easing, Spring, Tween};
-use crate::svg_path::{self, Subpath};
+use crate::svg_path::{self, Contour, Flatness};
 use crate::tailwind::{
     EMERALD_400, NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500, NEUTRAL_600, ROSE_300, ROSE_500,
 };
@@ -345,6 +346,12 @@ pub enum ParticleDeleteIcon {
     Layers,
 }
 
+/// How finely the icons' curves are made into lines: 12 lines a curve, and one every 11.25° of an arc.
+const ICON_FLATNESS: Flatness = Flatness {
+    curve_steps: 12,
+    arc_step: std::f32::consts::PI / 16.,
+};
+
 #[derive(Clone, Copy)]
 enum Glyph {
     Item(ParticleDeleteIcon),
@@ -353,8 +360,8 @@ enum Glyph {
 }
 
 impl Glyph {
-    fn paths(self) -> &'static [Subpath] {
-        static PATHS: OnceLock<Vec<Vec<Subpath>>> = OnceLock::new();
+    fn paths(self) -> &'static [Contour] {
+        static PATHS: OnceLock<Vec<Vec<Contour>>> = OnceLock::new();
         let paths = PATHS.get_or_init(|| {
             [
                 "M12 3 4.5 6v5.5c0 4.4 3.2 8.2 7.5 9.5 4.3-1.3 7.5-5.1 7.5-9.5V6Z",
@@ -365,7 +372,7 @@ impl Glyph {
                 "M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3",
                 "M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5",
             ]
-            .map(svg_path::parse)
+            .map(|data| svg_path::flatten(&svg_path::parse(data), ICON_FLATNESS))
             .to_vec()
         });
         let index = match self {
@@ -880,25 +887,9 @@ impl RenderOnce for ParticleDelete {
                 .into_any_element()
         };
 
-        let measure = {
-            let list = list.clone();
-            canvas(
-                move |bounds, window, cx| {
-                    let height = f32::from(bounds.size.height);
-                    let changed = list.update(cx, |list, _| {
-                        let changed = list.inner_height != Some(height);
-                        list.inner_height = Some(height);
-                        changed
-                    });
-                    if changed {
-                        window.request_animation_frame();
-                    }
-                },
-                |_, _, _, _| {},
-            )
-            .absolute()
-            .inset_0()
-        };
+        let measure = layout::write_bounds(&list, |list, bounds| {
+            layout::set(&mut list.inner_height, Some(f32::from(bounds.size.height)))
+        });
 
         let specks = {
             let (list, on_item_deleted, items) =

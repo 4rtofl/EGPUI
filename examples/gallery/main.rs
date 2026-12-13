@@ -128,9 +128,6 @@ impl Render for Gallery {
                             ),
                     )
                     .child(
-                        // A definite width: taffy 0.9 lays out the items of a flex container whose width is not known at
-                        // the width it may take, before its `max_w` narrows it, and caches the height it found then (a
-                        // `max_w` page's wrapped rows would be cut).
                         // The ground of easyui.site's Preview panel (`bg-[#F1F1F2] dark:bg-[#18181B]`), which the demos
                         // sit on there.
                         div()
@@ -143,11 +140,26 @@ impl Render for Gallery {
                             })
                             .min_h_0()
                             .overflow_y_scroll()
-                            .p_8()
-                            .child(view),
+                            .child(stage(page.slug, view, window)),
                     ),
             )
     }
+}
+
+/// The stage of easyui.site's Preview panel, which a demo is put in: `relative min-h-[360px] sm:min-h-[440px] p-2
+/// sm:p-8 flex items-center justify-center overflow-hidden` (`overflow-visible` for Morphing Mega Menu), around
+/// `w-full flex items-center justify-center`. The demo shrinks to its content's width and sits in the middle.
+fn stage(slug: &str, demo: AnyView, window: &Window) -> gpui::Div {
+    let sm = window.viewport_size().width >= egpui::tailwind::BREAKPOINT_SM;
+    div()
+        .relative()
+        .min_h(px(if sm { 440. } else { 360. }))
+        .p(px(if sm { 32. } else { 8. }))
+        .flex()
+        .items_center()
+        .justify_center()
+        .when(slug != "morphing-mega-menu", |stage| stage.overflow_hidden())
+        .child(div().w_full().flex().items_center().justify_center().child(demo))
 }
 
 fn main() {

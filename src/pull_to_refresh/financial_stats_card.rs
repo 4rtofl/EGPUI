@@ -5,19 +5,24 @@ use std::time::{Duration, Instant};
 
 use gpui::{
     Animation, AnimationExt, AnyElement, App, Bounds, ElementId, FontWeight, Hsla, IntoElement, MouseButton,
-    ParentElement, PathBuilder, Pixels, Point, RenderOnce, SharedString, Styled, Window, canvas, div, font,
-    linear_color_stop, linear_gradient, point, prelude::*, px, relative, rgb, rgba, size,
+    ParentElement, PathBuilder, Pixels, Point, RenderOnce, SharedString, Styled, Window, canvas, div,
+    linear_color_stop, linear_gradient, point, prelude::*, px, relative, rgb, rgba,
 };
 
+use crate::canvas_2d;
 use crate::focus::{focus_ring, focus_visible, is_focus_visible, keyed_focus};
 use crate::icon::{Icon, IconName};
+use crate::layout;
+use crate::layout::Measured;
 use crate::motion::{self, Easing, Spring, Tween};
-use crate::showcase::{child_id, pointer, tracked_text};
+use crate::pointer::Pointer;
+use crate::showcase::child_id;
 use crate::tailwind::TailwindShadow;
 use crate::tailwind::TailwindText;
 use crate::tailwind::{
-    NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500, NEUTRAL_800, NEUTRAL_900, WHITE,
+    BREAKPOINT_SM, NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500, NEUTRAL_800, NEUTRAL_900, WHITE,
 };
+use crate::text::{TrackedText, baseline, baseline_margins};
 use crate::theme::{ActiveTheme, Theme, shadow};
 
 /// A time range's figures and chart.
@@ -365,7 +370,7 @@ impl RenderOnce for FinancialStatsCard {
         let theme = cx.theme().clone();
         let dark = theme.is_dark();
         let id = self.id.clone();
-        let sm = window.viewport_size().width >= px(640.);
+        let sm = window.viewport_size().width >= BREAKPOINT_SM;
         let state = window.use_keyed_state(id.clone(), cx, |_, _| CardState::default());
         let active: SharedString = self
             .selected_time_range
@@ -426,14 +431,22 @@ impl RenderOnce for FinancialStatsCard {
                 _ => (text.to_string(), "00".to_string()),
             }
         };
+        // The whole part and the cents on one baseline (`items-baseline`): GPUI aligns the bottoms, so they are
+        // aligned at the top with these margins.
+        let (integer_size, decimal_size) = if sm { (38., 26.) } else { (34., 24.) };
+        let [integer_top, decimal_top] = baseline_margins([
+            baseline(integer_size, integer_size),
+            baseline(decimal_size, decimal_size),
+        ]);
         let value_text = |text: &SharedString| {
             let (integer, decimal) = split(text);
             div()
                 .flex()
-                .items_baseline()
+                .items_start()
                 .child(
                     div()
-                        .text_size(px(if sm { 38. } else { 34. }))
+                        .mt(integer_top)
+                        .text_size(px(integer_size))
                         .font_weight(FontWeight::BOLD)
                         .line_height(relative(1.))
                         .text_color(if dark { hex(WHITE) } else { hex(NEUTRAL_900) })
@@ -442,7 +455,8 @@ impl RenderOnce for FinancialStatsCard {
                 .when(!decimal.is_empty(), |value| {
                     value.child(
                         div()
-                            .text_size(px(if sm { 26. } else { 24. }))
+                            .mt(decimal_top)
+                            .text_size(px(decimal_size))
                             .font_weight(FontWeight::SEMIBOLD)
                             .line_height(relative(1.))
                             .ml_0p5()
@@ -623,11 +637,16 @@ impl RenderOnce for FinancialStatsCard {
                     }
                     let radius = if scrub.is_some() { 6. } else { 5.5 } * dot_shown * unit;
                     let alpha = dot_shown.clamp(0., 1.);
-                    disc(window, center, px(radius + 1.2 * unit), trend_stroke.opacity(alpha));
-                    disc(
+                    canvas_2d::circle(
                         window,
                         center,
-                        px((radius - 1.2 * unit).max(0.)),
+                        f32::from(px(radius + 1.2 * unit)),
+                        trend_stroke.opacity(alpha),
+                    );
+                    canvas_2d::circle(
+                        window,
+                        center,
+                        f32::from(px((radius - 1.2 * unit).max(0.))),
                         dot_fill.opacity(alpha),
                     );
                 }
@@ -703,7 +722,7 @@ impl RenderOnce for FinancialStatsCard {
             .iter()
             .map(|range| {
                 let key = child_id(&id, format!("tab-{range}"));
-                let pointer = pointer(window, cx, child_id(&key, "pointer"));
+                let pointer = Pointer::new(window, cx, child_id(&key, "pointer"));
                 let focus = keyed_focus(window, cx, child_id(&key, "focus"), true);
                 let focus_shown = is_focus_visible(&focus, window, cx);
                 let is_selected = *range == active;
@@ -794,29 +813,13 @@ impl RenderOnce for FinancialStatsCard {
                     .gap(gap)
                     .children(pill)
                     .children(tabs)
-                    .child(
-                        canvas(
-                            move |bounds, window, cx| {
-                                measure.update(cx, |state, _| {
-                                    if state.tabs_width != bounds.size.width {
-                                        state.tabs_width = bounds.size.width;
-                                        window.refresh();
-                                    }
-                                })
-                            },
-                            |_, _, _, _| {},
-                        )
-                        .absolute()
-                        .inset_0(),
-                    ),
+                    .child(layout::write_bounds(&measure, |state, bounds| {
+                        layout::set(&mut state.tabs_width, bounds.size.width)
+                    })),
             );
 
         let metrics = self.show_metrics.then(|| {
-            let label_font = gpui::Font {
-                weight: FontWeight::MEDIUM,
-                ..font(theme.font_sans.clone())
-            };
-            let metric = |window: &mut Window, label: &str, value: SharedString| {
+            let metric = |label: &'static str, value: SharedString| {
                 div()
                     .flex()
                     .flex_col()
@@ -826,7 +829,7 @@ impl RenderOnce for FinancialStatsCard {
                             .text_size(px(10.))
                             .font_weight(FontWeight::MEDIUM)
                             .text_color(if dark { hex(NEUTRAL_500) } else { hex(NEUTRAL_400) })
-                            .child(tracked_text(window, label, label_font.clone(), 10., 0.05)),
+                            .child(TrackedText::new(label, 0.05)),
                     )
                     .child(
                         div()
@@ -845,17 +848,9 @@ impl RenderOnce for FinancialStatsCard {
                 .pt_3()
                 .border_t_1()
                 .border_color(if dark { hex(0x242424) } else { hex(NEUTRAL_100) })
-                .child(metric(
-                    window,
-                    "24H HIGH",
-                    data.high.clone().unwrap_or("$59,140.00".into()),
-                ))
-                .child(metric(
-                    window,
-                    "24H LOW",
-                    data.low.clone().unwrap_or("$57,410.80".into()),
-                ))
-                .child(metric(window, "VOLUME", data.volume.clone().unwrap_or("$1.42B".into())))
+                .child(metric("24H HIGH", data.high.clone().unwrap_or("$59,140.00".into())))
+                .child(metric("24H LOW", data.low.clone().unwrap_or("$57,410.80".into())))
+                .child(metric("VOLUME", data.volume.clone().unwrap_or("$1.42B".into())))
         });
 
         let actions = self.show_actions.then(|| {
@@ -920,16 +915,6 @@ impl RenderOnce for FinancialStatsCard {
     }
 }
 
-fn disc(window: &mut Window, center: Point<Pixels>, radius: Pixels, color: Hsla) {
-    window.paint_quad(
-        gpui::fill(
-            Bounds::new(center - point(radius, radius), size(radius * 2., radius * 2.)),
-            color,
-        )
-        .corner_radii(radius),
-    );
-}
-
 /// Strokes `line` with round ends.
 fn stroke_line(window: &mut Window, line: &[Point<Pixels>], width: Pixels, color: Hsla) {
     if line.len() < 2 {
@@ -940,8 +925,8 @@ fn stroke_line(window: &mut Window, line: &[Point<Pixels>], width: Pixels, color
     if let Ok(path) = path.build() {
         window.paint_path(path, color);
     }
-    disc(window, line[0], width / 2., color);
-    disc(window, line[line.len() - 1], width / 2., color);
+    canvas_2d::circle(window, line[0], f32::from(width / 2.), color);
+    canvas_2d::circle(window, line[line.len() - 1], f32::from(width / 2.), color);
 }
 
 fn action_button(
@@ -954,7 +939,8 @@ fn action_button(
 ) -> gpui::Stateful<gpui::Div> {
     let dark = theme.is_dark();
     let hex = |value: u32| Hsla::from(rgb(value));
-    let pointer = pointer(window, cx, child_id(&key, "pointer"));
+    let pointer = Pointer::new(window, cx, child_id(&key, "pointer"));
+    let ground = Measured::new(window, cx, child_id(&key, "size"));
     let focus = keyed_focus(window, cx, child_id(&key, "focus"), true);
     let focus_shown = is_focus_visible(&focus, window, cx);
     let hovered = motion::animate(
@@ -999,7 +985,7 @@ fn action_button(
             "Transfer",
         ),
     };
-    let grow = pointer.size.height * (scale - 1.) / 2.;
+    let grow = ground.bounds_or_default(cx).size.height * (scale - 1.) / 2.;
     let button = div()
         .id(key)
         .relative()
@@ -1039,7 +1025,7 @@ fn action_button(
         .when(focus_shown, |button| {
             button.child(focus_visible(theme.rounded_xl(), theme.indicator_active))
         });
-    pointer.track(button)
+    pointer.track(button).child(ground.probe())
 }
 
 #[cfg(test)]

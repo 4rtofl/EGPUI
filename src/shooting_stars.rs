@@ -21,7 +21,7 @@ use gpui::{
     Styled, Window, canvas, div, point, prelude::*, px,
 };
 
-use crate::canvas_2d::{self, Ellipse, Gradient, Rng, Stop, faded, gradient_line, radial_gradient, rgba};
+use crate::canvas_2d::{self, Ellipse, Gradient, Mix, Rng, Stop, faded, gradient_line, radial_gradient, rgba};
 use crate::motion::{self, Easing, Tween};
 
 /// A night sky crossed by meteors.
@@ -511,7 +511,7 @@ impl Sky {
                     Gradient {
                         stops,
                         bands: 40,
-                        premultiplied: false,
+                        mix: Mix::Straight,
                         alpha: 1.,
                     },
                 );
@@ -554,7 +554,7 @@ impl Sky {
                             (1., rgba(0x000000, 0.)),
                         ],
                         bands: 32,
-                        premultiplied: false,
+                        mix: Mix::Straight,
                         alpha: 1.,
                     },
                 );
@@ -607,7 +607,7 @@ impl Sky {
                         (1., rgba(0x000000, 0.)),
                     ],
                     bands: 16,
-                    premultiplied: false,
+                    mix: Mix::Straight,
                     alpha: head_alpha,
                 },
             );

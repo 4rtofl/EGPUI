@@ -12,7 +12,7 @@ use gpui::{
     point, prelude::*, px,
 };
 
-use crate::canvas_2d::{self, gradient_at};
+use crate::canvas_2d::{self, Mix, gradient_at};
 
 /// A still grid of dots in a gradient, as a background: put it in a parent with a size.
 ///
@@ -113,7 +113,7 @@ impl RenderOnce for DotField {
                     let diagonal = width * width + height * height;
                     window.with_content_mask(Some(ContentMask { bounds }), |window| {
                         for (x, y) in centers {
-                            let color = gradient_at(&stops, (x * width + y * height) / diagonal, false);
+                            let color = gradient_at(&stops, (x * width + y * height) / diagonal, Mix::Straight);
                             canvas_2d::circle(
                                 window,
                                 point(bounds.origin.x + px(x), bounds.origin.y + px(y)),

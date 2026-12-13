@@ -13,9 +13,11 @@ use gpui::{
 };
 
 use crate::focus::{self, keyed_focus};
+use crate::layout::Measured;
 use crate::motion::Tween;
 use crate::motion::{self, Spring};
-use crate::pressable::{self, OutlineTransition, Pointer, TAP_KEYS, child_id};
+use crate::pointer::Pointer;
+use crate::pressable::{self, OutlineTransition, TAP_KEYS, child_id};
 use crate::tailwind::TailwindShadow;
 use crate::tailwind::TailwindText;
 use crate::tailwind::WHITE;
@@ -174,16 +176,13 @@ struct Pull {
 impl RenderOnce for MagneticButton {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let id = self.id;
-        let pointer = pressable::pointer(window, cx, &id);
+        let pointer = Pointer::of(window, cx, &id);
         let focus = keyed_focus(window, cx, child_id(&id, "focus"), true);
         let key_press = pressable::key_press(window, cx, &id, "key-press", &focus);
-        let now = *pointer.read(cx);
-        let now = Pointer {
-            pressed: now.pressed || *key_press.read(cx),
-            ..now
-        };
+        let mut now = pointer.clone();
+        now.pressed |= *key_press.read(cx);
         let focus_visible = focus::is_focus_visible(&focus, window, cx);
-        let bounds = pressable::bounds(window, cx, &id);
+        let bounds = Measured::new(window, cx, pressable::child_id(&id, "bounds"));
         let pull = window.use_keyed_state(child_id(&id, "pull"), cx, |_, _| Pull::default());
         let target = if now.hovered { *pull.read(cx) } else { Pull::default() };
 
@@ -254,12 +253,12 @@ impl RenderOnce for MagneticButton {
             MagneticButtonSize::Md => button.tw_text_sm().gap_2(),
             MagneticButtonSize::Lg => button.tw_text_base().gap_2p5(),
         };
-        let button = pressable::track_key_press(pressable::track_pointer(button, &pointer), &key_press, TAP_KEYS)
+        let button = pressable::track_key_press(pointer.track(button), &key_press, TAP_KEYS)
             .track_focus(&focus)
             .on_mouse_move({
                 let bounds = bounds.clone();
                 move |event, _, cx| {
-                    let bounds = *bounds.read(cx);
+                    let bounds = bounds.bounds_or_default(cx);
                     let center = bounds.center();
                     let offset = event.position - center;
                     let next = Pull {
@@ -311,7 +310,7 @@ impl RenderOnce for MagneticButton {
 
         button
             .child(ground)
-            .child(pressable::measure(&bounds))
+            .child(bounds.probe())
             .children(glow)
             .child(div().relative().flex().items_center().gap_2().children(self.children))
             // `.focus-ring`, its color moved by `transition-colors`.

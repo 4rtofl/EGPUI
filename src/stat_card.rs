@@ -3,7 +3,7 @@
 //! # EasyUI との違い
 //!
 //! - The sparkline is drawn on GPUI's `canvas`; its `pathLength` entrance draws the first part of the line by length.
-//! - The number's `tracking-[-0.035em]`: GPUI 0.2.2 has no letter spacing, so each character is laid out on its own with a margin after it.
+//! - The number's `tracking-[-0.035em]`: GPUI 0.2.2 has no letter spacing, so it is drawn by `text::TrackedText`, which paints each glyph after the spacing of the characters before it.
 //! - The card's `overflow-hidden` clips the sparkline to the card's round corners. GPUI clips to a square, so the area
 //!   and the line are cut along the corners' curves (`chart::area_in_rounded_bottom`); the end dot and its pulse are
 //!   not cut.
@@ -21,10 +21,13 @@ use gpui::{
     relative,
 };
 
-use crate::chart::{self, EASE_OUT, P, card_ground, card_shadow, chart_color, key, muted, pct_text, tabular};
+use crate::chart::{self, EASE_OUT, P, card_ground, card_shadow, chart_color, key, muted, pct_text};
 use crate::focus;
+use crate::layout::Measured;
 use crate::motion::{self, Easing, Spring, Tween};
+use crate::tailwind::TailwindText;
 use crate::tailwind::{EMERALD_400, EMERALD_500, EMERALD_600, NEUTRAL_50, NEUTRAL_900, ROSE_400, ROSE_500, ROSE_600};
+use crate::text;
 use crate::theme::ActiveTheme;
 use crate::truncate::TruncatedText;
 
@@ -208,10 +211,10 @@ impl RenderOnce for StatCard {
                 cx.notify();
             }
         });
-        let size_state = chart::measured(window, cx, key(&id, "size"));
-        let measured = size_state.read(cx).is_measured();
-        let box_bounds = size_state.read(cx).bounds;
-        let width = size_state.read(cx).width(220.);
+        let size_state = Measured::new(window, cx, key(&id, "size"));
+        let measured = size_state.is_measured(cx);
+        let box_bounds = size_state.bounds(cx);
+        let width = size_state.width(cx, 220.);
         let n = self.trend.len();
         let active = state.read(cx).active.filter(|a| *a < n);
         let pts = spark_points(&self.trend, width);
@@ -260,7 +263,8 @@ impl RenderOnce for StatCard {
                 ),
             };
             let down = rounded < 0.;
-            tabular(div())
+            div()
+                .tw_tabular_nums()
                 .flex()
                 .flex_none()
                 .items_center()
@@ -482,7 +486,8 @@ impl RenderOnce for StatCard {
                     .child(pill),
             )
             .child(
-                tabular(div())
+                div()
+                    .tw_tabular_nums()
                     .mt_1p5()
                     .px_4()
                     .text_size(px(30.))
@@ -490,7 +495,7 @@ impl RenderOnce for StatCard {
                     .line_height(relative(1.))
                     .text_color(value_color)
                     // `tracking-[-0.035em]`
-                    .child(chart::spaced(&(self.format)(shown as f64), 30., -0.035)),
+                    .child(text::tracked(&(self.format)(shown as f64), 30., -0.035)),
             )
             .child(
                 div()
@@ -506,7 +511,7 @@ impl RenderOnce for StatCard {
                     .relative()
                     .mt_3()
                     .h(px(H))
-                    .child(chart::measure(&size_state))
+                    .child(size_state.probe())
                     .children(spark),
             );
         // The card clips what is inside it (`overflow-hidden`), so its outline is drawn next to it. Its inline
@@ -552,8 +557,8 @@ fn auto_fit_columns(width: f32, min_width: f32, gap: f32, count: usize) -> usize
 
 impl RenderOnce for StatGrid {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let size_state = chart::measured(window, cx, key(&self.id, "size"));
-        let width = size_state.read(cx).width(0.);
+        let size_state = Measured::new(window, cx, key(&self.id, "size"));
+        let width = size_state.width(cx, 0.);
         let cols = auto_fit_columns(width, 210., 16., self.children.len());
         div()
             .relative()
@@ -561,7 +566,7 @@ impl RenderOnce for StatGrid {
             .grid()
             .grid_cols(cols as u16)
             .gap_4()
-            .child(chart::measure(&size_state))
+            .child(size_state.probe())
             .children(self.children)
     }
 }

@@ -1,26 +1,26 @@
 //! What the components of EasyUI's data group share (Data Table, Advanced Data Table, Schedule Planner and AI
-//! Response): framer-motion's springs given by `duration` and `bounce`, icons drawn from SVG path data (arcs too),
-//! buttons that Tab reaches and the rings of their `focus` classes, Tailwind's `tabular-nums`, colors laid over a
-//! ground, and a native `<select>`.
+//! Response): framer-motion's springs given by `duration` and `bounce`, icons drawn from SVG path data,
+//! buttons that Tab reaches and the rings of their `focus` classes, colors laid over a ground, and a native
+//! `<select>`.
 
-use std::f32::consts::{PI, TAU};
+use std::f32::consts::TAU;
 use std::rc::Rc;
-use std::sync::Arc;
 
 use gpui::{
-    AnyElement, App, Bounds, ClickEvent, Div, ElementId, FillOptions, FocusHandle, FontFeatures, Hsla, IntoElement,
-    KeyDownEvent, KeyUpEvent, KeyboardButton, KeyboardClickEvent, ParentElement, PathBuilder, PathStyle, Pixels,
-    Refineable, RenderOnce, Rgba, SharedString, Stateful, StyleRefinement, Styled, Window, canvas, deferred, div,
-    point, prelude::*, px, relative,
+    AnyElement, App, Bounds, ClickEvent, Div, ElementId, FillOptions, FocusHandle, Hsla, IntoElement, KeyDownEvent,
+    KeyUpEvent, KeyboardButton, KeyboardClickEvent, ParentElement, PathBuilder, PathStyle, Pixels, Refineable,
+    RenderOnce, Rgba, SharedString, Stateful, StyleRefinement, Styled, Window, canvas, deferred, div, point,
+    prelude::*, px, relative,
 };
 
 use crate::focus::keyed_focus;
 use crate::icon::{Icon, IconName};
+use crate::layout;
 use crate::motion::{Easing, Spring, Transition, Tween};
-use crate::pressable::Pointer;
-use crate::tailwind::TailwindShadow;
+use crate::pointer::Pointer;
+use crate::svg_path::{self, P};
+use crate::tailwind::{ShadowSize, TailwindShadow};
 use crate::theme::{ActiveTheme, Theme};
-use crate::vector::{self, Contour, P};
 
 /// The `EASE_OUT` of Data Table and AI Response: `[0.23, 1, 0.32, 1]`.
 pub(crate) const EASE_OUT: Easing = Easing::CubicBezier(0.23, 1., 0.32, 1.);
@@ -28,13 +28,6 @@ pub(crate) const EASE_OUT: Easing = Easing::CubicBezier(0.23, 1., 0.32, 1.);
 /// The id `name` under `id`: the key of one of the values a component keeps.
 pub(crate) fn child_id(id: &ElementId, name: impl Into<SharedString>) -> ElementId {
     ElementId::NamedChild(Box::new(id.clone()), name.into())
-}
-
-/// Tailwind's `tabular-nums`: the font's figures of one width.
-pub(crate) fn tabular_nums<E: Styled>(mut element: E) -> E {
-    element.text_style().get_or_insert_with(Default::default).font_features =
-        Some(FontFeatures(Arc::new(vec![("tnum".into(), 1)])));
-    element
 }
 
 /// `color` laid over `ground`, as the browser composites a translucent background over what is under it.
@@ -56,282 +49,6 @@ pub(crate) fn over(ground: Hsla, color: Hsla) -> Hsla {
 
 // ---------------------------------------------------------------------------------------------------------------
 // SVG path data
-
-/// The subpaths of SVG path data, every command (`M L H V C S Q T A Z`, absolute or relative) included, with each
-/// curve and arc flattened to line segments.
-pub(crate) fn parse_path(data: &str) -> Vec<Contour> {
-    let mut reader = PathReader {
-        chars: data.as_bytes(),
-        at: 0,
-    };
-    let mut contours = Vec::new();
-    let mut current = Contour::default();
-    let (mut x, mut y) = (0f32, 0f32);
-    let (mut start_x, mut start_y) = (0f32, 0f32);
-    let mut last_cubic: Option<P> = None;
-    let mut last_quad: Option<P> = None;
-    let mut command = b'M';
-    let flush = |current: &mut Contour, contours: &mut Vec<Contour>| {
-        if current.points.len() > 1 {
-            contours.push(std::mem::take(current));
-        } else {
-            *current = Contour::default();
-        }
-    };
-    loop {
-        reader.skip_separators();
-        let Some(&next) = reader.chars.get(reader.at) else {
-            break;
-        };
-        if next.is_ascii_alphabetic() {
-            command = next;
-            reader.at += 1;
-            if command.eq_ignore_ascii_case(&b'z') {
-                current.closed = true;
-                flush(&mut current, &mut contours);
-                (x, y) = (start_x, start_y);
-                last_cubic = None;
-                last_quad = None;
-                continue;
-            }
-        }
-        let relative = command.is_ascii_lowercase();
-        let (ox, oy) = if relative { (x, y) } else { (0., 0.) };
-        let upper = command.to_ascii_uppercase();
-        if current.points.is_empty() && upper != b'M' {
-            current.points.push((x, y));
-        }
-        match upper {
-            b'M' | b'L' | b'T' => {
-                let Some([px_, py_]) = reader.numbers::<2>() else { break };
-                let to = (px_ + ox, py_ + oy);
-                match upper {
-                    b'M' => {
-                        flush(&mut current, &mut contours);
-                        (start_x, start_y) = to;
-                        current.points.push(to);
-                        command = if relative { b'l' } else { b'L' };
-                        last_quad = None;
-                    }
-                    b'L' => {
-                        current.points.push(to);
-                        last_quad = None;
-                    }
-                    _ => {
-                        let c = last_quad.map_or((x, y), |(cx, cy)| (2. * x - cx, 2. * y - cy));
-                        quadratic(&mut current.points, (x, y), c, to);
-                        last_quad = Some(c);
-                    }
-                }
-                (x, y) = to;
-                last_cubic = None;
-            }
-            b'H' => {
-                let Some([value]) = reader.numbers::<1>() else { break };
-                x = value + ox;
-                current.points.push((x, y));
-                last_cubic = None;
-                last_quad = None;
-            }
-            b'V' => {
-                let Some([value]) = reader.numbers::<1>() else { break };
-                y = value + oy;
-                current.points.push((x, y));
-                last_cubic = None;
-                last_quad = None;
-            }
-            b'C' | b'S' => {
-                let (c1, c2, to) = if upper == b'C' {
-                    let Some(v) = reader.numbers::<6>() else { break };
-                    ((v[0] + ox, v[1] + oy), (v[2] + ox, v[3] + oy), (v[4] + ox, v[5] + oy))
-                } else {
-                    let Some(v) = reader.numbers::<4>() else { break };
-                    let c1 = last_cubic.map_or((x, y), |(cx, cy)| (2. * x - cx, 2. * y - cy));
-                    (c1, (v[0] + ox, v[1] + oy), (v[2] + ox, v[3] + oy))
-                };
-                vector::cubic(&mut current.points, (x, y), c1, c2, to);
-                (x, y) = to;
-                last_cubic = Some(c2);
-                last_quad = None;
-            }
-            b'Q' => {
-                let Some(v) = reader.numbers::<4>() else { break };
-                let (c, to) = ((v[0] + ox, v[1] + oy), (v[2] + ox, v[3] + oy));
-                quadratic(&mut current.points, (x, y), c, to);
-                (x, y) = to;
-                last_quad = Some(c);
-                last_cubic = None;
-            }
-            b'A' => {
-                let Some([rx, ry, rotation]) = reader.numbers::<3>() else {
-                    break;
-                };
-                let (Some(large), Some(sweep)) = (reader.flag(), reader.flag()) else {
-                    break;
-                };
-                let Some([ex, ey]) = reader.numbers::<2>() else { break };
-                let to = (ex + ox, ey + oy);
-                arc(&mut current.points, (x, y), (rx, ry), rotation, large, sweep, to);
-                (x, y) = to;
-                last_cubic = None;
-                last_quad = None;
-            }
-            _ => {
-                reader.at += 1;
-            }
-        }
-    }
-    if current.points.len() > 1 {
-        contours.push(current);
-    }
-    contours
-}
-
-struct PathReader<'a> {
-    chars: &'a [u8],
-    at: usize,
-}
-
-impl PathReader<'_> {
-    fn skip_separators(&mut self) {
-        while let Some(c) = self.chars.get(self.at) {
-            if c.is_ascii_whitespace() || *c == b',' {
-                self.at += 1;
-            } else {
-                break;
-            }
-        }
-    }
-
-    fn number(&mut self) -> Option<f32> {
-        self.skip_separators();
-        let start = self.at;
-        let mut seen_dot = false;
-        let mut seen_digit = false;
-        if matches!(self.chars.get(self.at), Some(b'-' | b'+')) {
-            self.at += 1;
-        }
-        while let Some(&c) = self.chars.get(self.at) {
-            match c {
-                b'0'..=b'9' => seen_digit = true,
-                b'.' if !seen_dot => seen_dot = true,
-                b'e' | b'E' if seen_digit => {
-                    if matches!(self.chars.get(self.at + 1), Some(b'-' | b'+')) {
-                        self.at += 1;
-                    }
-                }
-                _ => break,
-            }
-            self.at += 1;
-        }
-        if !seen_digit {
-            self.at = start;
-            return None;
-        }
-        std::str::from_utf8(&self.chars[start..self.at]).ok()?.parse().ok()
-    }
-
-    fn numbers<const N: usize>(&mut self) -> Option<[f32; N]> {
-        let mut values = [0.; N];
-        for value in &mut values {
-            *value = self.number()?;
-        }
-        Some(values)
-    }
-
-    /// An arc's flag: one character, which needs no separator after it (`a1 1 0 01 2 2`).
-    fn flag(&mut self) -> Option<bool> {
-        self.skip_separators();
-        let flag = match self.chars.get(self.at)? {
-            b'0' => false,
-            b'1' => true,
-            _ => return None,
-        };
-        self.at += 1;
-        Some(flag)
-    }
-}
-
-fn quadratic(points: &mut Vec<P>, from: P, c: P, to: P) {
-    let c1 = (from.0 + 2. / 3. * (c.0 - from.0), from.1 + 2. / 3. * (c.1 - from.1));
-    let c2 = (to.0 + 2. / 3. * (c.0 - to.0), to.1 + 2. / 3. * (c.1 - to.1));
-    vector::cubic(points, from, c1, c2, to);
-}
-
-/// Appends SVG's elliptical arc from `from` (already in `points`) to `to` (the spec's endpoint-to-center conversion).
-fn arc(points: &mut Vec<P>, from: P, radii: P, rotation: f32, large: bool, sweep: bool, to: P) {
-    if from == to {
-        return;
-    }
-    let (mut rx, mut ry) = (radii.0.abs(), radii.1.abs());
-    if rx == 0. || ry == 0. {
-        points.push(to);
-        return;
-    }
-    let (sin, cos) = rotation.to_radians().sin_cos();
-    let (dx, dy) = ((from.0 - to.0) / 2., (from.1 - to.1) / 2.);
-    let (x1, y1) = (cos * dx + sin * dy, -sin * dx + cos * dy);
-    let lambda = (x1 * x1) / (rx * rx) + (y1 * y1) / (ry * ry);
-    if lambda > 1. {
-        rx *= lambda.sqrt();
-        ry *= lambda.sqrt();
-    }
-    let numerator = rx * rx * ry * ry - rx * rx * y1 * y1 - ry * ry * x1 * x1;
-    let denominator = rx * rx * y1 * y1 + ry * ry * x1 * x1;
-    let sign = if large == sweep { -1. } else { 1. };
-    let coefficient = sign * (numerator / denominator).max(0.).sqrt();
-    let (cx1, cy1) = (coefficient * rx * y1 / ry, -coefficient * ry * x1 / rx);
-    let center = (
-        cos * cx1 - sin * cy1 + (from.0 + to.0) / 2.,
-        sin * cx1 + cos * cy1 + (from.1 + to.1) / 2.,
-    );
-    let angle = |u: P, v: P| (u.0 * v.1 - u.1 * v.0).atan2(u.0 * v.0 + u.1 * v.1);
-    let start_vector = ((x1 - cx1) / rx, (y1 - cy1) / ry);
-    let end_vector = ((-x1 - cx1) / rx, (-y1 - cy1) / ry);
-    let start = angle((1., 0.), start_vector);
-    let mut sweep_angle = angle(start_vector, end_vector);
-    if !sweep && sweep_angle > 0. {
-        sweep_angle -= TAU;
-    } else if sweep && sweep_angle < 0. {
-        sweep_angle += TAU;
-    }
-    let steps = ((sweep_angle.abs() / (PI / 24.)).ceil() as usize).max(2);
-    for step in 1..=steps {
-        let t = start + sweep_angle * step as f32 / steps as f32;
-        let (ts, tc) = t.sin_cos();
-        points.push((
-            center.0 + rx * tc * cos - ry * ts * sin,
-            center.1 + rx * tc * sin + ry * ts * cos,
-        ));
-    }
-    if let Some(last) = points.last_mut() {
-        *last = to;
-    }
-}
-
-/// The first `fraction` of the polyline `points` by length (SVG's `pathLength` drawn by a dash).
-pub(crate) fn partial(points: &[P], fraction: f32) -> Vec<P> {
-    if fraction >= 1. || points.len() < 2 {
-        return points.to_vec();
-    }
-    let total: f32 = points.windows(2).map(|w| distance(w[0], w[1])).sum();
-    let mut left = total * fraction.max(0.);
-    let mut out = vec![points[0]];
-    for pair in points.windows(2) {
-        let length = distance(pair[0], pair[1]);
-        if length >= left {
-            let k = if length > 0. { left / length } else { 0. };
-            out.push((
-                pair[0].0 + (pair[1].0 - pair[0].0) * k,
-                pair[0].1 + (pair[1].1 - pair[0].1) * k,
-            ));
-            break;
-        }
-        left -= length;
-        out.push(pair[1]);
-    }
-    out
-}
 
 fn distance(a: P, b: P) -> f32 {
     (b.0 - a.0).hypot(b.1 - a.1)
@@ -517,15 +234,15 @@ impl RenderOnce for PathIcon {
                             if *length <= 0. {
                                 continue;
                             }
-                            for contour in parse_path(data) {
+                            for contour in svg_path::contours(data) {
                                 let points: Vec<P> = contour.points.iter().map(|&p| map(p)).collect();
                                 let closed = contour.closed && *length >= 1.;
-                                let points = partial(&points, *length);
+                                let points = svg_path::partial(&points, *length);
                                 paint_round_stroke(window, &points, closed, width * scale, *color);
                             }
                         }
                         Layer::Fill { data, color } => {
-                            let contours: Vec<Vec<P>> = parse_path(data)
+                            let contours: Vec<Vec<P>> = svg_path::contours(data)
                                 .into_iter()
                                 .map(|contour| contour.points.iter().map(|&p| map(p)).collect())
                                 .collect();
@@ -608,7 +325,7 @@ pub(crate) fn button(
         press: Tween::tailwind(0.15).into(),
         ring: Some(ring),
         outline: true,
-        shadow: TwShadow::None,
+        shadow: ShadowSize::None,
     }
     .build(window, cx, id, |pointer| Ground::from(ground(pointer)))
 }
@@ -647,32 +364,7 @@ pub(crate) struct ButtonLook {
     /// Whether it shows the page's `:focus-visible` outline (`focus-visible:outline-none` takes it away).
     pub outline: bool,
     /// The shadow of its ground.
-    pub shadow: TwShadow,
-}
-
-/// Tailwind v4's `shadow-*` sizes.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum TwShadow {
-    None,
-    Xs,
-    Sm,
-    Xl,
-}
-
-impl TwShadow {
-    pub(crate) fn shadows(self) -> Vec<gpui::BoxShadow> {
-        use crate::theme::shadow;
-        let black = |alpha: f32| gpui::black().opacity(alpha);
-        match self {
-            Self::None => Vec::new(),
-            Self::Xs => vec![shadow(0., 1., 2., 0., black(0.05))],
-            Self::Sm => vec![shadow(0., 1., 3., 0., black(0.1)), shadow(0., 1., 2., -1., black(0.1))],
-            Self::Xl => vec![
-                shadow(0., 20., 25., -5., black(0.1)),
-                shadow(0., 8., 10., -6., black(0.1)),
-            ],
-        }
-    }
+    pub shadow: ShadowSize,
 }
 
 impl ButtonLook {
@@ -686,7 +378,7 @@ impl ButtonLook {
             press: Spring::FRAMER_TRANSFORM.into(),
             ring: None,
             outline: true,
-            shadow: TwShadow::None,
+            shadow: ShadowSize::None,
         }
     }
 
@@ -711,8 +403,8 @@ impl ButtonLook {
         id: ElementId,
         ground: impl FnOnce(Pointer) -> Ground,
     ) -> (Stateful<Div>, Pointer, f32) {
-        let state = crate::pressable::pointer(window, cx, &id);
-        let pointer = *state.read(cx);
+        let state = Pointer::of(window, cx, &id);
+        let pointer = state.clone();
         let focus = keyed_focus(window, cx, child_id(&id, "focus"), self.enabled);
         let focused = self.enabled && crate::focus::is_focus_visible(&focus, window, cx);
         let scale = crate::motion::animate(
@@ -727,7 +419,7 @@ impl ButtonLook {
             self.press,
         );
         let theme = cx.theme().clone();
-        let Ground { bg, border, ring } = ground(pointer);
+        let Ground { bg, border, ring } = ground(pointer.clone());
         let radius = self.radius;
         let element = div()
             .id(id)
@@ -764,7 +456,7 @@ impl ButtonLook {
                         element.child(crate::focus::focus_visible(radius, theme.indicator_active))
                     })
             });
-        let element = crate::pressable::track_pointer(element, &state);
+        let element = state.track(element);
         // A disabled button takes no focus, from Tab or from a press.
         let element = if self.enabled {
             tab_button(element, &focus)
@@ -775,10 +467,7 @@ impl ButtonLook {
     }
 }
 
-/// `0xRRGGBB` as a color.
-pub(crate) fn hex(color: u32) -> Hsla {
-    gpui::rgb(color).into()
-}
+pub(crate) use crate::canvas_2d::hex;
 
 // ---------------------------------------------------------------------------------------------------------------
 // A native <select>
@@ -1076,14 +765,7 @@ impl RenderOnce for NativeSelect {
         });
         let measure = {
             let state = state.clone();
-            canvas(
-                move |bounds, _, cx| state.update(cx, |state, _| state.field = bounds),
-                |_, _, _, _| {},
-            )
-            .absolute()
-            .top_0()
-            .left_0()
-            .size_full()
+            layout::on_bounds(move |bounds, _, cx| state.update(cx, |state, _| state.field = bounds))
         };
         let toggle = set_open.clone();
         let mut field_box = div()
@@ -1139,32 +821,5 @@ impl RenderOnce for NativeSelect {
                     })
             })
             .children(list)
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn arcs_go_round_the_right_way() {
-        // A half circle from (0, 0) to (2, 0), sweeping clockwise on the screen: through (1, -1).
-        let contours = parse_path("M0 0a1 1 0 0 1 2 0");
-        let points = &contours[0].points;
-        assert_eq!(*points.last().unwrap(), (2., 0.));
-        let top = points.iter().map(|p| p.1).fold(f32::MAX, f32::min);
-        assert!((top + 1.).abs() < 1e-3, "{top}");
-        // Compact flags and relative commands after an arc.
-        let thumbs = parse_path("M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4Z");
-        assert_eq!(thumbs.len(), 1);
-        assert!(thumbs[0].closed);
-        let compact = parse_path("M0 0a1 1 0 012 0");
-        assert_eq!(*compact[0].points.last().unwrap(), (2., 0.));
-    }
-
-    #[test]
-    fn partial_stops_at_the_fraction_of_the_length() {
-        let line = partial(&[(0., 0.), (10., 0.), (10., 10.)], 0.75);
-        assert_eq!(line, vec![(0., 0.), (10., 0.), (10., 5.)]);
     }
 }

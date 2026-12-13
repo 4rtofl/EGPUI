@@ -10,11 +10,13 @@ use gpui::{
 };
 
 use crate::focus;
+use crate::layout::Measured;
 use crate::motion::{self, Spring, Tween};
 use crate::overlay::{self, child_id};
+use crate::pointer;
 use crate::pressable::{self};
-use crate::tailwind::{NEUTRAL_100, NEUTRAL_200, NEUTRAL_500, NEUTRAL_900};
-use crate::theme::{ActiveTheme, shadow};
+use crate::tailwind::{BREAKPOINT_SM, NEUTRAL_100, NEUTRAL_200, NEUTRAL_500, NEUTRAL_900, TailwindShadow};
+use crate::theme::ActiveTheme;
 
 use super::art::{CLOSE, ico_scaled};
 use super::{EASE_OUT, FULL, MoneyCard, SheetConfig, blue_ring, button_focus, focus_marks, hex, pressed_scale};
@@ -74,7 +76,7 @@ impl MoneyCard {
     pub(super) fn sheet_view(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
         let key = self.key(cx, "sheet");
         let viewport = window.viewport_size();
-        let desktop = viewport.width >= px(640.);
+        let desktop = viewport.width >= BREAKPOINT_SM;
         let focus = overlay::modal_focus(window, cx, child_id(&key, "focus"), self.open);
         if self.open && std::mem::take(&mut self.opened_from_key) {
             // After `modal_focus` moves the focus to the sheet: as the key's, it shows the outline.
@@ -122,8 +124,8 @@ impl MoneyCard {
         }
         let dragging = drag.read(cx).start.is_some();
 
-        let bounds = pressable::bounds(window, cx, &child_id(&key, "panel-bounds"));
-        let measured = f32::from(bounds.read(cx).size.height);
+        let bounds = Measured::new(window, cx, child_id(&child_id(&key, "panel-bounds"), "bounds"));
+        let measured = f32::from(bounds.bounds_or_default(cx).size.height);
         let height = if measured > 0. {
             measured
         } else {
@@ -146,7 +148,8 @@ impl MoneyCard {
             if hovered { 1. } else { 0. },
             Tween::tailwind(0.15),
         );
-        let close_button = pressable::track_pointer(div().id(close_id), &pointer)
+        let close_button = pointer
+            .track(div().id(close_id))
             .track_focus(&close_focus)
             .relative()
             .mr(px(-8.))
@@ -216,7 +219,7 @@ impl MoneyCard {
         let follow = dragging.then(|| {
             let (on_move, on_up) = (drag.clone(), drag.clone());
             let this = cx.entity().downgrade();
-            pressable::follow_pointer(
+            pointer::follow(
                 move |event, _, cx| {
                     on_move.update(cx, |drag, cx| {
                         let Some(start) = drag.start else { return };
@@ -305,7 +308,7 @@ impl MoneyCard {
             .bg(gpui::white())
             .text_color(hex(NEUTRAL_900))
             .font_family(cx.theme().font_sans.clone())
-            .shadow(vec![shadow(0., 25., 50., -12., gpui::black().opacity(0.25))])
+            .tw_shadow_2xl()
             .map(|panel| {
                 if desktop {
                     panel.rounded(px(28.))
@@ -313,7 +316,7 @@ impl MoneyCard {
                     panel.rounded_t(px(28.))
                 }
             })
-            .child(pressable::measure(&bounds))
+            .child(bounds.probe())
             .child(header)
             .child(body)
             .children(follow);

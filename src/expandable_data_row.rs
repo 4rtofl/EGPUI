@@ -5,7 +5,8 @@
 //! - The table picks its wide or its narrow layout by the window's width (768px, Tailwind's `md`), as EasyUI's
 //!   `md:` picks by the viewport's.
 //! - A row's details unfold to their measured height, where framer-motion animates to `height: auto`.
-//! - The labels' `tracking-wider` is drawn by spacing their characters apart: GPUI has no letter-spacing.
+//! - The labels' `tracking-wider` is drawn by `text::TrackedText`, which paints each glyph after the spacing of the
+//!   characters before it: GPUI has no letter-spacing.
 //! - `avatar` and `role` of a user are kept but not drawn, as in EasyUI.
 
 use std::rc::Rc;
@@ -13,16 +14,22 @@ use std::time::Duration;
 
 use gpui::{
     Animation, AnimationExt, AnyElement, App, ClipboardItem, ElementId, FontWeight, Hsla, IntoElement, ParentElement,
-    Pixels, RenderOnce, SharedString, Styled, Task, Window, canvas, div, prelude::*, px, relative, rgb,
+    Pixels, RenderOnce, SharedString, Styled, Task, Window, div, prelude::*, px, relative, rgb,
 };
 
 use crate::focus::{focus_ring, is_focus_visible, keyed_focus, outline_with_border};
 use crate::icon::{Icon, IconName};
+use crate::layout;
 use crate::motion::Tween;
 use crate::motion::{self, Spring};
-use crate::showcase::{child_id, pointer, pulse_opacity, tracked_mono};
+use crate::pointer::Pointer;
+use crate::showcase::{child_id, pulse_opacity};
 use crate::tailwind::TailwindText;
-use crate::tailwind::{AMBER_400, AMBER_500, EMERALD_400, EMERALD_500, NEUTRAL_500, ROSE_400, ROSE_500, WHITE};
+use crate::tailwind::{
+    AMBER_400, AMBER_500, BREAKPOINT_MD, BREAKPOINT_SM, EMERALD_400, EMERALD_500, NEUTRAL_500, ROSE_400, ROSE_500,
+    WHITE,
+};
+use crate::text;
 use crate::theme::{ActiveTheme, Theme};
 use crate::truncate::TruncatedText;
 
@@ -266,11 +273,6 @@ struct Measured {
     height: Pixels,
 }
 
-/// Tailwind's `md`.
-const MD: Pixels = px(768.);
-/// Tailwind's `sm`.
-const SM: Pixels = px(640.);
-
 impl RenderOnce for ExpandableDataRow {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.theme().clone();
@@ -307,8 +309,8 @@ impl RenderOnce for ExpandableDataRow {
             let state = state.read(cx);
             (state.expanded.clone(), state.copied.clone())
         };
-        let wide = window.viewport_size().width >= MD;
-        let small = window.viewport_size().width < SM;
+        let wide = window.viewport_size().width >= BREAKPOINT_MD;
+        let small = window.viewport_size().width < BREAKPOINT_SM;
         let allow_multiple = self.allow_multiple;
 
         let rows: Vec<AnyElement> = self
@@ -318,7 +320,7 @@ impl RenderOnce for ExpandableDataRow {
             .map(|(index, item)| {
                 let key = child_id(&self.id, item.id.clone());
                 let is_expanded = expanded.contains(&item.id);
-                let pointer = pointer(window, cx, child_id(&key, "pointer"));
+                let pointer = Pointer::new(window, cx, child_id(&key, "pointer"));
                 let hovered = motion::animate(
                     window,
                     cx,
@@ -400,19 +402,9 @@ impl RenderOnce for ExpandableDataRow {
                         small,
                         &theme,
                     );
-                    let measure = canvas(
-                        move |bounds, window, cx| {
-                            measured.update(cx, |measured, _| {
-                                if measured.height != bounds.size.height {
-                                    measured.height = bounds.size.height;
-                                    window.refresh();
-                                }
-                            })
-                        },
-                        |_, _, _, _| {},
-                    )
-                    .absolute()
-                    .inset_0();
+                    let measure = layout::write_bounds(&measured, |measured, bounds| {
+                        layout::set(&mut measured.height, bounds.size.height)
+                    });
                     div()
                         .overflow_hidden()
                         .bg(theme.surface_raised.opacity(0.4))
@@ -557,7 +549,7 @@ fn wide_row(
     rotation: f32,
     theme: &Theme,
 ) -> impl IntoElement {
-    let view = pointer(window, cx, child_id(key, "view"));
+    let view = Pointer::new(window, cx, child_id(key, "view"));
     let view_label = div()
         .id(child_id(key, "view"))
         .relative()
@@ -694,7 +686,7 @@ fn narrow_row(item: &DataRowItem, rotation: f32, theme: &Theme) -> impl IntoElem
 
 /// A label over a part of the details: 10px, capitals, spaced apart.
 fn section_label(text: &str, theme: &Theme) -> impl IntoElement {
-    tracked_mono(&text.to_uppercase(), 10., 0.05)
+    text::tracked(&text.to_uppercase(), 10., 0.05)
         .text_size(px(10.))
         .font_family(theme.font_mono.clone())
         .text_color(theme.text_subtle)
@@ -850,7 +842,7 @@ fn details(
     let mut action_button =
         |name: &'static str, label: &'static str, icon: IconName, icon_color: Hsla, run: ButtonAction| {
             let button_key = child_id(key, name);
-            let pointer = pointer(window, cx, child_id(&button_key, "pointer"));
+            let pointer = Pointer::new(window, cx, child_id(&button_key, "pointer"));
             let focus = keyed_focus(window, cx, child_id(&button_key, "focus"), true);
             let focus_shown = is_focus_visible(&focus, window, cx);
             // `transition-colors`

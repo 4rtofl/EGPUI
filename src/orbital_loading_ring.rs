@@ -140,44 +140,44 @@ impl RenderOnce for OrbitalLoadingRing {
             },
         )
         .absolute()
-        .size_full();
+        .inset_0();
 
         // `inset-0`, turning clockwise: a 10px dot 4px above the top (`-top-1`), a 6px one 2px below the bottom.
-        let outer = div().absolute().size_full().with_animation(
-            child_id(&id, "outer"),
-            repeat(2.4 / speed),
-            move |orbit, t| {
-                let turn = t * TAU;
-                orbit
-                    .child(
-                        satellite(half, half - px(1.), turn - FRAC_PI_2, px(10.), hex(WHITE)).shadow(vec![shadow(
-                            0.,
-                            0.,
-                            10.,
-                            2.,
-                            hex(WHITE).opacity(0.6),
-                        )]),
-                    )
-                    .when(variant != OrbitalVariant::Minimal, |orbit| {
-                        orbit.child(satellite(
-                            half,
-                            half - px(1.),
-                            turn + FRAC_PI_2,
-                            px(6.),
-                            hex(WHITE).opacity(0.4),
-                        ))
-                    })
-            },
-        );
+        let outer =
+            div()
+                .absolute()
+                .inset_0()
+                .with_animation(child_id(&id, "outer"), repeat(2.4 / speed), move |orbit, t| {
+                    let turn = t * TAU;
+                    orbit
+                        .child(
+                            satellite(half, half - px(1.), turn - FRAC_PI_2, px(10.), hex(WHITE)).shadow(vec![shadow(
+                                0.,
+                                0.,
+                                10.,
+                                2.,
+                                hex(WHITE).opacity(0.6),
+                            )]),
+                        )
+                        .when(variant != OrbitalVariant::Minimal, |orbit| {
+                            orbit.child(satellite(
+                                half,
+                                half - px(1.),
+                                turn + FRAC_PI_2,
+                                px(6.),
+                                hex(WHITE).opacity(0.4),
+                            ))
+                        })
+                });
 
         // `inset-[18%]`, turning the other way: an 8px dot 4px above its top, and for `dense` a 6px one 4px past
         // its right.
         let inner_radius = size * 0.32;
         let inner =
-            div().absolute().size_full().with_animation(
-                child_id(&id, "inner"),
-                repeat(1.6 / speed),
-                move |orbit, t| {
+            div()
+                .absolute()
+                .inset_0()
+                .with_animation(child_id(&id, "inner"), repeat(1.6 / speed), move |orbit, t| {
                     let turn = (1. - Easing::CubicBezier(0.4, 0., 0.2, 1.).apply(t)) * TAU;
                     orbit
                         .child(
@@ -193,8 +193,7 @@ impl RenderOnce for OrbitalLoadingRing {
                                 hex(ZINC_400).opacity(0.5),
                             ))
                         })
-                },
-            );
+                });
 
         let core = div().flex_none().rounded_full().bg(hex(WHITE)).with_animation(
             child_id(&id, "core"),

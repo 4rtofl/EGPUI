@@ -6,12 +6,14 @@
 //! - The printer's three-stop gradient is drawn with its first and last stops, which differ from it by a shade at
 //!   most; the highlight along its top and the line in its slot, which fade in and out, are two gradients each.
 //! - The slot's inset shadow is a dark gradient along its top.
-//! - The letter-spacing of the merchant's name and the barcode's number is drawn by spacing their characters apart;
-//!   `tracking-tight` goes.
+//! - The letter-spacing of the merchant's name and the barcode's number is drawn by `text::TrackedText`, which paints
+//!   each glyph after the spacing of the characters before it; `tracking-tight` goes.
 //! - `date` takes text: a `Date` is formatted by the caller. `className`, `printerClassName` and `receiptClassName`
 //!   are not taken, nor `prefers-reduced-motion`.
 //! - As in EasyUI, after printing the LED keeps looping from where its pulse stopped to full (framer-motion repeats
 //!   the move back), and an item's `tag` is not drawn.
+//! - The total's label and amount sit on one baseline (`items-baseline`) by the top margins
+//!   `text::baseline_margins` gives: GPUI's text gives taffy no baseline, and `items_baseline()` lines the bottoms up.
 
 use std::rc::Rc;
 use std::time::{Duration, Instant};
@@ -24,11 +26,14 @@ use gpui::{
 
 use crate::focus::{is_focus_visible, keyed_focus, outline_with_border};
 use crate::icon::{Icon, IconName};
+use crate::layout;
 use crate::motion::{self, Easing, Spring, Tween};
-use crate::showcase::{child_id, pointer, tracked_mono, tracked_text};
+use crate::pointer::Pointer;
+use crate::showcase::child_id;
 use crate::tailwind::TailwindShadow;
 use crate::tailwind::TailwindText;
 use crate::tailwind::{AMBER_400, EMERALD_400, EMERALD_500, EMERALD_600};
+use crate::text;
 use crate::theme::{ActiveTheme, Theme, shadow};
 use crate::truncate::TruncatedText;
 
@@ -588,24 +593,6 @@ fn faded_line(color: Hsla) -> gpui::Div {
         )))
 }
 
-fn measure(state: &Entity<PrinterState>, write: fn(&mut PrinterState) -> &mut Pixels) -> impl IntoElement {
-    let state = state.clone();
-    canvas(
-        move |bounds, window, cx| {
-            state.update(cx, |state, _| {
-                let height = write(state);
-                if *height != bounds.size.height {
-                    *height = bounds.size.height;
-                    window.refresh();
-                }
-            })
-        },
-        |_, _, _, _| {},
-    )
-    .absolute()
-    .inset_0()
-}
-
 impl RenderOnce for PaymentReceiptPrinter {
     fn render(mut self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.theme().clone();
@@ -916,7 +903,9 @@ impl RenderOnce for PaymentReceiptPrinter {
                     )
                     .child(faded_line(rgb(0x1f1f1f).into()).w(relative(0.75)).h(px(1.))),
             )
-            .child(measure(&state, |state| &mut state.printer_height));
+            .child(layout::write_bounds(&state, |state, bounds| {
+                layout::set(&mut state.printer_height, bounds.size.height)
+            }));
         let printer_body = if printing {
             printer_body
                 .with_animation(
@@ -968,7 +957,7 @@ impl RenderOnce for PaymentReceiptPrinter {
             .merchant_logo
             .take()
             .unwrap_or_else(|| Icon::new(IconName::Store).size(px(14.)).color(ink).into_any_element());
-        let paper = receipt(window, &self, &theme, ink, logo)
+        let paper = receipt(&self, &theme, ink, logo)
             .relative()
             .top(-paper_height * (1. - paper_shown))
             .opacity(motion::lerp(0.4, 1., paper_shown))
@@ -993,7 +982,9 @@ impl RenderOnce for PaymentReceiptPrinter {
             .when(self.show_cut_effect, |paper| {
                 paper.child(teeth(false, teeth_color)).child(teeth(true, teeth_color))
             })
-            .child(measure(&state, |state| &mut state.paper_height));
+            .child(layout::write_bounds(&state, |state, bounds| {
+                layout::set(&mut state.paper_height, bounds.size.height)
+            }));
 
         let chassis = div()
             .w_full()
@@ -1145,7 +1136,7 @@ fn action_button(
     label: gpui::Div,
     on_click: impl Fn(&gpui::ClickEvent, &mut Window, &mut App) + 'static,
 ) -> impl IntoElement {
-    let pointer = pointer(window, cx, child_id(&key, "pointer"));
+    let pointer = Pointer::new(window, cx, child_id(&key, "pointer"));
     let focus = keyed_focus(window, cx, child_id(&key, "focus"), true);
     let focus_shown = !disabled && is_focus_visible(&focus, window, cx);
     let hovered = motion::animate(
@@ -1195,13 +1186,7 @@ fn action_button(
 }
 
 /// The receipt's text: the merchant, the order, the items, the totals, the barcode and the message, in `ink`.
-fn receipt(
-    window: &mut Window,
-    printer: &PaymentReceiptPrinter,
-    theme: &Theme,
-    ink: Hsla,
-    logo: AnyElement,
-) -> gpui::Div {
+fn receipt(printer: &PaymentReceiptPrinter, theme: &Theme, ink: Hsla, logo: AnyElement) -> gpui::Div {
     // easyui.site's own CSS sets every `<p>` and `<h3>` in Geist, over the receipt's mono.
     let paragraph = || div().font_family(theme.font_sans.clone());
     let rule = ink.opacity(0.25);
@@ -1267,19 +1252,10 @@ fn receipt(
                         .child(logo),
                 )
                 .child(
-                    tracked_text(
-                        window,
-                        &printer.merchant.to_uppercase(),
-                        gpui::Font {
-                            weight: FontWeight::BOLD,
-                            ..gpui::font(theme.font_sans.clone())
-                        },
-                        12.,
-                        0.05,
-                    )
-                    .font_family(theme.font_sans.clone())
-                    .tw_text_xs()
-                    .font_weight(FontWeight::BOLD),
+                    text::tracked(&printer.merchant.to_uppercase(), 12., 0.05)
+                        .font_family(theme.font_sans.clone())
+                        .tw_text_xs()
+                        .font_weight(FontWeight::BOLD),
                 )
                 .children(
                     printer
@@ -1403,19 +1379,23 @@ fn receipt(
                         .child("TAX (0%):")
                         .child(tax.format(&currency))
                 }))
-                .child(
+                .child({
+                    // `items-baseline` (GPUI aligns the bottoms): the label in `text-xs` and the total in `text-sm`,
+                    // both in JetBrains Mono.
+                    let [label, total] =
+                        text::baseline_margins([text::mono_baseline(12., 16.), text::mono_baseline(14., 20.)]);
                     div()
                         .flex()
                         .justify_between()
-                        .items_baseline()
+                        .items_start()
                         .tw_text_xs()
                         .font_weight(FontWeight::BOLD)
                         .pt_1()
                         .border_t_1()
                         .border_color(ink.opacity(0.15))
-                        .child("TOTAL:")
-                        .child(div().tw_text_sm().child(printer.total.format(&currency))),
-                ),
+                        .child(div().mt(label).child("TOTAL:"))
+                        .child(div().mt(total).tw_text_sm().child(printer.total.format(&currency)))
+                }),
         )
         .when(printer.show_barcode, |receipt| {
             receipt.child(
@@ -1427,7 +1407,7 @@ fn receipt(
                     .items_center()
                     .child(div().w_full().max_w(px(200.)).h_7().opacity(0.8).child(barcode(ink)))
                     .child(
-                        tracked_mono(&format!("* {} *", printer.order_number.replacen('#', "", 1)), 8., 0.1)
+                        text::tracked(&format!("* {} *", printer.order_number.replacen('#', "", 1)), 8., 0.1)
                             .text_size(px(8.))
                             .opacity(0.6)
                             .mt_1(),

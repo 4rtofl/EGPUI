@@ -19,8 +19,10 @@ use gpui::{
     RenderOnce, Rgba, Styled, Window, canvas, div, fill, prelude::*, px, relative, rgb,
 };
 
+use crate::canvas_2d::{Mix, gradient_at};
 use crate::focus::{self, keyed_focus};
 use crate::motion::{self, Easing, Tween};
+use crate::pointer::Pointer;
 use crate::pressable::{self, ACTIVE_KEYS, OutlineTransition, child_id};
 use crate::tailwind::TailwindShadow;
 use crate::tailwind::TailwindText;
@@ -197,10 +199,15 @@ fn over(a: Hsla, b: Hsla, t: f32) -> Hsla {
 
 /// EasyUI's `linear-gradient(90deg, color1, color5, color3, color4, color2)` at `t` (0 to 1 across it), mixed in sRGB.
 fn gradient(colors: &[Hsla; 5], t: f32) -> Hsla {
-    let stops = [colors[0], colors[4], colors[2], colors[3], colors[1]];
-    let t = t.rem_euclid(1.) * 4.;
-    let index = (t.floor() as usize).min(3);
-    over(stops[index + 1], stops[index], t - index as f32)
+    let stops = [
+        (0., colors[0]),
+        (0.25, colors[4]),
+        (0.5, colors[2]),
+        (0.75, colors[3]),
+        (1., colors[1]),
+    ];
+    let color = Hsla::from(gradient_at(&stops, t.rem_euclid(1.), Mix::Straight));
+    Hsla { a: 1., ..color }
 }
 
 /// The gradient's color at `x` (0 to 1 across an element) when its `background-size: 200%` image has moved by
@@ -227,8 +234,8 @@ impl RenderOnce for RainbowButton {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let id = self.id;
         let enabled = !self.disabled;
-        let pointer = pressable::pointer(window, cx, &id);
-        let now = *pointer.read(cx);
+        let pointer = Pointer::of(window, cx, &id);
+        let now = pointer.clone();
         // A `<button>`: a tab stop unless disabled, and `:active` while Space is held on it.
         let focus = keyed_focus(window, cx, child_id(&id, "focus"), enabled);
         let key_press = pressable::key_press(window, cx, &id, "key-press", &focus);
@@ -317,7 +324,7 @@ impl RenderOnce for RainbowButton {
             RainbowButtonSize::Default => element.gap_2(),
         };
         let element = if enabled {
-            let element = pressable::track_pointer(element, &pointer).cursor_pointer();
+            let element = pointer.track(element).cursor_pointer();
             let element = pressable::track_key_press(element, &key_press, ACTIVE_KEYS).track_focus(&focus);
             match self.on_click {
                 Some(on_click) => element.on_click(on_click),
@@ -327,7 +334,7 @@ impl RenderOnce for RainbowButton {
             element.opacity(0.5)
         };
 
-        let drawn = div().absolute().size_full().with_animation(
+        let drawn = div().absolute().inset_0().with_animation(
             child_id(&id, "flow"),
             Tween::new(seconds, Easing::Linear).animation().repeat(),
             move |layer, cycle| {

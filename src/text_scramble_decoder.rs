@@ -16,9 +16,11 @@ use gpui::{
     SharedString, StyleRefinement, Styled, Window, div, percentage, prelude::*, px, rgb,
 };
 
+use crate::canvas_2d;
 use crate::focus::{self, keyed_focus};
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Tween};
+use crate::pointer::Pointer;
 use crate::pressable;
 use crate::tailwind::EMERALD_400;
 use crate::tailwind::TailwindText;
@@ -138,7 +140,7 @@ impl Decoder {
                 if c.is_whitespace() {
                     0.
                 } else {
-                    0.15 + index as f32 / last * 0.7 + vector::random() * 0.08
+                    0.15 + index as f32 / last * 0.7 + canvas_2d::random() * 0.08
                 }
             })
             .collect();
@@ -260,8 +262,8 @@ impl RenderOnce for TextScrambleDecoder {
             window.defer(cx, move |window, _| window.focus(&row_focus));
         }
         let focus_visible = enabled && focus::is_focus_visible(&focus, window, cx);
-        let pointer = pressable::pointer(window, cx, &replay_id);
-        let over = *pointer.read(cx);
+        let pointer = Pointer::of(window, cx, &replay_id);
+        let over = pointer.clone();
         // `transition-all`: the hover colors (which a disabled button takes too), `active:scale-[0.95]` and
         // `disabled:opacity-50` move over 150ms.
         let hover = motion::animate(
@@ -319,7 +321,7 @@ impl RenderOnce for TextScrambleDecoder {
             .cursor_pointer()
             .child(ground)
             .child(div().relative().flex().child(icon));
-        button = pressable::track_pointer(button, &pointer);
+        button = pointer.track(button);
         if enabled {
             let state = state.clone();
             button = button.track_focus(&focus).on_click(move |_, _, cx| {
