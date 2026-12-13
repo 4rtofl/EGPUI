@@ -7,8 +7,8 @@
 //! - In the light theme the pro button is `#1A1A1A`, turning `#2A2A2D` on hover, as EasyUI's comment describes:
 //!   its classes give it `bg-surface`, a white surface under white text.
 //! - The buttons scale by their width and height; their text keeps its size.
-//! - The letter-spacing of the eyebrow is drawn by `text::TrackedText`, which paints each glyph after the spacing of
-//!   the characters before it; the negative tracking of the price and heading goes.
+//! - The letter-spacing of the eyebrow, the heading and the price is drawn by `text::TrackedText`, which paints each
+//!   glyph after the spacing of the characters before it.
 //! - `className` and `prefers-reduced-motion` are not taken. As in EasyUI, a feature's `description` is not drawn.
 //! - A tier's price and its cadence sit on one baseline (`items-baseline`) by the top margins
 //!   `text::baseline_margins` gives: GPUI's text gives taffy no baseline, and `items_baseline()` lines the bottoms up.
@@ -271,13 +271,12 @@ impl RenderOnce for Pricing {
                 .mx_auto()
                 .mb(px(if at.sm { 48. } else { 32. }))
                 .max_w(px(672.))
-                .flex()
-                .flex_col()
-                .items_center()
                 .text_center()
                 .children(self.eyebrow.as_ref().map(|eyebrow| {
                     div()
                         .mb_3()
+                        .flex()
+                        .justify_center()
                         .tw_text_xs()
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(theme.text_muted)
@@ -289,7 +288,7 @@ impl RenderOnce for Pricing {
                         .line_height(px(if at.sm { 36. } else { 32. }))
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(strong)
-                        .child(heading)
+                        .child(TrackedText::new(heading, -0.035).wrap())
                 }))
                 .children(self.subheading.clone().map(|subheading| {
                     div()
@@ -489,7 +488,7 @@ fn card(
                             .line_height(px(price_line))
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(strong)
-                            .child(tier.price.clone()),
+                            .child(TrackedText::new(tier.price.clone(), -0.035)),
                     )
                     .child(
                         div()
