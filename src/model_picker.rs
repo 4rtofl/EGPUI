@@ -42,7 +42,7 @@
 //!   its `inset` shadow is a 1px line along the top.
 //! - The sheet is dragged by the mouse on its handle (a browser's `pointerdown` takes touch too).
 //! - The page does not stop scrolling while the sheet is open: GPUI has no page to lock.
-//! - `letter-spacing` (`tracking-*`) is left out: GPUI has none.
+//! - `letter-spacing` (`tracking-*`) is a [`TrackedText`](crate::text::TrackedText): GPUI's text has none.
 //! - A button that a key moved the focus to shows `focusRing`'s ring and, around it, the page's `:focus-visible`
 //!   outline, which EasyUI's `outline-none` does not take away; so do the search field whenever it has the focus, and
 //!   the list (without a search field) when a key opened it.
@@ -72,6 +72,7 @@ use crate::tailwind::{
     BREAKPOINT_SM, NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500, NEUTRAL_600, NEUTRAL_700,
     NEUTRAL_900,
 };
+use crate::text::TrackedText;
 use crate::text_input::{TextInput, TextInputEvent};
 use crate::theme::{ActiveTheme, shadow};
 use crate::truncate::TruncatedText;
@@ -1053,7 +1054,7 @@ impl ModelPicker {
                                 .text_size(px(11.5))
                                 .font_weight(FontWeight::MEDIUM)
                                 .text_color(hex(NEUTRAL_500))
-                                .child(name)
+                                .child(TrackedText::new(name, 0.01))
                         }))
                         .children(rows),
                 );
@@ -1164,7 +1165,7 @@ impl ModelPicker {
                     .line_height(relative(1.25))
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(tone(dark, rgb(NEUTRAL_900), rgb(NEUTRAL_100)))
-                    .child(model.name.clone()),
+                    .child(TrackedText::new(model.name.clone(), -0.01)),
             )
             .children(model.tags.iter().take(2).map(|tag| {
                 div()
@@ -1444,7 +1445,7 @@ impl ModelPicker {
                             .text_size(px(16.))
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(tone(dark, rgb(NEUTRAL_900), rgb(NEUTRAL_100)))
-                            .child(self.label.clone()),
+                            .child(TrackedText::new(self.label.clone(), -0.01)),
                     )
                     .child(
                         div()

@@ -16,7 +16,7 @@
 //! - A time that is a string is read when it is `YYYY-MM-DD` or an ISO 8601 date and time; `Date.parse` reads more.
 //! - The sizes are those from the `sm:` breakpoint up (`px-5`, the 28px price, the volume in the readout).
 //! - The letter spacing of the price (`-0.03em`), the ticker mark (`0.04em`) and the exchange (`0.08em`): GPUI 0.2.2 has no letter spacing, so it is drawn by `text::TrackedText`, which paints each glyph after the spacing of the characters before it.
-//!   The symbol's `-0.01em` (0.13px a character) is left out. The price and its change are put on one baseline with
+//!   So is the symbol's `-0.01em`, cut with "…" at its box's width. The price and its change are put on one baseline with
 //!   top margins: GPUI's text gives taffy no baseline.
 //! - The glyphs (reset, chart, alert, refresh) are drawn on `canvas` with square line ends: GPUI 0.2.2 does not
 //!   expose the line caps. The range buttons' inset ring is a border drawn over the button.
@@ -1016,7 +1016,7 @@ impl RenderOnce for CandlestickChart {
                                             .text_size(px(13.))
                                             .font_weight(FontWeight::SEMIBOLD)
                                             .line_height(relative(1.25))
-                                            .child(TruncatedText::new(self.symbol.clone())),
+                                            .child(text::TrackedText::new(self.symbol.clone(), -0.01).truncate()),
                                     )
                                     .children((!self.exchange.is_empty()).then(|| {
                                         div()

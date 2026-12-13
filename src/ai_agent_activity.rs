@@ -9,8 +9,7 @@
 //!   `JSON.stringify(value, null, 2)` in a `<div>`: on one line, with the line breaks and the indentation as single
 //!   spaces.
 //! - The indicator's `transition-all` between statuses is not drawn: it changes at once.
-//! - `useReducedMotion` is not followed: GPUI has no such setting. The titles' `tracking-tight` is not drawn: they are
-//!   cut with "…" by `TruncatedText`, which has no letter spacing.
+//! - `useReducedMotion` is not followed: GPUI has no such setting.
 //! - `accentColor` is kept without being drawn, as EasyUI only stores it in a CSS variable that nothing reads.
 //! - The sizes are those of `sm:` and up (a window at least 640px wide), where the gallery runs.
 
@@ -27,6 +26,7 @@ use crate::icon::{Icon, IconName};
 use crate::layout::measure;
 use crate::motion::{self, Easing, Spring, Tween};
 use crate::tailwind::{EMERALD_400, EMERALD_500, EMERALD_600, ROSE_500, TailwindText};
+use crate::text::TrackedText;
 use crate::theme::{ActiveTheme, Theme};
 use crate::truncate::TruncatedText;
 
@@ -526,9 +526,7 @@ fn render_header(
             .font_weight(FontWeight::MEDIUM)
             .text_color(theme.text_primary)
             .truncate()
-            .child(TruncatedText::new(
-                activity.title.clone().unwrap_or_else(|| "Activity".into()),
-            )),
+            .child(TrackedText::new(activity.title.clone().unwrap_or_else(|| "Activity".into()), -0.025).truncate()),
     );
     if let Some(agent) = &activity.agent_name {
         name = name.child(
@@ -739,7 +737,7 @@ fn render_item(
                             })
                             .text_color(title_color)
                             .truncate()
-                            .child(TruncatedText::new(activity.title.clone())),
+                            .child(TrackedText::new(activity.title.clone(), -0.025).truncate()),
                     ),
                 )
                 .child(meta),

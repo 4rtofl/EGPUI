@@ -12,8 +12,8 @@
 //! - The arrow keys move the stories from anywhere in the window, as EasyUI's `window` listener does, unless an
 //!   element that took them stopped them (as a text field or a [`Calendar`](crate::Calendar) does).
 //! - Touch swipes are not handled: GPUI has no touch events.
-//! - `useReducedMotion` is not followed. `tracking-tight` is not drawn: the heading is cut with "…" by `TruncatedText`
-//!   and the stories' titles wrap, and neither has letter spacing.
+//! - `useReducedMotion` is not followed. A story's title past its second line is hidden without the "…" that
+//!   `line-clamp-2` puts at the cut.
 
 use std::time::{Duration, Instant};
 
@@ -31,6 +31,7 @@ use crate::tailwind::{
     BREAKPOINT_LG, BREAKPOINT_SM, TailwindText, ZINC_50, ZINC_200, ZINC_300, ZINC_400, ZINC_600, ZINC_700, ZINC_800,
     ZINC_900, ZINC_950,
 };
+use crate::text::TrackedText;
 use crate::theme::{ActiveTheme, shadow};
 use crate::truncate::TruncatedText;
 
@@ -421,7 +422,7 @@ impl StoryCards {
                     .font_weight(FontWeight::BOLD)
                     .text_color(hex(if dark { 0xffffff } else { ZINC_950 }))
                     .truncate()
-                    .child(TruncatedText::new(title.clone()));
+                    .child(TrackedText::new(title.clone(), -0.025).truncate());
                 heading = heading.child(title.tw_text_at(screen.pick((20., 28.), (24., 32.), (30., 36.))));
             }
             if let Some(subtitle) = &self.subtitle {
@@ -731,14 +732,15 @@ fn story_content(
     link_key: &ElementId,
 ) -> impl IntoElement + use<> {
     let y = (1. - progress) * if active { 14. } else { 6. };
+    // `line-clamp-2`: the wrapped lines past the second are hidden, without the "…" CSS puts at the cut.
+    let (title_size, title_line) = screen.pick((20., 28.), (24., 32.), (36., 40.));
     let title = div()
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(hex(0xffffff))
-        .line_clamp(2)
-        .child(card.title.clone());
-    let mut body = div()
-        .max_w(px(672.))
-        .child(title.tw_text_at(screen.pick((20., 28.), (24., 32.), (36., 40.))));
+        .max_h(px(title_line * 2.))
+        .overflow_hidden()
+        .child(TrackedText::new(card.title.clone(), -0.025).wrap());
+    let mut body = div().max_w(px(672.)).child(title.tw_text_at((title_size, title_line)));
     if let Some(description) = &card.description {
         let text = div()
             .mt(px(screen.pick(8., 12., 12.)))
