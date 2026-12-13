@@ -30,6 +30,7 @@ mod pressable;
 pub mod tailwind;
 pub mod theme;
 
+pub mod avatar_stack;
 pub mod badge;
 pub mod book_call_button;
 pub mod branching_submenu;
@@ -54,6 +55,7 @@ pub use assets::{Assets, init};
 pub use icon::{Icon, IconName};
 pub use theme::{ActiveTheme, Appearance, Theme};
 
+pub use avatar_stack::{AvatarStack, AvatarStackItem, AvatarStackOverlap, AvatarStackSize};
 pub use badge::{Badge, BadgeTone, BadgeVariant};
 pub use book_call_button::BookCallButton;
 pub use branching_submenu::{BranchingSubmenu, BranchingSubmenuChild, BranchingSubmenuItem};
