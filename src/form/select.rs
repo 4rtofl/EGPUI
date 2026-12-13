@@ -11,6 +11,7 @@ use super::field::{look, rings};
 use super::submit;
 use crate::focus;
 use crate::icon::{Icon, IconName};
+use crate::tailwind::TailwindShadow;
 use crate::tailwind::TailwindText;
 use crate::theme::ActiveTheme;
 
@@ -263,7 +264,7 @@ impl RenderOnce for Select {
                     .border_1()
                     .border_color(theme.border)
                     .rounded(radius)
-                    .shadow_lg()
+                    .tw_shadow_lg()
                     .occlude()
                     // Pressing the field again closes it from the field's own handler.
                     .on_mouse_down_out(move |event, _, cx| {

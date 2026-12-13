@@ -22,6 +22,7 @@ use crate::motion::Tween;
 use crate::motion::{self, Spring};
 use crate::nav_layout::{Hover, animate_bounds, key, key_n, measure, ring, use_focus, use_measured, use_tab_stop};
 use crate::tailwind::BREAKPOINT_SM;
+use crate::tailwind::TailwindShadow;
 use crate::tailwind::TailwindText;
 use crate::theme::ActiveTheme;
 
@@ -260,7 +261,7 @@ impl RenderOnce for AnimatedTabs {
                     .border_1()
                     .border_color(indicator_border)
                     .bg(indicator_bg)
-                    .shadow_xs(),
+                    .tw_shadow_xs(),
             );
         }
 

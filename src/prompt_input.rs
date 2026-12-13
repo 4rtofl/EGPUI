@@ -77,7 +77,7 @@ use crate::tailwind::{
     NEUTRAL_800, NEUTRAL_900, ROSE_500,
 };
 use crate::text_input::{TextInput, TextInputEvent};
-use crate::theme::{ActiveTheme, shadow};
+use crate::theme::{ActiveTheme, gaussian_shadow, shadow};
 
 /// `EASE_OUT`: `[0.23, 1, 0.32, 1]`.
 const EASE_OUT: Easing = Easing::CubicBezier(0.23, 1., 0.32, 1.);
@@ -1705,22 +1705,22 @@ impl Render for PromptInput {
             // `conic-gradient(from 180deg, #6d7cff55, #34d1bf55, #ffb44c44, #ff6b8b44)` under `blur-xl`: the bottom
             // blue, the left teal, the top amber, the right pink.
             .shadow(vec![
-                shadow(0., 10., 24., -2., Hsla::from(rgb(0x6d7cff)).opacity(0x55 as f32 / 255.)),
-                shadow(
+                gaussian_shadow(0., 10., 24., -2., Hsla::from(rgb(0x6d7cff)).opacity(0x55 as f32 / 255.)),
+                gaussian_shadow(
                     -10.,
                     0.,
                     24.,
                     -2.,
                     Hsla::from(rgb(0x34d1bf)).opacity(0x55 as f32 / 255.),
                 ),
-                shadow(
+                gaussian_shadow(
                     0.,
                     -10.,
                     24.,
                     -2.,
                     Hsla::from(rgb(0xffb44c)).opacity(0x44 as f32 / 255.),
                 ),
-                shadow(10., 0., 24., -2., Hsla::from(rgb(0xff6b8b)).opacity(0x44 as f32 / 255.)),
+                gaussian_shadow(10., 0., 24., -2., Hsla::from(rgb(0xff6b8b)).opacity(0x44 as f32 / 255.)),
             ]);
 
         let chips = self.chips(wide, window, cx);

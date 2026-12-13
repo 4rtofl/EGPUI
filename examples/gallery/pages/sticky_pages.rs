@@ -1,3 +1,4 @@
+use egpui::TailwindShadow;
 use egpui::TailwindText;
 use egpui::{ActiveTheme, Icon, IconName, StickyPageItem, StickyPages};
 use gpui::{AnyView, App, Context, FontWeight, Hsla, ScrollHandle, Window, div, prelude::*, px, rgb};
@@ -62,7 +63,7 @@ impl Render for StickyPagesPage {
                         .border_1()
                         .border_color(edge)
                         .p_8()
-                        .shadow_2xl()
+                        .tw_shadow_2xl()
                         .flex()
                         .flex_col()
                         .justify_between()

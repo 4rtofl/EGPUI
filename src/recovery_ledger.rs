@@ -19,6 +19,7 @@ use crate::focus::{focus_ring, focus_visible, is_focus_visible};
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Spring, Transition, Tween};
 use crate::showcase::{child_id, pointer, tab_stop};
+use crate::tailwind::TailwindShadow;
 use crate::tailwind::TailwindText;
 use crate::tailwind::{EMERALD_400, EMERALD_500, WHITE};
 use crate::theme::{ActiveTheme, Theme};
@@ -518,7 +519,7 @@ fn ledger_entry(
         .border_1()
         .border_color(card_border)
         .bg(card_bg)
-        .when(is_current, |card| card.shadow_xs())
+        .when(is_current, |card| card.tw_shadow_xs())
         .child(
             div()
                 .flex()

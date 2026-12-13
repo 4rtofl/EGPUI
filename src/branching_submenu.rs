@@ -25,6 +25,7 @@ use crate::focus;
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Spring, Transition, Tween};
 use crate::pressable::{self, OutlineTransition, child_id};
+use crate::tailwind::TailwindShadow;
 use crate::tailwind::TailwindText;
 use crate::tailwind::WHITE;
 use crate::theme::{ActiveTheme, shadow};
@@ -337,7 +338,7 @@ impl Render for BranchingSubmenu {
                 .bg(theme.bg)
                 .border_1()
                 .border_color(theme.border)
-                .shadow_sm()
+                .tw_shadow_sm()
         });
         if pill.is_none() {
             window.request_animation_frame();

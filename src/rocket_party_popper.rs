@@ -32,6 +32,7 @@ use crate::focus::{focus_ring, is_focus_visible};
 use crate::html_title;
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Spring, Tween};
+use crate::tailwind::TailwindShadow;
 use crate::tailwind::TailwindText;
 use crate::tailwind::{AMBER_300, AMBER_400, ORANGE_500};
 use crate::theme::ActiveTheme;
@@ -499,7 +500,7 @@ impl RenderOnce for RocketPartyPopper {
                                 .text_color(rgb(0x050505))
                                 .tw_text_xs()
                                 .font_weight(FontWeight::SEMIBOLD)
-                                .shadow_sm()
+                                .tw_shadow_sm()
                                 .cursor_pointer()
                                 .when(launching, |button| button.opacity(0.5))
                                 .when(!launching, |button| {
@@ -555,7 +556,7 @@ impl RenderOnce for RocketPartyPopper {
                             .tw_text_xs()
                             .font_weight(FontWeight::MEDIUM)
                             .text_color(theme.text_primary)
-                            .shadow_sm()
+                            .tw_shadow_sm()
                             .cursor_pointer()
                             .track_focus(&again_focus)
                             .when(again_visible, |button| {

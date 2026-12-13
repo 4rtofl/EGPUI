@@ -1,3 +1,4 @@
+use egpui::TailwindShadow;
 use egpui::TailwindText;
 use egpui::focus::is_focus_visible;
 use egpui::{ActiveTheme, Loader, LoaderVariant};
@@ -74,7 +75,7 @@ impl Render for LoaderPage {
                         .bg(rgb(0xfafafa))
                         .text_color(rgb(0x050505))
                         .font_weight(FontWeight::SEMIBOLD)
-                        .shadow_xs()
+                        .tw_shadow_xs()
                 })
                 .when(!selected, |button| {
                     button
@@ -129,7 +130,7 @@ impl Render for LoaderPage {
                     .bg(theme.surface)
                     .border_1()
                     .border_color(theme.border)
-                    .shadow_md()
+                    .tw_shadow_md()
                     .flex()
                     .flex_col()
                     .items_center()
