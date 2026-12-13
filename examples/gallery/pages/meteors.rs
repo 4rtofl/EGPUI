@@ -1,6 +1,7 @@
 use std::rc::Rc;
 
 use egpui::TailwindText;
+pub(super) use egpui::focus::outline;
 use egpui::{
     ActiveTheme, Meteors, focus,
     motion::{self, Easing, Tween},
@@ -80,20 +81,6 @@ pub(super) fn demo_button(
         .relative()
         .track_focus(&handle)
         .when(visible, |button| button.child(outline(radius, 2., 2., color)))
-}
-
-/// CSS's `outline`: a line of `width` around a box with corners of `radius`, `offset` outside it.
-pub(super) fn outline(radius: Pixels, width: f32, offset: f32, color: Hsla) -> Div {
-    let out = px(-(width + offset));
-    div()
-        .absolute()
-        .top(out)
-        .left(out)
-        .right(out)
-        .bottom(out)
-        .rounded(radius + px(width + offset))
-        .border(px(width))
-        .border_color(color)
 }
 
 #[derive(Default)]

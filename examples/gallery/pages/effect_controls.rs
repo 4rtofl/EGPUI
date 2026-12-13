@@ -4,6 +4,7 @@
 
 use std::rc::Rc;
 
+pub use egpui::focus::outline;
 use egpui::focus::{focus_from_key, is_focus_visible};
 use egpui::{ActiveTheme, TailwindText};
 use egpui::{Icon, IconName};
@@ -12,21 +13,6 @@ use gpui::{
     KeyboardButton, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement, Path, Pixels, RenderOnce,
     SharedString, Stateful, Styled, Window, canvas, div, point, prelude::*, px, rgb,
 };
-
-/// A line of `width` around a box with corners of `radius`, `offset` outside it: CSS's `outline`, and a Tailwind
-/// `ring-*` (a `box-shadow` of no blur) with an offset of 0. Put it last in a `relative` parent of the box's size.
-pub fn outline(radius: Pixels, width: f32, offset: f32, color: impl Into<Hsla>) -> Div {
-    let out = px(-(width + offset));
-    div()
-        .absolute()
-        .top(out)
-        .left(out)
-        .right(out)
-        .bottom(out)
-        .rounded(radius + px(width + offset))
-        .border(px(width))
-        .border_color(color)
-}
 
 /// The focus of the control `key` names: a tab stop, kept from frame to frame.
 pub fn focus_handle(key: impl Into<ElementId>, window: &mut Window, cx: &mut App) -> FocusHandle {

@@ -47,18 +47,9 @@ fn color(hex: u32) -> Hsla {
     rgb(hex).into()
 }
 
-/// A line of `width` around a box with corners of `radius`, `offset` outside it: CSS's `outline` and `ring`.
+/// CSS's `outline` and `ring` around a box with corners of `radius`.
 fn outline(radius: f32, width: f32, offset: f32, color: Hsla) -> Div {
-    let out = px(-(width + offset));
-    div()
-        .absolute()
-        .top(out)
-        .left(out)
-        .right(out)
-        .bottom(out)
-        .rounded(px(radius + width + offset))
-        .border(px(width))
-        .border_color(color)
+    egpui::focus::outline(px(radius), width, offset, color)
 }
 
 /// The demo's `ToggleChip`.

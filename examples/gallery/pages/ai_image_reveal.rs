@@ -138,11 +138,11 @@ impl Render for AIImageRevealPage {
                     })
                     .child(icon)
                     .when(focus_visible, |button| {
-                        button.child(outline(px(18.), 2., 0., offset)).child(outline(
+                        button.child(outline(px(18.), 2., 0., offset.into())).child(outline(
                             px(18.),
                             2.,
                             2.,
-                            rgb(tailwind::NEUTRAL_400),
+                            rgb(tailwind::NEUTRAL_400).into(),
                         ))
                     }),
             )

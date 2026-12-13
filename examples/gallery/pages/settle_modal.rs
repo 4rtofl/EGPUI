@@ -1,7 +1,7 @@
 use egpui::TailwindText;
 use egpui::focus::is_focus_visible;
 use egpui::{ActiveTheme, SettleModal, SettleModalSize};
-use gpui::{AnyView, App, Context, Div, FocusHandle, FontWeight, Pixels, Window, div, prelude::*, px};
+use gpui::{AnyView, App, Context, Div, FocusHandle, FontWeight, Pixels, Window, div, prelude::*};
 
 pub fn build(_: &mut Window, cx: &mut App) -> AnyView {
     cx.new(|cx| SettleModalPage {
@@ -22,17 +22,7 @@ struct SettleModalPage {
 
 /// `index.css`'s `:focus-visible` outline of a `<button>`: 2px of `indicator_active`, 2px out.
 fn focus_outline(focus: &FocusHandle, radius: Pixels, window: &Window, cx: &App) -> Option<Div> {
-    is_focus_visible(focus, window, cx).then(|| {
-        div()
-            .absolute()
-            .top(px(-4.))
-            .left(px(-4.))
-            .right(px(-4.))
-            .bottom(px(-4.))
-            .rounded(radius + px(4.))
-            .border_2()
-            .border_color(cx.theme().indicator_active)
-    })
+    is_focus_visible(focus, window, cx).then(|| egpui::focus::focus_visible(radius, cx.theme().indicator_active))
 }
 
 impl SettleModalPage {

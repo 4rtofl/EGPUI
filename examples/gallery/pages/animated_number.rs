@@ -3,8 +3,8 @@ use std::time::Duration;
 use egpui::TailwindText;
 use egpui::{ActiveTheme, AnimatedNumber, motion::Easing, tailwind};
 use gpui::{
-    Animation, AnimationExt, AnyView, App, Context, FocusHandle, FontWeight, Hsla, Pixels, SharedString, Task, Window,
-    div, prelude::*, px, rgb,
+    Animation, AnimationExt, AnyView, App, Context, FocusHandle, FontWeight, SharedString, Task, Window, div,
+    prelude::*, px, rgb,
 };
 
 pub fn build(_: &mut Window, cx: &mut App) -> AnyView {
@@ -25,19 +25,6 @@ struct AnimatedNumberPage {
     seed: u64,
     /// The `<button>`s: the ticker's, then +$1,000, -$500, Randomize and Reset.
     focus: [FocusHandle; 5],
-}
-
-/// The page's `:focus-visible` outline around a box with corners of `radius`: 2px, 2px out.
-fn focus_outline(radius: Pixels, color: Hsla) -> gpui::Div {
-    div()
-        .absolute()
-        .top(px(-4.))
-        .left(px(-4.))
-        .right(px(-4.))
-        .bottom(px(-4.))
-        .rounded(radius + px(4.))
-        .border_2()
-        .border_color(color)
 }
 
 fn seed() -> u64 {
@@ -114,7 +101,7 @@ impl Render for AnimatedNumberPage {
                 })
                 .child(label)
                 .when(shown[focus], |button| {
-                    button.child(focus_outline(theme.rounded_lg(), theme.indicator_active))
+                    button.child(egpui::focus::focus_visible(theme.rounded_lg(), theme.indicator_active))
                 })
         };
 
@@ -249,7 +236,10 @@ impl Render for AnimatedNumberPage {
                                         "Simulate Ticker"
                                     }))
                                     .when(shown[0], |button| {
-                                        button.child(focus_outline(theme.rounded_md(), theme.indicator_active))
+                                        button.child(egpui::focus::focus_visible(
+                                            theme.rounded_md(),
+                                            theme.indicator_active,
+                                        ))
                                     }),
                             ),
                     )
