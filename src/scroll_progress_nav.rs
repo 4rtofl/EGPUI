@@ -7,7 +7,8 @@
 //! - 節へ・先頭へのスクロールの `behavior: "smooth"` は、0.45 秒の ease-in-out で offset を動かす（ブラウザーの速さは
 //!   決まっていない）。途中で利用者がスクロールすると止まる。
 //! - `mode` の `fixed` は、親の中の `absolute` に置く（親を画面いっぱいにすると `fixed` と同じ）。`sticky` は、
-//!   スクロールする要素の上から 12px の所で止まるように、毎フレーム位置をずらす（親の下端では止まらない）。
+//!   スクロールする要素の上から 12px の所で止まるように、毎フレーム位置をずらす（親の下端では止まらない）。後ろの要素より
+//!   上に描くため（`z-20`）、ウィンドウの最後に、スクロールする要素の範囲で切り取って描く。
 //! - 上の縁の進み具合の線は、丸い角で切り取る代わりに、角の丸みにかかる左右を除いて描く。
 //! - 大きさが変わるときの `layout` の動きと、`transition-all` は無い。`backdrop-blur-md` と `focus-ring`・`aria-*` は無い。
 //! - 768px 未満で小さな表示に変わる `md:` は、ウィンドウの幅で分ける。
@@ -22,8 +23,8 @@ use gpui::{
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Spring, Tween};
 use crate::nav_layout::{
-    Hover, TRANSITION_COLORS, animate_bounds, key, key_n, measure, scroll_smoothly, scroll_top, step_smooth_scroll,
-    use_measured, use_smooth_scroll,
+    Hover, TRANSITION_COLORS, animate_bounds, key, key_n, measure, measure_in, on_top, scroll_smoothly, scroll_top,
+    step_smooth_scroll, sticky_offset, use_measured, use_smooth_scroll,
 };
 use crate::theme::ActiveTheme;
 
@@ -520,15 +521,16 @@ impl RenderOnce for ScrollProgressNav {
             }
             ScrollProgressNavMode::Inline => div().relative().flex().justify_center().child(nav),
             ScrollProgressNavMode::Sticky => {
-                // `sticky top-3`: moved down by as much as its laid-out top went above 12px under the scrolled
-                // element's top.
-                let offset = measured.read(cx).get(WRAPPER).map_or(0., |wrapper| {
-                    f32::from(scroll.bounds().top() + px(12.) - wrapper.top()).max(0.)
-                });
+                // `sticky top-3 z-20`: moved down to stay 12px under the scrolled element's top, drawn over what
+                // follows it.
+                let offset = sticky_offset(measured.read(cx), WRAPPER, &scroll, 12.);
                 div()
                     .relative()
-                    .child(measure(&measured, WRAPPER))
-                    .child(div().relative().top(px(offset)).flex().justify_center().child(nav))
+                    .child(measure_in(&measured, WRAPPER, &scroll))
+                    .child(on_top(
+                        scroll.bounds(),
+                        div().relative().top(px(offset)).flex().justify_center().child(nav),
+                    ))
             }
         }
     }
