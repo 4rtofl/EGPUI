@@ -5,9 +5,11 @@
 //! - The books are CSS 3D in EasyUI. Here every book is drawn on one `canvas` over the shelf, its faces put through
 //!   the same transforms and its slot's perspective, and painted so that a face lying wholly behind another's plane
 //!   goes first. The book that is hovered or open is painted last, as its `z-index` lifts it.
-//! - GPUI cannot turn text. The spine's title (`writing-mode: vertical-rl`) is its letters stacked upright, cut
-//!   short with three dots; text on a turned cover keeps its place but stays level, at the size of the cover's
-//!   narrower drawn side. `tracking` is not drawn. `ui-serif` is Georgia.
+//! - GPUI cannot turn text. The spine's title (`writing-mode: vertical-rl`) is a picture of the turned line that
+//!   resvg draws, in the box around where the spine shows it: a book turned out of the screen's plane squeezes the
+//!   title instead of slanting it. Text on a turned cover keeps its place but stays level, at the size of the cover's
+//!   narrower drawn side, and its `tracking` is not drawn. `ui-serif` is Georgia; resvg finds only the system's
+//!   fonts, so a Sans or Mono spine's title is in the system's sans or mono, not Geist or JetBrains Mono.
 //! - `coverImage` is not offered: GPUI cannot turn an image. Covers are EasyUI's generated ones.
 //! - A dimmed book's faces are each drawn at 38%, not as one layer at 38%.
 //! - The details' `blur(4px)` in and out is not drawn, and the buttons' `active:scale-[0.97]` is their text drawn
@@ -24,8 +26,9 @@ use gpui::{
 };
 
 use crate::card_canvas::{
-    Align, Camera, Face, P2, Scene3, Text, Transform3, clip_convex, ellipse, fill_outside, gradient_strips, hex, hexa,
-    indexed_key, key, measure, repeating_bands, rounded_rect, text_width, truncate,
+    Align, Camera, Face, Lettering, P2, Scene3, Text, Transform3, clip_convex, ellipse, fill_outside, gradient_strips,
+    hex, hexa, indexed_key, key, lettered_width, measure, repeating_bands, rounded_rect, text_picture, text_width,
+    truncate, truncate_lettered,
 };
 use crate::focus::{focus_from_key, focus_visible, is_focus_visible, outline};
 use crate::motion::{self, Easing, Spring, Transition, Tween};
@@ -1310,50 +1313,31 @@ fn paint_book(window: &mut Window, cx: &mut App, slot: Bounds<Pixels>, geo: &Geo
             &ellipse(dot_center, dot / 2., dot / 2., 0., 20),
             fade(with_alpha(ink, 0.5)),
         );
+        // `max-h-[66%] text-ellipsis whitespace-nowrap font-semibold tracking-tight` in `writing-mode: vertical-rl`,
+        // on the page's `line-height` of 1.5.
+        let lettering = Lettering {
+            spacing: -0.025,
+            line_height: 1.5,
+            vertical: true,
+        };
         let size = geo.fs((t * 0.36).clamp(10.5, 14.));
-        let letter = |c: char| Text {
-            text: c.to_string().into(),
+        let title = Text {
+            text: book.title.clone(),
             family: family.clone(),
             weight: FontWeight::SEMIBOLD,
             size,
             color: fade(ink),
             align: Align::Center,
         };
-        let step = |c: char| if c == ' ' { size * 0.45 } else { size * 0.92 };
-        let letters: Vec<char> = book.title.chars().collect();
         let max = h * 0.66;
-        let full: f32 = letters.iter().map(|&c| step(c)).sum();
-        let (shown, cut) = if full <= max {
-            (letters.len(), false)
-        } else {
-            let room = max - size * 0.8;
-            let mut used = 0.;
-            let mut n = 0;
-            while n < letters.len() && used + step(letters[n]) <= room {
-                used += step(letters[n]);
-                n += 1;
-            }
-            (n, true)
-        };
-        let length: f32 = letters[..shown].iter().map(|&c| step(c)).sum::<f32>() + if cut { size * 0.8 } else { 0. };
+        let title = truncate_lettered(window, title, lettering, max);
+        let length = lettered_width(window, &title, lettering).min(max);
+        let thickness = size * lettering.line_height;
+        // `justify-between`: the bar at the top, the dot at the bottom, the title halfway between.
         let free = (h - 2. * pad) - (2. + length + dot);
-        let mut at = pad + 2. + free / 2.;
-        for &c in &letters[..shown] {
-            if c != ' ' {
-                scene.text(group, &spine, (t / 2., at + step(c) / 2.), letter(c));
-            }
-            at += step(c);
-        }
-        if cut {
-            for k in 0..3 {
-                let center = (t / 2., at + size * (0.15 + 0.25 * k as f32));
-                scene.decal_local(
-                    group,
-                    &spine,
-                    &ellipse(center, size * 0.06, size * 0.06, 0., 8),
-                    fade(ink),
-                );
-            }
+        let at = pad + 2. + free / 2.;
+        if let Some(picture) = text_picture(&title, lettering, length, 3., cx) {
+            scene.picture_local(group, &spine, ((t - thickness) / 2., at, thickness, length), picture);
         }
     }
 

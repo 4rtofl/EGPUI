@@ -1,10 +1,14 @@
 //! Drawing the cards group's components share, for what GPUI's elements cannot draw: CSS's 3D transforms seen
-//! through a `perspective`, radial gradients, shapes clipped to rounded corners, and the bounds an element was laid
-//! out at.
+//! through a `perspective`, radial gradients, shapes clipped to rounded corners, turned text, and the bounds an
+//! element was laid out at.
+
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::sync::Arc;
 
 use gpui::{
-    App, Background, Bounds, ElementId, Font, FontWeight, Hsla, IntoElement, PathBuilder, Pixels, Point, Rgba,
-    SharedString, Styled, TextRun, Window, canvas, point, px,
+    App, Background, Bounds, Corners, ElementId, Font, FontWeight, Hsla, IntoElement, PathBuilder, Pixels, Point,
+    RenderImage, Rgba, SharedString, Styled, TextRun, Window, canvas, point, px,
 };
 
 /// A key for a piece of state of the component `id`.
@@ -591,6 +595,111 @@ pub(crate) fn paint_text(window: &mut Window, cx: &mut App, text: &Text, origin:
     width
 }
 
+/// A line of text as a picture, which GPUI can draw turned as it cannot draw text: [`text_picture`] makes it.
+#[derive(Clone, Copy)]
+pub(crate) struct Lettering {
+    /// CSS's `letter-spacing`, in em.
+    pub spacing: f32,
+    /// CSS's `line-height`, as a ratio of the size.
+    pub line_height: f32,
+    /// CSS's `writing-mode: vertical-rl`: the line runs down, its letters turned a quarter clockwise.
+    pub vertical: bool,
+}
+
+/// The length `text` takes with `lettering`'s spacing, as CSS adds `letter-spacing` after each letter.
+pub(crate) fn lettered_width(window: &mut Window, text: &Text, lettering: Lettering) -> f32 {
+    text_width(window, text) + lettering.spacing * text.size * text.text.chars().count() as f32
+}
+
+/// `text` cut short with an ellipsis to fit in `max` with `lettering`'s spacing (CSS's `text-overflow: ellipsis`).
+pub(crate) fn truncate_lettered(window: &mut Window, mut text: Text, lettering: Lettering, max: f32) -> Text {
+    if lettered_width(window, &text, lettering) <= max {
+        return text;
+    }
+    let full: Vec<char> = text.text.chars().collect();
+    for keep in (0..full.len()).rev() {
+        // CSS's ellipsis takes the place of the letters it hides, without trimming a space before it.
+        let cut: String = full[..keep].iter().collect::<String>() + "…";
+        text.text = cut.into();
+        if lettered_width(window, &text, lettering) <= max {
+            break;
+        }
+    }
+    text
+}
+
+thread_local! {
+    static PICTURES: RefCell<HashMap<String, Arc<RenderImage>>> = RefCell::new(HashMap::new());
+}
+
+/// `text` drawn by resvg into a picture of its line box, `length` long, `scale` pixels to the px: a line `length` ×
+/// `line_height` (or the other way round when vertical). resvg finds the font among the system's, so the crate's own
+/// fonts (Geist, JetBrains Mono) fall back to the system's sans and mono. The pictures are kept for the next frame.
+pub(crate) fn text_picture(
+    text: &Text,
+    lettering: Lettering,
+    length: f32,
+    scale: f32,
+    cx: &App,
+) -> Option<Arc<RenderImage>> {
+    if text.text.is_empty() || length <= 0. {
+        return None;
+    }
+    let thickness = text.size * lettering.line_height;
+    let (w, h) = if lettering.vertical {
+        (thickness, length)
+    } else {
+        (length, thickness)
+    };
+    let family = match text.family.as_ref() {
+        "Geist" => "Geist, 'Helvetica Neue', Helvetica, sans-serif".to_string(),
+        "JetBrains Mono" => "'JetBrains Mono', Menlo, monospace".to_string(),
+        family => format!("'{family}', serif"),
+    };
+    let color: Rgba = text.color.opacity(1.).into();
+    // Quantized, so that a fading book reuses a few pictures.
+    let alpha = (text.color.a * 32.).round() / 32.;
+    if alpha <= 0. {
+        return None;
+    }
+    let turn = if lettering.vertical {
+        format!("translate({} 0) rotate(90)", w / 2.)
+    } else {
+        format!("translate(0 {})", h / 2.)
+    };
+    let escaped = text
+        .text
+        .replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;");
+    let svg = format!(
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{}\" height=\"{}\" viewBox=\"0 0 {w} {h}\">\
+         <text transform=\"{turn}\" font-family=\"{family}\" font-weight=\"{}\" font-size=\"{}\" \
+         letter-spacing=\"{}\" fill=\"#{:02x}{:02x}{:02x}\" fill-opacity=\"{alpha}\" \
+         dominant-baseline=\"central\">{escaped}</text></svg>",
+        (w * scale).ceil(),
+        (h * scale).ceil(),
+        text.weight.0,
+        text.size,
+        lettering.spacing * text.size,
+        (color.r * 255.).round() as u8,
+        (color.g * 255.).round() as u8,
+        (color.b * 255.).round() as u8,
+    );
+    PICTURES.with(|pictures| {
+        let mut pictures = pictures.borrow_mut();
+        if let Some(picture) = pictures.get(&svg) {
+            return Some(picture.clone());
+        }
+        if pictures.len() > 512 {
+            pictures.clear();
+        }
+        let picture = crate::canvas_2d::svg_image(&svg, cx, &mut Vec::new())?;
+        pictures.insert(svg, picture.clone());
+        Some(picture)
+    })
+}
+
 /// The width `text` takes.
 pub(crate) fn text_width(window: &mut Window, text: &Text) -> f32 {
     if text.text.is_empty() {
@@ -768,6 +877,8 @@ enum Shape {
     Polygon(Vec<P2>, Background),
     Line(Vec<P2>, f32, Hsla, bool),
     Text(Text, P2),
+    /// A picture drawn upright in the box around the points.
+    Picture(Arc<RenderImage>, Vec<P2>),
 }
 
 /// The faces drawn at one depth, in the order they were added, and the corners of the plane they lie in.
@@ -927,6 +1038,20 @@ impl Scene3 {
         self.groups[group].shapes.push(Shape::Text(text, origin));
     }
 
+    /// Adds `picture` over the rectangle `(x, y, w, h)` of `face`'s own coordinates on top of the faces of `group`,
+    /// in the box around where that rectangle is drawn: GPUI draws pictures upright, so a face turned out of the
+    /// screen's plane squeezes the picture instead of slanting it.
+    pub fn picture_local(
+        &mut self,
+        group: usize,
+        face: &Face,
+        (x, y, w, h): (f32, f32, f32, f32),
+        picture: Arc<RenderImage>,
+    ) {
+        let corners = self.project_on(face, &[(x, y), (x + w, y), (x + w, y + h), (x, y + h)]);
+        self.groups[group].shapes.push(Shape::Picture(picture, corners));
+    }
+
     /// Paints every face, farthest first.
     pub fn paint(mut self, window: &mut Window, cx: &mut App) {
         self.groups
@@ -941,7 +1066,7 @@ impl Scene3 {
         let eye = v3(self.camera.origin.0, self.camera.origin.1, self.camera.distance);
         draw_order(&self.groups, eye, |group| {
             let points = group.shapes.iter().flat_map(|shape| match shape {
-                Shape::Polygon(points, _) | Shape::Line(points, ..) => points.as_slice(),
+                Shape::Polygon(points, _) | Shape::Line(points, ..) | Shape::Picture(_, points) => points.as_slice(),
                 Shape::Text(..) => &[],
             });
             bounds_of(points)
@@ -974,6 +1099,12 @@ fn paint_shapes(window: &mut Window, cx: &mut App, shapes: Vec<Shape>) {
             }
             Shape::Text(text, origin) => {
                 paint_text(window, cx, &text, origin);
+            }
+            Shape::Picture(picture, corners) => {
+                if let Some([l, t, r, b]) = bounds_of(corners.iter()) {
+                    let bounds = Bounds::from_corners(point(px(l), px(t)), point(px(r), px(b)));
+                    let _ = window.paint_image(bounds, Corners::default(), picture, 0, false);
+                }
             }
         }
     }
