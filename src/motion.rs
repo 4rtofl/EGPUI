@@ -574,7 +574,8 @@ pub fn presence_with_initial(
 }
 
 /// framer-motion's keyframes without `times`: the value at progress `t` (0 to 1) through `values`, spaced evenly,
-/// each step along `easing`.
+/// each step along `easing`. A transition with no `ease` eases keyframes by framer-motion's `easeOut`
+/// ([`Easing::EASE_OUT`], measured frame by frame on easyui.site).
 pub fn keyframes(values: &[f32], t: f32, easing: Easing) -> f32 {
     let steps = values.len().saturating_sub(1);
     if steps == 0 {
@@ -588,7 +589,8 @@ pub fn keyframes(values: &[f32], t: f32, easing: Easing) -> f32 {
 /// framer-motion's keyframes of `opacity` with one `easing`, at progress `t` (0 to 1). framer-motion runs `opacity`
 /// with the Web Animations API, which eases the whole run once and goes straight between the keyframes (measured frame
 /// by frame on easyui.site); [`keyframes`] eases each step, as framer-motion does for the values it runs itself (`x`,
-/// `y`, `scale`) and as CSS's `@keyframes` (`animate-pulse`) do.
+/// `y`, `scale`) and as CSS's `@keyframes` (`animate-pulse`) do. A transition with no `ease` eases them by
+/// framer-motion's `easeOut` ([`Easing::EASE_OUT`]), as for [`keyframes`].
 pub fn opacity_keyframes(values: &[f32], t: f32, easing: Easing) -> f32 {
     keyframes(values, easing.apply(t.clamp(0., 1.)), Easing::Linear)
 }
