@@ -7,6 +7,7 @@
 use egpui::{ActiveTheme, Theme};
 use gpui::{AnyView, App, IntoElement, ParentElement, Styled, Window, div};
 
+mod ai_image_reveal;
 mod button;
 mod dot_field;
 mod dot_shader;
@@ -28,6 +29,11 @@ pub struct Page {
 
 /// The pages, in the order of EasyUI's names.
 pub const PAGES: &[Page] = &[
+    Page {
+        name: "AI Image Reveal",
+        slug: "ai-image-reveal",
+        build: ai_image_reveal::build,
+    },
     Page {
         name: "Button",
         slug: "button",

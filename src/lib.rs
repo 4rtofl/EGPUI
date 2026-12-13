@@ -29,6 +29,7 @@ pub mod motion;
 pub mod tailwind;
 pub mod theme;
 
+pub mod ai_image_reveal;
 pub mod button;
 mod canvas_2d;
 pub mod dot_field;
@@ -47,6 +48,7 @@ pub use assets::{Assets, init};
 pub use icon::{Icon, IconName};
 pub use theme::{ActiveTheme, Appearance, Theme};
 
+pub use ai_image_reveal::AIImageReveal;
 pub use button::{Button, ButtonSize, ButtonVariant};
 pub use dot_field::DotField;
 pub use dot_shader::DotShader;
