@@ -18,6 +18,7 @@ use gpui::{
 use crate::icon::{Icon, IconName};
 use crate::motion::{Easing, Spring, Transition, Tween};
 use crate::pressable::Pointer;
+use crate::tailwind::TailwindShadow;
 use crate::theme::{ActiveTheme, Theme};
 use crate::vector::{self, Contour, P};
 
@@ -1077,7 +1078,7 @@ impl RenderOnce for NativeSelect {
                     .border_1()
                     .border_color(theme.border)
                     .rounded(theme.rounded_md())
-                    .shadow_lg()
+                    .tw_shadow_lg()
                     .text_size(px(13.))
                     .line_height(px(20.))
                     .text_color(theme.text_primary)

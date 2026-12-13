@@ -41,6 +41,7 @@ use gpui::{
 use crate::focus::{focus_visible, is_focus_visible, outline};
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Spring, Tween};
+use crate::tailwind::TailwindShadow;
 use crate::tailwind::{BREAKPOINT_SM, TailwindText};
 use crate::text_input::{TextInput, TextInputEvent};
 use crate::theme::ActiveTheme;
@@ -218,7 +219,7 @@ impl Render for ExpandableSearch {
                 .border_1()
                 .border_color(border)
                 .bg(bg)
-                .shadow_xs()
+                .tw_shadow_xs()
                 .cursor_text()
                 .on_click(cx.listener(|this, _, window, cx| this.open(window, cx)))
                 .child(Icon::new(IconName::Search).size(px(14.)).color(theme.text_subtle))

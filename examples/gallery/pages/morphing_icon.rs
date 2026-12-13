@@ -1,6 +1,7 @@
 //! EasyUI's `MorphingIconShowcase`. EGPUI's `IconName` has no `Bookmark`, `BookmarkCheck`, `Volume2`, `VolumeX`,
 //! `Sun`, `Moon` or `Play`: this page draws other icons in their place (see `docs/porting/buttons.md`).
 
+use egpui::TailwindShadow;
 use egpui::TailwindText;
 use egpui::motion::{self, Easing, Tween};
 use egpui::{ActiveTheme, Icon, IconName, MorphingIcon, tailwind};
@@ -140,7 +141,7 @@ impl Render for MorphingIconPage {
                     .border_1()
                     .border_color(theme.border)
                     .group_hover("cta", |ground| ground.border_color(theme.border_hover))
-                    .shadow_xs(),
+                    .tw_shadow_xs(),
             )
             .child(
                 div().relative().child(
@@ -208,7 +209,7 @@ impl Render for MorphingIconPage {
                             .border_1()
                             .map(|ground| {
                                 if active {
-                                    ground.bg(theme.surface_hover).border_color(theme.border).shadow_xs()
+                                    ground.bg(theme.surface_hover).border_color(theme.border).tw_shadow_xs()
                                 } else if over {
                                     ground
                                         .bg(theme.surface_hover.opacity(0.6))
@@ -258,7 +259,7 @@ impl Render for MorphingIconPage {
             .bg(theme.surface_raised.opacity(0.9))
             .border_1()
             .border_color(theme.border)
-            .shadow_lg()
+            .tw_shadow_lg()
             .children(buttons);
 
         let hint = div()

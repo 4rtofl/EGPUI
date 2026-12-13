@@ -5,6 +5,7 @@ use gpui::{
     AnyView, App, AppContext, Context, IntoElement, ParentElement, Render, SharedString, Styled, Window, div, px,
 };
 
+use crate::tailwind::TailwindShadow;
 use crate::tailwind::TailwindText;
 use crate::theme::ActiveTheme;
 
@@ -22,7 +23,7 @@ impl Render for Title {
             .bg(theme.surface_raised)
             .tw_text_xs()
             .text_color(theme.text_primary)
-            .shadow_md()
+            .tw_shadow_md()
             .child(self.0.clone())
     }
 }

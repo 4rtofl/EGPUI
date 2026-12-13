@@ -18,6 +18,7 @@ use crate::focus;
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Spring, Tween};
 use crate::pressable::{self, OutlineTransition, TAP_KEYS, child_id};
+use crate::tailwind::TailwindShadow;
 use crate::tailwind::TailwindText;
 use crate::tailwind::{EMERALD_400, ROSE_400, ROSE_500, WHITE};
 use crate::theme::{ActiveTheme, Theme};
@@ -379,7 +380,7 @@ impl RenderOnce for MorphingButton {
                     .border_1()
                     .border_color(pick(colors.border))
                     .when(self.variant == MorphingButtonVariant::Primary, |ground| {
-                        ground.shadow_xs()
+                        ground.tw_shadow_xs()
                     }),
             )
             .child(

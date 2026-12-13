@@ -22,6 +22,7 @@ use crate::focus;
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Spring, Tween};
 use crate::nav_layout::{Hover, Press, key, key_n, ring, use_tab_stop};
+use crate::tailwind::TailwindShadow;
 use crate::tailwind::{ROSE_500, WHITE};
 use crate::theme::ActiveTheme;
 
@@ -403,7 +404,7 @@ impl RenderOnce for SmallFloatingDock {
                 })
                 .children(badge);
             button = if active {
-                button.font_weight(FontWeight::SEMIBOLD).shadow_xs()
+                button.font_weight(FontWeight::SEMIBOLD).tw_shadow_xs()
             } else {
                 button.border_1().border_color(theme.border)
             };
@@ -449,7 +450,7 @@ impl RenderOnce for SmallFloatingDock {
                             .text_size(px(10. * s))
                             .font_weight(FontWeight::MEDIUM)
                             .text_color(theme.text_primary)
-                            .shadow_md()
+                            .tw_shadow_md()
                             .opacity(t)
                             .child(item.label.clone()),
                     )

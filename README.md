@@ -40,6 +40,8 @@ egpui::focus::root(root, &focus, cx)
 cx.set_global(egpui::Theme::light());
 ```
 
+部品を入れる要素には、幅を決めておきます（`.flex_col()` の中のスクロールする `div` なら `.w_full()`）。GPUI の配置（taffy 0.9）は、幅をまだ決めていない flex の要素の子を、`max_w` で狭める前の広い幅で並べ、そのとき測った高さを使い続けます。`max_w` の付いた部品（EasyUI の Login のカードは `max-w-md`）は、折り返した文が切れたり重なったりします。
+
 ```rust
 use egpui::{Button, ButtonVariant};
 

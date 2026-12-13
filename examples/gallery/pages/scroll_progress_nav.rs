@@ -1,3 +1,4 @@
+use egpui::TailwindShadow;
 use egpui::TailwindText;
 use egpui::{ActiveTheme, NavSectionItem, ScrollProgressNav, ScrollProgressNavMode};
 use gpui::{AnyView, App, Context, FontWeight, ScrollHandle, Window, div, prelude::*, px, relative};
@@ -81,7 +82,7 @@ impl Render for ScrollProgressNavPage {
                     .border_color(theme.border)
                     .bg(theme.surface)
                     .overflow_hidden()
-                    .shadow_md()
+                    .tw_shadow_md()
                     .child(
                         div()
                             .p_3()

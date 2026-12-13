@@ -16,6 +16,7 @@ use crate::focus;
 use crate::motion::Tween;
 use crate::motion::{self, Spring};
 use crate::pressable::{self, OutlineTransition, Pointer, TAP_KEYS, child_id};
+use crate::tailwind::TailwindShadow;
 use crate::tailwind::TailwindText;
 use crate::tailwind::WHITE;
 use crate::theme::{ActiveTheme, Theme};
@@ -283,7 +284,7 @@ impl RenderOnce for MagneticButton {
                 ground.border_1().border_color(pick(border))
             })
             .when(self.variant == MagneticButtonVariant::Primary, |ground| {
-                ground.shadow_xs()
+                ground.tw_shadow_xs()
             });
 
         let glow = (self.glow && now.hovered).then(|| {

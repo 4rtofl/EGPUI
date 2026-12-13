@@ -32,6 +32,7 @@ use crate::focus::is_focus_visible;
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Spring, Transition, Tween};
 use crate::overlay::{Ring, child_id, focus_rings, overlay, tab_stop};
+use crate::tailwind::TailwindShadow;
 use crate::tailwind::TailwindText;
 use crate::tailwind::WHITE;
 use crate::theme::{ActiveTheme, shadow};
@@ -348,7 +349,7 @@ impl RenderOnce for IntroLoader {
                         .border_1()
                         .border_color(theme.border)
                         .hover(|style| style.bg(hex(0x262626)).border_color(theme.border_hover))
-                        .shadow_sm()
+                        .tw_shadow_sm()
                         .cursor_pointer()
                         .on_click(replay)
                         .child(Icon::new(IconName::RotateCw).size(px(14.)).color(hex(WHITE)))
@@ -444,7 +445,7 @@ impl RenderOnce for IntroLoader {
                 .text_size(px(11.))
                 .font_family(theme.font_mono.clone())
                 .text_color(theme.text_secondary)
-                .shadow_sm()
+                .tw_shadow_sm()
                 .cursor_pointer()
                 .on_click(move |_, window, cx| complete(&state, window, cx))
                 .child("Skip")

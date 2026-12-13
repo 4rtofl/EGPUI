@@ -1,3 +1,4 @@
+use egpui::TailwindShadow;
 use egpui::TailwindText;
 use egpui::{ActiveTheme, HamburgerMenu};
 use gpui::{AnyView, App, Context, Window, div, prelude::*, px};
@@ -31,7 +32,7 @@ impl Render for HamburgerMenuPage {
                     .flex_col()
                     .items_center()
                     .gap_4()
-                    .shadow_md()
+                    .tw_shadow_md()
                     .child(
                         HamburgerMenu::new("hamburger")
                             .is_open(self.open)

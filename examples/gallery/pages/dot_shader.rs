@@ -2,6 +2,7 @@ use egpui::{ActiveTheme, DotShader};
 use gpui::{AnyView, App, Context, FontWeight, Hsla, SharedString, Window, div, prelude::*, px, rgb, rgba};
 
 use super::effect_controls::{Slider, focusable, muted, round_corners, swatch, toolbar};
+use egpui::TailwindShadow;
 use egpui::TailwindText;
 
 pub fn build(_: &mut Window, cx: &mut App) -> AnyView {
@@ -118,7 +119,7 @@ impl Render for DotShaderPage {
                     .border_1()
                     .border_color(rgb(0x363636))
                     .bg(theme.bg)
-                    .shadow_2xl()
+                    .tw_shadow_2xl()
                     .child(
                         DotShader::new("dot-shader")
                             .dot_color(rgba(0xffffff24))
@@ -147,7 +148,7 @@ impl Render for DotShaderPage {
                                             .border_1()
                                             .border_color(rgb(0x363636))
                                             .bg(Hsla::from(rgb(0x242424)).opacity(0.9))
-                                            .shadow_sm()
+                                            .tw_shadow_sm()
                                             .font_family(theme.font_mono.clone())
                                             .text_size(px(11.))
                                             .line_height(px(16.5))

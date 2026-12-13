@@ -19,6 +19,7 @@ use crate::motion::Tween;
 use crate::motion::{self, Spring};
 use crate::overlay::{auto_height, child_id};
 use crate::pressable::{self};
+use crate::tailwind::TailwindShadow;
 use crate::tailwind::TailwindText;
 use crate::tailwind::{ROSE_400, ROSE_500, WHITE};
 use crate::theme::{ActiveTheme, Theme, shadow};
@@ -112,7 +113,7 @@ fn default_logo(theme: &Theme) -> AnyElement {
         .bg(theme.surface_raised)
         .border_1()
         .border_color(theme.border)
-        .shadow_xs()
+        .tw_shadow_xs()
         .flex()
         .items_center()
         .justify_center()

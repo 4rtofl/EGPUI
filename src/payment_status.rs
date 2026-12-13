@@ -28,6 +28,7 @@ use crate::focus::is_focus_visible;
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Spring, Transition, Tween, lerp};
 use crate::overlay::{Ring, arc_points, child_id, focus_rings, tab_stop};
+use crate::tailwind::TailwindShadow;
 use crate::tailwind::TailwindText;
 use crate::tailwind::{EMERALD_400, EMERALD_500, ROSE_400, ROSE_500, SKY_400, WHITE};
 use crate::theme::{ActiveTheme, Theme, shadow};
@@ -812,7 +813,7 @@ impl PaymentStatus {
             .text_color(hex(0x050505))
             .font_weight(FontWeight::MEDIUM)
             .map(|button| if wide { button.tw_text_sm() } else { button.tw_text_xs() })
-            .shadow_xs()
+            .tw_shadow_xs()
             .cursor_pointer()
             .on_click(move |_, window, cx| {
                 if let Some(on_retry) = &on_retry {
