@@ -479,7 +479,37 @@ impl TextInput {
     /// Puts the cursor at the end of the text.
     pub fn move_to_end(&mut self, cx: &mut Context<Self>) {
         let end = self.buffer.text().len();
-        self.buffer.move_to(end, false);
+        self.move_cursor_to(end, cx);
+    }
+
+    /// Puts the cursor at the start of the text (an `<input>`'s `setSelectionRange(0, 0)`).
+    pub fn move_to_start(&mut self, cx: &mut Context<Self>) {
+        self.move_cursor_to(0, cx);
+    }
+
+    /// Whether the cursor is at the start of the text with nothing selected (`selectionStart === 0 &&
+    /// selectionEnd === 0`): where ↑ in a prompt goes back through its history.
+    pub fn is_cursor_at_start(&self) -> bool {
+        self.buffer.selected_range() == (0..0)
+    }
+
+    /// Whether the selection starts at the end of the text, so the cursor is there with nothing selected
+    /// (`selectionStart === value.length`): where ↓ in a prompt goes forward through its history.
+    pub fn is_cursor_at_end(&self) -> bool {
+        self.buffer.selected_range().start == self.buffer.text().len()
+    }
+
+    /// Puts `text` in place of the selection, the cursor after it, as typing it does, as much of it as
+    /// [`TextInput::max_length`] leaves room for. Like [`TextInput::set_value`], it sends no
+    /// [`TextInputEvent::Change`].
+    pub fn insert(&mut self, text: impl AsRef<str>, cx: &mut Context<Self>) {
+        self.buffer.insert(text.as_ref());
+        self.invalidate(cx);
+    }
+
+    fn move_cursor_to(&mut self, offset: usize, cx: &mut Context<Self>) {
+        self.buffer.move_to(offset, false);
+        self.visual_line = None;
         self.changed(cx);
     }
 
