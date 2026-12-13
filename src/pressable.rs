@@ -2,9 +2,11 @@
 //! pressing them, and the bounds they were last drawn at (for framer-motion's `whileHover` and `whileTap`, and for
 //! motions that follow the pointer).
 
+use std::f32::consts::{FRAC_PI_2, PI};
+
 use gpui::{
-    App, Bounds, Div, ElementId, Entity, IntoElement, MouseButton, Pixels, Point, Stateful, Styled, Window, canvas,
-    div, prelude::*, relative,
+    App, Bounds, Div, ElementId, Entity, Hsla, IntoElement, MouseButton, PathBuilder, Pixels, Point, Stateful, Styled,
+    Window, canvas, div, point, prelude::*, px, relative,
 };
 
 use crate::motion::{Easing, Tween};
@@ -110,4 +112,102 @@ pub(crate) fn measure(state: &Entity<Bounds<Pixels>>) -> impl IntoElement {
 pub(crate) fn local(bounds: Bounds<Pixels>, position: Point<Pixels>) -> Point<f32> {
     let offset = position - bounds.origin;
     gpui::point(offset.x.into(), offset.y.into())
+}
+
+/// `count + 1` points along the arc of radius `radius` about `center`, from `from` to `to` radians clockwise from
+/// the right.
+fn arc(center: Point<f32>, radius: f32, from: f32, to: f32, count: usize, points: &mut Vec<Point<f32>>) {
+    for step in 0..=count {
+        let angle = from + (to - from) * step as f32 / count as f32;
+        points.push(point(center.x + radius * angle.cos(), center.y + radius * angle.sin()));
+    }
+}
+
+/// Points around a rounded rectangle, clockwise from its top left corner, with `steps` pieces along each side: the
+/// same number of points, at the same places of its corners and sides, for any size and radius.
+fn outline(bounds: Bounds<f32>, radius: f32, steps: usize) -> Vec<Point<f32>> {
+    const CORNER: usize = 8;
+    let (left, top) = (bounds.origin.x, bounds.origin.y);
+    let (right, bottom) = (left + bounds.size.width, top + bounds.size.height);
+    let r = radius.min(bounds.size.width / 2.).min(bounds.size.height / 2.).max(0.);
+    let mut points = Vec::new();
+    let side = |from: Point<f32>, to: Point<f32>, points: &mut Vec<Point<f32>>| {
+        for step in 1..steps {
+            let t = step as f32 / steps as f32;
+            points.push(point(from.x + (to.x - from.x) * t, from.y + (to.y - from.y) * t));
+        }
+    };
+    arc(point(left + r, top + r), r, PI, PI + FRAC_PI_2, CORNER, &mut points);
+    side(point(left + r, top), point(right - r, top), &mut points);
+    arc(point(right - r, top + r), r, -FRAC_PI_2, 0., CORNER, &mut points);
+    side(point(right, top + r), point(right, bottom - r), &mut points);
+    arc(point(right - r, bottom - r), r, 0., FRAC_PI_2, CORNER, &mut points);
+    side(point(right - r, bottom), point(left + r, bottom), &mut points);
+    arc(point(left + r, bottom - r), r, FRAC_PI_2, PI, CORNER, &mut points);
+    side(point(left, bottom - r), point(left, top + r), &mut points);
+    points
+}
+
+/// Paints the border of `width` px inside `bounds` rounded by `radius`, cut into small pieces (`steps` along each
+/// side) each in `color_at` its middle (in window pixels): a border whose color changes along it, as a CSS gradient
+/// seen through a border, which GPUI's borders cannot draw.
+pub(crate) fn paint_ring(
+    window: &mut Window,
+    bounds: Bounds<Pixels>,
+    radius: f32,
+    width: f32,
+    steps: usize,
+    color_at: impl Fn(Point<f32>) -> Option<Hsla>,
+) {
+    let outer_bounds = Bounds {
+        origin: point(f32::from(bounds.origin.x), f32::from(bounds.origin.y)),
+        size: gpui::size(f32::from(bounds.size.width), f32::from(bounds.size.height)),
+    };
+    let inner_bounds = Bounds {
+        origin: point(outer_bounds.origin.x + width, outer_bounds.origin.y + width),
+        size: gpui::size(
+            outer_bounds.size.width - width * 2.,
+            outer_bounds.size.height - width * 2.,
+        ),
+    };
+    let outer = outline(outer_bounds, radius, steps);
+    let inner = outline(inner_bounds, radius - width, steps);
+    let pixels = |p: Point<f32>| point(px(p.x), px(p.y));
+    for index in 0..outer.len() {
+        let next = (index + 1) % outer.len();
+        let middle = point(
+            (outer[index].x + outer[next].x + inner[index].x + inner[next].x) / 4.,
+            (outer[index].y + outer[next].y + inner[index].y + inner[next].y) / 4.,
+        );
+        let Some(color) = color_at(middle).filter(|color| color.a > 0.) else {
+            continue;
+        };
+        let mut piece = PathBuilder::fill();
+        piece.add_polygon(
+            &[
+                pixels(outer[index]),
+                pixels(outer[next]),
+                pixels(inner[next]),
+                pixels(inner[index]),
+            ],
+            true,
+        );
+        if let Ok(path) = piece.build() {
+            window.paint_path(path, color);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // A ring's pieces join an outer and an inner point of the same index; both outlines must match in count.
+    #[test]
+    fn outlines_of_any_size_have_the_same_points() {
+        let a = outline(Bounds::new(point(0., 0.), gpui::size(200., 44.)), 10., 24);
+        let b = outline(Bounds::new(point(1., 1.), gpui::size(198., 42.)), 9., 24);
+        assert_eq!(a.len(), b.len());
+        assert!((a[0].x - 0.).abs() < 1e-4 && (a[0].y - 10.).abs() < 1e-4);
+    }
 }

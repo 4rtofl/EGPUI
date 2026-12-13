@@ -7,11 +7,11 @@
 //! - 押したときの 0.98 倍（`active:scale`）は、縁と地に掛けて中心を保って大きさを変え、中身の大きさは変えていません
 //! - `prefers-reduced-motion`（光を止めて薄くする）はありません
 
-use std::f32::consts::{FRAC_PI_2, PI, TAU};
+use std::f32::consts::TAU;
 
 use gpui::{
-    AnimationExt, AnyElement, App, Bounds, ClickEvent, ElementId, FontWeight, Hsla, IntoElement, ParentElement,
-    PathBuilder, Pixels, Point, RenderOnce, Styled, Window, canvas, div, point, prelude::*, px, rgb, rgba,
+    AnimationExt, AnyElement, App, ClickEvent, ElementId, FontWeight, Hsla, IntoElement, ParentElement, RenderOnce,
+    Styled, Window, canvas, div, prelude::*, px, rgb, rgba,
 };
 
 use crate::icon::{Icon, IconName};
@@ -174,85 +174,18 @@ fn beam_color(angle: f32) -> Hsla {
     hsla(WHITE).opacity(alpha)
 }
 
-/// `count + 1` points along the arc of radius `radius` about `center`, from `from` to `to` radians clockwise from
-/// the right.
-fn arc(center: Point<f32>, radius: f32, from: f32, to: f32, count: usize, points: &mut Vec<Point<f32>>) {
-    for step in 0..=count {
-        let angle = from + (to - from) * step as f32 / count as f32;
-        points.push(point(center.x + radius * angle.cos(), center.y + radius * angle.sin()));
-    }
-}
-
-/// Points around a rounded rectangle, clockwise from its top left corner: the same number of points, at the same
-/// places of its corners and sides, for any size and radius.
-fn outline(bounds: Bounds<f32>, radius: f32) -> Vec<Point<f32>> {
-    const CORNER: usize = 8;
-    const SIDE: usize = 24;
-    let (left, top) = (bounds.origin.x, bounds.origin.y);
-    let (right, bottom) = (left + bounds.size.width, top + bounds.size.height);
-    let r = radius;
-    let mut points = Vec::new();
-    let side = |from: Point<f32>, to: Point<f32>, points: &mut Vec<Point<f32>>| {
-        for step in 1..SIDE {
-            let t = step as f32 / SIDE as f32;
-            points.push(point(motion::lerp(from.x, to.x, t), motion::lerp(from.y, to.y, t)));
-        }
-    };
-    arc(point(left + r, top + r), r, PI, PI + FRAC_PI_2, CORNER, &mut points);
-    side(point(left + r, top), point(right - r, top), &mut points);
-    arc(point(right - r, top + r), r, -FRAC_PI_2, 0., CORNER, &mut points);
-    side(point(right, top + r), point(right, bottom - r), &mut points);
-    arc(point(right - r, bottom - r), r, 0., FRAC_PI_2, CORNER, &mut points);
-    side(point(right - r, bottom), point(left + r, bottom), &mut points);
-    arc(point(left + r, bottom - r), r, FRAC_PI_2, PI, CORNER, &mut points);
-    side(point(left, bottom - r), point(left, top + r), &mut points);
-    points
-}
-
 /// The 1px rounded edge, each piece in the color of the beam turned `turn` radians at its angle from the center.
 fn beam(turn: f32) -> impl IntoElement {
     canvas(
         |_, _, _| {},
         move |bounds, _, window, _| {
-            let float = |bounds: Bounds<Pixels>| Bounds {
-                origin: point(f32::from(bounds.origin.x), f32::from(bounds.origin.y)),
-                size: gpui::size(f32::from(bounds.size.width), f32::from(bounds.size.height)),
-            };
-            let outer_bounds = float(bounds);
-            let inner_bounds = Bounds {
-                origin: point(outer_bounds.origin.x + 1., outer_bounds.origin.y + 1.),
-                size: gpui::size(outer_bounds.size.width - 2., outer_bounds.size.height - 2.),
-            };
-            let outer = outline(outer_bounds, RADIUS);
-            let inner = outline(inner_bounds, RADIUS - 1.);
-            let center = outer_bounds.center();
-            let pixels = |p: Point<f32>| point(px(p.x), px(p.y));
-            for index in 0..outer.len() {
-                let next = (index + 1) % outer.len();
-                let middle = point(
-                    (outer[index].x + outer[next].x) / 2.,
-                    (outer[index].y + outer[next].y) / 2.,
-                );
+            let center = bounds.center();
+            let (cx, cy) = (f32::from(center.x), f32::from(center.y));
+            pressable::paint_ring(window, bounds, RADIUS, 1., 24, |middle| {
                 // Clockwise from the top, as CSS's conic gradients measure.
-                let angle = (middle.x - center.x).atan2(center.y - middle.y);
-                let color = beam_color(angle - turn);
-                if color.a <= 0. {
-                    continue;
-                }
-                let mut piece = PathBuilder::fill();
-                piece.add_polygon(
-                    &[
-                        pixels(outer[index]),
-                        pixels(outer[next]),
-                        pixels(inner[next]),
-                        pixels(inner[index]),
-                    ],
-                    true,
-                );
-                if let Ok(path) = piece.build() {
-                    window.paint_path(path, color);
-                }
-            }
+                let angle = (middle.x - cx).atan2(cy - middle.y);
+                Some(beam_color(angle - turn))
+            });
         },
     )
     .size_full()
@@ -261,15 +194,6 @@ fn beam(turn: f32) -> impl IntoElement {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    // The edge's pieces join an outer and an inner point of the same index; both outlines must match in count.
-    #[test]
-    fn outlines_of_any_size_have_the_same_points() {
-        let a = outline(Bounds::new(point(0., 0.), gpui::size(200., 44.)), 10.);
-        let b = outline(Bounds::new(point(1., 1.), gpui::size(198., 42.)), 9.);
-        assert_eq!(a.len(), b.len());
-        assert!((a[0].x - 0.).abs() < 1e-4 && (a[0].y - 10.).abs() < 1e-4);
-    }
 
     #[test]
     fn the_beam_is_brightest_at_340_degrees() {
