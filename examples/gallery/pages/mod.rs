@@ -13,6 +13,7 @@ mod loader;
 mod morphing_dialog;
 mod notification_bell;
 mod notification_stack;
+mod orbital_loading_ring;
 mod peek_card;
 mod settle_modal;
 mod sheet;
@@ -57,6 +58,11 @@ pub const PAGES: &[Page] = &[
         name: "Notification Stack",
         slug: "notification-stack",
         build: notification_stack::build,
+    },
+    Page {
+        name: "Orbital Loading Ring",
+        slug: "orbital-loading-ring",
+        build: orbital_loading_ring::build,
     },
     Page {
         name: "Peek Card",
