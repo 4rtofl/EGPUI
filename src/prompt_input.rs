@@ -224,7 +224,7 @@ fn kind_of(name: &str, mime: &str) -> Kind {
 }
 
 /// The MIME type a browser gives a file of this name, for the extensions that `kindOf` and `accept` look at.
-fn mime_of(name: &str) -> &'static str {
+pub(crate) fn mime_of(name: &str) -> &'static str {
     let extension = Path::new(name)
         .extension()
         .and_then(|extension| extension.to_str())
@@ -280,7 +280,7 @@ fn matches_accept(name: &str, mime: &str, accept: Option<&str>) -> bool {
 }
 
 /// JavaScript's `toFixed(digits)` of a positive number: the nearer of the two, the larger on a tie.
-fn to_fixed(value: f64, digits: i32) -> String {
+pub(crate) fn to_fixed(value: f64, digits: i32) -> String {
     let scale = 10f64.powi(digits);
     format!("{:.*}", digits as usize, (value * scale).round() / scale)
 }

@@ -14,6 +14,7 @@ mod book_call_button;
 mod branching_submenu;
 mod butterfly;
 mod button;
+mod chat;
 mod circular_orbit;
 mod code_snippet_deck;
 mod combobox;
@@ -118,6 +119,11 @@ pub const PAGES: &[Page] = &[
         name: "Button",
         slug: "button",
         build: button::build,
+    },
+    Page {
+        name: "Chat",
+        slug: "chat",
+        build: chat::build,
     },
     Page {
         name: "Circular Orbit",

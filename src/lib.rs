@@ -42,6 +42,7 @@ pub mod book_call_button;
 pub mod branching_submenu;
 pub mod butterfly;
 pub mod button;
+pub mod chat;
 pub mod circular_orbit;
 pub mod code_snippet_deck;
 pub mod combobox;
@@ -117,6 +118,9 @@ pub use book_call_button::BookCallButton;
 pub use branching_submenu::{BranchingSubmenu, BranchingSubmenuChild, BranchingSubmenuItem};
 pub use butterfly::{AsciiSide, Butterfly, ButterflyBehavior, ButterflyVariant};
 pub use button::{Button, ButtonSize, ButtonVariant};
+pub use chat::{
+    Chat, ChatAttachment, ChatAttachmentKind, ChatConversationThread, ChatMessageItem, MessageRole, MessageStatus,
+};
 pub use circular_orbit::{CircularOrbit, OrbitItem};
 pub use code_snippet_deck::{
     CodeSnippetDeck, SnippetItem, SnippetParameter, SnippetParameterType, SnippetParams, SnippetValue,
