@@ -32,6 +32,7 @@ pub mod theme;
 
 pub mod book_call_button;
 pub mod button;
+pub mod drag_to_confirm;
 pub mod liquid_ripple_button;
 pub mod magnetic_button;
 pub mod morphing_button;
@@ -47,6 +48,7 @@ pub use theme::{ActiveTheme, Appearance, Theme};
 
 pub use book_call_button::BookCallButton;
 pub use button::{Button, ButtonSize, ButtonVariant};
+pub use drag_to_confirm::{DragConfirmActionType, DragConfirmSize, DragConfirmVariant, DragToConfirm};
 pub use liquid_ripple_button::{LiquidRippleButton, LiquidRippleButtonVariant};
 pub use magnetic_button::{MagneticButton, MagneticButtonSize, MagneticButtonVariant};
 pub use morphing_button::{MorphingButton, MorphingButtonStatus, MorphingButtonVariant};

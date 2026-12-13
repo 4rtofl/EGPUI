@@ -5,8 +5,8 @@
 use std::f32::consts::{FRAC_PI_2, PI};
 
 use gpui::{
-    App, Bounds, Div, ElementId, Entity, Hsla, IntoElement, MouseButton, PathBuilder, Pixels, Point, Stateful, Styled,
-    Window, canvas, div, point, prelude::*, px, relative,
+    App, Bounds, DispatchPhase, Div, ElementId, Entity, Hsla, IntoElement, MouseButton, MouseMoveEvent, MouseUpEvent,
+    PathBuilder, Pixels, Point, Stateful, Styled, Window, canvas, div, point, prelude::*, px, relative,
 };
 
 use crate::motion::{Easing, Tween};
@@ -106,6 +106,32 @@ pub(crate) fn measure(state: &Entity<Bounds<Pixels>>) -> impl IntoElement {
     )
     .absolute()
     .size_full()
+}
+
+/// While drawn, sends each move of the pointer anywhere in the window to `on_move`, and the release of its left
+/// button to `on_up`: what a drag that started on an element (EasyUI's `pointermove` and `pointerup` on `window`)
+/// listens to. Draw it only while dragging.
+pub(crate) fn follow_pointer(
+    on_move: impl Fn(&MouseMoveEvent, &mut Window, &mut App) + 'static,
+    on_up: impl Fn(&MouseUpEvent, &mut Window, &mut App) + 'static,
+) -> impl IntoElement {
+    canvas(
+        |_, _, _| {},
+        move |_, _, window, _| {
+            window.on_mouse_event(move |event: &MouseMoveEvent, phase, window, cx| {
+                if phase == DispatchPhase::Bubble {
+                    on_move(event, window, cx);
+                }
+            });
+            window.on_mouse_event(move |event: &MouseUpEvent, phase, window, cx| {
+                if phase == DispatchPhase::Bubble && event.button == MouseButton::Left {
+                    on_up(event, window, cx);
+                }
+            });
+        },
+    )
+    .absolute()
+    .size_0()
 }
 
 /// `position` relative to the top left of `bounds`.

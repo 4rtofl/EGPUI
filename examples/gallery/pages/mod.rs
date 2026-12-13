@@ -9,6 +9,7 @@ use gpui::{AnyView, App, IntoElement, ParentElement, Styled, Window, div};
 
 mod book_call_button;
 mod button;
+mod drag_to_confirm;
 mod liquid_ripple_button;
 mod magnetic_button;
 mod morphing_button;
@@ -36,6 +37,11 @@ pub const PAGES: &[Page] = &[
         name: "Button",
         slug: "button",
         build: button::build,
+    },
+    Page {
+        name: "Drag to Confirm",
+        slug: "drag-to-confirm",
+        build: drag_to_confirm::build,
     },
     Page {
         name: "Liquid Ripple Button",
