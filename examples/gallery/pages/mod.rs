@@ -57,6 +57,7 @@ mod scrollvelocitytext;
 mod settle_modal;
 mod sheet;
 mod skeleton;
+mod smart_comparison;
 mod smooth_accordion;
 mod split_button;
 mod spotlight_search;
@@ -330,6 +331,11 @@ pub const PAGES: &[Page] = &[
         name: "Skeleton",
         slug: "skeleton",
         build: skeleton::build,
+    },
+    Page {
+        name: "Smart Comparison",
+        slug: "smart-comparison",
+        build: smart_comparison::build,
     },
     Page {
         name: "Smooth Accordion",
