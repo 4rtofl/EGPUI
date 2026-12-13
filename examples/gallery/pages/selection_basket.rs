@@ -1,3 +1,4 @@
+use egpui::TailwindShadow;
 use egpui::TailwindText;
 use egpui::{ActiveTheme, Icon, IconName, SelectionBasket, SelectionBasketMode};
 use gpui::{AnyView, App, Context, FocusHandle, FontWeight, Hsla, Window, div, prelude::*, px, rgb};
@@ -56,7 +57,7 @@ impl Render for SelectionBasketPage {
                         row.bg(theme.surface_raised)
                             .border_color(theme.border_hover)
                             .text_color(rgb(0xffffff))
-                            .shadow_xs()
+                            .tw_shadow_xs()
                     } else {
                         row.bg(theme.surface)
                             .border_color(theme.border)
@@ -129,7 +130,7 @@ impl Render for SelectionBasketPage {
                 .flex()
                 .flex_col()
                 .justify_between()
-                .shadow_md()
+                .tw_shadow_md()
                 .child(
                     div()
                         .flex()

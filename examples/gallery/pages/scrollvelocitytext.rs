@@ -8,6 +8,7 @@ use gpui::{
 };
 
 use super::meteors::{demo_button, outline, range};
+use egpui::TailwindShadow;
 
 pub fn build(_: &mut Window, cx: &mut App) -> AnyView {
     cx.new(|cx| ScrollVelocityTextPage {
@@ -263,7 +264,7 @@ impl Render for ScrollVelocityTextPage {
             .border_color(hex(0x363636))
             .bg(theme.bg)
             .p_6()
-            .shadow_2xl()
+            .tw_shadow_2xl()
             .child(track);
         // Chrome's `outline: auto` in the dark, as easyui.site shows it (no rule of `index.css` matches a scroll
         // container): 1px of #101010 each side of the edge, and over it 2px of `outline-ring/50` inside the edge.

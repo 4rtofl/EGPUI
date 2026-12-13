@@ -1,3 +1,4 @@
+use egpui::TailwindShadow;
 use egpui::TailwindText;
 use egpui::{ActiveTheme, DensityLens, tailwind};
 use gpui::{AnyElement, AnyView, App, Context, FontWeight, Window, div, prelude::*, px, relative, rems, rgb};
@@ -28,7 +29,7 @@ fn topology(_: &mut Window, cx: &mut App) -> AnyElement {
         .bg(theme.surface)
         .border_1()
         .border_color(theme.border)
-        .shadow_md()
+        .tw_shadow_md()
         .flex()
         .flex_col()
         .gap_4()

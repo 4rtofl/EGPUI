@@ -40,6 +40,11 @@
 //! cx.set_global(egpui::Theme::light());
 //! # }
 //! ```
+//!
+//! Give the element that holds a component a width the layout knows, such as `.w_full()` on a scrolling `div` in a
+//! `.flex_col()`. GPUI's layout engine (taffy 0.9) lays out the children of a flex element whose width it has not
+//! worked out at the whole width it may take, before the element's `max_w` narrows it, and then keeps the heights it
+//! found. A component with a `max_w` (EasyUI's Login card is `max-w-md`) would cut or overlap its wrapped text.
 #![warn(missing_docs)]
 
 mod assets;
@@ -213,7 +218,7 @@ pub mod wave_transition;
 
 pub use assets::{Assets, init};
 pub use icon::{Icon, IconName};
-pub use tailwind::TailwindText;
+pub use tailwind::{TailwindShadow, TailwindText};
 pub use theme::{ActiveTheme, Appearance, Theme};
 
 pub use activity_feed::ActivityFeed;

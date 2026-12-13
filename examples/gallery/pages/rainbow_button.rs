@@ -1,3 +1,4 @@
+use egpui::TailwindShadow;
 use egpui::TailwindText;
 use egpui::{ActiveTheme, Icon, IconName, RainbowButton, RainbowButtonSize, RainbowButtonVariant};
 use gpui::{
@@ -52,7 +53,7 @@ fn segment(id: SharedString, label: SharedString, selected: bool) -> gpui::State
                 item.bg(rgb(0xffffff))
                     .text_color(rgb(0x000000))
                     .font_weight(FontWeight::SEMIBOLD)
-                    .shadow_sm()
+                    .tw_shadow_sm()
             } else {
                 item.font_weight(FontWeight::MEDIUM)
                     .text_color(rgb(0xa3a3a3))
@@ -246,7 +247,7 @@ impl Render for RainbowButtonPage {
             .justify_center()
             .p_8()
             .gap_6()
-            .shadow_2xl()
+            .tw_shadow_2xl()
             .child(
                 div()
                     .flex()

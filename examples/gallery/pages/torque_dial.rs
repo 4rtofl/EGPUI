@@ -1,3 +1,4 @@
+use egpui::TailwindShadow;
 use egpui::TailwindText;
 use egpui::{ActiveTheme, TorqueDial};
 use gpui::{AnyView, App, Context, Entity, Window, div, prelude::*};
@@ -38,7 +39,7 @@ impl Render for TorqueDialPage {
                     .flex_col()
                     .items_center()
                     .gap_4()
-                    .shadow_md()
+                    .tw_shadow_md()
                     .child(self.dial.clone())
                     .child(
                         div()

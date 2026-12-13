@@ -28,6 +28,7 @@ use crate::nav_layout::{
     Hover, animate_bounds, key, key_n, measure, measure_in, on_top, scroll_smoothly, scroll_top, step_smooth_scroll,
     sticky_offset, use_measured, use_smooth_scroll, use_tab_stop,
 };
+use crate::tailwind::TailwindShadow;
 use crate::tailwind::TailwindText;
 use crate::theme::ActiveTheme;
 
@@ -318,7 +319,7 @@ impl RenderOnce for ScrollProgressNav {
                     .bg(theme.surface_raised)
                     .border_1()
                     .border_color(theme.border)
-                    .shadow_xs(),
+                    .tw_shadow_xs(),
             );
         }
         for (index, section) in sections.iter().enumerate() {

@@ -34,6 +34,7 @@ use crate::focus::{focus_visible, is_focus_visible, outline};
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Spring, Transition, Tween};
 use crate::showcase::{child_id, gradient_at, pointer, scale_box, tab_stop, tracked_text};
+use crate::tailwind::TailwindShadow;
 use crate::tailwind::{
     NEUTRAL_100, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500, NEUTRAL_600, NEUTRAL_700, NEUTRAL_950, WHITE,
 };
@@ -1208,7 +1209,7 @@ impl RenderOnce for NotFound {
                     .text_size(px(14.))
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(neutral(NEUTRAL_950))
-                    .shadow_sm()
+                    .tw_shadow_sm()
                     .cursor_pointer()
                     .track_focus(&home_focus)
                     .on_click(move |event, window, cx| match &on_action {

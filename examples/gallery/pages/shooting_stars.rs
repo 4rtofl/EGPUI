@@ -2,6 +2,7 @@ use egpui::{ActiveTheme, ShootingStars};
 use gpui::{AnyView, App, Context, FontWeight, Hsla, Window, div, prelude::*, px, rgb};
 
 use super::effect_controls::{Slider, checkbox, focusable, muted, round_corners, swatch, toggles, toolbar};
+use egpui::TailwindShadow;
 use egpui::TailwindText;
 
 pub fn build(_: &mut Window, cx: &mut App) -> AnyView {
@@ -121,7 +122,7 @@ impl Render for ShootingStarsPage {
                     .border_1()
                     .border_color(rgb(0x363636))
                     .bg(theme.bg)
-                    .shadow_2xl()
+                    .tw_shadow_2xl()
                     .child(
                         ShootingStars::new("shooting-stars")
                             .background(rgb(0x151515))
@@ -147,7 +148,7 @@ impl Render for ShootingStarsPage {
                                         label_chip(theme.font_mono.clone(), "CELESTIAL SHOOTING STARS")
                                             .mb_3()
                                             .bg(Hsla::from(rgb(0x242424)).opacity(0.9))
-                                            .shadow_sm(),
+                                            .tw_shadow_sm(),
                                     )
                                     .child(
                                         div()

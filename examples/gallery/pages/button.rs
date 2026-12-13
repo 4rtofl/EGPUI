@@ -9,8 +9,7 @@ pub fn build(_: &mut Window, cx: &mut App) -> AnyView {
 
 struct ButtonPage;
 
-/// A card of the demo: `p-5 rounded-xl border space-y-4`, its `bg-surface` drawing nothing on easyui.site (no such
-/// color in its Tailwind theme).
+/// A card of the demo: `p-5 rounded-xl border bg-surface space-y-4`.
 fn card(title: &'static str, gap: gpui::Rems, buttons: Vec<Button>, cx: &App) -> impl IntoElement {
     let theme = cx.theme();
     div()
@@ -18,6 +17,7 @@ fn card(title: &'static str, gap: gpui::Rems, buttons: Vec<Button>, cx: &App) ->
         .rounded(theme.rounded_xl())
         .border_1()
         .border_color(theme.border)
+        .bg(theme.surface)
         .flex()
         .flex_col()
         .gap_4()

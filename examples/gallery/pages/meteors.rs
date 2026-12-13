@@ -1,5 +1,6 @@
 use std::rc::Rc;
 
+use egpui::TailwindShadow;
 use egpui::TailwindText;
 pub(super) use egpui::focus::outline;
 use egpui::{
@@ -273,7 +274,7 @@ impl Render for MeteorsPage {
                                         .border_color(hex(0xffffff))
                                         .bg(hex(0x242424))
                                         .text_color(theme.text_primary)
-                                        .shadow_sm()
+                                        .tw_shadow_sm()
                                 } else {
                                     button
                                         .border_color(hex(0x363636))
@@ -345,7 +346,7 @@ impl Render for MeteorsPage {
                 .bg(hex(bg))
                 .border_1()
                 .border_color(hex(0x363636))
-                .shadow_2xl()
+                .tw_shadow_2xl()
         };
 
         let ping = div().relative().size_2().child(
@@ -458,7 +459,7 @@ impl Render for MeteorsPage {
                         .font_weight(FontWeight::SEMIBOLD)
                         .bg(hex(0xffffff))
                         .text_color(hex(0x000000))
-                        .shadow_md()
+                        .tw_shadow_md()
                         .cursor_pointer()
                         .hover(|button| button.bg(hex(0xe5e5e5)))
                         .child("Explore Component"),

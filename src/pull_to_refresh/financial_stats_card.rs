@@ -13,6 +13,7 @@ use crate::focus::{focus_ring, focus_visible, is_focus_visible};
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Spring, Tween};
 use crate::showcase::{child_id, pointer, tab_stop, tracked_text};
+use crate::tailwind::TailwindShadow;
 use crate::tailwind::TailwindText;
 use crate::tailwind::{
     NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500, NEUTRAL_800, NEUTRAL_900, WHITE,
@@ -696,7 +697,7 @@ impl RenderOnce for FinancialStatsCard {
                 } else {
                     hex(NEUTRAL_300).opacity(0.8)
                 })
-                .shadow_xs()
+                .tw_shadow_xs()
         });
         let tabs: Vec<AnyElement> = ranges
             .iter()
@@ -1015,7 +1016,7 @@ fn action_button(
         .font_weight(FontWeight::SEMIBOLD)
         .bg(motion::mix_css(rest, hover, hovered))
         .text_color(text)
-        .when(action == FinancialAction::Deposit, |button| button.shadow_xs())
+        .when(action == FinancialAction::Deposit, |button| button.tw_shadow_xs())
         .when_some(border, |button, border| button.border_1().border_color(border))
         .cursor_pointer()
         .track_focus(&focus)

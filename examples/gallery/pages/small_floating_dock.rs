@@ -1,3 +1,4 @@
+use egpui::TailwindShadow;
 use egpui::TailwindText;
 use egpui::{ActiveTheme, IconName, SmallFloatingDock, SmallFloatingDockItem, SmallFloatingDockPosition};
 use gpui::{AnyView, App, Context, Window, div, prelude::*, px};
@@ -32,7 +33,7 @@ impl Render for SmallFloatingDockPage {
                     .items_center()
                     .justify_center()
                     .overflow_hidden()
-                    .shadow_md()
+                    .tw_shadow_md()
                     .child(
                         div()
                             .tw_text_xs()

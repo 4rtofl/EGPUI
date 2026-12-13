@@ -23,6 +23,7 @@ use crate::motion::{self, Spring, Tween};
 use crate::nav_layout::{
     Hover, animate_bounds, key, key_n, measure, presence_wait, use_focus, use_measured, use_tab_stop,
 };
+use crate::tailwind::TailwindShadow;
 use crate::tailwind::TailwindText;
 use crate::theme::ActiveTheme;
 
@@ -437,7 +438,7 @@ impl RenderOnce for PillNavigation {
                         .bg(hsla(0x2e2e2e))
                         .border_1()
                         .border_color(hsla(0x404040))
-                        .shadow_xs(),
+                        .tw_shadow_xs(),
                 );
             }
             for (index, child) in item.children.iter().enumerate() {

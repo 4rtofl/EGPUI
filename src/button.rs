@@ -22,6 +22,7 @@ use crate::focus::{self, accepts_click, focus_ring, is_focus_visible};
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Spring, Tween};
 use crate::pressable::{child_id, pointer, scaled, track_pointer};
+use crate::tailwind::TailwindShadow;
 use crate::tailwind::{EMERALD_400, EMERALD_500, EMERALD_600, ROSE_400, ROSE_500, TailwindText, WHITE};
 use crate::theme::{ActiveTheme, Theme};
 
@@ -338,7 +339,7 @@ impl RenderOnce for Button {
                 .border_1()
                 .border_color(border.unwrap_or(gpui::transparent_black()))
                 .when_some(bg, |ground, bg| ground.bg(bg))
-                .when(self.variant == ButtonVariant::Primary, |ground| ground.shadow_xs());
+                .when(self.variant == ButtonVariant::Primary, |ground| ground.tw_shadow_xs());
             button = button.child(ground);
         }
         if self.full_width {
