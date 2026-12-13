@@ -1154,15 +1154,18 @@ impl ButtonLook {
                     .bg(bg)
                     .when_some(border, |ground, border| ground.border_1().border_color(border))
                     .map(|ground| {
-                        let mut shadows = self.shadow.shadows();
-                        if let Some(ring) = ring {
-                            shadows.insert(0, crate::theme::shadow(0., 0., 0., 1., ring));
-                        }
+                        let shadows = self.shadow.shadows();
                         if shadows.is_empty() {
                             ground
                         } else {
                             ground.shadow(shadows)
                         }
+                    })
+                    // A spread `box-shadow` would also paint GPUI's translucent ground under the button, so the
+                    // `ring-1` is drawn as a line around it.
+                    .when_some(ring, |ground, ring| {
+                        let width = if border.is_some() { 1. } else { 0. };
+                        ground.child(crate::focus::outline_with_border(radius * scale, width, 1., 0., ring))
                     }),
             )
             .when(focused, |element| {
