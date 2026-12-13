@@ -1,33 +1,51 @@
 # 群 effects の報告
 
-effects の 11 部品を EGPUI に移しました。AGENTS.md の 4 つのコマンドが通り、11 部品の gallery のページは、どれも 5 秒動かして落ちず、ログに panic も出ません。
+effects の 11 部品を EGPUI に移しました。2 回目の作業で、キーボードでの操作とフォーカスの枠を EasyUI と同じにしました。AGENTS.md の 4 つのコマンドが通り、11 部品の gallery のページは、どれも 5 秒動かして落ちず、ログに panic も出ません。
 
 統合する側に見てほしいのは、次の 3 点です。
 
-1. debug の build で、画像を作る部品が遅い（AI Image Reveal・Car Smoke Page Transition・Glyph Matrix）。`Cargo.toml` で依存の crate を最適化すれば直ると見ています（「共通の部分への頼み」）
+1. gallery の見本の枠を描くために、`focus::outline` と同じ関数を `examples/gallery/pages/effect_controls.rs` に写しました。`focus::outline` を `pub` にしてもらえれば、写しを消せます（「共通の部分への頼み」）
 2. Car Smoke Page Transition は、easyui.site の見た目の 2 つの崩れ（煙のぼやけと位置、車輪の回り方）を、そのまま写しました（「決めたこと」の 1）
 3. 群の中だけで使うモジュールを 3 つ、gallery の群の中だけで使うページの部品を 1 つ足しました（「足した共通の部分」）
 
+## キーボードとフォーカス
+
+元のソースと docs の見本を読み直し、browser でフォーカスを取れる要素を、元と同じ順で tab stop にしました。disabled の間のボタンは並びに入れません。
+
+| 部品 | Tab で止まる要素 | フォーカスの枠 | キーの操作 |
+|---|---|---|---|
+| AI Image Reveal | 読み込めなかったときの「Try again」 | `focus-visible:outline-none` と `ring-2 ring-neutral-400`: 2px の neutral-400 をボタンのすぐ外に描く | Enter・Space で読み込み直す |
+| Car Smoke Page Transition | トリガー（`<span role="button" tabIndex={0}>`） | `focus-ring rounded`: 1px の `accent_ring` を 1px 外に描く | 元の `onKeyDown` と同じく、走っていなければ Enter・Space の `keydown` で走り出す。トリガーの中の要素にフォーカスがあるときも同じ。`<span>` なので、Enter・Space の click は無い |
+| Gravity Particle Burst | ボタン | `focus-ring` | 無い（元のボタンに click の処理が無く、粒は `pointerdown` で出る） |
+| Particle Delete | 見出しの「Restore」、各行の削除ボタン（消している間は除く）、行が無いときの「Restore resources」 | `index.css` の `:focus-visible` の outline（2px の `indicator_active`、2px 外）が `outline-none` に勝つ。outline は `ring-white/40` と同じ 2px に重なって覆うので、`ring-offset-[#0b0b0c]` の 2px と outline を描く（easyui.site で測った） | Enter・Space で押す。行が消えたら、元の `focusNext` と同じく、下の行（無ければ上の行）の削除ボタン、無ければ「Restore resources」か「Restore」にフォーカスを移す。消したボタンが枠を出していたときは `focus::focus_from_key` で移し、移った先も枠を出す。削除ボタンは、フォーカスがあると見え（`group-focus-within:opacity-100`）、行の背景が明るくなる（`focus-within:bg-white/[0.045]`） |
+| Rocket Party Popper | 「Launch」（打ち上げ中は除く）、「Launch again」 | `focus-ring` | Enter・Space で押す |
+| Dot Field・Dot Shader・Glyph Matrix・Shooting Stars・Sparkles Core・Speed Warp | 部品の中には無い | - | - |
+
+gallery の見本の操作も同じにしました（`effect_controls::focusable`・`Slider`・`checkbox`）。
+
+- ボタン（色のボタン・タブ・速さのボタンなど）は、全体の `:focus-visible` の outline を、そのボタンの角の丸みで描く
+- range（`Slider`）は、矢印で 1、Page Up・Page Down で範囲の 10 分の 1、Home・End で端まで動く。Chrome は click でフォーカスした range でもキーで動かすと枠を出すので、キーで動かしたら `focus::focus_from_key` で枠を出す（どれも easyui.site の Shooting Stars で測った）
+- checkbox は、Space で切り替わり、Enter では切り替わらない
+- AI Image Reveal の見本の「作り直す」ボタンは `ring-2 ring-neutral-400 ring-offset-2`（offset は暗い表示で黒、明るい表示で白）を描き、作っている間（disabled）は並びに入れない
+- Car Smoke Page Transition の見本は、元と同じく部品の中に `<button>` を入れたので、トリガーとその `<button>` の 2 つで止まる
+
 ## 共通の部分への頼み
 
-- debug の build を速くする: `Cargo.toml` に `[profile.dev.package."*"] opt-level = 2` のような設定を足すと、debug の build でも依存の crate（`image`・`resvg`・`gpui`）が最適化されます。今は次の速さです。`Cargo.toml` は変えていません
-
-  | 部品 | 1 フレームにかかる時間（release） | debug |
-  |---|---|---|
-  | AI Image Reveal | 約 3ms | 約 150ms（BMP の読み込みが 134ms） |
-  | Car Smoke Page Transition | 車と影の画像 4〜8ms、煙 1〜2ms | 車の画像 0.3〜1 秒 |
-  | Glyph Matrix | 約 4.5ms | 約 15 fps |
-
+- `focus::outline`・`focus_visible`・`focus_ring` を `pub` にしてほしい。gallery の見本（examples）は crate の外なので、`pub(crate)` の関数を呼べず、`effect_controls::outline` に同じものを写しました
+- Chrome は、click でフォーカスした要素でも、キーを押すとその要素に `:focus-visible` の枠を出します（easyui.site の range で、click のあと矢印を押すと枠が出ることを測りました）。`focus::is_focus_visible` は、Tab と `focus_from_key` で移したときだけ真です。ボタンでも同じにするなら、窓の一番外の key handler で、Tab 以外のキーでもフォーカスのある要素を記録する形が要ります。群の `Slider` だけは、自分で `focus_from_key` を呼んでいます
+- GPUI は、フォーカスのある要素の click を、Enter でも Space でも `keyup` で呼びます。browser は Enter では `keydown` で呼び、押し続けると繰り返します。GPUI の中の動きなので、EGPUI では直せません（Car Smoke Page Transition の doc に、これで起きる違いを書きました）
 - GPUI 0.2.2 の `Image::to_image_data` は、PNG などは BGRA に並べ替えて返しますが、SVG は乗算済みの RGBA のまま返します。そのまま描くと、赤と青が入れ替わり、半透明のところが暗くなります。群の `canvas_2d::svg_image` で、乗算していない BGRA に直して BMP にしてから読み直しています。GPUI の中の問題なので、EGPUI では直せません。ほかの群で SVG を画像にするときは、同じ直しが要ります
+
+1 回目に頼んだ、debug の build で依存の crate を最適化する設定（`[profile.dev.package."*"] opt-level = 2`）は、`Cargo.toml` に入りました。
 
 ## 足した共通の部分
 
 どれも群 effects の部品だけが使います。`src/lib.rs` には `mod`（公開しない）で足しました。
 
-- `src/canvas_2d.rs`: `<canvas>` のコードが描くものを GPUI で描く関数。`Math.random()` と同じ形の乱数（`Rng`）、1 秒に 60 歩でシミュレーションを進める時計（`FrameClock`）、三角形に分けた形（`Mesh`）、色の帯に分けたグラデーション（`radial_gradient`・`gradient_line`）、framer-motion の keyframes（`keyframes`）、画素の配列から作る BMP の画像（`bmp`・`bmp_image`・`svg_image`）
+- `src/canvas_2d.rs`: `<canvas>` のコードが描くものを GPUI で描く関数。`Math.random()` と同じ形の乱数（`Rng`）、1 秒に 60 歩でシミュレーションを進める時計（`FrameClock`）、三角形に分けた形（`Mesh`）、色の帯に分けたグラデーション（`radial_gradient`・`gradient_line`）、`times` のある framer-motion の keyframes（`keyframes`。`times` の無いものは `motion::keyframes` を使う）、画素の配列から作る BMP の画像（`bmp`・`bmp_image`・`svg_image`）
 - `src/svg_path.rs`: SVG の path（`<path d="…">`）を点の列に読み、線として描く。lucide に無いアイコン（Particle Delete）に使う
 - `src/html_title.rs`: HTML の `title` の文を、ポインターの横に出す tooltip にする（Particle Delete・Rocket Party Popper）
-- `examples/gallery/pages/effect_controls.rs`: 見本の操作の部品（`<input type="range">` の slider・checkbox・丸い色のボタン）と、`round_corners`。`round_corners` は、角の丸い箱の角の外を、ページの背景の色で塗る。ブラウザーは `overflow-hidden` の角の丸い箱の中身を丸く切るが、GPUI は四角に切るため
+- `examples/gallery/pages/effect_controls.rs`: 見本の操作の部品（`<input type="range">` の slider・checkbox・丸い色のボタン）、ボタンを tab stop にして枠を描く `focusable`、`round_corners`。`round_corners` は、角の丸い箱の角の外を、ページの背景の色で塗る。ブラウザーは `overflow-hidden` の角の丸い箱の中身を丸く切るが、GPUI は四角に切るため
 
 ## 決めたこと
 
@@ -40,7 +58,8 @@ effects の 11 部品を EGPUI に移しました。AGENTS.md の 4 つのコマ
 4. **コールバックに渡すものが無いときは `Fn(&mut Window, &mut App)` にした**（Rocket Party Popper の `on_launch`・`on_reset`、Car Smoke Page Transition の `on_transition_complete`、Particle Delete の `on_restore`）。AGENTS.md の形は渡すものがある場合なので、渡すものを除いた形にしました
 5. **AI Image Reveal の gallery の画像は、手続きで描いた BMP にした**。元の見本は URL の写真を使いますが、gallery の HTTP client は何も読み込まないので、3 つの文（夕焼けの湖・オーロラ・晴れた空）に合う絵を描いて渡します
 6. **ブラウザーの設定を読む働きは移していない**。`prefers-reduced-motion`、画面の外に出たときに止める IntersectionObserver、タブが隠れたときに止める働きは、GPUI 0.2.2 に読む手段が無いので、どの部品にもありません
-7. **hover の色の変化は時間をかけずに切り替える**。`src/button.rs` と同じです。押している間の `active:scale-*` と `focus-ring` も、`src/button.rs` と同じく無くしました
+7. **hover の色の変化は時間をかけずに切り替え、押している間に縮む `active:scale-*` は無い**。1 回目は `src/button.rs` に合わせてこうしました。`src/button.rs` には、その後どちらも付きました（`motion::mix_css` と `pressable`）。2 回目の作業はキーとフォーカスに限ったので、effects の部品には足していません。足すときは `src/button.rs` と同じ形で足せます
+8. **消している間（disabled）の削除ボタンは、Tab の並びから外し、フォーカスと枠は残す**。Chrome は、disabled になったボタンにフォーカスと `:focus-visible` を残すことを、easyui.site で測りました。枠は行と一緒に端から消える
 
 ## 部品ごとの型と、EasyUI との違い
 
@@ -85,8 +104,11 @@ EasyUI との違い:
   大きさで直に描くので、煙と線の縁がはっきりしている。煙の粒の `rotation` は、円の放射グラデーションの見た目を
   変えないので持たない
 - 煙・あと・線の動きは、元は 1 回の描画ごとに 1 歩進む（120Hz の画面では 2 倍の速さ）。ここでは 1 秒に 60 歩にする
-- トリガーの Enter・Space の操作、`focus-ring`、押している間の `active:scale-95`、`tracking-tight`、読み上げ用の
-  `aria-*` は無い。`prefers-reduced-motion` で車を出さずに覆うだけにする働きも無い
+- 押している間の `active:scale-95`、`tracking-tight`、読み上げ用の `aria-*` は無い。`prefers-reduced-motion` で車を
+  出さずに覆うだけにする働きも無い
+- トリガーの中の要素に click の処理があると、その要素にフォーカスがあるときの Enter・Space で、車が走り出すのと一緒に
+  その click も呼ばれる。元は `keydown` で `preventDefault` するので、中の `<button>` の click は起きない。GPUI は
+  フォーカスのある要素の click を `keyup` で呼び、`keydown` の `prevent_default` を見ないので、EGPUI では止められない
 
 ### Dot Field
 
@@ -170,8 +192,8 @@ EasyUI との違い:
 - 行が動くときの `layout="position"` は、行の高さと間から行の場所を計算し、前の場所からばねで動かす
 - アイコンは元と同じ path を、線の端と角を丸くして描く（lucide のアイコンではないので `Icon` を使わない）
 - 行の上に重ねたポインターの横に出る説明（HTML の `title`）は、GPUI の tooltip で出す
-- カードの内側の影（`inset 0 1px 0`）、`focus-visible` の枠、行が消えたあとにキーボードのフォーカスを隣の行へ移す働き、
-  読み上げ用の文（`sr-only`・`aria-live`）、押している間の `active:scale-[0.92]`、hover の色の変化の時間（`transition`）
+- カードの内側の影（`inset 0 1px 0`）、読み上げ用の文（`sr-only`・`aria-live`）、押している間の `active:scale-[0.92]`、
+  hover の色の変化の時間（`transition`）
   と、下線の位置（`underline-offset-4`）は無い
 - 元の `useParticleDelete`・`particleDelete()`・`restoreParticleDelete()` の働きは `ParticleDeleteContainer` で使う。
   中身を作る関数に [`ParticleDeleteHandle`] を渡すので、そこから消し始める
@@ -193,8 +215,8 @@ EasyUI との違い:
 - ロケットの `scale`（1 から 1.1）は、中心を保って、箱・アイコン・炎の大きさを動かす。炎の `scale`・`scaleY` は、
   炎の場所の大きさを変えずに、描く大きさを変える
 - 炎の `bg-gradient-to-b`（Tailwind v4 では oklab で色を混ぜる）は、sRGB で混ぜた色の帯で描く。`blur-[0.5px]` は無い
-- ロケットの箱の `shadow-inner`（内側の影）と、ボタンの `focus-ring`、押している間の `active:scale-[0.97]`、
-  hover の色の変化の時間（`transition`）は無い
+- ロケットの箱の `shadow-inner`（内側の影）と、押している間の `active:scale-[0.97]`、hover の色の変化の時間
+  （`transition`）は無い
 - 元は `title`・`description`・`metric` を使わず、そのまま `<div>` に渡す。`title` は、部品に重ねたポインターの横に出る
   説明（HTML の `title`）になるので、同じく出す。`description` と `metric` は何も出さない
 - コールバックの `on_launch`・`on_reset` は、渡すものが無いので `Fn(&mut Window, &mut App)` にする
@@ -255,6 +277,16 @@ cargo test --locked --features gpui/runtime_shaders
 cargo build --example gallery --features gpui/runtime_shaders
 ```
 
-- 4 つとも終了コード 0 で通りました。テストは、ライブラリの 21 個と doc の例の 16 個が通ります
+- 4 つとも終了コード 0 で通りました。テストは、crate 全体で、ライブラリの 206 個と doc の例の 140 個が通ります
 - 11 部品の gallery のページを、それぞれ `./target/debug/examples/gallery <slug>` で 5 秒動かし、落ちないことと、ログが空なことを確かめました
 - Particle Delete・AI Image Reveal・Car Smoke Page Transition は、押す操作を一時的に自動にした build で、最後まで動くこと（消える、画像が出る、覆って戻る）を確かめました。画面は撮れないので、見た目は確かめていません
+- キーボードは、キーを送る処理とフォーカスの状態を書き出す処理を一時的に足した build で確かめました（確かめたあとに外しました）。GPUI は見えていない窓を描かないので、その build では 16ms ごとに `Window::draw` を呼びました
+  - Tab・Shift+Tab で、gallery の左の列の「appearance」ボタンのあと、部品と見本の tab stop を上の表の順に回り、移った先が枠を出す（Particle Delete・Car Smoke Page Transition・Gravity Particle Burst・Rocket Party Popper・Shooting Stars・Dot Shader）
+  - Particle Delete: 1 行目を消すと 2 行目へ、最後の行を消すと上の行へ、残りの 1 行を消すと「Restore resources」へフォーカスが移り、どれも枠を出す
+  - Car Smoke Page Transition: トリガーで Enter を押すと走り出し、走っている間の Space は何もしない。中の「launch」ボタンで Space を押しても走り出す
+  - Shooting Stars の range: 矢印で 1、Page Up で 14（範囲 60〜200 の 10 分の 1）、End で 200、Home で 60 になる
+  - `keyup` で GPUI が呼ぶ click（ボタンの Enter・Space、checkbox の Space）は、`keyup` を外から送る手段が GPUI に無いので確かめていません。GPUI の `Interactivity` のソースで、フォーカスのある要素の `keyup` の Enter・Space で click を呼ぶことを読みました
+
+## 守れなかった決まり
+
+- 2 回目の作業で一度、`/Users/totosuki/Project/EGPUI-easyui-source` を作業フォルダーにして `grep` を走らせました。読むだけのコマンドで、ファイルは何も変えていません。AGENTS.md では、そのフォルダーでコマンドを実行しないことになっています。そのあとは、この作業フォルダーから絶対パスで読みました
