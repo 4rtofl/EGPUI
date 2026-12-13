@@ -15,8 +15,11 @@
 //! - 行が動くときの `layout="position"` は、行の高さと間から行の場所を計算し、前の場所からばねで動かす
 //! - アイコンは元と同じ path を、線の端と角を丸くして描く（lucide のアイコンではないので `Icon` を使わない）
 //! - 行の上に重ねたポインターの横に出る説明（HTML の `title`）は、GPUI の tooltip で出す
-//! - カードの内側の影（`inset 0 1px 0`）、読み上げ用の文（`sr-only`・`aria-live`）、押している間の `active:scale-[0.92]`、
-//!   hover の色の変化の時間（`transition`）と、下線の位置（`underline-offset-4`）は無い
+//! - カードの内側の影（`inset 0 1px 0`）は、GPUI に内側の影が無いので、カードの上の縁に沿った 1px の線にする
+//! - 行とアイコンの箱の `ring-1` は、要素の外に 1px の枠を重ねて描く。GPUI の影は要素の下にも描かれ、半透明の地を
+//!   明るくするため
+//! - 読み上げ用の文（`sr-only`・`aria-live`）、押している間の `active:scale-[0.92]`、hover の色の変化の時間
+//!   （`transition`）と、下線の位置（`underline-offset-4`）は無い
 //! - 元の `useParticleDelete`・`particleDelete()`・`restoreParticleDelete()` の働きは `ParticleDeleteContainer` で使う。
 //!   中身を作る関数に [`ParticleDeleteHandle`] を渡すので、そこから消し始める
 //! - `prefers-reduced-motion` で、粒の代わりに 160ms で薄くする働きは無い
@@ -24,9 +27,8 @@
 use std::{collections::HashMap, f32::consts::PI, rc::Rc, sync::OnceLock, time::Instant};
 
 use gpui::{
-    AnyElement, App, Bounds, BoxShadow, ContentMask, ElementId, Entity, FocusHandle, FontWeight, Hsla, IntoElement,
-    ParentElement, Pixels, RenderOnce, SharedString, Styled, Window, canvas, deferred, div, fill, point, prelude::*,
-    px, rgb, size,
+    AnyElement, App, Bounds, ContentMask, ElementId, Entity, FocusHandle, FontWeight, Hsla, IntoElement, ParentElement,
+    Pixels, RenderOnce, SharedString, Styled, Window, canvas, deferred, div, fill, point, prelude::*, px, rgb, size,
 };
 
 use crate::canvas_2d::{Rng, rgba};
@@ -37,7 +39,7 @@ use crate::svg_path::{self, Subpath};
 use crate::tailwind::{
     EMERALD_400, NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500, NEUTRAL_600, ROSE_300, ROSE_500,
 };
-use crate::theme::ActiveTheme;
+use crate::theme::{self, ActiveTheme};
 
 /// framer-motion's `{ type: "spring", duration: 0.45, bounce: 0 }`.
 fn spring() -> Spring {
@@ -280,7 +282,7 @@ impl Dissolve {
                         point(origin.x + px(q.x - s / 2.), origin.y + px(q.y - s / 2.)),
                         size(px(s), px(s)),
                     ),
-                    color.opacity(color.a * alpha),
+                    color.opacity(alpha),
                 ));
             }
         });
@@ -322,7 +324,7 @@ fn paint_mask(window: &mut Window, bounds: Bounds<Pixels>, eroded: f32, directio
             }
             // The mask goes from transparent at `pos - SOFT` to opaque at `pos`: the ground shows by the rest.
             let shown = 1. - (band as f32 + 0.5) / BANDS as f32;
-            window.paint_quad(fill(span(from, to), ground.opacity(ground.a * shown)));
+            window.paint_quad(fill(span(from, to), ground.opacity(shown)));
         }
     });
 }
@@ -660,10 +662,12 @@ impl RenderOnce for ParticleDelete {
         let counter = div()
             .relative()
             .h_4()
+            // `items-baseline` puts the 16px box 1px above the bottom of the title's 18px line (measured).
+            .mb(px(1.))
             .min_w(px(6.6))
             .overflow_hidden()
             .text_size(px(11.))
-            .line_height(px(16.))
+            .line_height(px(16.5))
             .text_color(rgb(NEUTRAL_600))
             // The entering number keeps the room, as the exiting one pops out of the layout.
             .child(div().invisible().child(count.to_string()))
@@ -711,7 +715,7 @@ impl RenderOnce for ParticleDelete {
                     .child(
                         div()
                             .text_size(px(12.))
-                            .line_height(px(16.))
+                            .line_height(px(18.))
                             .font_weight(FontWeight::MEDIUM)
                             .text_color(rgb(NEUTRAL_300))
                             .child("Resources"),
@@ -740,7 +744,7 @@ impl RenderOnce for ParticleDelete {
                         .rounded(px(14.))
                         .px_2()
                         .text_size(px(11.5))
-                        .line_height(px(16.))
+                        .line_height(px(17.25))
                         .text_color(rgb(NEUTRAL_500))
                         .cursor_pointer()
                         .hover(|button| button.text_color(rgb(NEUTRAL_200)))
@@ -961,25 +965,19 @@ impl RenderOnce for ParticleDelete {
                     .bg(rgb(CARD))
                     .text_color(rgb(NEUTRAL_100))
                     .when_some(height, |card, height| card.h(px(height)))
+                    // `inset 0 1px 0 rgba(255,255,255,0.05)`: a line along the top edge, inside, thinning on the corners.
+                    .child(
+                        div()
+                            .absolute()
+                            .inset_0()
+                            .rounded(px(25.2))
+                            .border_t_1()
+                            .border_color(white.opacity(0.05)),
+                    )
                     .shadow(vec![
-                        BoxShadow {
-                            color: white.opacity(0.07),
-                            offset: point(px(0.), px(0.)),
-                            blur_radius: px(0.),
-                            spread_radius: px(1.),
-                        },
-                        BoxShadow {
-                            color: gpui::black().opacity(0.4),
-                            offset: point(px(0.), px(1.)),
-                            blur_radius: px(2.),
-                            spread_radius: px(0.),
-                        },
-                        BoxShadow {
-                            color: gpui::black().opacity(0.85),
-                            offset: point(px(0.), px(28.)),
-                            blur_radius: px(56.),
-                            spread_radius: px(-28.),
-                        },
+                        theme::shadow(0., 0., 0., 1., white.opacity(0.07)),
+                        theme::shadow(0., 1., 2., 0., gpui::black().opacity(0.4)),
+                        theme::shadow(0., 28., 56., -28., gpui::black().opacity(0.85)),
                     ])
                     .child(
                         div()
@@ -1005,14 +1003,8 @@ fn row(
     delete: impl Fn(&gpui::ClickEvent, &mut Window, &mut App) + 'static,
 ) -> gpui::Stateful<gpui::Div> {
     let white = gpui::white();
-    let ring = |opacity: f32| {
-        vec![BoxShadow {
-            color: white.opacity(opacity),
-            offset: point(px(0.), px(0.)),
-            blur_radius: px(0.),
-            spread_radius: px(1.),
-        }]
-    };
+    // `ring-1`: a line right outside the box. A GPUI shadow would also fill the box, under its see-through `bg-white/*`.
+    let ring = |radius: f32, opacity: f32| outline(px(radius), 1., 0., white.opacity(opacity));
     let group: SharedString = format!("row-{}", item.id).into();
     let delete_group: SharedString = format!("delete-{}", item.id).into();
     let overlay = {
@@ -1052,9 +1044,9 @@ fn row(
         .py_2p5()
         // `focus-within:bg-white/[0.045]`
         .when(focus.focused, |row| row.bg(white.opacity(0.045)))
+        .relative()
         .when(!busy, |row| {
-            row.shadow(ring(0.06))
-                .hover(|row| row.bg(white.opacity(0.045)).shadow(ring(0.11)))
+            row.hover(|row| row.bg(white.opacity(0.045)))
                 .tooltip(html_title::tooltip(format!("{} · {}", item.category, item.meta).into()))
         })
         .child(
@@ -1066,7 +1058,8 @@ fn row(
                 .justify_center()
                 .rounded(px(14.))
                 .bg(white.opacity(0.04))
-                .shadow(ring(0.06))
+                .relative()
+                .child(ring(14., 0.06))
                 .child(icon(Glyph::Item(item.icon), 15., rgb(NEUTRAL_400).into())),
         )
         .child(
@@ -1106,12 +1099,7 @@ fn row(
                         .size_1p5()
                         .rounded_full()
                         .bg(rgb(EMERALD_400))
-                        .shadow(vec![BoxShadow {
-                            color: Hsla::from(rgba(0x34d399, 0.55)),
-                            offset: point(px(0.), px(0.)),
-                            blur_radius: px(8.),
-                            spread_radius: px(0.),
-                        }]),
+                        .shadow(vec![theme::shadow(0., 0., 8., 0., Hsla::from(rgba(0x34d399, 0.55)))]),
                 )
                 .child(item.tag.clone()),
         )
@@ -1159,6 +1147,9 @@ fn row(
                         ),
                 ),
         )
+        .when(!busy, |row| {
+            row.child(ring(19.6, 0.06).group_hover(group.clone(), |ring| ring.border_color(white.opacity(0.11))))
+        })
         .child(overlay)
 }
 

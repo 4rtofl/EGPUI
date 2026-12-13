@@ -23,7 +23,7 @@
 //! - 煙の canvas は、元は 300 × 150 の画素に描いてから引き伸ばすので、ぼやける。ここでは同じ形と色を、引き伸ばした
 //!   大きさで直に描くので、煙と線の縁がはっきりしている。煙の粒の `rotation` は、円の放射グラデーションの見た目を
 //!   変えないので持たない
-//! - 煙・あと・線の動きは、元は 1 回の描画ごとに 1 歩進む（120Hz の画面では 2 倍の速さ）。ここでは 1 秒に 60 歩にする
+//! - 煙・あと・線の動きは、元と同じく描くたびに 1 歩進める（120 Hz の画面では 60 Hz の 2 倍の速さで動く。Chrome の元も同じ）
 //! - 押している間の `active:scale-95`、`tracking-tight`、読み上げ用の `aria-*` は無い。`prefers-reduced-motion` で車を
 //!   出さずに覆うだけにする働きも無い
 //! - トリガーの中の要素に click の処理があると、その要素にフォーカスがあるときの Enter・Space で、車が走り出すのと一緒に
@@ -37,9 +37,7 @@ use gpui::{
     Point, RenderImage, RenderOnce, Styled, Window, canvas, deferred, div, fill, point, prelude::*, px, rgb, size,
 };
 
-use crate::canvas_2d::{
-    self, Ellipse, FrameClock, Gradient, Mesh, Rng, Stop, gradient_at, keyframes, radial_gradient, rgba,
-};
+use crate::canvas_2d::{self, Ellipse, Gradient, Mesh, Rng, Stop, gradient_at, keyframes, radial_gradient, rgba};
 use crate::focus::{focus_ring, is_focus_visible};
 use crate::motion::Easing;
 use crate::pressable::child_id;
@@ -424,7 +422,6 @@ struct Run {
     start: Instant,
     timeline: Timeline,
     completed: bool,
-    clock: FrameClock,
     smoke: Vec<Smoke>,
     skids: Vec<Skid>,
     lines: Vec<SpeedLine>,
@@ -436,7 +433,7 @@ struct Run {
 }
 
 impl Run {
-    /// One step (1/60 s) of EasyUI's `renderCanvasFrame`, with the car at `pose`.
+    /// One frame of EasyUI's `renderCanvasFrame`, with the car at `pose`.
     fn step(&mut self, pose: Pose, smokes: Smokes, rng: &mut Rng) {
         let dir = if smokes.ltr { 1. } else { -1. };
         let scale = smokes.scale;
@@ -992,7 +989,6 @@ impl RenderOnce for CarSmokePageTransition {
                         start: Instant::now(),
                         timeline,
                         completed: false,
-                        clock: FrameClock::default(),
                         smoke: Vec::new(),
                         skids: Vec::new(),
                         lines: Vec::new(),
@@ -1061,9 +1057,7 @@ impl RenderOnce for CarSmokePageTransition {
                             };
                             let t = now.saturating_duration_since(run.start).as_secs_f32() * 1000.;
                             let pose = run.timeline.pose(t);
-                            for _ in 0..run.clock.advance(now) {
-                                run.step(pose, smokes, rng);
-                            }
+                            run.step(pose, smokes, rng);
                             let completed = !run.completed && t >= run.timeline.complete_at();
                             run.completed |= completed;
                             if t >= run.timeline.end_at() {

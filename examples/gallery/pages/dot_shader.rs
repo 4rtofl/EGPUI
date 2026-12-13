@@ -1,7 +1,7 @@
 use egpui::{ActiveTheme, DotShader};
 use gpui::{AnyView, App, Context, FontWeight, Hsla, SharedString, Window, div, prelude::*, px, rgb, rgba};
 
-use super::effect_controls::{Slider, focusable, muted, round_corners, swatch, toolbar};
+use super::effect_controls::{Slider, focusable_with_border, muted, round_corners, swatch, toolbar};
 use egpui::TailwindShadow;
 use egpui::TailwindText;
 
@@ -72,7 +72,7 @@ impl Render for DotShaderPage {
                             .flex_wrap()
                             .items_center()
                             .gap_2()
-                            .child(muted("Accent:"))
+                            .child(muted("Accent:").font_weight(FontWeight::MEDIUM))
                             .child(div().flex().items_center().gap_1p5().children(PRESETS.map(|color| {
                                 let id = ("accent", color as usize);
                                 let swatch = swatch(id, color, self.accent_color == color).on_click(cx.listener(
@@ -81,7 +81,7 @@ impl Render for DotShaderPage {
                                         cx.notify();
                                     },
                                 ));
-                                focusable(swatch, id, px(11.), window, cx)
+                                focusable_with_border(swatch, id, px(11.), 1., window, cx)
                             }))),
                     )
                     .child(

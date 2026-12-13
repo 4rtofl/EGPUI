@@ -55,7 +55,8 @@ pub fn tab(id: SharedString, label: &'static str, selected: bool) -> gpui::State
         .py_1()
         .rounded(px(11.2))
         .text_size(px(11.))
-        .line_height(px(16.5))
+        // `text-[11px]` keeps the line height of the bar's `text-xs`: 4/3 of the size.
+        .line_height(px(11. * 4. / 3.))
         .whitespace_nowrap()
         .cursor_pointer()
         .when(selected, |tab| {

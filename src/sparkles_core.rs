@@ -6,22 +6,23 @@
 //!
 //! - `<canvas>` の代わりに、`gpui::canvas` の paint で描く。円は角の丸い quad、星（4 つの尖りを二次曲線で結んだ形）と十字は
 //!   三角形に分けた path にする
-//! - 粒は、元と同じく 1 フレームに 1 歩進める。GPUI の 1 フレームの長さは画面によって違うので、1/60 秒ごとに 1 歩進める
+//! - 粒は、元と同じく描くたびに 1 歩進める（120 Hz の画面では 60 Hz の 2 倍の速さで動く。Chrome の元も同じ）
 //! - `blur`（canvas の `filter: blur()`）は、粒をそれぞれぼかした円（GPUI の影）にして描く。星と十字も円になる
 //! - 粒は、元と同じく props が変わったとき・大きさが変わったときに作り直す（元は親が描き直すたびに作り直す）
 //! - 色は CSS の文字列の代わりに `Hsla` で受け、`background` は CSS の背景の代わりに 1 色で受ける
 //! - 画面の外に出たときに止める IntersectionObserver の働きと、`prefers-reduced-motion` で止める働きは無い
 //! - 触れたときに `pointerType` が `touch` なら追わない、という区別は無い（GPUI はマウスとして受ける）
 
-use std::{f32::consts::PI, time::Instant};
+use std::f32::consts::PI;
 
 use gpui::{
-    AnyElement, App, Bounds, BoxShadow, ContentMask, Corners, ElementId, Hsla, IntoElement, ParentElement, Pixels,
-    Point, RenderOnce, Rgba, Styled, Window, canvas, div, point, prelude::*, px, size,
+    AnyElement, App, Bounds, ContentMask, Corners, ElementId, Hsla, IntoElement, ParentElement, Pixels, Point,
+    RenderOnce, Rgba, Styled, Window, canvas, div, point, prelude::*, px, size,
 };
 
-use crate::canvas_2d::{self, FrameClock, Mesh, Rng, faded};
+use crate::canvas_2d::{self, Mesh, Rng, faded};
 use crate::motion::{self, Easing, Tween};
+use crate::theme;
 
 /// The shape of the particles of [`SparklesCore`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -307,7 +308,6 @@ struct Field {
     /// Where the pointer is, from the field's top left corner, while it is over the field.
     pointer: Option<Point<Pixels>>,
     bounds: Bounds<Pixels>,
-    clock: FrameClock,
     rng: Rng,
 }
 
@@ -398,7 +398,6 @@ impl Field {
         self.particles = (0..count)
             .map(|_| config.particle(&mut self.rng, width, height, None))
             .collect();
-        self.clock.reset();
     }
 
     fn step(&mut self, config: &Config, width: f32, height: f32) {
@@ -472,12 +471,8 @@ impl Field {
                 window.paint_shadows(
                     Bounds::new(point(center.x - r, center.y - r), size(r * 2., r * 2.)),
                     Corners::all(r),
-                    &[BoxShadow {
-                        color,
-                        offset: point(px(0.), px(0.)),
-                        blur_radius: px(blur * 2.),
-                        spread_radius: px(0.),
-                    }],
+                    // `filter: blur(blur)` blurs with a Gaussian of standard deviation `blur`.
+                    &[theme::gaussian_shadow(0., 0., blur, 0., color)],
                 );
                 continue;
             }
@@ -513,7 +508,6 @@ impl RenderOnce for SparklesCore {
             made_for: None,
             pointer: None,
             bounds: Bounds::default(),
-            clock: FrameClock::default(),
             rng: Rng::new(),
         });
         let shown = motion::animate_from(
@@ -549,9 +543,7 @@ impl RenderOnce for SparklesCore {
                         field.made_for = Some(made_for);
                     }
                     if !paused {
-                        for _ in 0..field.clock.advance(Instant::now()) {
-                            field.step(&config, width, height);
-                        }
+                        field.step(&config, width, height);
                     }
                     window.with_content_mask(Some(ContentMask { bounds }), |window| {
                         field.paint(bounds, opacity, blur, window)

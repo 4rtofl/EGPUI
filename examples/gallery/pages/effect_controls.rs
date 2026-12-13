@@ -5,13 +5,14 @@
 use std::rc::Rc;
 
 pub use egpui::focus::outline;
-use egpui::focus::{focus_from_key, is_focus_visible};
+use egpui::focus::{focus_from_key, is_focus_visible, outline_with_border};
+use egpui::theme::shadow;
 use egpui::{ActiveTheme, TailwindText};
 use egpui::{Icon, IconName};
 use gpui::{
-    App, BoxShadow, ClickEvent, DispatchPhase, Div, ElementId, FocusHandle, Hsla, IntoElement, KeyDownEvent,
-    KeyboardButton, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement, Path, Pixels, RenderOnce,
-    SharedString, Stateful, Styled, Window, canvas, div, point, prelude::*, px, rgb,
+    App, ClickEvent, DispatchPhase, Div, ElementId, FocusHandle, Hsla, IntoElement, KeyDownEvent, KeyboardButton,
+    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement, Path, Pixels, RenderOnce, SharedString,
+    Stateful, Styled, Window, canvas, div, point, prelude::*, px, rgb,
 };
 
 /// The focus of the control `key` names: a tab stop, kept from frame to frame.
@@ -32,13 +33,24 @@ pub fn focusable(
     window: &mut Window,
     cx: &mut App,
 ) -> Stateful<Div> {
+    focusable_with_border(element, key, radius, 0., window, cx)
+}
+
+/// [`focusable`] for a button with a border `border` wide: the outline goes around the border, as CSS draws it.
+pub fn focusable_with_border(
+    element: Stateful<Div>,
+    key: impl Into<ElementId>,
+    radius: Pixels,
+    border: f32,
+    window: &mut Window,
+    cx: &mut App,
+) -> Stateful<Div> {
     let focus = focus_handle(key, window, cx);
     let visible = is_focus_visible(&focus, window, cx);
     let color = cx.theme().indicator_active;
-    element
-        .relative()
-        .track_focus(&focus)
-        .when(visible, |element| element.child(outline(radius, 2., 2., color)))
+    element.relative().track_focus(&focus).when(visible, |element| {
+        element.child(outline_with_border(radius, border, 2., 2., color))
+    })
 }
 
 /// Whether a click toggles a checkbox: Enter does not (it would submit a form), Space and the pointer do.
@@ -118,12 +130,9 @@ pub fn swatch(id: impl Into<ElementId>, color: u32, selected: bool) -> Stateful<
         .bg(rgb(color))
         .cursor_pointer()
         .when(selected, |swatch| {
-            swatch.border_color(white).shadow(vec![BoxShadow {
-                color: white.opacity(0.5),
-                offset: point(px(0.), px(0.)),
-                blur_radius: px(0.),
-                spread_radius: px(2.),
-            }])
+            swatch
+                .border_color(white)
+                .shadow(vec![shadow(0., 0., 0., 2., white.opacity(0.5))])
         })
         .when(!selected, |swatch| {
             swatch
@@ -333,6 +342,40 @@ pub fn checkbox(
 }
 
 /// A label in the tool bar's muted gray.
-pub fn muted(text: impl Into<SharedString>) -> impl IntoElement {
+/// CSS `filter: drop-shadow(x y blur color)` on a line of text, which GPUI cannot blur: under the text, copies of it
+/// in the shadow's color, moved by `x`・`y` and spread over the blur's Gaussian (its standard deviation is half the
+/// blur), their opacities adding up to the color's.
+pub fn drop_shadow_text(text: impl Fn() -> Div, x: f32, y: f32, blur: f32, color: Hsla) -> Div {
+    let sigma = blur / 2.;
+    let taps = [-sigma, 0., sigma];
+    let weight = |d: f32| {
+        if sigma > 0. {
+            (-(d * d) / (2. * sigma * sigma)).exp()
+        } else {
+            1.
+        }
+    };
+    let total: f32 = taps
+        .iter()
+        .map(|dx| taps.iter().map(|dy| weight(*dx) * weight(*dy)).sum::<f32>())
+        .sum();
+    let mut root = div().relative();
+    for dx in taps {
+        for dy in taps {
+            let a = color.a * weight(dx) * weight(dy) / total;
+            root = root.child(
+                text()
+                    .absolute()
+                    .left(px(x + dx))
+                    .top(px(y + dy))
+                    .whitespace_nowrap()
+                    .text_color(Hsla { a, ..color }),
+            );
+        }
+    }
+    root.child(text().relative())
+}
+
+pub fn muted(text: impl Into<SharedString>) -> Div {
     div().text_color(rgb(0xa3a3a3)).child(text.into())
 }

@@ -66,8 +66,9 @@ fn segmented<T: Copy + PartialEq + 'static>(
                 .px(px(padding_x))
                 .py_1()
                 .rounded(theme.rounded_lg())
+                // `text-[11px]` keeps the bar's `text-xs` line height, 4/3 of the size.
                 .text_size(px(11.))
-                .line_height(px(16.5))
+                .line_height(px(11. * 4. / 3.))
                 .cursor_pointer()
                 .when(chosen, |button| {
                     button
@@ -99,7 +100,7 @@ impl Render for CarSmokePageTransitionPage {
             div()
                 .px_1()
                 .text_size(px(10.))
-                .line_height(px(15.))
+                .line_height(px(10. * 4. / 3.))
                 .text_color(theme.text_muted)
                 .child(text)
         };

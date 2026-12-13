@@ -8,7 +8,7 @@
 //!   画面の画素（CSS の px に devicePixelRatio を掛けた単位）で動かし、重力（1 フレームに 0.2）にだけ倍率を掛けない
 //! - 元の canvas は、紙吹雪を出したときの大きさで絵を持ち、そのあと部品の高さが変わっても絵の大きさを変えない。そのため、
 //!   打ち上げのあと部品が低くなると、紙吹雪は縦に縮んで見える。これも同じにしてある
-//! - 紙吹雪は、元と同じく 1 フレームに 1 歩進める。GPUI の 1 フレームの長さは画面によって違うので、1/60 秒ごとに 1 歩進める
+//! - 紙吹雪は、元と同じく描くたびに 1 歩進める（120 Hz の画面では 60 Hz の 2 倍の速さで動く。Chrome の元も同じ）
 //! - 打ち上げ台と「Launch again」の出入りの `scale`（0.98・0.95 から 1）は無く、不透明度だけを動かす
 //! - ロケットの `scale`（1 から 1.1）は、中心を保って、箱・アイコン・炎の大きさを動かす。炎の `scale`・`scaleY` は、
 //!   炎の場所の大きさを変えずに、描く大きさを変える
@@ -27,7 +27,7 @@ use gpui::{
     Pixels, Point, RenderOnce, SharedString, Styled, Window, canvas, div, point, prelude::*, px, radians, rgb,
 };
 
-use crate::canvas_2d::{FrameClock, Mesh, Rng, Stop, faded, gradient_at, rgba};
+use crate::canvas_2d::{Mesh, Rng, Stop, faded, gradient_at, rgba};
 use crate::focus::{focus_ring, is_focus_visible};
 use crate::html_title;
 use crate::icon::{Icon, IconName};
@@ -180,7 +180,6 @@ struct Popper {
     drawing: Option<(f32, f32)>,
     canvas: Bounds<Pixels>,
     scale: f32,
-    clock: FrameClock,
     rng: Rng,
     /// The two `<button>`s: tab stops.
     launch_focus: FocusHandle,
@@ -227,7 +226,6 @@ impl Popper {
                 }
             })
             .collect();
-        self.clock.reset();
     }
 
     fn step(&mut self, drawing_height: f32) {
@@ -331,7 +329,6 @@ impl RenderOnce for RocketPartyPopper {
             drawing: None,
             canvas: Bounds::default(),
             scale: 1.,
-            clock: FrameClock::default(),
             rng: Rng::new(),
             launch_focus: cx.focus_handle().tab_stop(true),
             again_focus: cx.focus_handle().tab_stop(true),
@@ -598,9 +595,7 @@ impl RenderOnce for RocketPartyPopper {
                     if popper.confetti.is_empty() {
                         return false;
                     }
-                    for _ in 0..popper.clock.advance(Instant::now()) {
-                        popper.step(drawing_height);
-                    }
+                    popper.step(drawing_height);
                     window.with_content_mask(Some(ContentMask { bounds }), |window| popper.paint(bounds, window));
                     !popper.confetti.is_empty()
                 });

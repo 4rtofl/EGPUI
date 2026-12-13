@@ -1,7 +1,7 @@
 use egpui::{ActiveTheme, ShootingStars};
 use gpui::{AnyView, App, Context, FontWeight, Hsla, Window, div, prelude::*, px, rgb};
 
-use super::effect_controls::{Slider, checkbox, focusable, muted, round_corners, swatch, toggles, toolbar};
+use super::effect_controls::{Slider, checkbox, focusable_with_border, muted, round_corners, swatch, toggles, toolbar};
 use egpui::TailwindShadow;
 use egpui::TailwindText;
 
@@ -54,7 +54,7 @@ impl Render for ShootingStarsPage {
                             .flex_wrap()
                             .items_center()
                             .gap_2()
-                            .child(muted("Trail Tint:"))
+                            .child(muted("Trail Tint:").font_weight(FontWeight::MEDIUM))
                             .child(div().flex().items_center().gap_1p5().children(PALETTES.map(|color| {
                                 let id = ("tint", color as usize);
                                 let swatch = swatch(id, color, self.trail_color == color).on_click(cx.listener(
@@ -63,7 +63,7 @@ impl Render for ShootingStarsPage {
                                         cx.notify();
                                     },
                                 ));
-                                focusable(swatch, id, px(11.), window, cx)
+                                focusable_with_border(swatch, id, px(11.), 1., window, cx)
                             }))),
                     )
                     .child(
@@ -144,6 +144,7 @@ impl Render for ShootingStarsPage {
                                     .flex_col()
                                     .items_center()
                                     .justify_center()
+                                    .text_center()
                                     .child(
                                         label_chip(theme.font_mono.clone(), "CELESTIAL SHOOTING STARS")
                                             .mb_3()

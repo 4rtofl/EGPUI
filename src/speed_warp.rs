@@ -5,14 +5,11 @@
 //! # EasyUI との違い
 //!
 //! - `<canvas>` の代わりに、`gpui::canvas` の paint で、星の筋を 1 本ずつ path（四角と、両端の半円）で描く
-//! - 星は、元と同じく `requestAnimationFrame` の 1 回ごとに 1 歩進める。GPUI の 1 フレームの長さは画面によって違うので、
-//!   1/60 秒ごとに 1 歩進める
+//! - 星は、元（`requestAnimationFrame` の 1 回ごと）と同じく、描くたびに 1 歩進める（120 Hz の画面では 60 Hz の 2 倍の速さで動く。Chrome の元も同じ）
 //! - 元の `<canvas>` は devicePixelRatio を掛けずに大きさを決めるので Retina でぼやけるが、ここでは画面の細かさで描く
 //! - 画面の外に出たときに止める IntersectionObserver の働きは無い
 
-use std::time::Instant;
-
-use crate::canvas_2d::{FrameClock, Mesh, Rng, rgba};
+use crate::canvas_2d::{Mesh, Rng, rgba};
 use gpui::{
     AnyElement, App, Bounds, ContentMask, ElementId, Hsla, IntoElement, ParentElement, Pixels, RenderOnce, Styled,
     Window, canvas, div, point, prelude::*, px,
@@ -86,7 +83,6 @@ struct Field {
     made_for: Option<(f32, usize, bool)>,
     /// Whether to step once though paused: EasyUI draws one frame when it starts.
     step_once: bool,
-    clock: FrameClock,
     rng: Rng,
 }
 
@@ -102,7 +98,6 @@ impl Field {
             })
             .collect();
         self.step_once = true;
-        self.clock.reset();
     }
 
     fn step(&mut self, width: f32, height: f32, speed: f32) {
@@ -145,7 +140,6 @@ impl RenderOnce for SpeedWarp {
             stars: Vec::new(),
             made_for: None,
             step_once: false,
-            clock: FrameClock::default(),
             rng: Rng::new(),
         });
         let (speed, count, paused) = (self.speed, self.star_count, self.paused);
@@ -165,7 +159,7 @@ impl RenderOnce for SpeedWarp {
                         u32::from(std::mem::take(&mut field.step_once))
                     } else {
                         field.step_once = false;
-                        field.clock.advance(Instant::now())
+                        1
                     };
                     for _ in 0..steps {
                         field.step(width, height, speed);
