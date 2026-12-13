@@ -1,0 +1,142 @@
+//! What the navigation components share: framer-motion's `layoutId` (an element that glides from where it was drawn
+//! to where it is drawn now), and Tailwind's `transition-colors` on hover. GPUI 0.2.2 has neither: an element's
+//! bounds are only known once it is laid out, so they are measured each frame and used the next.
+
+use std::collections::HashMap;
+
+use gpui::{App, Bounds, ElementId, Entity, Hsla, IntoElement, Pixels, Styled, Window, canvas, point, px, size};
+
+use crate::motion::{self, Easing, Transition, Tween};
+
+/// A key for a value of the component `id`, named `name`.
+pub(crate) fn key(id: &ElementId, name: &str) -> ElementId {
+    ElementId::NamedChild(Box::new(id.clone()), name.to_owned().into())
+}
+
+/// A key for the `n`th value of the component `id` named `name`.
+pub(crate) fn key_n(id: &ElementId, name: &str, n: usize) -> ElementId {
+    ElementId::NamedChild(Box::new(id.clone()), format!("{name}-{n}").into())
+}
+
+/// Where elements were drawn in the last frame, by slot.
+#[derive(Default)]
+pub(crate) struct Measured {
+    bounds: HashMap<usize, Bounds<Pixels>>,
+}
+
+impl Measured {
+    /// The bounds the element of `slot` was drawn in.
+    pub(crate) fn get(&self, slot: usize) -> Option<Bounds<Pixels>> {
+        self.bounds.get(&slot).copied()
+    }
+
+    /// The bounds of `slot` relative to those of `origin`.
+    pub(crate) fn relative(&self, slot: usize, origin: usize) -> Option<Bounds<Pixels>> {
+        let (bounds, origin) = (self.get(slot)?, self.get(origin)?);
+        Some(Bounds {
+            origin: bounds.origin - origin.origin,
+            size: bounds.size,
+        })
+    }
+}
+
+/// The bounds measured for the component of `key`, kept while it is drawn.
+pub(crate) fn use_measured(window: &mut Window, cx: &mut App, key: ElementId) -> Entity<Measured> {
+    window.use_keyed_state(key, cx, |_, _| Measured::default())
+}
+
+/// An element that fills its parent (which must be `relative`) and records the parent's bounds in `measured` under
+/// `slot`. When they change, the view is drawn again.
+pub(crate) fn measure(measured: &Entity<Measured>, slot: usize) -> impl IntoElement {
+    let measured = measured.clone();
+    canvas(
+        move |bounds, _, cx| {
+            measured.update(cx, |measured, cx| {
+                if measured.bounds.insert(slot, bounds) != Some(bounds) {
+                    cx.notify();
+                }
+            });
+        },
+        |_, _, _, _| {},
+    )
+    .absolute()
+    .top_0()
+    .left_0()
+    .size_full()
+}
+
+/// framer-motion's `layoutId`: bounds that move to `target` with `transition` when it changes. The first frame they
+/// are drawn, they are `target`.
+pub(crate) fn animate_bounds(
+    window: &mut Window,
+    cx: &mut App,
+    key: &ElementId,
+    target: Bounds<Pixels>,
+    transition: impl Into<Transition>,
+) -> Bounds<Pixels> {
+    let transition = transition.into();
+    let mut value = |name: &str, target: Pixels| {
+        px(motion::animate(
+            window,
+            cx,
+            self::key(key, name),
+            f32::from(target),
+            transition,
+        ))
+    };
+    let (x, y) = (value("x", target.origin.x), value("y", target.origin.y));
+    let (width, height) = (value("w", target.size.width), value("h", target.size.height));
+    Bounds {
+        origin: point(x, y),
+        size: size(width, height),
+    }
+}
+
+/// Tailwind's `transition-colors` (and `transition`): 150ms along `cubic-bezier(0.4, 0, 0.2, 1)`.
+pub(crate) const TRANSITION_COLORS: Tween = Tween::new(0.15, Easing::CubicBezier(0.4, 0., 0.2, 1.));
+
+/// Whether an element is hovered, and its progress from 0 (not) to 1 (hovered) along a transition.
+pub(crate) struct Hover {
+    state: Entity<bool>,
+    /// From 0 to 1, moving along the transition.
+    pub(crate) progress: f32,
+}
+
+impl Hover {
+    /// The hover of the element of `key`, moving with `transition`.
+    pub(crate) fn new(window: &mut Window, cx: &mut App, key: ElementId, transition: impl Into<Transition>) -> Self {
+        let state = window.use_keyed_state(self::key(&key, "hovered"), cx, |_, _| false);
+        let hovered = *state.read(cx);
+        let progress = motion::animate(
+            window,
+            cx,
+            self::key(&key, "hover"),
+            if hovered { 1. } else { 0. },
+            transition,
+        );
+        Self { state, progress }
+    }
+
+    /// The hover of the element of `key`, moving as Tailwind's `transition-colors`.
+    pub(crate) fn colors(window: &mut Window, cx: &mut App, key: ElementId) -> Self {
+        Self::new(window, cx, key, TRANSITION_COLORS)
+    }
+
+    /// `a` when not hovered and `b` when hovered.
+    pub(crate) fn mix(&self, a: impl Into<Hsla>, b: impl Into<Hsla>) -> Hsla {
+        motion::mix(a, b, self.progress)
+    }
+
+    /// The listener for the element's `on_hover`.
+    pub(crate) fn listener(&self) -> impl Fn(&bool, &mut Window, &mut App) + 'static {
+        let state = self.state.clone();
+        move |hovered, _, cx| {
+            state.update(cx, |state, cx| {
+                if *state != *hovered {
+                    *state = *hovered;
+                    cx.notify();
+                }
+            });
+        }
+    }
+}
