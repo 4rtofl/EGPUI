@@ -32,6 +32,7 @@ mod vector;
 
 pub mod button;
 pub mod meteors;
+pub mod text_scramble_decoder;
 
 pub use assets::{Assets, init};
 pub use icon::{Icon, IconName};
@@ -39,3 +40,4 @@ pub use theme::{ActiveTheme, Appearance, Theme};
 
 pub use button::{Button, ButtonSize, ButtonVariant};
 pub use meteors::Meteors;
+pub use text_scramble_decoder::{ScrambleTrigger, TextScrambleDecoder};

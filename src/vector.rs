@@ -379,6 +379,11 @@ pub(crate) fn rounded_rect(x: f32, y: f32, w: f32, h: f32, r: f32) -> Vec<P> {
     out
 }
 
+/// The id of a part of the element `id` names.
+pub(crate) fn child_id(id: &gpui::ElementId, name: &'static str) -> gpui::ElementId {
+    gpui::ElementId::NamedChild(Box::new(id.clone()), name.into())
+}
+
 /// The top left corner of `bounds`, as a point.
 pub(crate) fn origin_of(bounds: gpui::Bounds<Pixels>) -> P {
     (f32::from(bounds.origin.x), f32::from(bounds.origin.y))

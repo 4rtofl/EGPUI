@@ -9,6 +9,7 @@ use gpui::{AnyView, App, IntoElement, ParentElement, Styled, Window, div};
 
 mod button;
 mod meteors;
+mod text_scramble_decoder;
 
 /// A page: EasyUI's name of the component, its slug (easyui.site/components/<slug>), and how to build it.
 pub struct Page {
@@ -28,6 +29,11 @@ pub const PAGES: &[Page] = &[
         name: "Meteors",
         slug: "meteors",
         build: meteors::build,
+    },
+    Page {
+        name: "Text Scramble Decoder",
+        slug: "text-scramble-decoder",
+        build: text_scramble_decoder::build,
     },
 ];
 
