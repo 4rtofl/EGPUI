@@ -14,6 +14,7 @@ mod evil_eye;
 mod glitch_text;
 mod meteors;
 mod morphing_blob;
+mod nimbu_mirchi;
 mod scrollvelocitytext;
 mod text_scramble_decoder;
 mod thinking_orb;
@@ -61,6 +62,11 @@ pub const PAGES: &[Page] = &[
         name: "Morphing Blob",
         slug: "morphing-blob",
         build: morphing_blob::build,
+    },
+    Page {
+        name: "Nimbu Mirchi",
+        slug: "nimbu-mirchi",
+        build: nimbu_mirchi::build,
     },
     Page {
         name: "Scroll Velocity Text",
