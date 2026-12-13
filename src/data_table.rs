@@ -1204,10 +1204,12 @@ impl<T: DataTableRow> DataTable<T> {
         match column.track(primary) {
             ColumnWidth::Px(width) => element.w(px(width)).flex_none(),
             ColumnWidth::Fr(share) => {
-                let mut element = element.flex_basis(px(0.)).min_w_0();
-                element.style().flex_grow = Some(share);
-                element.style().flex_shrink = Some(1.);
-                element
+                // `minmax(0, <share>fr)` shares the room padding and all; a flex item's basis of 0 keeps its padding,
+                // which would add 24px to every column before sharing. So the cell fills a track of its own.
+                let mut track = div().flex().flex_basis(px(0.)).min_w_0();
+                track.style().flex_grow = Some(share);
+                track.style().flex_shrink = Some(1.);
+                track.child(element.flex_1().min_w_0())
             }
         }
     }
