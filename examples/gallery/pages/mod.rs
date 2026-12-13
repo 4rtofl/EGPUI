@@ -7,6 +7,7 @@
 use egpui::{ActiveTheme, Theme};
 use gpui::{AnyView, App, IntoElement, ParentElement, Styled, Window, div};
 
+mod activity_heatmap;
 mod bar_chart;
 mod button;
 mod chart_demo_data;
@@ -21,6 +22,11 @@ pub struct Page {
 
 /// The pages, in the order of EasyUI's names.
 pub const PAGES: &[Page] = &[
+    Page {
+        name: "Activity Heatmap",
+        slug: "activity-heatmap",
+        build: activity_heatmap::build,
+    },
     Page {
         name: "Bar Chart",
         slug: "bar-chart",

@@ -29,6 +29,7 @@ pub mod motion;
 pub mod tailwind;
 pub mod theme;
 
+pub mod activity_heatmap;
 pub mod bar_chart;
 pub mod button;
 pub mod chart;
@@ -38,6 +39,7 @@ pub use assets::{Assets, init};
 pub use icon::{Icon, IconName};
 pub use theme::{ActiveTheme, Appearance, Theme};
 
+pub use activity_heatmap::{ActivityHeatmap, HeatDay, HeatmapMode, WeekStart};
 pub use bar_chart::{BarChart, BarChartVariant, BarDatum, BarSeries};
 pub use button::{Button, ButtonSize, ButtonVariant};
 pub use donut_chart::{DonutChart, DonutChartVariant, DonutDatum};

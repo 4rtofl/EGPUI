@@ -60,3 +60,46 @@ pub fn chart_donut() -> Vec<egpui::DonutDatum> {
         DonutDatum::new("Databases", 1610.),
     ]
 }
+
+/// `YYYY-MM-DD` of the day `days` after 1970-01-01.
+pub fn iso_day(days: i64) -> String {
+    let (year, month, day) = egpui::chart::civil_from_days(days);
+    format!("{year:04}-{month:02}-{day:02}")
+}
+
+/// `CHART_DAYS`: 371 days of contributions up to 2026-10-21.
+pub fn chart_days() -> Vec<egpui::HeatDay> {
+    let mut r = rng(7);
+    let end = egpui::chart::days_from_civil(2026, 10, 21);
+    (0..371)
+        .map(|i| {
+            let day = end - i;
+            let weekday = (day + 4).rem_euclid(7);
+            let streak = if (i as f64 / 11.).sin() > 0.1 { 1.6 } else { 0.5 };
+            let base = if weekday == 0 || weekday == 6 { 0.25 } else { 1. };
+            let v = if r() < 0.18 * (2. - base) {
+                0.
+            } else {
+                js_round(r() * 11. * base * streak)
+            };
+            egpui::HeatDay::new(iso_day(day), v)
+        })
+        .collect()
+}
+
+/// `CHART_MATRIX`: a week of events by hour.
+pub fn chart_matrix() -> Vec<Vec<f64>> {
+    let mut r = rng(21);
+    (0..7)
+        .map(|d| {
+            (0..24)
+                .map(|h| {
+                    let work = if d < 5 { 1. } else { 0.35 };
+                    let h = h as f64;
+                    let peak = (-(h - 11.).powi(2) / 22.).exp() + 0.7 * (-(h - 16.).powi(2) / 14.).exp();
+                    js_round(r() * 8. + work * peak * 38.)
+                })
+                .collect()
+        })
+        .collect()
+}
