@@ -6,8 +6,10 @@
 //! - takes every mouse event of the window, so what is under it cannot be clicked or scrolled;
 //! - asks to close when the backdrop is pressed (unless [`Dialog::close_on_outside_press`] is `false`) and when
 //!   Escape is pressed;
-//! - moves the keyboard's focus to the popup when it opens, keeps Tab and Shift-Tab among the focusable elements on
-//!   the popup, and gives the focus back to what had it when it closes.
+//! - moves the keyboard's focus to the first tab stop on the popup when it opens (to the popup itself if it has none),
+//!   keeps Tab and Shift-Tab among the tab stops on the popup, and gives the focus back to what had it when it
+//!   closes. As in a browser, the element it moves the focus to shows its `:focus-visible` outline when a key opened
+//!   or closed the dialog, and not after a click.
 //!
 //! The parent keeps whether it is open, and gives it with [`Dialog::open`]; [`Dialog::on_open_change`] tells it when
 //! the dialog asks to close. Render the dialog every frame, open or closed, at the same place, so that it can give the
@@ -48,13 +50,14 @@
 //! }
 //! ```
 //!
-//! Open it from a click (or a key), not while drawing: it moves the focus the frame after it opens.
+//! Open it from a click (or a key), not while drawing: it moves the focus to the popup once the frame it opens in is
+//! drawn, and to the popup's first tab stop the frame after, unless something on the popup has taken the focus by
+//! then (Command Menu's search field).
 //!
 //! # EasyUI との違い
 //!
 //! - `backdrop-blur-sm` (blurring the page under the backdrop) is not drawn: GPUI has no `backdrop-filter`. The backdrop
 //!   is only the dimming color.
-//! - The popup has no `focus-visible` ring: GPUI cannot tell focus by the keyboard from focus by a click.
 //! - `label` and `popupId` (`aria-label`, `id`) are not taken: GPUI has no accessibility tree.
 //! - Tab moves among GPUI's tab stops (`FocusHandle::tab_stop(true)`); an element with no focus handle is not one, as
 //!   every `button` is in a browser.
@@ -64,11 +67,13 @@
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, ElementId, Hsla, IntoElement, MouseButton, ParentElement, Pixels, Refineable, RenderOnce,
-    StyleRefinement, Styled, Window, black, div, prelude::*, px,
+    AnyElement, App, BoxShadow, ElementId, Hsla, IntoElement, MouseButton, ParentElement, Pixels, Refineable,
+    RenderOnce, StyleRefinement, Styled, Window, black, div, point, prelude::*, px,
 };
 
-use crate::overlay::{child_id, modal_focus, modal_keys, overlay};
+use crate::focus::is_focus_visible;
+use crate::overlay::{child_id, focus_first_inside, focused_from_key, modal_focus, modal_keys, overlay};
+use crate::theme::ActiveTheme;
 
 type OpenChangeHandler = Rc<dyn Fn(&bool, &mut Window, &mut App) + 'static>;
 
@@ -161,7 +166,18 @@ impl ParentElement for Dialog {
 
 impl RenderOnce for Dialog {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let was_open = window.use_keyed_state(child_id(&self.id, "was-open"), cx, |_, _| false);
+        let opening = self.open && !*was_open.read(cx);
+        if self.open != *was_open.read(cx) {
+            was_open.update(cx, |was_open, _| *was_open = self.open);
+        }
+        let from_key = opening && focused_from_key(window, cx);
         let focus = modal_focus(window, cx, child_id(&self.id, "focus"), self.open);
+        if opening {
+            // Base UI's `initialFocus`: the popup's first tab stop, once the popup has been drawn.
+            let focus = focus.clone();
+            window.on_next_frame(move |window, cx| focus_first_inside(&focus, from_key, window, cx));
+        }
         if !self.open {
             return div().absolute().into_any_element();
         }
@@ -188,6 +204,18 @@ impl RenderOnce for Dialog {
                 move |window, cx| close(window, cx)
             }));
         popup.style().refine(&self.style);
+        // `focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--indicator-active)]`: Tailwind's
+        // ring is a box shadow, drawn with the popup's own.
+        if is_focus_visible(&focus, window, cx) {
+            let ring = BoxShadow {
+                color: cx.theme().indicator_active,
+                offset: point(px(0.), px(0.)),
+                blur_radius: px(0.),
+                spread_radius: px(2.),
+            };
+            let style = popup.style();
+            style.box_shadow.get_or_insert_default().push(ring);
+        }
 
         let positioner = div().absolute().inset_0().flex().justify_center();
         let positioner = match self.placement {

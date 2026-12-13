@@ -28,9 +28,10 @@ use gpui::{
     rgb, rgba,
 };
 
+use crate::focus::is_focus_visible;
 use crate::icon::{Icon, IconName};
-use crate::motion::{self, Easing, Spring, Transition};
-use crate::overlay::{child_id, icon_svg, overlay, tween};
+use crate::motion::{self, Easing, Spring, Transition, Tween};
+use crate::overlay::{Ring, child_id, focus_rings, overlay, tab_stop};
 use crate::tailwind::TailwindText;
 use crate::tailwind::WHITE;
 use crate::theme::{ActiveTheme, shadow};
@@ -321,6 +322,8 @@ impl RenderOnce for IntroLoader {
                     });
                 }
             };
+            let focus = tab_stop(window, cx, child_id(&id, "replay-focus"));
+            let focus_visible = is_focus_visible(&focus, window, cx);
             return div()
                 .flex()
                 .items_center()
@@ -331,6 +334,7 @@ impl RenderOnce for IntroLoader {
                 .child(
                     div()
                         .id(child_id(&id, "replay-button"))
+                        .track_focus(&focus)
                         .flex()
                         .items_center()
                         .gap_2()
@@ -348,7 +352,14 @@ impl RenderOnce for IntroLoader {
                         .cursor_pointer()
                         .on_click(replay)
                         .child(Icon::new(IconName::RotateCw).size(px(14.)).color(hex(WHITE)))
-                        .child("Replay Intro"),
+                        .child("Replay Intro")
+                        // `focus-ring`
+                        .children(focus_rings(
+                            focus_visible,
+                            theme.rounded_xl(),
+                            1.,
+                            &[Ring::focus_ring(&theme)],
+                        )),
                 )
                 .into_any_element();
         }
@@ -400,13 +411,16 @@ impl RenderOnce for IntroLoader {
                 keyed(&id, "skip", cycle),
                 0.,
                 1.,
-                Transition::from(tween(0.3)).delay(0.1),
+                Transition::from(Tween::ease_in_out(0.3)).delay(0.1),
             );
             let state = state.clone();
             let group = "intro-loader-skip";
             let inset = if wide { px(24.) } else { px(16.) };
+            let focus = tab_stop(window, cx, child_id(&id, "skip-focus"));
+            let focus_visible = is_focus_visible(&focus, window, cx);
             div()
                 .id(child_id(&id, "skip"))
+                .track_focus(&focus)
                 .group(group)
                 .absolute()
                 .top(inset - px(6. * (1. - shown)))
@@ -450,13 +464,15 @@ impl RenderOnce for IntroLoader {
                         )
                     } else {
                         button.child(
-                            icon_svg(IconName::X)
-                                .size_3()
-                                .text_color(theme.text_secondary)
-                                .group_hover(group, |style| style.text_color(hex(WHITE))),
+                            Icon::new(IconName::X)
+                                .size(px(12.))
+                                .color(theme.text_secondary)
+                                .group_hover_color(group, hex(WHITE)),
                         )
                     }
                 })
+                // `focus-ring`
+                .children(focus_rings(focus_visible, px(9999.), 1., &[Ring::focus_ring(&theme)]))
         });
 
         let progress = self.show_progress.then(|| {
@@ -470,7 +486,7 @@ impl RenderOnce for IntroLoader {
                 cx,
                 keyed(&id, "progress", cycle),
                 fraction,
-                motion::Tween::new(GREETING_SECONDS, Easing::EASE_OUT),
+                Tween::new(GREETING_SECONDS, Easing::EASE_OUT),
             );
             let bar = div()
                 .absolute()

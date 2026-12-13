@@ -17,9 +17,10 @@ use gpui::{
 };
 
 use crate::dialog::Dialog;
-use crate::icon::IconName;
+use crate::focus::is_focus_visible;
+use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Tween};
-use crate::overlay::{child_id, icon_svg};
+use crate::overlay::{Ring, child_id, focus_rings, tab_stop};
 use crate::tailwind::TailwindText;
 use crate::theme::ActiveTheme;
 
@@ -197,8 +198,11 @@ impl RenderOnce for SettleModal {
         let close_group = "settle-modal-close";
         let close_button = (!self.hide_close_button).then(|| {
             let close = close.clone();
+            let focus = tab_stop(window, cx, child_id(id, "close-focus"));
+            let focus_visible = is_focus_visible(&focus, window, cx);
             div()
                 .id(child_id(id, "close"))
+                .track_focus(&focus)
                 .group(close_group)
                 .absolute()
                 .top(px(14.))
@@ -209,11 +213,18 @@ impl RenderOnce for SettleModal {
                 .hover(|style| style.bg(theme.surface_raised))
                 .on_click(move |_, window, cx| close(window, cx))
                 .child(
-                    icon_svg(IconName::X)
+                    Icon::new(IconName::X)
                         .size(px(14.))
-                        .text_color(theme.text_subtle)
-                        .group_hover(close_group, |style| style.text_color(theme.text_primary)),
+                        .color(theme.text_subtle)
+                        .group_hover_color(close_group, theme.text_primary),
                 )
+                // `focus-ring`
+                .children(focus_rings(
+                    focus_visible,
+                    theme.rounded_md(),
+                    0.,
+                    &[Ring::focus_ring(&theme)],
+                ))
         });
 
         let content = div()

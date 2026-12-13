@@ -1,17 +1,17 @@
-//! What the overlays share: drawing over the whole window, moving focus into a modal surface and back, icons that
-//! change color on hover, and framer-motion's transitions for when a component names none.
+//! What the overlays share: drawing over the whole window, moving focus into a modal surface and back, the tab stops
+//! and the focus outlines of their buttons, and framer-motion's transitions for when a component names none.
 
 use std::time::{Duration, Instant};
 
 use gpui::{
-    App, Corner, Deferred, DispatchPhase, Div, ElementId, FocusHandle, IntoElement, KeyDownEvent, MouseMoveEvent,
-    MouseUpEvent, ParentElement, Pixels, Point, Styled, Svg, Window, anchored, canvas, deferred, div, point,
-    prelude::*, px, svg,
+    App, Corner, Deferred, DispatchPhase, Div, ElementId, FocusHandle, Hsla, IntoElement, KeyDownEvent, Keystroke,
+    Modifiers, MouseMoveEvent, MouseUpEvent, ParentElement, Pixels, Point, Styled, Window, anchored, canvas, deferred,
+    div, point, prelude::*, px,
 };
 
-use crate::assets::PREFIX;
-use crate::icon::IconName;
-use crate::motion::{Easing, Spring, Tween};
+use crate::focus;
+use crate::motion::{Easing, Spring, Tween, keyframes};
+use crate::theme::Theme;
 
 /// `id` with `name` after it: the key of one of the values a component keeps.
 pub(crate) fn child_id(id: &ElementId, name: &'static str) -> ElementId {
@@ -59,6 +59,7 @@ pub(crate) fn modal_focus(window: &mut Window, cx: &mut App, key: impl Into<Elem
     };
     if open != was_open {
         let focused = window.focused(cx);
+        let from_key = focused_from_key(window, cx);
         let return_to = state.update(cx, |state, _| {
             state.open = open;
             if open {
@@ -69,27 +70,77 @@ pub(crate) fn modal_focus(window: &mut Window, cx: &mut App, key: impl Into<Elem
             }
         });
         // Focusing while the frame is drawn would not reach this frame's key dispatch.
-        if open {
-            let handle = handle.clone();
-            window.defer(cx, move |window, _| handle.focus(window));
-        } else if let Some(return_to) = return_to {
-            window.defer(cx, move |window, _| return_to.focus(window));
+        let to = if open { Some(handle.clone()) } else { return_to };
+        if let Some(to) = to {
+            window.defer(cx, move |window, cx| move_focus(&to, from_key, window, cx));
         }
     }
     handle
+}
+
+/// Whether the element with the focus shows its `:focus-visible` outline. A browser shows it on the element a script
+/// moves the focus to as well, as after a key opened a dialog.
+pub(crate) fn focused_from_key(window: &Window, cx: &App) -> bool {
+    window
+        .focused(cx)
+        .is_some_and(|focused| focus::is_focus_visible(&focused, window, cx))
+}
+
+/// Moves the focus to `handle`, showing its `:focus-visible` outline if `from_key`.
+pub(crate) fn move_focus(handle: &FocusHandle, from_key: bool, window: &mut Window, cx: &mut App) {
+    if from_key {
+        focus::focus_from_key(handle, window, cx);
+    } else {
+        // `focus` remembers the element a key moved the focus to last, which may be `handle` from an earlier time:
+        // make it remember a handle no element has, so that `handle` shows no outline.
+        let none = cx.focus_handle();
+        focus::focus_from_key(&none, window, cx);
+        handle.focus(window);
+    }
+}
+
+/// Moves the focus from `scope` to its first tab stop (Base UI's `initialFocus`), if `scope` still has it and holds
+/// one: GPUI's tab order is the whole window's, so this steps through it from `scope`.
+pub(crate) fn focus_first_inside(scope: &FocusHandle, from_key: bool, window: &mut Window, cx: &mut App) {
+    if !scope.is_focused(window) {
+        return;
+    }
+    let mut seen = None;
+    for _ in 0..256 {
+        window.focus_next();
+        let Some(focused) = window.focused(cx) else { break };
+        if scope.contains_focused(window, cx) && focused != *scope {
+            move_focus(&focused, from_key, window, cx);
+            return;
+        }
+        // Round the whole order with no stop inside `scope`.
+        if seen.as_ref() == Some(&focused) {
+            break;
+        }
+        seen.get_or_insert(focused);
+    }
+    scope.focus(window);
 }
 
 /// Moves focus to the next (or, `backwards`, the previous) tab stop inside `scope`, coming round to the first after the
 /// last: focus does not leave a modal surface by Tab.
 pub(crate) fn trap_tab(scope: &FocusHandle, backwards: bool, window: &mut Window, cx: &mut App) {
     let start = window.focused(cx);
+    // `focus::tab` steps as the window's Tab does, and lets the stop it reaches show its `:focus-visible` outline.
+    let tab = KeyDownEvent {
+        keystroke: Keystroke {
+            modifiers: Modifiers {
+                shift: backwards,
+                ..Modifiers::default()
+            },
+            key: "tab".into(),
+            key_char: None,
+        },
+        is_held: false,
+    };
     // GPUI's tab order is the whole window's: step through it until a stop inside `scope` comes.
     for _ in 0..256 {
-        if backwards {
-            window.focus_prev();
-        } else {
-            window.focus_next();
-        }
+        focus::tab(&tab, window, cx);
         if scope.contains_focused(window, cx) && !scope.is_focused(window) {
             return;
         }
@@ -107,6 +158,10 @@ pub(crate) fn modal_keys(
 ) -> impl Fn(&KeyDownEvent, &mut Window, &mut App) + 'static {
     move |event, window, cx| match event.keystroke.key.as_str() {
         "escape" => {
+            // Escape is a key: the focus goes back with its `:focus-visible` outline, as in a browser.
+            if let Some(focused) = window.focused(cx) {
+                focus::focus_from_key(&focused, window, cx);
+            }
             on_escape(window, cx);
             cx.stop_propagation();
         }
@@ -118,17 +173,114 @@ pub(crate) fn modal_keys(
     }
 }
 
-/// One of Lucide's icons as a bare `svg`, for colors that [`crate::Icon`] cannot take (`group_hover`). Give it a size
-/// and a `text_color`.
-pub(crate) fn icon_svg(name: IconName) -> Svg {
-    svg()
-        .path(format!("{PREFIX}icons/{}.svg", name.file_name()))
-        .flex_none()
+/// Tab and Shift+Tab between a trigger and the tab stops on the popover it opened, `stops` in the order of EasyUI's
+/// DOM, for the key handler of an element holding both. GPUI puts what `deferred` draws at the end of the window's tab
+/// order; a browser has the popover's buttons right after the trigger, as they follow it in the DOM. Tells whether it
+/// moved the focus.
+pub(crate) fn popover_tab(
+    event: &KeyDownEvent,
+    trigger: &FocusHandle,
+    stops: &[FocusHandle],
+    window: &mut Window,
+    cx: &mut App,
+) -> bool {
+    let keystroke = &event.keystroke;
+    let modifiers = keystroke.modifiers;
+    if keystroke.key != "tab" || modifiers.control || modifiers.alt || modifiers.platform || modifiers.function {
+        return false;
+    }
+    let (Some(first), Some(last)) = (stops.first(), stops.last()) else {
+        return false;
+    };
+    let backwards = modifiers.shift;
+    if !backwards && trigger.is_focused(window) {
+        focus::focus_from_key(first, window, cx);
+    } else if backwards && first.is_focused(window) {
+        focus::focus_from_key(trigger, window, cx);
+    } else if !backwards && last.is_focused(window) {
+        // On to what follows the trigger, past the popover's stops at the end of the order.
+        trigger.focus(window);
+        for _ in 0..=stops.len() {
+            focus::tab(event, window, cx);
+            if !stops.iter().any(|stop| stop.is_focused(window)) {
+                break;
+            }
+        }
+    } else {
+        return false;
+    }
+    cx.stop_propagation();
+    true
 }
 
-/// A transition that gives only `duration`: framer-motion eases it in and out.
+/// The focus handle of an element that a browser lets Tab stop at (a `button`, an `a` with `href`, an element with
+/// `tabIndex={0}`), kept under `key`. Give it to the element with `track_focus` only while the element can take the
+/// focus: a disabled button is not a tab stop.
+pub(crate) fn tab_stop(window: &mut Window, cx: &mut App, key: impl Into<ElementId>) -> FocusHandle {
+    window
+        .use_keyed_state(key, cx, |_, cx| cx.focus_handle().tab_stop(true))
+        .read(cx)
+        .clone()
+}
+
+/// A line drawn around a focused element.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Ring {
+    width: f32,
+    offset: f32,
+    color: Hsla,
+}
+
+impl Ring {
+    /// `index.css`'s outline of a `button`, an `a` or a `[tabindex]` at `:focus-visible`: 2px of `indicator_active`,
+    /// 2px out. An element's `outline-none` leaves it; `focus-visible:outline-none` takes it away.
+    pub(crate) fn page(theme: &Theme) -> Self {
+        Self {
+            width: 2.,
+            offset: 2.,
+            color: theme.indicator_active,
+        }
+    }
+
+    /// `.focus-ring:focus-visible`: 1px of `accent_ring`, 1px out, in place of the page's outline.
+    pub(crate) fn focus_ring(theme: &Theme) -> Self {
+        Self {
+            width: 1.,
+            offset: 1.,
+            color: theme.accent_ring,
+        }
+    }
+
+    /// Tailwind's `ring-{width}` in `color`: a line `width` wide just outside the border.
+    pub(crate) fn tailwind(width: f32, color: impl Into<Hsla>) -> Self {
+        Self {
+            width,
+            offset: 0.,
+            color: color.into(),
+        }
+    }
+}
+
+/// `rings` around a box with corners of `radius` and a border `border` wide, while `visible`: put them last in the
+/// box. GPUI places a box's absolute children inside its border, so the rings are moved out by it.
+pub(crate) fn focus_rings(visible: bool, radius: Pixels, border: f32, rings: &[Ring]) -> Vec<Div> {
+    if !visible {
+        return Vec::new();
+    }
+    rings
+        .iter()
+        .map(|ring| focus::outline(radius - px(border), ring.width, ring.offset + border, ring.color))
+        .collect()
+}
+
+/// A transition that gives only `duration`: framer-motion eases it in and out. The same as [`Tween::ease_in_out`].
 pub(crate) const fn tween(duration: f32) -> Tween {
-    Tween::new(duration, Easing::EASE_IN_OUT)
+    Tween::ease_in_out(duration)
+}
+
+/// Tailwind's `animate-pulse` at `t` (0 to 1) of its 2 seconds: the opacity, down to 0.5 halfway.
+pub(crate) fn pulse(t: f32) -> f32 {
+    keyframes(&[1., 0.5, 1.], t, Easing::CubicBezier(0.4, 0., 0.6, 1.))
 }
 
 /// Where along the window's top or bottom edge an overlay sits.

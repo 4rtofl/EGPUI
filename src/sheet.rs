@@ -11,7 +11,7 @@
 //! - A sheet from the left or the right cannot be dragged: EasyUI drags those by touch only, and GPUI has no touch
 //!   input. A sheet from the top or the bottom is dragged by its grab handle with the mouse, as in EasyUI.
 //! - The backdrop is not blurred (`backdrop-blur-[2px]`): GPUI has no `backdrop-filter`.
-//! - The close button does not shrink while pressed (`active:scale-95`), and it has no `focus-visible` ring.
+//! - The close button does not shrink while pressed (`active:scale-95`).
 //! - `role="dialog"`, `aria-labelledby` and `aria-describedby` are not set: GPUI has no accessibility tree.
 //! - Tab moves among GPUI's tab stops (`FocusHandle::tab_stop(true)`) on the panel, as in [`crate::dialog`].
 
@@ -25,12 +25,13 @@ use gpui::{
     Window, black, canvas, div, point, prelude::*, px, rgb,
 };
 
-use crate::icon::IconName;
-use crate::motion::{self, Spring};
-use crate::overlay::{child_id, icon_svg, modal_focus, modal_keys, overlay, tween};
+use crate::focus::is_focus_visible;
+use crate::icon::{Icon, IconName};
+use crate::motion::{self, Spring, Tween};
+use crate::overlay::{Ring, child_id, focus_rings, modal_focus, modal_keys, overlay, tab_stop};
 use crate::tailwind::TailwindText;
 use crate::tailwind::{
-    NEUTRAL_100, NEUTRAL_200, NEUTRAL_400, NEUTRAL_500, NEUTRAL_800, NEUTRAL_900, NEUTRAL_950, WHITE,
+    NEUTRAL_100, NEUTRAL_200, NEUTRAL_400, NEUTRAL_500, NEUTRAL_600, NEUTRAL_800, NEUTRAL_900, NEUTRAL_950, WHITE,
 };
 use crate::theme::ActiveTheme;
 
@@ -205,7 +206,13 @@ impl RenderOnce for Sheet {
         let side = self.side;
         let focus = modal_focus(window, cx, child_id(&id, "focus"), self.open);
         let panel_progress = motion::presence(window, cx, child_id(&id, "panel"), self.open, SPRING);
-        let backdrop_opacity = motion::presence(window, cx, child_id(&id, "backdrop"), self.open, tween(0.2));
+        let backdrop_opacity = motion::presence(
+            window,
+            cx,
+            child_id(&id, "backdrop"),
+            self.open,
+            Tween::ease_in_out(0.2),
+        );
         let drag = window.use_keyed_state(child_id(&id, "drag"), cx, |_, _| Drag::default());
         let viewport = window.viewport_size();
         let height = window.use_keyed_state(child_id(&id, "height"), cx, move |_, _| viewport.height * 0.85);
@@ -323,8 +330,22 @@ impl RenderOnce for Sheet {
         let close_button = self.show_close.then(|| {
             let close = close.clone();
             let group = "sheet-close";
+            let focus = tab_stop(window, cx, child_id(&id, "close-focus"));
+            // `outline-none` leaves the page's outline; `focus-visible:ring-2` draws a ring inside it.
+            let rings = [
+                Ring::page(&theme),
+                Ring::tailwind(
+                    2.,
+                    if dark {
+                        hex(NEUTRAL_600).opacity(0.6)
+                    } else {
+                        hex(NEUTRAL_400).opacity(0.5)
+                    },
+                ),
+            ];
             div()
                 .id(child_id(&id, "close"))
+                .track_focus(&focus)
                 .group(group)
                 .absolute()
                 .right_3()
@@ -338,13 +359,17 @@ impl RenderOnce for Sheet {
                 .hover(|style| style.bg(hex(if dark { NEUTRAL_800 } else { NEUTRAL_100 })))
                 .on_click(move |_, window, cx| close(window, cx))
                 .child(
-                    icon_svg(IconName::X)
-                        .size_4()
-                        .text_color(hex(NEUTRAL_400))
-                        .group_hover(group, |style| {
-                            style.text_color(hex(if dark { WHITE } else { NEUTRAL_900 }))
-                        }),
+                    Icon::new(IconName::X)
+                        .size(px(16.))
+                        .color(hex(NEUTRAL_400))
+                        .group_hover_color(group, hex(if dark { WHITE } else { NEUTRAL_900 })),
                 )
+                .children(focus_rings(
+                    is_focus_visible(&focus, window, cx),
+                    theme.rounded_lg(),
+                    0.,
+                    &rings,
+                ))
         });
 
         // The panel's height, for how far a sheet from the top or the bottom moves.
@@ -446,13 +471,46 @@ impl RenderOnce for Sheet {
                 move |_, window, cx| close(window, cx)
             });
 
+        // The panel's `outline-none` leaves the page's `:focus-visible` outline, which a key opening the sheet shows.
+        // It is drawn beside the panel, whose `overflow-hidden` would clip it.
+        let panel_outline = is_focus_visible(&focus, window, cx).then(|| {
+            let (left, top, panel_width, panel_height) = match side {
+                SheetSide::Right => (viewport.width - width + offset, px(0.), width, viewport.height),
+                SheetSide::Left => (-offset, px(0.), width, viewport.height),
+                SheetSide::Top => ((viewport.width - width) / 2., -offset, width, *height.read(cx)),
+                SheetSide::Bottom => (
+                    (viewport.width - width) / 2.,
+                    viewport.height - *height.read(cx) + offset,
+                    width,
+                    *height.read(cx),
+                ),
+            };
+            let out = px(4.);
+            let radius = theme.rounded_2xl() + out;
+            div()
+                .absolute()
+                .left(left - out)
+                .top(top - out)
+                .w(panel_width + out * 2.)
+                .h(panel_height + out * 2.)
+                .border_2()
+                .border_color(theme.indicator_active)
+                .map(|outline| match side {
+                    SheetSide::Top => outline.rounded_b(radius),
+                    SheetSide::Bottom => outline.rounded_t(radius),
+                    SheetSide::Left | SheetSide::Right => outline,
+                })
+        });
+
         let layer = div()
             .id(id)
             .absolute()
             .inset_0()
             .occlude()
             .child(backdrop)
-            .when(panel_progress.is_some(), |layer| layer.child(panel))
+            .when(panel_progress.is_some(), |layer| {
+                layer.child(panel).children(panel_outline)
+            })
             .children(drag_listener);
 
         div().absolute().child(overlay(window, layer)).into_any_element()

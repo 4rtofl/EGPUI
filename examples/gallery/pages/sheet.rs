@@ -1,15 +1,68 @@
+use egpui::ActiveTheme;
+use egpui::TextInput;
+use egpui::focus::is_focus_visible;
 use egpui::sheet::{Sheet, SheetBody, SheetDescription, SheetFooter, SheetHeader, SheetSide, SheetTitle};
 use egpui::tailwind::{NEUTRAL_200, NEUTRAL_400, NEUTRAL_500, NEUTRAL_600, NEUTRAL_800, NEUTRAL_900, WHITE};
-use egpui::{ActiveTheme, Theme};
-use gpui::{AnyView, App, Context, FontWeight, Hsla, SharedString, Window, div, prelude::*, rgb};
+use gpui::{
+    AnyView, App, BoxShadow, Context, Div, ElementId, Entity, Focusable, FontWeight, Hsla, Pixels, SharedString,
+    Stateful, Window, div, point, prelude::*, px, rgb,
+};
 
 use super::{page, row, section};
 use egpui::TailwindText;
 
-pub fn build(_: &mut Window, cx: &mut App) -> AnyView {
-    cx.new(|_| SheetPage {
-        open: false,
-        side: SheetSide::Right,
+/// A `<button>` of the demo: a tab stop, with `index.css`'s `:focus-visible` outline (2px of `indicator_active`, 2px
+/// out). `border` is the button's own border, inside which GPUI places the outline.
+fn demo_button(
+    id: impl Into<ElementId>,
+    radius: Pixels,
+    border: f32,
+    window: &mut Window,
+    cx: &mut App,
+) -> Stateful<Div> {
+    let id = id.into();
+    let focus = window
+        .use_keyed_state(
+            ElementId::NamedChild(Box::new(id.clone()), "focus".into()),
+            cx,
+            |_, cx| cx.focus_handle().tab_stop(true),
+        )
+        .read(cx)
+        .clone();
+    let visible = is_focus_visible(&focus, window, cx);
+    let out = px(4. + border);
+    let color = cx.theme().indicator_active;
+    div().id(id).track_focus(&focus).children(visible.then(|| {
+        div()
+            .absolute()
+            .top(-out)
+            .left(-out)
+            .right(-out)
+            .bottom(-out)
+            .rounded(radius + px(4.))
+            .border_2()
+            .border_color(color)
+    }))
+}
+
+pub fn build(window: &mut Window, cx: &mut App) -> AnyView {
+    cx.new(|cx| {
+        // Tab inside the sheet goes to the sheet, which keeps the focus in it.
+        let mut input = |value: &str, multiline: bool| {
+            cx.new(|cx| {
+                TextInput::new(window, cx)
+                    .default_value(value)
+                    .multiline(multiline)
+                    .tab_navigation(false)
+            })
+        };
+        SheetPage {
+            open: false,
+            side: SheetSide::Right,
+            name: input("Suraj Maurya", false),
+            email: input("suraj@easyui.site", false),
+            bio: input("Building tactile, micro-animated React components.", true),
+        }
     })
     .into()
 }
@@ -17,15 +70,27 @@ pub fn build(_: &mut Window, cx: &mut App) -> AnyView {
 struct SheetPage {
     open: bool,
     side: SheetSide,
+    name: Entity<TextInput>,
+    email: Entity<TextInput>,
+    bio: Entity<TextInput>,
 }
 
 fn hex(color: u32) -> Hsla {
     rgb(color).into()
 }
 
-/// A field of the demo's form: a label over a box with its text (GPUI has no text field to put here yet).
-fn field(label: &'static str, value: &'static str, lines: usize, theme: &Theme) -> impl IntoElement {
+/// A field of the demo's form: a label over an `<input>` (or a `<textarea>` of `lines` rows). While it has the focus
+/// it shows `focus-visible:ring-2` (`ring-neutral-400/40`, `dark:ring-neutral-600/50`) and `index.css`'s outline.
+fn field(label: &'static str, input: &Entity<TextInput>, lines: usize, window: &Window, cx: &App) -> impl IntoElement {
+    let theme = cx.theme();
     let dark = theme.is_dark();
+    let focus = input.read(cx).focus_handle(cx);
+    let focused = focus.is_focused(window);
+    let ring = if dark {
+        hex(NEUTRAL_600).opacity(0.5)
+    } else {
+        hex(NEUTRAL_400).opacity(0.4)
+    };
     div()
         .flex()
         .flex_col()
@@ -39,15 +104,37 @@ fn field(label: &'static str, value: &'static str, lines: usize, theme: &Theme) 
         )
         .child(
             div()
+                .relative()
                 .w_full()
                 .when(lines == 1, |field| field.h_9().flex().items_center())
-                .when(lines > 1, |field| field.py_2().h(gpui::px(20. * lines as f32 + 18.)))
+                .when(lines > 1, |field| field.py_2().h(px(20. * lines as f32 + 18.)))
                 .rounded(theme.rounded_lg())
                 .border_1()
                 .border_color(hex(if dark { NEUTRAL_800 } else { NEUTRAL_200 }))
                 .px_3()
                 .tw_text_sm()
-                .child(value),
+                .cursor_text()
+                .on_mouse_down(gpui::MouseButton::Left, move |_, window, _| window.focus(&focus))
+                .when(focused, |field| {
+                    field.shadow(vec![BoxShadow {
+                        color: ring,
+                        offset: point(px(0.), px(0.)),
+                        blur_radius: px(0.),
+                        spread_radius: px(2.),
+                    }])
+                })
+                .children(focused.then(|| {
+                    div()
+                        .absolute()
+                        .top(px(-5.))
+                        .left(px(-5.))
+                        .right(px(-5.))
+                        .bottom(px(-5.))
+                        .rounded(theme.rounded_lg() + px(4.))
+                        .border_2()
+                        .border_color(theme.indicator_active)
+                }))
+                .child(input.clone()),
         )
 }
 
@@ -65,33 +152,33 @@ impl SheetPage {
 }
 
 impl Render for SheetPage {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme().clone();
         let dark = theme.is_dark();
-        let trigger = |id: &'static str, label: &'static str, side: SheetSide, cx: &mut Context<Self>| {
-            div()
-                .id(id)
-                .h_9()
-                .flex()
-                .items_center()
-                .rounded(theme.rounded_lg())
-                .bg(theme.text_primary)
-                .px_4()
-                .tw_text_xs()
-                .font_weight(FontWeight::MEDIUM)
-                .text_color(theme.bg)
-                .cursor_pointer()
-                .on_click(cx.listener(move |this, _, _, cx| this.open(side, cx)))
-                .child(label)
-        };
+        let trigger =
+            |id: &'static str, label: &'static str, side: SheetSide, window: &mut Window, cx: &mut Context<Self>| {
+                demo_button(id, theme.rounded_lg(), 0., window, cx)
+                    .h_9()
+                    .flex()
+                    .items_center()
+                    .rounded(theme.rounded_lg())
+                    .bg(theme.text_primary)
+                    .px_4()
+                    .tw_text_xs()
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(theme.bg)
+                    .cursor_pointer()
+                    .on_click(cx.listener(move |this, _, _, cx| this.open(side, cx)))
+                    .child(label)
+            };
         let sides = [
             ("side-left", "Left", SheetSide::Left),
             ("side-top", "Top", SheetSide::Top),
             ("side-bottom", "Bottom", SheetSide::Bottom),
         ];
 
-        let demo = trigger("open-sheet", "Open sheet", SheetSide::Right, cx);
-        let others = sides.map(|(id, label, side)| trigger(id, label, side, cx));
+        let demo = trigger("open-sheet", "Open sheet", SheetSide::Right, window, cx);
+        let others = sides.map(|(id, label, side)| trigger(id, label, side, window, cx));
         page()
             .child(section("Demo", cx, demo))
             .child(section(
@@ -119,21 +206,15 @@ impl Render for SheetPage {
                                 .flex()
                                 .flex_col()
                                 .gap_4()
-                                .child(field("Name", "Suraj Maurya", 1, &theme))
-                                .child(field("Email", "suraj@easyui.site", 1, &theme))
-                                .child(field(
-                                    "Bio",
-                                    "Building tactile, micro-animated React components.",
-                                    3,
-                                    &theme,
-                                )),
+                                .child(field("Name", &self.name, 1, window, cx))
+                                .child(field("Email", &self.email, 1, window, cx))
+                                .child(field("Bio", &self.bio, 3, window, cx)),
                         ),
                     )
                     .child(
                         SheetFooter::new()
                             .child(
-                                div()
-                                    .id("cancel")
+                                demo_button("cancel", theme.rounded_lg(), 0., window, cx)
                                     .h_9()
                                     .flex()
                                     .items_center()
@@ -147,8 +228,7 @@ impl Render for SheetPage {
                                     .child("Cancel"),
                             )
                             .child(
-                                div()
-                                    .id("save")
+                                demo_button("save", theme.rounded_lg(), 0., window, cx)
                                     .h_9()
                                     .flex()
                                     .items_center()

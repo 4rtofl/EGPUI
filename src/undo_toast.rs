@@ -6,7 +6,7 @@
 //! - The toast's `scale` (0.96 when it enters, 0.94 when it leaves) is not drawn: GPUI cannot scale a `div` and its
 //!   text. It still fades and moves 16px in and 10px out on `springSnappy`.
 //! - When the text changes after Undo, the toast takes its new size at once: GPUI has no `layout` animation.
-//! - `role="status"` and `aria-live` are not set: GPUI has no accessibility tree. The buttons have no `focus-ring`.
+//! - `role="status"` and `aria-live` are not set: GPUI has no accessibility tree.
 
 use std::rc::Rc;
 use std::time::{Duration, Instant};
@@ -16,9 +16,10 @@ use gpui::{
     SharedString, StyleRefinement, Styled, Window, div, point, prelude::*, px, relative, rgb, rgba,
 };
 
+use crate::focus::is_focus_visible;
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Spring};
-use crate::overlay::{Countdown, EdgeAlign, child_id, edge_layer, icon_svg};
+use crate::overlay::{Countdown, EdgeAlign, Ring, child_id, edge_layer, focus_rings, tab_stop};
 use crate::tailwind::TailwindText;
 use crate::tailwind::{AMBER_400, EMERALD_400, ROSE_400, SKY_400};
 use crate::theme::{ActiveTheme, Theme};
@@ -322,8 +323,11 @@ impl RenderOnce for UndoToast {
         let undo = (!restored).then(|| {
             let state = state.clone();
             let on_undo = self.on_undo.clone();
+            let focus = tab_stop(window, cx, child_id(&id, "undo-focus"));
+            let focus_visible = is_focus_visible(&focus, window, cx);
             div()
                 .id(child_id(&id, "undo"))
+                .track_focus(&focus)
                 .flex()
                 .items_center()
                 .gap_1()
@@ -353,11 +357,20 @@ impl RenderOnce for UndoToast {
                 })
                 .child(Icon::new(IconName::Undo2).size(px(12.)).color(theme.text_secondary))
                 .child(self.undo_label)
+                // `focus-ring`
+                .children(focus_rings(
+                    focus_visible,
+                    theme.rounded_md(),
+                    1.,
+                    &[Ring::focus_ring(&theme)],
+                ))
         });
 
         let close_group = "undo-toast-close";
+        let close_focus = tab_stop(window, cx, child_id(&id, "close-focus"));
         let close = div()
             .id(child_id(&id, "close"))
+            .track_focus(&close_focus)
             .group(close_group)
             .p_1()
             .rounded(theme.rounded_md())
@@ -368,11 +381,18 @@ impl RenderOnce for UndoToast {
                 move |_, window, cx| dismiss(window, cx)
             })
             .child(
-                icon_svg(IconName::X)
+                Icon::new(IconName::X)
                     .size(px(14.))
-                    .text_color(theme.text_subtle)
-                    .group_hover(close_group, |style| style.text_color(theme.text_primary)),
-            );
+                    .color(theme.text_subtle)
+                    .group_hover_color(close_group, theme.text_primary),
+            )
+            // `focus-ring`
+            .children(focus_rings(
+                is_focus_visible(&close_focus, window, cx),
+                theme.rounded_md(),
+                0.,
+                &[Ring::focus_ring(&theme)],
+            ));
 
         let text = div()
             .flex_1()

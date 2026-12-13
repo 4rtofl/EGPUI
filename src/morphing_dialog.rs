@@ -17,10 +17,11 @@ use gpui::{
 };
 
 use crate::dialog::Dialog;
-use crate::icon::IconName;
+use crate::focus::is_focus_visible;
+use crate::icon::{Icon, IconName};
 use crate::motion::{self, Transition};
 use crate::motion::{Spring, Tween};
-use crate::overlay::{child_id, icon_svg};
+use crate::overlay::{Ring, child_id, focus_rings, tab_stop};
 use crate::tailwind::TailwindText;
 use crate::theme::ActiveTheme;
 
@@ -164,6 +165,8 @@ impl RenderOnce for MorphingDialog {
             let (body_opacity, body_y) = enter("body", 8., 0.15);
 
             let close_group: SharedString = "morphing-dialog-close".into();
+            let close_focus = tab_stop(window, cx, child_id(&id, "close-focus"));
+            let close_focus_visible = is_focus_visible(&close_focus, window, cx);
             let header = div()
                 .flex()
                 .items_start()
@@ -201,6 +204,7 @@ impl RenderOnce for MorphingDialog {
                 .child(
                     div()
                         .id(child_id(&id, "close"))
+                        .track_focus(&close_focus)
                         .group(close_group.clone())
                         .flex_none()
                         .p(px(6.))
@@ -212,11 +216,18 @@ impl RenderOnce for MorphingDialog {
                             move |_, _, cx| set_open(false, cx)
                         })
                         .child(
-                            icon_svg(IconName::X)
+                            Icon::new(IconName::X)
                                 .size(px(16.))
-                                .text_color(theme.text_subtle)
-                                .group_hover(close_group, |style| style.text_color(theme.text_primary)),
-                        ),
+                                .color(theme.text_subtle)
+                                .group_hover_color(close_group, theme.text_primary),
+                        )
+                        // `focus-ring`
+                        .children(focus_rings(
+                            close_focus_visible,
+                            theme.rounded_lg(),
+                            0.,
+                            &[Ring::focus_ring(&theme)],
+                        )),
                 );
 
             let mut surface = div().relative().child(header).child(

@@ -6,16 +6,17 @@
 //! # EasyUI との違い
 //!
 //! - The content's height is measured while drawing: the first frame of a section open at first is drawn closed.
-//! - No focus ring (`focus-ring`) and no `aria-expanded`.
+//! - No `aria-expanded`.
 
 use gpui::{
     AnyElement, App, ElementId, FontWeight, IntoElement, Refineable, RenderOnce, SharedString, StyleRefinement, Styled,
     Window, div, prelude::*, px, relative, rgb,
 };
 
+use crate::focus::is_focus_visible;
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Spring};
-use crate::overlay::{auto_height, child_id};
+use crate::overlay::{Ring, auto_height, child_id, focus_rings, tab_stop};
 use crate::tailwind::TailwindText;
 use crate::theme::ActiveTheme;
 
@@ -166,11 +167,14 @@ impl RenderOnce for SmoothAccordion {
                         });
                     }
                 };
+                let focus = tab_stop(window, cx, item_key(&id, "trigger-focus", &item.id));
+                let focus_visible = is_focus_visible(&focus, window, cx);
                 div()
                     .when(index > 0, |section| section.border_t_1().border_color(rgb(0x1f1f1f)))
                     .child(
                         div()
                             .id(item_key(&id, "trigger", &item.id))
+                            .track_focus(&focus)
                             .flex()
                             .w_full()
                             .items_center()
@@ -199,7 +203,9 @@ impl RenderOnce for SmoothAccordion {
                                         .color(theme.text_subtle)
                                         .rotate(gpui::radians(turn)),
                                 ),
-                            ),
+                            )
+                            // `focus-ring`
+                            .children(focus_rings(focus_visible, px(0.), 0., &[Ring::focus_ring(&theme)])),
                     )
                     .children(content)
                     .into_any_element()

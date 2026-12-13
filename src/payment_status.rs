@@ -13,7 +13,7 @@
 //! - Download, without [`PaymentStatus::on_download_receipt`], asks where to save `receipt-<id>.txt` (a browser saves
 //!   it to its downloads by itself).
 //! - `date` is text: GPUI has no `Date` to format.
-//! - No focus ring (`focus-ring`) and no `title` tooltips.
+//! - No `title` tooltips.
 
 use std::rc::Rc;
 use std::time::Duration;
@@ -24,9 +24,10 @@ use gpui::{
     point, prelude::*, px, rgb,
 };
 
+use crate::focus::is_focus_visible;
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Spring, Transition, Tween, lerp};
-use crate::overlay::{arc_points, child_id};
+use crate::overlay::{Ring, arc_points, child_id, focus_rings, tab_stop};
 use crate::tailwind::TailwindText;
 use crate::tailwind::{EMERALD_400, EMERALD_500, ROSE_400, ROSE_500, SKY_400, WHITE};
 use crate::theme::{ActiveTheme, Theme, shadow};
@@ -475,10 +476,28 @@ fn badge(
     }
 }
 
+/// `button` as a browser's `<button>` with `focus-ring`: a tab stop (kept under its `id`), outlined when a key moved
+/// the focus to it. Its corners are `radius` and its border `border` wide.
+fn focus_ring_button(
+    button: gpui::Stateful<gpui::Div>,
+    id: &ElementId,
+    radius: Pixels,
+    border: f32,
+    window: &mut Window,
+    cx: &mut App,
+) -> gpui::Stateful<gpui::Div> {
+    let focus = tab_stop(window, cx, child_id(id, "focus"));
+    let visible = is_focus_visible(&focus, window, cx);
+    let ring = Ring::focus_ring(cx.theme());
+    button
+        .track_focus(&focus)
+        .children(focus_rings(visible, radius, border, &[ring]))
+}
+
 /// A secondary button: raised, lighter on hover.
-fn secondary_button(id: ElementId, theme: &Theme) -> gpui::Stateful<gpui::Div> {
-    div()
-        .id(id)
+fn secondary_button(id: ElementId, theme: &Theme, window: &mut Window, cx: &mut App) -> gpui::Stateful<gpui::Div> {
+    let button = div()
+        .id(id.clone())
         .flex()
         .items_center()
         .justify_center()
@@ -495,7 +514,8 @@ fn secondary_button(id: ElementId, theme: &Theme) -> gpui::Stateful<gpui::Div> {
         .tw_text_xs()
         .font_weight(FontWeight::MEDIUM)
         .text_color(theme.text_secondary)
-        .cursor_pointer()
+        .cursor_pointer();
+    focus_ring_button(button, &id, theme.rounded_lg(), 1., window, cx)
 }
 
 fn save_receipt(text: String, transaction_id: &str, cx: &mut App) {
@@ -575,8 +595,9 @@ impl PaymentStatus {
                 });
             }
         };
+        let copy_id = child_id(id, "copy-id");
         let copy_button = div()
-            .id(child_id(id, "copy-id"))
+            .id(copy_id.clone())
             .flex()
             .items_center()
             .gap_1()
@@ -597,6 +618,7 @@ impl PaymentStatus {
             } else {
                 Icon::new(IconName::Copy).size(px(12.)).color(theme.text_subtle)
             });
+        let copy_button = focus_ring_button(copy_button, &copy_id, theme.rounded(), 1., window, cx);
 
         let method = if self.last4.is_empty() {
             format!("{} ", self.payment_method)
@@ -635,7 +657,7 @@ impl PaymentStatus {
             .justify_between()
             .gap_2()
             .child(
-                secondary_button(child_id(id, "view-receipt"), theme)
+                secondary_button(child_id(id, "view-receipt"), theme, window, cx)
                     .flex_1()
                     .gap_1p5()
                     .px_3()
@@ -645,7 +667,7 @@ impl PaymentStatus {
                     .child(if receipt_open { "Hide Details" } else { "View Receipt" }),
             )
             .child(
-                secondary_button(child_id(id, "download"), theme)
+                secondary_button(child_id(id, "download"), theme, window, cx)
                     .flex_1()
                     .gap_1p5()
                     .px_3()
@@ -771,53 +793,49 @@ impl PaymentStatus {
             .children(receipt)
     }
 
-    fn failed_actions(&self, wide: bool, theme: &Theme) -> impl IntoElement + use<> {
+    fn failed_actions(&self, wide: bool, window: &mut Window, cx: &mut App, theme: &Theme) -> impl IntoElement + use<> {
         let on_retry = self.on_retry.clone();
         let on_change = self.on_change_payment_method.clone();
-        div()
+        let retry_id = child_id(&self.id, "retry");
+        let retry = div()
+            .id(retry_id.clone())
+            .w_full()
             .flex()
-            .flex_col()
+            .items_center()
+            .justify_center()
             .gap_2()
-            .child(
-                div()
-                    .id(child_id(&self.id, "retry"))
-                    .w_full()
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .gap_2()
-                    .px_4()
-                    .py_2p5()
-                    .rounded(theme.rounded_lg())
-                    .bg(hex(0xfafafa))
-                    .hover(|style| style.bg(hex(WHITE)))
-                    .text_color(hex(0x050505))
-                    .font_weight(FontWeight::MEDIUM)
-                    .map(|button| if wide { button.tw_text_sm() } else { button.tw_text_xs() })
-                    .shadow_xs()
-                    .cursor_pointer()
-                    .on_click(move |_, window, cx| {
-                        if let Some(on_retry) = &on_retry {
-                            on_retry(window, cx);
-                        }
-                    })
-                    .child(Icon::new(IconName::RotateCcw).size(px(16.)).color(hex(0x050505)))
-                    .child("Try Again"),
-            )
-            .child(
-                secondary_button(child_id(&self.id, "change-method"), theme)
-                    .w_full()
-                    .gap_2()
-                    .px_4()
-                    .py_2()
-                    .on_click(move |_, window, cx| {
-                        if let Some(on_change) = &on_change {
-                            on_change(window, cx);
-                        }
-                    })
-                    .child("Change Payment Method")
-                    .child(Icon::new(IconName::ArrowRight).size(px(14.)).color(theme.text_subtle)),
-            )
+            .px_4()
+            .py_2p5()
+            .rounded(theme.rounded_lg())
+            .bg(hex(0xfafafa))
+            .hover(|style| style.bg(hex(WHITE)))
+            .text_color(hex(0x050505))
+            .font_weight(FontWeight::MEDIUM)
+            .map(|button| if wide { button.tw_text_sm() } else { button.tw_text_xs() })
+            .shadow_xs()
+            .cursor_pointer()
+            .on_click(move |_, window, cx| {
+                if let Some(on_retry) = &on_retry {
+                    on_retry(window, cx);
+                }
+            })
+            .child(Icon::new(IconName::RotateCcw).size(px(16.)).color(hex(0x050505)))
+            .child("Try Again");
+        let retry = focus_ring_button(retry, &retry_id, theme.rounded_lg(), 0., window, cx);
+        div().flex().flex_col().gap_2().child(retry).child(
+            secondary_button(child_id(&self.id, "change-method"), theme, window, cx)
+                .w_full()
+                .gap_2()
+                .px_4()
+                .py_2()
+                .on_click(move |_, window, cx| {
+                    if let Some(on_change) = &on_change {
+                        on_change(window, cx);
+                    }
+                })
+                .child("Change Payment Method")
+                .child(Icon::new(IconName::ArrowRight).size(px(14.)).color(theme.text_subtle)),
+        )
     }
 }
 
@@ -873,7 +891,7 @@ impl RenderOnce for PaymentStatus {
         let block = block.map(|(block, shown)| {
             let content = match block {
                 Block::Details => self.details(&state, &amount, window, cx, &theme).into_any_element(),
-                Block::Failed => self.failed_actions(wide, &theme).into_any_element(),
+                Block::Failed => self.failed_actions(wide, window, cx, &theme).into_any_element(),
             };
             div()
                 .relative()

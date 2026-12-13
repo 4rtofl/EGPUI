@@ -8,21 +8,25 @@
 //!   scale (0.95) as it opens and closes: GPUI cannot scale a `div`. The panel still fades and moves 8px.
 //! - The count's badge pops in and out by its size, its text and its border growing about its middle.
 //! - The panel behind is not blurred (`backdrop-blur-xl`). It moves to stay in the window.
-//! - The button has no `focus-visible` ring and no `aria-expanded` or `aria-label`.
+//! - The button has no `aria-expanded` or `aria-label`.
+//! - The panel is drawn over the window (`deferred`), which puts its buttons at the end of GPUI's tab order: Tab on
+//!   the bell moves to them, and on from the last of them to what follows the bell, as in EasyUI's DOM. Shift+Tab
+//!   from what follows the bell moves to the bell, where a browser moves to the panel's last button.
 
 use std::rc::Rc;
 use std::time::Instant;
 
 use gpui::{
-    Animation, AnimationExt, App, Bounds, BoxShadow, Corner, ElementId, FontWeight, Hsla, IntoElement, ParentElement,
-    Pixels, Radians, Refineable, RenderOnce, SharedString, StyleRefinement, Styled, Transformation, Window, canvas,
-    div, point, prelude::*, px, relative, rgb, rgba,
+    Animation, AnimationExt, App, Bounds, BoxShadow, Corner, ElementId, FocusHandle, FontWeight, Hsla, IntoElement,
+    ParentElement, Pixels, Radians, Refineable, RenderOnce, SharedString, StyleRefinement, Styled, Window, canvas, div,
+    point, prelude::*, px, relative, rgb, rgba,
 };
 
+use crate::focus::is_focus_visible;
 use crate::icon::{Icon, IconName};
 use crate::motion::Tween;
 use crate::motion::{self, Easing, Spring};
-use crate::overlay::{child_id, icon_svg, popover};
+use crate::overlay::{Ring, child_id, focus_rings, popover, popover_tab, pulse, tab_stop};
 use crate::tailwind::TailwindText;
 use crate::tailwind::{ROSE_400, ROSE_500, WHITE};
 use crate::theme::{ActiveTheme, Theme};
@@ -166,11 +170,6 @@ fn hex(color: u32) -> Hsla {
     rgb(color).into()
 }
 
-/// Tailwind's `animate-pulse` at `t` of its 2 seconds: the opacity dips to 0.5 halfway.
-fn pulse(t: f32) -> f32 {
-    motion::keyframes(&[1., 0.5, 1.], t, Easing::CubicBezier(0.4, 0., 0.6, 1.))
-}
-
 impl RenderOnce for NotificationBell {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let id = self.id.clone();
@@ -265,10 +264,12 @@ impl RenderOnce for NotificationBell {
                 })
         });
 
+        let button_focus = tab_stop(window, cx, child_id(&id, "button-focus"));
         let button = {
             let set_open = set_open.clone();
             div()
                 .id(child_id(&id, "button"))
+                .track_focus(&button_focus)
                 .group(group.clone())
                 .relative()
                 .p_2p5()
@@ -287,15 +288,24 @@ impl RenderOnce for NotificationBell {
                 })
                 .on_click(move |_, window, cx| set_open(&!open, window, cx))
                 .child(
-                    icon_svg(IconName::Bell)
-                        .size_5()
-                        .text_color(bell_color)
-                        .group_hover(group.clone(), |style| style.text_color(theme.text_primary))
-                        .with_transformation(Transformation::rotate(Radians(rotation.to_radians()))),
+                    Icon::new(IconName::Bell)
+                        .size(px(20.))
+                        .color(bell_color)
+                        .group_hover_color(group.clone(), theme.text_primary)
+                        .rotate(Radians(rotation.to_radians())),
                 )
+                // `focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white`
+                .children(focus_rings(
+                    is_focus_visible(&button_focus, window, cx),
+                    theme.rounded_xl(),
+                    1.,
+                    &[Ring::tailwind(2., hex(WHITE))],
+                ))
                 .children(badge)
         };
 
+        // The panel's tab stops, in EasyUI's order.
+        let mut stops = Vec::new();
         let panel = motion::presence(window, cx, child_id(&id, "panel"), open, Spring::SNAPPY).map(|shown| {
             let narrow = window.viewport_size().width < px(640.);
             let width = if narrow {
@@ -304,7 +314,17 @@ impl RenderOnce for NotificationBell {
                 px(384.)
             };
             let y = 8. + 8. * (1. - shown);
-            let content = self.panel(&state, &set_open, unread, width, (open, shown), window, cx, &theme);
+            let content = self.panel(
+                &state,
+                &set_open,
+                unread,
+                width,
+                (open, shown),
+                &mut stops,
+                window,
+                cx,
+                &theme,
+            );
             if narrow {
                 // `left-1/2 -translate-x-1/2`: centered under the bell.
                 div().absolute().top_full().left(relative(0.5)).child(popover(
@@ -332,7 +352,15 @@ impl RenderOnce for NotificationBell {
             .size_full()
         };
 
-        let mut root = div().relative().flex().child(button).child(measure).children(panel);
+        let mut root = div()
+            .relative()
+            .flex()
+            .on_key_down(move |event, window, cx| {
+                popover_tab(event, &button_focus, &stops, window, cx);
+            })
+            .child(button)
+            .child(measure)
+            .children(panel);
         root.style().refine(&self.style);
         root
     }
@@ -347,15 +375,23 @@ impl NotificationBell {
         unread: usize,
         width: Pixels,
         (open, shown): (bool, f32),
+        stops: &mut Vec<FocusHandle>,
         window: &mut Window,
         cx: &mut App,
         theme: &Theme,
     ) -> impl IntoElement + use<> {
         let id = &self.id;
-        let header_button = |name: &'static str, theme: &Theme| {
+        let header_button = |name: &'static str, focus: &FocusHandle, window: &Window, cx: &App, theme: &Theme| {
             let group: SharedString = format!("notification-bell-{name}").into();
             div()
                 .id(child_id(id, name))
+                .track_focus(focus)
+                .children(focus_rings(
+                    is_focus_visible(focus, window, cx),
+                    theme.rounded_lg(),
+                    0.,
+                    &[Ring::page(theme)],
+                ))
                 .group(group.clone())
                 .p_1()
                 .rounded(theme.rounded_lg())
@@ -373,27 +409,31 @@ impl NotificationBell {
             .then_some(())
             .and(self.on_mark_all_as_read.clone())
             .map(|handler| {
-                let (button, group) = header_button("read-all", theme);
+                let focus = tab_stop(window, cx, child_id(id, "read-all-focus"));
+                stops.push(focus.clone());
+                let (button, group) = header_button("read-all", &focus, window, cx, theme);
                 button
                     .on_click(move |_, window, cx| handler(window, cx))
                     .child(
-                        icon_svg(IconName::CheckCheck)
+                        Icon::new(IconName::CheckCheck)
                             .size(px(14.))
-                            .text_color(theme.text_subtle)
-                            .group_hover(group, |style| style.text_color(hex(WHITE))),
+                            .color(theme.text_subtle)
+                            .group_hover_color(group, hex(WHITE)),
                     )
                     .child("Read all")
             });
         let close = {
-            let (button, group) = header_button("close", theme);
+            let focus = tab_stop(window, cx, child_id(id, "close-focus"));
+            stops.push(focus.clone());
+            let (button, group) = header_button("close", &focus, window, cx, theme);
             let set_open = set_open.clone();
             button
                 .on_click(move |_, window, cx| set_open(&false, window, cx))
                 .child(
-                    icon_svg(IconName::X)
+                    Icon::new(IconName::X)
                         .size(px(14.))
-                        .text_color(theme.text_subtle)
-                        .group_hover(group, |style| style.text_color(hex(WHITE))),
+                        .color(theme.text_subtle)
+                        .group_hover_color(group, hex(WHITE)),
                 )
         };
 
@@ -463,8 +503,15 @@ impl NotificationBell {
                     let handler = self.on_mark_as_read.clone();
                     let item_id = item.id.clone();
                     let group: SharedString = format!("notification-bell-mark-{}", item.id).into();
+                    let focus = tab_stop(
+                        window,
+                        cx,
+                        ElementId::NamedChild(Box::new(key.clone()), "mark-focus".into()),
+                    );
+                    stops.push(focus.clone());
                     div()
                         .id(ElementId::NamedChild(Box::new(key.clone()), "mark".into()))
+                        .track_focus(&focus)
                         .group(group.clone())
                         .flex_none()
                         .p_1()
@@ -477,11 +524,17 @@ impl NotificationBell {
                             }
                         })
                         .child(
-                            icon_svg(IconName::CheckCheck)
+                            Icon::new(IconName::CheckCheck)
                                 .size(px(14.))
-                                .text_color(theme.text_subtle)
-                                .group_hover(group, |style| style.text_color(hex(WHITE))),
+                                .color(theme.text_subtle)
+                                .group_hover_color(group, hex(WHITE)),
                         )
+                        .children(focus_rings(
+                            is_focus_visible(&focus, window, cx),
+                            theme.rounded(),
+                            0.,
+                            &[Ring::page(theme)],
+                        ))
                 });
                 div()
                     .id(key)

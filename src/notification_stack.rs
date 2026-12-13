@@ -18,15 +18,16 @@ use std::collections::HashMap;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use gpui::{
-    App, BoxShadow, CursorStyle, ElementId, Entity, FontWeight, Hsla, IntoElement, MouseButton, ParentElement, Pixels,
-    Refineable, RenderOnce, SharedString, StyleRefinement, Styled, Window, black, canvas, div, point, prelude::*, px,
-    relative, rgb,
+    App, BoxShadow, CursorStyle, ElementId, Entity, FocusHandle, FontWeight, Hsla, IntoElement, MouseButton,
+    ParentElement, Pixels, Refineable, RenderOnce, SharedString, StyleRefinement, Styled, Window, black, canvas, div,
+    point, prelude::*, px, relative, rgb,
 };
 
+use crate::focus::is_focus_visible;
 use crate::icon::{Icon, IconName};
 use crate::motion::Tween;
 use crate::motion::{self, Spring};
-use crate::overlay::{SpringValue, child_id, icon_svg, track_pointer};
+use crate::overlay::{Ring, SpringValue, child_id, focus_rings, tab_stop, track_pointer};
 use crate::tailwind::TailwindText;
 use crate::theme::{ActiveTheme, Theme};
 
@@ -413,6 +414,7 @@ impl RenderOnce for NotificationStack {
                 };
 
                 let dismiss_group = SharedString::from(format!("notification-stack-dismiss-{}", item.id));
+                let dismiss_focus = tab_stop(window, cx, card_key.clone().pipe("dismiss-focus"));
                 let dismiss = {
                     let state = state.clone();
                     let item_id = item.id.clone();
@@ -430,11 +432,17 @@ impl RenderOnce for NotificationStack {
                             })
                         })
                         .child(
-                            icon_svg(IconName::X)
+                            Icon::new(IconName::X)
                                 .size(px(14.))
-                                .text_color(theme.text_subtle)
-                                .group_hover(dismiss_group, |style| style.text_color(theme.text_primary)),
+                                .color(theme.text_subtle)
+                                .group_hover_color(dismiss_group, theme.text_primary),
                         )
+                        .children(focus_rings(
+                            is_focus_visible(&dismiss_focus, window, cx),
+                            theme.rounded(),
+                            0.,
+                            &[Ring::page(&theme)],
+                        ))
                 };
 
                 let content = div()
@@ -608,7 +616,43 @@ impl RenderOnce for NotificationStack {
                 .child("No pending notifications")
         });
 
-        let header = header(&id, &state, count, expanded, &theme);
+        // The dismiss buttons take Tab in the cards' order, the first card's first, as in EasyUI's DOM. The cards are
+        // drawn the other way round (the first over the second), so each button's focus is held by an empty element
+        // drawn here, before them, which clicks the button for Enter and Space.
+        let dismiss_stops: Vec<_> = shown
+            .iter()
+            .map(|item| {
+                let card_key = ElementId::NamedChild(Box::new(child_id(&id, "card")), item.id.clone());
+                let focus = tab_stop(window, cx, card_key.clone().pipe("dismiss-focus"));
+                let state = state.clone();
+                let item_id = item.id.clone();
+                div()
+                    .id(card_key.pipe("dismiss-stop"))
+                    .absolute()
+                    .size_0()
+                    .track_focus(&focus)
+                    .on_click(move |_, _, cx| {
+                        state.update(cx, |state, cx| {
+                            state.items.retain(|item| item.id != item_id);
+                            cx.notify();
+                        })
+                    })
+            })
+            .collect();
+
+        let simulate_focus = tab_stop(window, cx, child_id(&id, "simulate-focus"));
+        let expand_focus = tab_stop(window, cx, child_id(&id, "expand-focus"));
+        let header = header(
+            &id,
+            &state,
+            count,
+            expanded,
+            &theme,
+            [
+                (simulate_focus.clone(), is_focus_visible(&simulate_focus, window, cx)),
+                (expand_focus.clone(), is_focus_visible(&expand_focus, window, cx)),
+            ],
+        );
         let list_height = if expanded { flow_height.max(140.) } else { 140. };
 
         let mut root = div()
@@ -625,6 +669,7 @@ impl RenderOnce for NotificationStack {
                     .when(count > 0, |list| list.h(px(list_height)))
                     .child(measure_width)
                     .children(empty)
+                    .children(dismiss_stops)
                     .children(card_elements)
                     .children(drag_tracker),
             );
@@ -634,11 +679,19 @@ impl RenderOnce for NotificationStack {
 }
 
 /// The row over the cards: their count, "+ Simulate" and "Expand" or "Stack".
-fn header(id: &ElementId, state: &Entity<StackState>, count: usize, expanded: bool, theme: &Theme) -> impl IntoElement {
+fn header(
+    id: &ElementId,
+    state: &Entity<StackState>,
+    count: usize,
+    expanded: bool,
+    theme: &Theme,
+    [(simulate_focus, simulate_visible), (expand_focus, expand_visible)]: [(FocusHandle, bool); 2],
+) -> impl IntoElement {
     let simulate = {
         let state = state.clone();
         div()
             .id(child_id(id, "simulate"))
+            .track_focus(&simulate_focus)
             .text_size(px(11.))
             .font_weight(FontWeight::MEDIUM)
             .text_color(theme.text_primary)
@@ -651,11 +704,13 @@ fn header(id: &ElementId, state: &Entity<StackState>, count: usize, expanded: bo
                 })
             })
             .child("+ Simulate")
+            .children(focus_rings(simulate_visible, px(0.), 0., &[Ring::page(theme)]))
     };
     let toggle = {
         let state = state.clone();
         div()
             .id(child_id(id, "expand"))
+            .track_focus(&expand_focus)
             .text_size(px(11.))
             .text_color(theme.text_subtle)
             .hover(|style| style.text_color(theme.text_secondary))
@@ -667,6 +722,7 @@ fn header(id: &ElementId, state: &Entity<StackState>, count: usize, expanded: bo
                 })
             })
             .child(if expanded { "Stack" } else { "Expand" })
+            .children(focus_rings(expand_visible, px(0.), 0., &[Ring::page(theme)]))
     };
     div()
         .flex()
