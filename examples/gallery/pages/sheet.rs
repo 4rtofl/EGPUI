@@ -183,7 +183,8 @@ impl Render for SheetPage {
         let demo = trigger("open-sheet", "Open sheet", SheetSide::Right, window, cx);
         let others = sides.map(|(id, label, side)| trigger(id, label, side, window, cx));
         page()
-            .child(section("Demo", cx, div().flex().justify_center().child(demo)))
+            // The demo on easyui.site: the button alone, without a heading.
+            .child(demo)
             .child(section(
                 "Other sides (drag a top or bottom sheet by its handle)",
                 cx,
