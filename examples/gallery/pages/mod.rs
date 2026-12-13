@@ -11,6 +11,7 @@ mod book_call_button;
 mod button;
 mod drag_to_confirm;
 mod liquid_ripple_button;
+mod liquid_toggle;
 mod magnetic_button;
 mod morphing_button;
 mod neon_edge_button;
@@ -47,6 +48,11 @@ pub const PAGES: &[Page] = &[
         name: "Liquid Ripple Button",
         slug: "liquid-ripple-button",
         build: liquid_ripple_button::build,
+    },
+    Page {
+        name: "Liquid Toggle",
+        slug: "liquid-toggle",
+        build: liquid_toggle::build,
     },
     Page {
         name: "Magnetic Button",
