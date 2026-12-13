@@ -4,7 +4,7 @@
 //!
 //! - `icon`（EasyUI では ReactNode か `false`）は、[`IconName`] で受け、[`Alert::no_icon`] で消します
 //! - 閉じるときに高さを 0 にする動き（`height: "auto"` から 0）は、前のフレームで測った高さから縮めています
-//! - 閉じる button を押したときの 0.95 倍は、button の地に掛け、× の大きさは変えていません
+//! - 閉じる button を押したときの 0.95 倍は、button の地とフォーカスの輪と枠に掛け、× の大きさは変えていません
 
 use std::rc::Rc;
 
@@ -13,9 +13,10 @@ use gpui::{
     prelude::*, px, rgb,
 };
 
+use crate::focus;
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Tween};
-use crate::pressable::{self, child_id};
+use crate::pressable::{self, ACTIVE_KEYS, OutlineTransition, child_id};
 use crate::tailwind::TailwindText;
 use crate::tailwind::*;
 use crate::theme::ActiveTheme;
@@ -200,25 +201,58 @@ impl RenderOnce for Alert {
             let key = child_id(&id, "dismiss");
             let pointer = pressable::pointer(window, cx, &key);
             let now = *pointer.read(cx);
+            // A `<button>`: Space holds `:active`.
+            let focus = pressable::focus_handle(window, cx, &key, "focus").tab_stop(true);
+            let key_press = pressable::key_press(window, cx, &key, "key-press", &focus);
+            let pressed = now.pressed || *key_press.read(cx);
             let hover = motion::animate(
                 window,
                 cx,
                 child_id(&key, "hover"),
                 if now.hovered { 1. } else { 0. },
-                Tween::tailwind(0.15),
+                Tween::TAILWIND,
             );
             let press = motion::animate(
                 window,
                 cx,
                 child_id(&key, "press"),
-                if now.pressed { 0.95 } else { 1. },
-                Tween::tailwind(0.15),
+                if pressed { 0.95 } else { 1. },
+                Tween::TAILWIND,
             );
             let (tint, hovered_text) = if dark {
                 (hsla(WHITE).opacity(0.1), hsla(WHITE))
             } else {
                 (hsla(0x000000).opacity(0.05), hsla(NEUTRAL_900))
             };
+            let text = motion::mix_css(hsla(NEUTRAL_400), hovered_text, hover);
+            // `focus-visible:ring-2`, and the page's outline, which wins over `outline-none`; `transition` moves the
+            // ring and the outline's color.
+            let focus_visible = focus::is_focus_visible(&focus, window, cx);
+            let ring = pressable::css_ring(
+                window,
+                cx,
+                child_id(&key, "ring"),
+                focus_visible,
+                theme.rounded_lg(),
+                2.,
+                if dark {
+                    hsla(NEUTRAL_600).opacity(0.6)
+                } else {
+                    hsla(NEUTRAL_400).opacity(0.5)
+                },
+                Some(Tween::TAILWIND),
+            );
+            let outline = pressable::css_outline(
+                window,
+                cx,
+                child_id(&key, "outline"),
+                focus_visible,
+                theme.rounded_lg(),
+                2.,
+                2.,
+                theme.indicator_active,
+                OutlineTransition::Colors(Tween::TAILWIND, text),
+            );
             let state = state.clone();
             let button = div()
                 .id(key)
@@ -231,23 +265,21 @@ impl RenderOnce for Alert {
                 .mr(px(-4.))
                 .mt(px(-4.))
                 .cursor_pointer()
+                .track_focus(&focus)
                 .child(
                     pressable::scaled(press)
                         .rounded(theme.rounded_lg())
                         .bg(tint.opacity(tint.a * hover)),
                 )
-                .child(
-                    Icon::new(IconName::X)
-                        .size(px(16.))
-                        .color(motion::mix(hsla(NEUTRAL_400), hovered_text, hover)),
-                )
+                .child(Icon::new(IconName::X).size(px(16.)).color(text))
+                .child(pressable::scaled(press).children(ring).children(outline))
                 .on_click(move |_, _, cx| {
                     state.update(cx, |shown, cx| {
                         shown.dismissed = true;
                         cx.notify();
                     })
                 });
-            pressable::track_pointer(button, &pointer)
+            pressable::track_key_press(pressable::track_pointer(button, &pointer), &key_press, ACTIVE_KEYS)
         });
 
         let measured = state.clone();
