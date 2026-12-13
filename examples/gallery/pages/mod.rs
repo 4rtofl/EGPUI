@@ -9,6 +9,7 @@ use gpui::{AnyView, App, IntoElement, ParentElement, Styled, Window, div};
 
 mod button;
 mod directional_tooltip;
+mod intro_loader;
 mod loader;
 mod morphing_dialog;
 mod morphing_shape_loader;
@@ -39,6 +40,11 @@ pub const PAGES: &[Page] = &[
         name: "DirectionalTooltip",
         slug: "directional-tooltip",
         build: directional_tooltip::build,
+    },
+    Page {
+        name: "Intro Loader",
+        slug: "intro-loader",
+        build: intro_loader::build,
     },
     Page {
         name: "Loader",
