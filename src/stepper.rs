@@ -218,30 +218,9 @@ impl RenderOnce for Stepper {
                 std::cmp::Ordering::Greater => StepState::Upcoming,
             };
             let colors = Tween::tailwind(0.3);
+            // `transition-colors duration-300`.
             let color = |name: &str, target: Hsla, window: &mut Window, cx: &mut App| {
-                let channel = |channel: &str, value: f32, window: &mut Window, cx: &mut App| {
-                    motion::animate(
-                        window,
-                        cx,
-                        key_n(&id, &format!("{name}-{channel}"), index),
-                        value,
-                        colors,
-                    )
-                };
-                // A CSS transition mixes the colors with the alpha premultiplied: a transparent end takes no color.
-                let rgba = gpui::Rgba::from(target);
-                let a = channel("a", rgba.a, window, cx);
-                let premultiplied = |name: &str, value: f32, window: &mut Window, cx: &mut App| {
-                    let value = channel(name, value * rgba.a, window, cx);
-                    if a > 0. { (value / a).clamp(0., 1.) } else { 0. }
-                };
-                gpui::Rgba {
-                    r: premultiplied("r", rgba.r, window, cx),
-                    g: premultiplied("g", rgba.g, window, cx),
-                    b: premultiplied("b", rgba.b, window, cx),
-                    a,
-                }
-                .into()
+                motion::transition_color(window, cx, key_n(&id, name, index), target, colors)
             };
             let (border, bg, text) = match state {
                 StepState::Complete => (
