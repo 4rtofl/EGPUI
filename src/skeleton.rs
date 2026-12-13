@@ -152,6 +152,8 @@ impl RenderOnce for Skeleton {
                         move |bounds, _, window, _| paint_sweep(window, bounds, radii, offset, light),
                     )
                     .absolute()
+                    .top_0()
+                    .left_0()
                     .size_full(),
                 )
             },

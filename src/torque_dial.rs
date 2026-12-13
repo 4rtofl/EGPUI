@@ -420,6 +420,8 @@ impl Render for TorqueDial {
             },
         )
         .absolute()
+        .top_0()
+        .left_0()
         .size_full();
 
         let this = cx.entity().downgrade();
@@ -430,6 +432,8 @@ impl Render for TorqueDial {
             |_, _, _, _| {},
         )
         .absolute()
+        .top_0()
+        .left_0()
         .size_full();
 
         let following = self.dragging.then(|| {

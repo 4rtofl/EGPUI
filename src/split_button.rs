@@ -545,6 +545,8 @@ impl Render for SplitButton {
                             |_, _, _, _| {},
                         )
                         .absolute()
+                        .top_0()
+                        .left_0()
                         .size_full()
                     })
                     .into_any_element(),
@@ -672,6 +674,8 @@ impl Render for SplitButton {
                         |_, _, _, _| {},
                     )
                     .absolute()
+                    .top_0()
+                    .left_0()
                     .size_full(),
                 );
             deferred(placed).with_priority(1)

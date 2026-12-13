@@ -20,8 +20,8 @@ use gpui::{
     prelude::*, px, rgb,
 };
 
-use crate::motion::{self, Spring};
 use crate::focus;
+use crate::motion::{self, Spring};
 use crate::pressable::{border_box, child_id};
 use crate::theme::{ActiveTheme, shadow};
 
