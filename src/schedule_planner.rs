@@ -37,8 +37,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use gpui::{
     AnyElement, App, Background, Bounds, ClickEvent, ColorSpace, Context, CursorStyle, Div, ElementId, Entity,
-    FontWeight, HighlightStyle, Hsla, InteractiveElement, IntoElement, MouseButton, MouseDownEvent, MouseMoveEvent,
-    MouseUpEvent, ParentElement, Pixels, Point, Render, ScrollHandle, SharedString, Stateful,
+    FocusHandle, FontWeight, HighlightStyle, Hsla, InteractiveElement, IntoElement, MouseButton, MouseDownEvent,
+    MouseMoveEvent, MouseUpEvent, ParentElement, Pixels, Point, Render, ScrollHandle, SharedString, Stateful,
     StatefulInteractiveElement, Styled, StyledText, Subscription, Window, canvas, deferred, div, linear_color_stop,
     linear_gradient, point, prelude::*, px, relative,
 };
@@ -1506,19 +1506,24 @@ fn new_task_id() -> SharedString {
 // ---------------------------------------------------------------------------------------------------------------
 // Buttons
 
-/// A `<button>` without a press scale: the pointer over it, and whether it has the keyboard's focus. Style it and
-/// add the focus outline when it is focused.
+/// A `<button>` without a press scale: the pointer over it, and whether it shows `:focus-visible` (a key moved the
+/// focus to it). Style it and add the focus outline then.
 fn plain_button(window: &mut Window, cx: &mut App, id: &ElementId) -> (Stateful<Div>, Pointer, bool) {
     let state = pressable::pointer(window, cx, id);
     let pointer = *state.read(cx);
-    let focus = data::tab_focus(window, cx, child_id(id, "focus"), true);
-    let focused = focus.is_focused(window);
+    let focus = button_focus(window, cx, id);
+    let focused = crate::focus::is_focus_visible(&focus, window, cx);
     let element = div().id(id.clone()).relative().cursor_pointer();
     (
         data::tab_button(pressable::track_pointer(element, &state), &focus),
         pointer,
         focused,
     )
+}
+
+/// The focus handle of the [`plain_button`] `id`.
+fn button_focus(window: &mut Window, cx: &mut App, id: &ElementId) -> FocusHandle {
+    data::tab_focus(window, cx, child_id(id, "focus"), true)
 }
 
 fn hovered(window: &mut Window, cx: &mut App, id: &ElementId) -> bool {
@@ -2299,6 +2304,7 @@ impl SchedulePlanner {
 
         let toggle_id = child_id(&id, "done");
         let (toggle, _, toggle_focused) = plain_button(window, cx, &toggle_id);
+        let toggle_focus = button_focus(window, cx, &toggle_id);
         let toggle_opacity = motion::animate(
             window,
             cx,
@@ -2332,7 +2338,11 @@ impl SchedulePlanner {
             .when(toggle_focused, |toggle| {
                 toggle.child(crate::focus::focus_visible(px(8.), theme.indicator_active))
             })
-            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            // `onPointerDown={stopPropagation}` keeps the block from starting a drag; the press still focuses the button.
+            .on_mouse_down(MouseButton::Left, move |_, window, cx| {
+                window.focus(&toggle_focus);
+                cx.stop_propagation();
+            })
             .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
                 cx.stop_propagation();
                 this.toggle_done(&toggle_task, window, cx);
@@ -3043,7 +3053,7 @@ impl SchedulePlanner {
                         cx,
                         child_id(&self.id, format!("grow-{key}")),
                         *count as f32,
-                        Tween::new(0.5, Easing::CubicBezier(0., 0., 0.2, 1.)),
+                        Tween::new(0.5, Easing::TAILWIND_EASE_OUT),
                     );
                     let mut segment = div().relative().h_full().min_w(px(10.)).rounded_full().bg(*color);
                     segment.style().flex_grow = Some(grow);

@@ -6,7 +6,7 @@ use std::time::Duration;
 use egpui::data_table::{
     CellValue, ColumnAlign, ColumnWidth, DataTable, DataTableColumn, DataTableRow, DeltaPill, RowId, Sort, Sparkline,
 };
-use egpui::{ActiveTheme, tailwind};
+use egpui::{ActiveTheme, focus, tailwind};
 use gpui::{
     AnyView, App, Context, Entity, FontFeatures, FontWeight, SharedString, Styled, Task, Window, div, prelude::*, px,
     relative, rgb,
@@ -201,27 +201,51 @@ impl DataTablePage {
             DataTable::new("top-products", products(), columns(), window, cx)
                 .default_sort(Sort::desc("revenue"))
                 .page_size(12)
-                .bulk_actions(move |ids, _, cx| {
+                .bulk_actions(move |ids, window, cx| {
+                    // A `<button>` with the demo's `focus` classes: a tab stop, with `focus-visible:ring-2` and the
+                    // page's outline after a key moved the focus to it.
+                    let focus = window
+                        .use_keyed_state("export-focus", cx, |_, cx| cx.focus_handle().tab_stop(true))
+                        .read(cx)
+                        .clone();
+                    let focused = focus::is_focus_visible(&focus, window, cx);
                     let theme = cx.theme();
                     let dark = theme.is_dark();
+                    let radius = theme.rounded_xl();
+                    let ring = if dark {
+                        gpui::white().opacity(0.4)
+                    } else {
+                        gpui::Hsla::from(rgb(tailwind::NEUTRAL_400)).opacity(0.7)
+                    };
+                    let indicator = theme.indicator_active;
                     let count = ids.len();
                     let page = page.clone();
+                    let click = focus.clone();
                     div()
                         .id("export")
+                        .relative()
                         .h_9()
                         .px(px(14.))
                         .flex()
                         .items_center()
-                        .rounded(theme.rounded_xl())
+                        .rounded(radius)
                         .bg(rgb(if dark { 0xffffff } else { tailwind::NEUTRAL_900 }))
                         .text_size(px(12.5))
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(rgb(if dark { tailwind::NEUTRAL_900 } else { 0xffffff }))
                         .cursor_pointer()
+                        .track_focus(&focus)
                         .child("Export")
-                        .on_click(move |_, _, cx| {
-                            page.update(cx, |page, cx| page.say(format!("Exporting {count} products"), cx))
-                                .ok();
+                        .on_click(move |event, _, cx| {
+                            if focus::accepts_click(&click, event, cx) {
+                                page.update(cx, |page, cx| page.say(format!("Exporting {count} products"), cx))
+                                    .ok();
+                            }
+                        })
+                        .when(focused, |button| {
+                            button
+                                .child(focus::outline(radius, 2., 0., ring))
+                                .child(focus::focus_visible(radius, indicator))
                         })
                 })
         });

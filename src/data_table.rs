@@ -81,14 +81,14 @@ use std::rc::Rc;
 use std::time::Instant;
 
 use gpui::{
-    AnyElement, App, Bounds, ClickEvent, Context, Div, ElementId, Entity, FontWeight, Hsla, IntoElement,
+    AnyElement, App, Bounds, ClickEvent, Context, Div, ElementId, Entity, FontWeight, Hsla, IntoElement, KeyDownEvent,
     ListSizingBehavior, MouseButton, ParentElement, Pixels, Point, Render, RenderOnce, SharedString, Stateful, Styled,
     Subscription, UniformListDecoration, UniformListScrollHandle, WeakEntity, Window, canvas, div, prelude::*, px,
     relative, uniform_list,
 };
 
 use crate::data::{self, EASE_OUT, NativeSelect, PathIcon, child_id, hex, transition_color};
-use crate::motion::{self, Easing, Spring, Tween};
+use crate::motion::{self, Spring, Tween};
 use crate::tailwind::{
     EMERALD_400, EMERALD_500, EMERALD_600, NEUTRAL_50, NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500,
     NEUTRAL_600, NEUTRAL_700, NEUTRAL_800, NEUTRAL_900, ROSE_400, ROSE_500, ROSE_600,
@@ -100,9 +100,9 @@ use crate::vector::{self, P, Paint};
 /// The height of the header row: `h-11` and its 1px bottom border.
 const HEADER_HEIGHT: f32 = 45.;
 /// `exit={{ opacity: 0, transition: { duration: 0.15 } }}` of a row.
-const EXIT: Tween = Tween::new(0.15, Easing::EASE_IN_OUT);
+const EXIT: Tween = Tween::ease_in_out(0.15);
 const BAR_ENTER: Tween = Tween::new(0.2, EASE_OUT);
-const BAR_EXIT: Tween = Tween::new(0.12, Easing::EASE_IN_OUT);
+const BAR_EXIT: Tween = Tween::ease_in_out(0.12);
 
 // ---------------------------------------------------------------------------------------------------------------
 // Rows and values
@@ -667,6 +667,9 @@ struct Cache {
     processed: Rc<Vec<usize>>,
 }
 
+/// What a click, Enter or Space on a row or card does.
+type RowClick = Rc<dyn Fn(&mut Window, &mut App)>;
+
 /// A data table. See the [module](self).
 pub struct DataTable<T: DataTableRow> {
     id: ElementId,
@@ -1065,13 +1068,51 @@ impl<T: DataTableRow> DataTable<T> {
         cx.notify();
     }
 
-    fn row_click(&self, row: &Rc<T>) -> Option<impl Fn(&ClickEvent, &mut Window, &mut App) + 'static> {
+    fn row_click(&self, row: &Rc<T>) -> Option<RowClick> {
         let handler = self.on_row_click.clone()?;
         let row = row.clone();
-        Some(move |_: &ClickEvent, window: &mut Window, cx: &mut App| {
+        Some(Rc::new(move |window: &mut Window, cx: &mut App| {
             let (handler, row) = (handler.clone(), row.clone());
             window.defer(cx, move |window, cx| handler(&row, window, cx));
-        })
+        }))
+    }
+
+    /// A row or a card that `onRowClick` makes a tab stop (`tabIndex={0}`): a press focuses it, a click on it (and not
+    /// on a checkbox in it) or Enter or Space going down on the row itself runs `click`, and it shows EasyUI's `focus`
+    /// ring while focus-visible.
+    fn clickable(
+        &self,
+        element: Stateful<Div>,
+        key: &str,
+        radius: Pixels,
+        click: RowClick,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Stateful<Div> {
+        let theme = cx.theme().clone();
+        let focus = data::tab_focus(window, cx, child_id(&self.id, format!("focus-{key}")), true);
+        let focused = crate::focus::is_focus_visible(&focus, window, cx);
+        let on_key = click.clone();
+        let own = focus.clone();
+        element
+            .track_focus(&focus)
+            .cursor_pointer()
+            // EasyUI's `onKeyDown`, on the key going down; GPUI's click on the key coming up is left out below.
+            .on_key_down(move |event: &KeyDownEvent, window, cx| {
+                let key = event.keystroke.key.as_str();
+                if own.is_focused(window) && matches!(key, "enter" | "space") && !event.keystroke.modifiers.modified() {
+                    cx.stop_propagation();
+                    on_key(window, cx);
+                }
+            })
+            .on_click(move |event, window, cx| {
+                if event.mouse_position().is_some() {
+                    click(window, cx);
+                }
+            })
+            .when(focused, |element| {
+                element.children(data::focus_rings(radius, data::focus_ring_color(&theme), &theme))
+            })
     }
 
     fn render_cell(
@@ -1272,15 +1313,7 @@ impl<T: DataTableRow> DataTable<T> {
                 }
             }));
             if let Some(click) = self.row_click(row) {
-                let focus = data::tab_focus(window, cx, child_id(&self.id, format!("focus-{key}")), true);
-                let focused = focus.is_focused(window);
-                let theme = cx.theme().clone();
-                element = data::tab_button(element, &focus)
-                    .cursor_pointer()
-                    .on_click(click)
-                    .when(focused, |element| {
-                        element.children(data::focus_rings(px(0.), data::focus_ring_color(&theme), &theme))
-                    });
+                element = self.clickable(element, &key, px(0.), click, window, cx);
             }
         }
         element
@@ -1675,14 +1708,7 @@ impl<T: DataTableRow> DataTable<T> {
                 )
             });
         if live && let Some(click) = self.row_click(row) {
-            let focus = data::tab_focus(window, cx, child_id(&self.id, format!("focus-{key}")), true);
-            let focused = focus.is_focused(window);
-            card = data::tab_button(card, &focus)
-                .cursor_pointer()
-                .on_click(click)
-                .when(focused, |card| {
-                    card.children(data::focus_rings(radius, data::focus_ring_color(&theme), &theme))
-                });
+            card = self.clickable(card, &key, radius, click, window, cx);
         }
         card
     }
@@ -2128,6 +2154,12 @@ impl<T: DataTableRow> Render for DataTable<T> {
                 Vec::new()
             };
             let header = self.header(colors, window, cx);
+            // The scrolling box that holds the header and the rows is a tab stop (`tabIndex={0}`), and the keys scroll
+            // it while it or a button in it has the focus.
+            let scroller = data::tab_focus(window, cx, child_id(&self.id, "scroller"), true);
+            let outline = crate::focus::is_focus_visible(&scroller, window, cx) && self.footer;
+            let scroll = self.scroll.0.borrow().base_handle.clone();
+            let own = scroller.clone();
             let shadow = scrolled.then(|| {
                 div()
                     .absolute()
@@ -2160,16 +2192,40 @@ impl<T: DataTableRow> Render for DataTable<T> {
                     crate::theme::shadow(0., 1., 2., 0., gpui::black().opacity(0.04)),
                     crate::theme::shadow(0., 24., 48., -32., gpui::black().opacity(0.2)),
                 ])
-                .child(header)
                 .child(
                     div()
                         .relative()
-                        .overflow_hidden()
-                        .child(list)
-                        .children(fading)
-                        .children(empty),
+                        .track_focus(&scroller)
+                        .on_key_down(cx.listener(move |_, event: &KeyDownEvent, window, cx| {
+                            if data::scroll_by_key(&scroll, event, own.is_focused(window), true) {
+                                cx.stop_propagation();
+                                cx.notify();
+                            }
+                        }))
+                        .child(header)
+                        .child(
+                            div()
+                                .relative()
+                                .overflow_hidden()
+                                .child(list)
+                                .children(fading)
+                                .children(empty),
+                        )
+                        .children(shadow)
+                        // The page's `:focus-visible` outline: the table's `overflow-hidden` cuts all of it but the
+                        // bottom edge, which lies over the footer.
+                        .when(outline, |scroller| {
+                            scroller.child(
+                                div()
+                                    .absolute()
+                                    .left_0()
+                                    .right_0()
+                                    .bottom(px(-4.))
+                                    .h(px(2.))
+                                    .bg(theme.indicator_active),
+                            )
+                        }),
                 )
-                .children(shadow)
                 .children(footer)
         };
 
@@ -2273,9 +2329,10 @@ fn checkbox(
     );
     let mark = colors.pick(gpui::white(), hex(NEUTRAL_900));
     let focus = data::tab_focus(window, cx, child_id(&id, "focus"), true);
-    let focused = focus.is_focused(window);
+    let focused = crate::focus::is_focus_visible(&focus, window, cx);
     let radius = px(6.);
     let keyboard = on_toggle.clone();
+    let press = focus.clone();
     let element = div()
         .id(id.clone())
         .relative()
@@ -2302,7 +2359,11 @@ fn checkbox(
                 .right(px(-12.))
                 .bottom(px(-12.))
                 .cursor_pointer()
-                .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
+                // `before:-inset-3` is part of the button: a press on it focuses the button.
+                .on_mouse_down(MouseButton::Left, move |_, window, _| {
+                    window.focus(&press);
+                    window.prevent_default();
+                })
                 .on_click(move |event, window, cx| {
                     cx.stop_propagation();
                     on_toggle(event, window, cx);
