@@ -31,6 +31,7 @@ pub mod theme;
 mod vector;
 
 pub mod button;
+pub mod circular_orbit;
 pub mod cursor_follower;
 pub mod glitch_text;
 pub mod meteors;
@@ -44,6 +45,7 @@ pub use icon::{Icon, IconName};
 pub use theme::{ActiveTheme, Appearance, Theme};
 
 pub use button::{Button, ButtonSize, ButtonVariant};
+pub use circular_orbit::{CircularOrbit, OrbitItem};
 pub use cursor_follower::CursorFollower;
 pub use glitch_text::{GlitchIntensity, GlitchText, GlitchTrigger, GlitchVariant};
 pub use meteors::Meteors;

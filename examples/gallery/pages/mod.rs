@@ -8,6 +8,7 @@ use egpui::{ActiveTheme, Theme};
 use gpui::{AnyView, App, IntoElement, ParentElement, Styled, Window, div};
 
 mod button;
+mod circular_orbit;
 mod cursor_follower;
 mod glitch_text;
 mod meteors;
@@ -29,6 +30,11 @@ pub const PAGES: &[Page] = &[
         name: "Button",
         slug: "button",
         build: button::build,
+    },
+    Page {
+        name: "Circular Orbit",
+        slug: "circular-orbit",
+        build: circular_orbit::build,
     },
     Page {
         name: "Cursor Follower",
