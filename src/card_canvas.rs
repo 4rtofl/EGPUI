@@ -99,6 +99,14 @@ pub(crate) trait TextSize: Styled + Sized {
         self.tw_text(24., 32.)
     }
 
+    fn tw_text_3xl(self) -> Self {
+        self.tw_text(30., 36.)
+    }
+
+    fn tw_text_4xl(self) -> Self {
+        self.tw_text(36., 40.)
+    }
+
     fn tw_text_5xl(self) -> Self {
         self.tw_text(48., 48.)
     }
