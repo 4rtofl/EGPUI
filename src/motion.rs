@@ -445,6 +445,55 @@ pub fn animate_from(
     value
 }
 
+struct ColorMotion {
+    from: Hsla,
+    to: Hsla,
+    started: Instant,
+}
+
+/// CSS's `transition` of a color (Tailwind's `transition-colors`, `transition-all`): the color to draw now for
+/// `target`. The first frame `key` is drawn, it is `target`; when a later frame asks for another color, it moves there
+/// along `tween` from the color it is at, mixed as CSS mixes it ([`mix_css`]), and draws frames until it arrives.
+///
+/// `key` names the color among the others drawn in the same view: give each its own.
+pub fn transition_color(
+    window: &mut Window,
+    cx: &mut App,
+    key: impl Into<ElementId>,
+    target: Hsla,
+    tween: Tween,
+) -> Hsla {
+    let now = Instant::now();
+    let state = window.use_keyed_state(key, cx, |_, _| ColorMotion {
+        from: target,
+        to: target,
+        started: now,
+    });
+    let at = |motion: &ColorMotion| {
+        let t = now.saturating_duration_since(motion.started).as_secs_f32() / tween.duration.max(1e-6);
+        if t >= 1. {
+            (motion.to, true)
+        } else {
+            (mix_css(motion.from, motion.to, tween.easing.apply(t)), false)
+        }
+    };
+    let (color, done) = state.update(cx, |motion, _| {
+        if motion.to != target {
+            let (current, _) = at(motion);
+            *motion = ColorMotion {
+                from: current,
+                to: target,
+                started: now,
+            };
+        }
+        at(motion)
+    });
+    if !done {
+        window.request_animation_frame();
+    }
+    color
+}
+
 /// framer-motion's `AnimatePresence`: while `shown`, or while leaving after `shown` turned false, the progress from 0
 /// (hidden) to 1 (shown); `None` once it has left. The first frame it is shown, it enters from 0.
 pub fn presence(

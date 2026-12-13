@@ -55,9 +55,8 @@ use gpui::{
     StyledText, Window, canvas, div, prelude::*, px, relative,
 };
 
-use crate::data::{self, ButtonLook, Ground, PathIcon, child_id, transition_color};
-use crate::motion::Spring;
-use crate::motion::{self, Easing, Tween};
+use crate::data::{self, ButtonLook, Ground, PathIcon, child_id};
+use crate::motion::{self, Easing, Spring, Tween, transition_color};
 use crate::tailwind::{
     AMBER_400, EMERALD_500, NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500, NEUTRAL_600, NEUTRAL_700,
     NEUTRAL_800, NEUTRAL_900, NEUTRAL_950, ROSE_500,

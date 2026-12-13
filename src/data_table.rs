@@ -91,8 +91,8 @@ use gpui::{
     relative, uniform_list,
 };
 
-use crate::data::{self, EASE_OUT, NativeSelect, PathIcon, child_id, hex, transition_color};
-use crate::motion::{self, Spring, Tween};
+use crate::data::{self, EASE_OUT, NativeSelect, PathIcon, child_id, hex};
+use crate::motion::{self, Spring, Tween, transition_color};
 use crate::tailwind::{
     EMERALD_400, EMERALD_500, EMERALD_600, NEUTRAL_50, NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500,
     NEUTRAL_600, NEUTRAL_700, NEUTRAL_800, NEUTRAL_900, ROSE_400, ROSE_500, ROSE_600,

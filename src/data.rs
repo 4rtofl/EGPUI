@@ -1,12 +1,11 @@
 //! What the components of EasyUI's data group share (Data Table, Advanced Data Table, Schedule Planner and AI
 //! Response): framer-motion's springs given by `duration` and `bounce`, icons drawn from SVG path data (arcs too),
 //! buttons that Tab reaches and the rings of their `focus` classes, Tailwind's `tabular-nums`, colors laid over a
-//! ground, CSS's color transitions, and a native `<select>`.
+//! ground, and a native `<select>`.
 
 use std::f32::consts::{PI, TAU};
 use std::rc::Rc;
 use std::sync::Arc;
-use std::time::Instant;
 
 use gpui::{
     AnyElement, App, Bounds, ClickEvent, Div, ElementId, FillOptions, FocusHandle, FontFeatures, Hsla, IntoElement,
@@ -52,55 +51,6 @@ pub(crate) fn over(ground: Hsla, color: Hsla) -> Hsla {
         a,
     }
     .into()
-}
-
-struct ColorMotion {
-    from: Hsla,
-    to: Hsla,
-    started: Instant,
-}
-
-/// CSS's `transition` of a color: the color to draw now for `target`. The first frame `key` is drawn it is `target`;
-/// when a later frame asks for another color, it moves there along `tween` from the color it is at.
-pub(crate) fn transition_color(
-    window: &mut Window,
-    cx: &mut App,
-    key: impl Into<ElementId>,
-    target: Hsla,
-    tween: Tween,
-) -> Hsla {
-    let now = Instant::now();
-    let state = window.use_keyed_state(key, cx, |_, _| ColorMotion {
-        from: target,
-        to: target,
-        started: now,
-    });
-    let at = |motion: &ColorMotion| {
-        let t = now.saturating_duration_since(motion.started).as_secs_f32() / tween.duration.max(1e-6);
-        if t >= 1. {
-            (motion.to, true)
-        } else {
-            (
-                crate::motion::mix_css(motion.from, motion.to, tween.easing.apply(t)),
-                false,
-            )
-        }
-    };
-    let (color, done) = state.update(cx, |motion, _| {
-        if motion.to != target {
-            let (current, _) = at(motion);
-            *motion = ColorMotion {
-                from: current,
-                to: target,
-                started: now,
-            };
-        }
-        at(motion)
-    });
-    if !done {
-        window.request_animation_frame();
-    }
-    color
 }
 
 // ---------------------------------------------------------------------------------------------------------------

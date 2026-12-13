@@ -49,9 +49,9 @@ use gpui::{
     linear_gradient, point, prelude::*, px, relative,
 };
 
-use crate::data::{self, ButtonLook, Ground, TwShadow, child_id, hex, tabular_nums, transition_color};
+use crate::data::{self, ButtonLook, Ground, TwShadow, child_id, hex, tabular_nums};
 use crate::icon::{Icon, IconName};
-use crate::motion::{self, Easing, Spring, Tween};
+use crate::motion::{self, Easing, Spring, Tween, transition_color};
 use crate::overlay::{self, SpringValue};
 use crate::pressable::{self, Pointer};
 use crate::tailwind as tw;
