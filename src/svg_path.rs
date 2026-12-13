@@ -1,7 +1,7 @@
 //! SVG path data (`<path d="…">`) for the effects that draw their own pictures: read into lines of points, and
-//! stroked or filled in a `gpui::canvas`.
+//! stroked in a `gpui::canvas`.
 
-use gpui::{FillOptions, Hsla, PathBuilder, PathStyle, Pixels, Point, Window};
+use gpui::{Hsla, Pixels, Point, Window};
 
 use crate::canvas_2d::Mesh;
 
@@ -314,25 +314,6 @@ pub(crate) fn stroke(
         }
     }
     mesh.paint(window, color);
-}
-
-/// Fills `paths` by SVG's default `fill-rule: nonzero`, each point placed by `place`.
-pub(crate) fn fill(
-    window: &mut Window,
-    paths: &[Subpath],
-    place: impl Fn((f32, f32)) -> Point<Pixels>,
-    color: impl Into<gpui::Background>,
-) {
-    let mut builder = PathBuilder::fill().with_style(PathStyle::Fill(FillOptions::non_zero()));
-    for path in paths {
-        let points: Vec<Point<Pixels>> = path.points.iter().map(|&p| place(p)).collect();
-        if points.len() > 2 {
-            builder.add_polygon(&points, true);
-        }
-    }
-    if let Ok(path) = builder.build() {
-        window.paint_path(path, color);
-    }
 }
 
 #[cfg(test)]

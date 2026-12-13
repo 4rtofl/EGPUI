@@ -28,6 +28,7 @@ use crate::theme::ActiveTheme;
 ///
 /// ```no_run
 /// use egpui::DotShader;
+/// use gpui::{ParentElement, Styled};
 /// # fn view() -> impl gpui::IntoElement {
 /// gpui::div().h_96().child(DotShader::new("dots").spacing(20.).child("Interactive Dot Shader"))
 /// # }

@@ -38,6 +38,7 @@ const LAYERS_PER_CELL: usize = 12;
 ///
 /// ```no_run
 /// use egpui::GlyphMatrix;
+/// use gpui::{ParentElement, Styled};
 /// # fn view() -> impl gpui::IntoElement {
 /// gpui::div().h_96().child(GlyphMatrix::new("rain").speed(1.2).child("Wake up, Neo..."))
 /// # }

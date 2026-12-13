@@ -21,13 +21,14 @@ use gpui::{
     Styled, Window, canvas, div, point, prelude::*, px,
 };
 
-use crate::canvas_2d::{self, Ellipse, FrameClock, Gradient, Rng, faded, gradient_line, radial_gradient, rgba};
+use crate::canvas_2d::{self, Ellipse, FrameClock, Gradient, Rng, Stop, faded, gradient_line, radial_gradient, rgba};
 use crate::motion::{self, Easing, Tween};
 
 /// A night sky crossed by meteors.
 ///
 /// ```no_run
 /// use egpui::ShootingStars;
+/// use gpui::{ParentElement, Styled};
 /// # fn view() -> impl gpui::IntoElement {
 /// gpui::div().h_96().child(ShootingStars::new("sky").nebula(false).child("Shooting Stars"))
 /// # }
@@ -487,7 +488,7 @@ impl Sky {
         let clear = rgba(0x0f172a, 0.);
 
         if config.nebula {
-            let nebulae: [(f32, f32, f32, &[(f32, Rgba)]); 3] = [
+            let nebulae: [(f32, f32, f32, &[Stop]); 3] = [
                 (
                     0.25,
                     0.35,

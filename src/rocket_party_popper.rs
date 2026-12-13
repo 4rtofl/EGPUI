@@ -340,7 +340,7 @@ impl RenderOnce for RocketPartyPopper {
         };
         let leaving = face != wanted;
 
-        let launch: Rc<dyn Fn(&mut Window, &mut App)> = {
+        let launch: Callback = {
             let (popper, on_launch, count) = (popper.clone(), self.on_launch.clone(), self.confetti_count);
             Rc::new(move |window: &mut Window, cx: &mut App| {
                 if popper.read(cx).status != Status::Idle {

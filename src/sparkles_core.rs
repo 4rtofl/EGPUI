@@ -74,6 +74,7 @@ pub enum SparkleCursorMode {
 ///
 /// ```no_run
 /// use egpui::{SparkleShape, SparklesCore};
+/// use gpui::{ParentElement, Styled};
 /// # fn view() -> impl gpui::IntoElement {
 /// gpui::div().h_96().child(
 ///     SparklesCore::new("sparkles")

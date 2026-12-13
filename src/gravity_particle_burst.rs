@@ -31,6 +31,7 @@ const ROOM: f32 = 80.;
 ///
 /// ```no_run
 /// use egpui::GravityParticleBurst;
+/// use gpui::ParentElement;
 /// # fn view() -> impl gpui::IntoElement {
 /// GravityParticleBurst::new("release").child("Commit release")
 /// # }

@@ -22,6 +22,7 @@ use gpui::{
 ///
 /// ```no_run
 /// use egpui::SpeedWarp;
+/// use gpui::{ParentElement, Styled};
 /// # fn view() -> impl gpui::IntoElement {
 /// gpui::div().relative().h_96().child(SpeedWarp::new("warp").speed(28.).star_count(650))
 /// # }

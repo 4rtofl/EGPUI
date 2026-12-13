@@ -18,6 +18,7 @@ use crate::canvas_2d::{self, gradient_at};
 ///
 /// ```no_run
 /// use egpui::DotField;
+/// use gpui::{ParentElement, Styled};
 /// # fn view() -> impl gpui::IntoElement {
 /// gpui::div().h_64().child(DotField::new("dots").dot_spacing(20.))
 /// # }

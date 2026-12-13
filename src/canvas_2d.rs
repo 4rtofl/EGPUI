@@ -48,11 +48,6 @@ impl Rng {
         (z >> 40) as f32 / (1u64 << 24) as f32
     }
 
-    /// A number in `[from, from + span)`.
-    pub(crate) fn span(&mut self, from: f32, span: f32) -> f32 {
-        from + self.next() * span
-    }
-
     /// One of `items`, each as likely.
     pub(crate) fn pick<'a, T>(&mut self, items: &'a [T]) -> &'a T {
         let index = ((self.next() * items.len() as f32) as usize).min(items.len() - 1);
@@ -161,11 +156,6 @@ impl Mesh {
     /// An empty shape.
     pub(crate) fn new() -> Self {
         Self { path: None }
-    }
-
-    /// Whether nothing has been added.
-    pub(crate) fn is_empty(&self) -> bool {
-        self.path.is_none()
     }
 
     /// Adds a triangle.
@@ -427,56 +417,6 @@ pub(crate) fn keyframes(values: &[f32], times: Option<&[f32]>, easing: Easing, p
     values[index - 1] + (values[index] - values[index - 1]) * easing.apply(k)
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn keyframes_pass_through_each_value_at_its_time() {
-        let values = [0., 0., -6.5, -4.55, 1.5, 0.];
-        let times = [0., 0.22, 0.48, 0.70, 0.88, 1.];
-        for (value, time) in values.iter().zip(times) {
-            let at = keyframes(&values, Some(&times), Easing::EASE_IN_OUT, time);
-            assert!((at - value).abs() < 1e-4, "{time}: {at}");
-        }
-        // Halfway between two keyframes, an ease-in-out step is halfway between their values.
-        let mid = keyframes(&[0., 10.], None, Easing::EASE_IN_OUT, 0.5);
-        assert!((mid - 5.).abs() < 1e-2);
-    }
-
-    #[test]
-    fn gradients_hold_their_ends_and_mix_between_stops() {
-        let stops = [
-            (0., rgba(0xff0000, 1.)),
-            (0.5, rgba(0x00ff00, 1.)),
-            (1., rgba(0x0000ff, 0.)),
-        ];
-        assert_eq!(gradient_at(&stops, -1., false).r, 1.);
-        let quarter = gradient_at(&stops, 0.25, false);
-        assert!((quarter.r - 0.5).abs() < 1e-5 && (quarter.g - 0.5).abs() < 1e-5);
-        // Toward a transparent stop, a premultiplied mix keeps the color; a plain one moves to the stop's channels.
-        let fading = gradient_at(&stops, 0.75, true);
-        assert!((fading.g - 1.).abs() < 1e-5 && (fading.a - 0.5).abs() < 1e-5);
-        assert!((gradient_at(&stops, 0.75, false).g - 0.5).abs() < 1e-5);
-    }
-
-    #[test]
-    fn a_60_hz_clock_steps_once_a_frame_and_a_120_hz_one_every_other_frame() {
-        let start = Instant::now();
-        let mut clock = FrameClock::default();
-        assert_eq!(clock.advance(start), 1);
-        let at = |ms: f32| start + std::time::Duration::from_secs_f32(ms / 1000.);
-        let steps: Vec<u32> = (1..=6)
-            .map(|i| clock.advance(at(i as f32 * 16.7 + if i % 2 == 0 { 2. } else { -2. })))
-            .collect();
-        assert_eq!(steps, [1; 6]);
-        let mut clock = FrameClock::default();
-        clock.advance(start);
-        let total: u32 = (1..=120).map(|i| clock.advance(at(i as f32 * 1000. / 120.))).sum();
-        assert!((59..=61).contains(&total), "{total}");
-    }
-}
-
 /// The size of a BMP's headers: the file's, and a `BITMAPV4HEADER`.
 pub(crate) const BMP_HEADER: usize = 14 + 108;
 
@@ -537,4 +477,54 @@ pub(crate) fn svg_image(svg: &str, cx: &App, scratch: &mut Vec<u8>) -> Option<Ar
         }
     }
     bmp_image(scratch.clone(), cx)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn keyframes_pass_through_each_value_at_its_time() {
+        let values = [0., 0., -6.5, -4.55, 1.5, 0.];
+        let times = [0., 0.22, 0.48, 0.70, 0.88, 1.];
+        for (value, time) in values.iter().zip(times) {
+            let at = keyframes(&values, Some(&times), Easing::EASE_IN_OUT, time);
+            assert!((at - value).abs() < 1e-4, "{time}: {at}");
+        }
+        // Halfway between two keyframes, an ease-in-out step is halfway between their values.
+        let mid = keyframes(&[0., 10.], None, Easing::EASE_IN_OUT, 0.5);
+        assert!((mid - 5.).abs() < 1e-2);
+    }
+
+    #[test]
+    fn gradients_hold_their_ends_and_mix_between_stops() {
+        let stops = [
+            (0., rgba(0xff0000, 1.)),
+            (0.5, rgba(0x00ff00, 1.)),
+            (1., rgba(0x0000ff, 0.)),
+        ];
+        assert_eq!(gradient_at(&stops, -1., false).r, 1.);
+        let quarter = gradient_at(&stops, 0.25, false);
+        assert!((quarter.r - 0.5).abs() < 1e-5 && (quarter.g - 0.5).abs() < 1e-5);
+        // Toward a transparent stop, a premultiplied mix keeps the color; a plain one moves to the stop's channels.
+        let fading = gradient_at(&stops, 0.75, true);
+        assert!((fading.g - 1.).abs() < 1e-5 && (fading.a - 0.5).abs() < 1e-5);
+        assert!((gradient_at(&stops, 0.75, false).g - 0.5).abs() < 1e-5);
+    }
+
+    #[test]
+    fn a_60_hz_clock_steps_once_a_frame_and_a_120_hz_one_every_other_frame() {
+        let start = Instant::now();
+        let mut clock = FrameClock::default();
+        assert_eq!(clock.advance(start), 1);
+        let at = |ms: f32| start + std::time::Duration::from_secs_f32(ms / 1000.);
+        let steps: Vec<u32> = (1..=6)
+            .map(|i| clock.advance(at(i as f32 * 16.7 + if i % 2 == 0 { 2. } else { -2. })))
+            .collect();
+        assert_eq!(steps, [1; 6]);
+        let mut clock = FrameClock::default();
+        clock.advance(start);
+        let total: u32 = (1..=120).map(|i| clock.advance(at(i as f32 * 1000. / 120.))).sum();
+        assert!((59..=61).contains(&total), "{total}");
+    }
 }
