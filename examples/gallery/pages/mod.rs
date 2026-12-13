@@ -16,6 +16,7 @@ mod butterfly;
 mod button;
 mod circular_orbit;
 mod combobox;
+mod command_menu;
 mod cursor_follower;
 mod directional_tooltip;
 mod drag_to_confirm;
@@ -121,6 +122,11 @@ pub const PAGES: &[Page] = &[
         name: "Combobox",
         slug: "combobox",
         build: combobox::build,
+    },
+    Page {
+        name: "Command Menu",
+        slug: "command-menu",
+        build: command_menu::build,
     },
     Page {
         name: "Cursor Follower",

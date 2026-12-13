@@ -23,11 +23,13 @@
 #![warn(missing_docs)]
 
 mod assets;
+mod catalog;
 mod hanging;
 pub mod icon;
 mod icon_names;
 pub mod motion;
 mod overlay;
+mod path_icon;
 mod pressable;
 pub mod tailwind;
 pub mod theme;
@@ -42,6 +44,7 @@ pub mod butterfly;
 pub mod button;
 pub mod circular_orbit;
 pub mod combobox;
+pub mod command_menu;
 pub mod cursor_follower;
 pub mod dialog;
 pub mod directional_tooltip;
@@ -110,6 +113,7 @@ pub use butterfly::{AsciiSide, Butterfly, ButterflyBehavior, ButterflyVariant};
 pub use button::{Button, ButtonSize, ButtonVariant};
 pub use circular_orbit::{CircularOrbit, OrbitItem};
 pub use combobox::{Combobox, ComboboxAlign, ComboboxOption};
+pub use command_menu::CommandMenu;
 pub use cursor_follower::CursorFollower;
 pub use dialog::{Dialog, DialogPlacement};
 pub use directional_tooltip::{DirectionalTooltip, TooltipAlign, TooltipSide};
