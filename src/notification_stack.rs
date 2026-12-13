@@ -19,7 +19,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use gpui::{
     App, CursorStyle, ElementId, Entity, FocusHandle, FontWeight, Hsla, IntoElement, MouseButton, ParentElement,
-    Pixels, Refineable, RenderOnce, SharedString, StyleRefinement, Styled, Window, black, canvas, div, prelude::*, px,
+    Pixels, Refineable, RenderOnce, SharedString, StyleRefinement, Styled, Window, canvas, div, prelude::*, px,
     relative, rgb,
 };
 
@@ -28,8 +28,9 @@ use crate::icon::{Icon, IconName};
 use crate::motion::Tween;
 use crate::motion::{self, Spring};
 use crate::overlay::{Ring, SpringValue, child_id, focus_rings, tab_stop, track_pointer};
+use crate::tailwind::TailwindShadow;
 use crate::tailwind::TailwindText;
-use crate::theme::{ActiveTheme, Theme, shadow};
+use crate::theme::{ActiveTheme, Theme};
 
 /// The kind of a [`NotificationItem`] (EasyUI's `type`): the icon at its left.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -528,10 +529,7 @@ impl RenderOnce for NotificationStack {
                     .border_color(theme.border)
                     .hover(|style| style.border_color(theme.border_hover))
                     .bg(theme.surface)
-                    .shadow(vec![
-                        shadow(0., 4., 6., -1., black().opacity(0.1)),
-                        shadow(0., 2., 4., -2., black().opacity(0.1)),
-                    ])
+                    .tw_shadow_md()
                     .cursor(if grabbed {
                         CursorStyle::ClosedHand
                     } else {

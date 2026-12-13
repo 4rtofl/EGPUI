@@ -63,13 +63,14 @@ use crate::focus::{self, focus_visible, is_focus_visible, outline};
 use crate::form::keep_from_submitting;
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Spring, Tween};
+use crate::tailwind::ShadowSize;
 use crate::tailwind::TailwindText;
 use crate::tailwind::{
     NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500, NEUTRAL_600, NEUTRAL_700, NEUTRAL_800,
     NEUTRAL_900, NEUTRAL_950, WHITE,
 };
 use crate::text_input::{TextInput, TextInputEvent};
-use crate::theme::{ActiveTheme, shadow};
+use crate::theme::ActiveTheme;
 
 /// The popover's way in.
 const POPOVER: Spring = Spring::new(520., 38., 0.7);
@@ -834,10 +835,7 @@ impl Render for Combobox {
                     .border_1()
                     .border_color(panel_border)
                     .bg(surface)
-                    .shadow(vec![
-                        shadow(0., 10., 15., -3., shadow_color),
-                        shadow(0., 4., 6., -4., shadow_color),
-                    ])
+                    .shadow(ShadowSize::Lg.colored(shadow_color))
                     .opacity(shown.clamp(0., 1.))
                     .occlude()
                     .on_mouse_down_out(cx.listener(move |this, event: &gpui::MouseDownEvent, window, cx| {

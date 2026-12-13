@@ -656,7 +656,7 @@ impl Render for DragToConfirm {
                     .border_1()
                     .border_color(handle_border)
                     .shadow(if confirmed {
-                        vec![shadow(0., 1., 2., 0., hsla(0x000000).opacity(0.05))]
+                        ShadowSize::Xs.shadows()
                     } else if dark {
                         vec![shadow(0., 2., 8., 0., hsla(0x000000).opacity(0.4))]
                     } else {

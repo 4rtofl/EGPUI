@@ -76,6 +76,7 @@ use crate::motion::Tween;
 use crate::motion::{self, Easing, Spring};
 use crate::overlay::{auto_height, overlay};
 use crate::prompt_input::{mime_of, to_fixed};
+use crate::tailwind::TailwindShadow;
 use crate::tailwind::{
     BREAKPOINT_MD, BREAKPOINT_SM, EMERALD_400, EMERALD_500, NEUTRAL_50, NEUTRAL_100, NEUTRAL_200, NEUTRAL_300,
     NEUTRAL_400, NEUTRAL_600, NEUTRAL_700, NEUTRAL_800, NEUTRAL_900, NEUTRAL_950, ROSE_500, TailwindText,
@@ -414,11 +415,6 @@ fn tone(dark: bool, light: impl Into<Hsla>, dark_color: impl Into<Hsla>) -> Hsla
 
 fn hex(color: u32) -> Hsla {
     rgb(color).into()
-}
-
-/// Tailwind's `shadow-xs`.
-fn shadow_xs() -> Vec<gpui::BoxShadow> {
-    vec![shadow(0., 1., 2., 0., gpui::black().opacity(0.05))]
 }
 
 /// Which outline a focused button shows.
@@ -833,7 +829,7 @@ impl Chat {
             .border_1()
             .border_color(line)
             .bg(motion::mix_css(raised, raised_hover, lit))
-            .shadow(shadow_xs())
+            .tw_shadow_xs()
             .tw_text_xs()
             .font_weight(FontWeight::MEDIUM)
             .text_color(theme.text_primary)
@@ -865,7 +861,7 @@ impl Chat {
                 .border_1()
                 .border_color(line)
                 .bg(motion::mix_css(raised, raised_hover, lit))
-                .shadow(shadow_xs())
+                .tw_shadow_xs()
                 .child(Icon::new(IconName::X).size(px(14.)).color(ink))
                 .children(self.ring(
                     "close-sidebar",
@@ -923,7 +919,7 @@ impl Chat {
                                         .font_weight(FontWeight::MEDIUM)
                                         .border_1()
                                         .border_color(tone(dark, hex(NEUTRAL_200).opacity(0.8), hex(NEUTRAL_700)))
-                                        .shadow(shadow_xs())
+                                        .tw_shadow_xs()
                                 } else {
                                     item.bg(hover.opacity(lit))
                                 }
@@ -1108,7 +1104,7 @@ impl Chat {
                             .bg(tone(dark, hex(NEUTRAL_100), hex(NEUTRAL_800)))
                             .border_1()
                             .border_color(tone(dark, hex(NEUTRAL_200), hex(NEUTRAL_700)))
-                            .shadow(shadow_xs())
+                            .tw_shadow_xs()
                             .child(Icon::new(IconName::Bot).size(px(16.)).color(theme.text_primary)),
                     )
                     .child(
@@ -1180,7 +1176,7 @@ impl Chat {
                             .bg(tone(dark, hex(NEUTRAL_100), hex(NEUTRAL_800)))
                             .border_1()
                             .border_color(tone(dark, hex(NEUTRAL_200), hex(NEUTRAL_700)))
-                            .shadow(shadow_xs())
+                            .tw_shadow_xs()
                             .child(Icon::new(IconName::Sparkles).size(px(16.)).color(theme.text_primary)),
                     )
                     .child(
@@ -1278,7 +1274,7 @@ impl Chat {
             .justify_center()
             .rounded(theme.rounded_lg())
             .border_1()
-            .shadow(shadow_xs())
+            .tw_shadow_xs()
             .map(|avatar| {
                 if user {
                     avatar
@@ -1424,7 +1420,7 @@ impl Chat {
             .line_height(relative(1.625))
             .overflow_hidden()
             .border_1()
-            .shadow(shadow_xs())
+            .tw_shadow_xs()
             .text_color(ink)
             .map(|bubble| {
                 if user {
@@ -1609,7 +1605,7 @@ impl Chat {
             .bg(hex(NEUTRAL_900))
             .text_color(hex(NEUTRAL_100))
             .overflow_hidden()
-            .shadow(shadow_xs())
+            .tw_shadow_xs()
             .child(
                 div()
                     .flex()
@@ -1820,7 +1816,7 @@ impl Chat {
             .text_color(ink)
             .font_weight(FontWeight::SEMIBOLD)
             .tw_text_xs()
-            .shadow(shadow_xs())
+            .tw_shadow_xs()
             .opacity(opacity)
             .when(!enabled, |send| send.cursor_not_allowed())
             .child(icon)
@@ -1849,7 +1845,7 @@ impl Chat {
                     ))
                     .bg(tone(dark, hex(NEUTRAL_50).opacity(0.6), hex(NEUTRAL_900).opacity(0.6)))
                     .p(px(if sm { 8. } else { 6. }))
-                    .shadow(shadow_xs())
+                    .tw_shadow_xs()
                     .child(field)
                     .child(
                         div()

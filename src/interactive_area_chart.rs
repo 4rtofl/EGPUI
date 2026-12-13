@@ -18,16 +18,14 @@ use gpui::{
     relative,
 };
 
-use crate::chart::{
-    self, Anchor, Baseline, EASE_OUT, P, PillStyle, PillSwitch, TextStyle, key, muted, shadow_sm, tabular,
-};
+use crate::chart::{self, Anchor, Baseline, EASE_OUT, P, PillStyle, PillSwitch, TextStyle, key, muted, tabular};
 use crate::focus;
 use crate::motion::{self, Easing, Spring, Tween};
-use crate::tailwind::TailwindText;
 use crate::tailwind::{
     EMERALD_400, EMERALD_600, NEUTRAL_50, NEUTRAL_100, NEUTRAL_200, NEUTRAL_400, NEUTRAL_800, NEUTRAL_900, NEUTRAL_950,
     ROSE_400, ROSE_600, WHITE,
 };
+use crate::tailwind::{ShadowSize, TailwindShadow, TailwindText};
 use crate::theme::{ActiveTheme, Theme};
 
 /// A point of an [`InteractiveAreaChart`]: a day (milliseconds since the epoch, UTC) and its value.
@@ -321,7 +319,7 @@ fn tabs_style(theme: &Theme) -> PillStyle {
             chart::hex(WHITE)
         },
         pill_border: None,
-        pill_shadow: shadow_sm(),
+        pill_shadow: ShadowSize::Sm.shadows(),
         track_border: None,
         spring: Spring::from_duration(0.3, 0.15),
         // `transition-[color,transform] duration-150 ease-out`
@@ -673,7 +671,7 @@ impl RenderOnce for InteractiveAreaChart {
                 .bg(dot_fill)
                 .px_2p5()
                 .py_1p5()
-                .shadow(shadow_sm())
+                .tw_shadow_sm()
                 .opacity(cross_opacity)
                 .child(
                     div()

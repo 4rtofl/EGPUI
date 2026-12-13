@@ -19,7 +19,7 @@ use crate::icon::{Icon, IconName};
 use crate::motion::{Easing, Spring, Transition, Tween};
 use crate::pressable::Pointer;
 use crate::svg_path::{self, P};
-use crate::tailwind::TailwindShadow;
+use crate::tailwind::{ShadowSize, TailwindShadow};
 use crate::theme::{ActiveTheme, Theme};
 
 /// The `EASE_OUT` of Data Table and AI Response: `[0.23, 1, 0.32, 1]`.
@@ -743,7 +743,7 @@ pub(crate) fn button(
         press: Tween::tailwind(0.15).into(),
         ring: Some(ring),
         outline: true,
-        shadow: TwShadow::None,
+        shadow: ShadowSize::None,
     }
     .build(window, cx, id, |pointer| Ground::from(ground(pointer)))
 }
@@ -782,32 +782,7 @@ pub(crate) struct ButtonLook {
     /// Whether it shows the page's `:focus-visible` outline (`focus-visible:outline-none` takes it away).
     pub outline: bool,
     /// The shadow of its ground.
-    pub shadow: TwShadow,
-}
-
-/// Tailwind v4's `shadow-*` sizes.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum TwShadow {
-    None,
-    Xs,
-    Sm,
-    Xl,
-}
-
-impl TwShadow {
-    pub(crate) fn shadows(self) -> Vec<gpui::BoxShadow> {
-        use crate::theme::shadow;
-        let black = |alpha: f32| gpui::black().opacity(alpha);
-        match self {
-            Self::None => Vec::new(),
-            Self::Xs => vec![shadow(0., 1., 2., 0., black(0.05))],
-            Self::Sm => vec![shadow(0., 1., 3., 0., black(0.1)), shadow(0., 1., 2., -1., black(0.1))],
-            Self::Xl => vec![
-                shadow(0., 20., 25., -5., black(0.1)),
-                shadow(0., 8., 10., -6., black(0.1)),
-            ],
-        }
-    }
+    pub shadow: ShadowSize,
 }
 
 impl ButtonLook {
@@ -821,7 +796,7 @@ impl ButtonLook {
             press: Spring::FRAMER_TRANSFORM.into(),
             ring: None,
             outline: true,
-            shadow: TwShadow::None,
+            shadow: ShadowSize::None,
         }
     }
 

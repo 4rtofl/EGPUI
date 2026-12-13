@@ -79,6 +79,7 @@ use crate::icon::IconName;
 use crate::motion::{self, Easing, Spring, Tween};
 use crate::overlay::child_id;
 use crate::pressable::{self};
+use crate::tailwind::TailwindShadow;
 use crate::tailwind::{BLUE_500, EMERALD_600, NEUTRAL_400, NEUTRAL_800, NEUTRAL_900, WHITE};
 use crate::theme::{ActiveTheme, gaussian_shadow, shadow};
 use crate::vector::{self, Affine, Radial};
@@ -940,10 +941,7 @@ impl MoneyCard {
                     .line_height(px(13. * 1.375))
                     .text_color(hex(crate::tailwind::NEUTRAL_600))
                     .opacity(progress.clamp(0., 1.))
-                    .shadow(vec![
-                        shadow(0., 20., 25., -5., gpui::black().opacity(0.1)),
-                        shadow(0., 8., 10., -6., gpui::black().opacity(0.1)),
-                    ])
+                    .tw_shadow_xl()
                     .border_1()
                     .border_color(gpui::black().opacity(0.05))
                     .when(open, |popover| {

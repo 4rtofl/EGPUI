@@ -2375,7 +2375,7 @@ impl AIResponseToolsSummary {
             press: Tween::tailwind(0.15).into(),
             ring: Some(data::focus_ring_color(&theme)),
             outline: true,
-            shadow: data::TwShadow::None,
+            shadow: crate::tailwind::ShadowSize::None,
         }
         .build(window, cx, button_id.clone(), |_| Ground {
             bg: ink.alpha(0.03, 0.03),
@@ -2552,7 +2552,7 @@ fn icon_button(
         press: Tween::tailwind(0.15).into(),
         ring: Some(data::focus_ring_color(&theme)),
         outline: true,
-        shadow: data::TwShadow::None,
+        shadow: crate::tailwind::ShadowSize::None,
     }
     .build_scaled(window, cx, id, |_| Ground::from(bg));
     let size = px(if ctx.sm { 32. } else { 40. });

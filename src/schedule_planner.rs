@@ -49,12 +49,12 @@ use gpui::{
     linear_gradient, point, prelude::*, px, relative,
 };
 
-use crate::data::{self, ButtonLook, Ground, TwShadow, child_id, hex, tabular_nums, transition_color};
+use crate::data::{self, ButtonLook, Ground, child_id, hex, tabular_nums, transition_color};
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Spring, Tween};
 use crate::overlay::{self, SpringValue};
 use crate::pressable::{self, Pointer};
-use crate::tailwind as tw;
+use crate::tailwind::{self as tw, ShadowSize, TailwindShadow};
 use crate::text_input::{TextInput, TextInputEvent};
 use crate::theme::{ActiveTheme, Theme, shadow};
 use crate::vector::P;
@@ -1598,7 +1598,7 @@ impl Render for SchedulePlanner {
             .border_color(colors.border)
             .bg(colors.card)
             .text_color(colors.fg)
-            .shadow(TwShadow::Sm.shadows())
+            .tw_shadow_sm()
             .child(toolbar)
             .child(
                 div()
@@ -1744,7 +1744,7 @@ impl SchedulePlanner {
             press: Tween::tailwind(0.15).into(),
             ring: None,
             outline: true,
-            shadow: TwShadow::Xs,
+            shadow: ShadowSize::Xs,
         }
         .build(window, cx, id, |_| Ground {
             bg,
@@ -1835,7 +1835,7 @@ impl SchedulePlanner {
         let indicator_ring = colors.pick(hex(tw::NEUTRAL_200).opacity(0.8), hex(0x333333));
         let indicator = || {
             let mut shadows = vec![shadow(0., 0., 0., 1., indicator_ring)];
-            shadows.extend(TwShadow::Xs.shadows());
+            shadows.extend(ShadowSize::Xs.shadows());
             div().absolute().rounded(radius).bg(indicator_bg).shadow(shadows)
         };
         // framer-motion's `layoutId`: the highlight springs from the tab it left to the one it is in.
@@ -1961,7 +1961,7 @@ impl SchedulePlanner {
             press: Tween::tailwind(0.15).into(),
             ring: None,
             outline: true,
-            shadow: TwShadow::Sm,
+            shadow: ShadowSize::Sm,
         }
         .build(window, cx, id, |_| Ground::from(bg));
         medium(text(button, 13.))
@@ -3378,7 +3378,7 @@ impl SchedulePlanner {
                 .border_color(colors.border)
                 .bg(colors.pick(gpui::white(), hex(0x121212)))
                 .p_5()
-                .shadow(TwShadow::Xl.shadows())
+                .tw_shadow_xl()
                 .text_color(colors.fg)
                 .occlude()
                 .child(

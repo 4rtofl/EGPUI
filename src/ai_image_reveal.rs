@@ -34,8 +34,9 @@ use gpui::{
 use crate::canvas_2d::{self, Ellipse, Gradient, radial_gradient, rgba};
 use crate::focus::{is_focus_visible, outline};
 use crate::motion::{self, Easing, Tween};
+use crate::tailwind::TailwindShadow;
 use crate::tailwind::{NEUTRAL_200, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500, NEUTRAL_600, NEUTRAL_700, NEUTRAL_900};
-use crate::theme::{self, ActiveTheme};
+use crate::theme::ActiveTheme;
 
 const DARK_COLORS: [u32; 6] = [0x8ea2ff, 0x7ee8d6, 0xffd28a, 0xff9bb8, 0xc4b0ff, 0xf4f4f5];
 const LIGHT_COLORS: [u32; 6] = [0x5b6cf0, 0x0f9d8f, 0xd99a1f, 0xe5546f, 0x8a63e8, 0x27272a];
@@ -871,10 +872,7 @@ impl RenderOnce for AIImageReveal {
                 .rounded_full()
                 .px_3()
                 // `shadow-sm`. GPUI also draws a shadow under the box, where it darkens the see-through background a little.
-                .shadow(vec![
-                    theme::shadow(0., 1., 3., 0., gpui::black().opacity(0.1)),
-                    theme::shadow(0., 1., 2., -1., gpui::black().opacity(0.1)),
-                ])
+                .tw_shadow_sm()
                 .bg(if dark {
                     gpui::black().opacity(0.55)
                 } else {

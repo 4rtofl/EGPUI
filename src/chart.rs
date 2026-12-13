@@ -29,6 +29,7 @@ use gpui::{
 use crate::focus;
 use crate::motion::{self, Easing, Spring, Tween};
 use crate::tailwind::{BLACK, NEUTRAL_100, NEUTRAL_400, NEUTRAL_500, NEUTRAL_700, NEUTRAL_800, NEUTRAL_900, WHITE};
+use crate::tailwind::{ShadowSize, TailwindShadow};
 use crate::theme::{ActiveTheme, Theme, shadow};
 
 /* ---------------------------------- colors --------------------------------- */
@@ -1258,19 +1259,6 @@ pub(crate) fn baseline_margins<const N: usize>(baselines: [f32; N]) -> [Pixels; 
     baselines.map(|b| px(top - b))
 }
 
-/// Tailwind 4's `shadow-sm`.
-pub(crate) fn shadow_sm() -> Vec<BoxShadow> {
-    vec![shadow(0., 1., 3., 0., black(0.1)), shadow(0., 1., 2., -1., black(0.1))]
-}
-
-/// Tailwind 4's `shadow-lg`.
-pub(crate) fn shadow_lg() -> Vec<BoxShadow> {
-    vec![
-        shadow(0., 10., 15., -3., black(0.1)),
-        shadow(0., 4., 6., -4., black(0.1)),
-    ]
-}
-
 /// `ring-1 ring-black/[0.07] dark:ring-white/[0.07]` around a box with corners of `radius`: a line, which leaves the
 /// box uncovered (a GPUI box shadow would also paint under it). Put it last in the box, which must be positioned.
 pub(crate) fn ring(theme: &Theme, radius: Pixels) -> Div {
@@ -1527,7 +1515,7 @@ impl RenderOnce for Tooltip {
             .py_2()
             .text_size(px(12.))
             .line_height(relative(1.5))
-            .shadow(shadow_lg())
+            .tw_shadow_lg()
             .opacity(opacity)
             .child(probe(probe_state, |state, bounds| {
                 let size = (
@@ -1692,7 +1680,7 @@ impl PillStyle {
             off_hover_text: None,
             pill: hex(if dark { NEUTRAL_800 } else { WHITE }),
             pill_border: None,
-            pill_shadow: shadow_sm(),
+            pill_shadow: ShadowSize::Sm.shadows(),
             track_border: None,
             spring: Spring::from_duration(0.3, 0.15),
             color_transition: Tween::tailwind(0.15),

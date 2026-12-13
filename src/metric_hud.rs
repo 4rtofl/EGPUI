@@ -23,6 +23,7 @@ use crate::focus;
 use crate::icon::{Icon, IconName};
 use crate::motion::Tween;
 use crate::motion::{self, Easing, Spring};
+use crate::tailwind::ShadowSize;
 use crate::tailwind::TailwindText;
 use crate::tailwind::{AMBER_400, EMERALD_400, EMERALD_500, ROSE_400, ROSE_500, WHITE};
 use crate::theme::{ActiveTheme, Theme, shadow};
@@ -568,10 +569,11 @@ impl RenderOnce for MetricHUD {
                     .border_1()
                     .border_color(border)
                     .bg(ground)
-                    .shadow(vec![
-                        shadow(0., 0., 0., 1., blue.opacity(0.2 * t)),
-                        shadow(0., 1., 2., 0., chart::black(0.05 * t)),
-                    ]);
+                    .shadow({
+                        let mut shadows = vec![shadow(0., 0., 0., 1., blue.opacity(0.2 * t))];
+                        shadows.extend(ShadowSize::Xs.colored(chart::black(0.05 * t)));
+                        shadows
+                    });
                 if !on {
                     let (hover_border, hover_ground) = (theme.border_hover, theme.surface_raised);
                     card = card.hover(move |s| s.border_color(hover_border).bg(hover_ground));

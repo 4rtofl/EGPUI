@@ -60,10 +60,11 @@ use crate::focus::{accepts_click, focus_visible, is_focus_visible, outline_with_
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Spring, Tween};
 use crate::overlay::auto_height;
+use crate::tailwind::TailwindShadow;
 use crate::tailwind::{BREAKPOINT_SM, TailwindText};
 use crate::tailwind::{EMERALD_400, EMERALD_500};
 use crate::text_input::{TextInput, TextInputEvent};
-use crate::theme::{ActiveTheme, shadow};
+use crate::theme::ActiveTheme;
 
 type Handler = Rc<dyn Fn(&mut Window, &mut App) + 'static>;
 type ElementBuilder = Rc<dyn Fn(&mut Window, &mut App) -> AnyElement + 'static>;
@@ -629,10 +630,7 @@ impl SmartComparison {
                 .font_family(theme.font_mono.clone())
                 .text_size(px(10.))
                 .font_weight(FontWeight::SEMIBOLD)
-                .shadow(vec![
-                    shadow(0., 1., 3., 0., gpui::black().opacity(0.1)),
-                    shadow(0., 1., 2., -1., gpui::black().opacity(0.1)),
-                ])
+                .tw_shadow_sm()
                 .child(badge.to_uppercase())
         });
 
@@ -764,10 +762,7 @@ impl SmartComparison {
                         linear_color_stop(hex(0x0e0e0e), 1.),
                     ))
                     .border_color(gpui::white().opacity(0.3))
-                    .shadow(vec![
-                        shadow(0., 4., 6., -1., gpui::black().opacity(0.1)),
-                        shadow(0., 2., 4., -2., gpui::black().opacity(0.1)),
-                    ])
+                    .tw_shadow_md()
                 } else {
                     card.bg(theme.surface)
                         .border_color(motion::mix_css(theme.border, theme.border_hover, hover))
@@ -950,10 +945,7 @@ impl SmartComparison {
                         .border_color(theme.border)
                         .text_size(px(10.))
                         .text_color(theme.text_secondary)
-                        .shadow(vec![
-                            shadow(0., 4., 6., -1., gpui::black().opacity(0.1)),
-                            shadow(0., 2., 4., -2., gpui::black().opacity(0.1)),
-                        ])
+                        .tw_shadow_md()
                         .child(description),
                 )
             });
