@@ -4,7 +4,7 @@
 //!
 //! - `scale` は、タイルの幅・高さ・角丸・影を掛けて代えた
 //! - タイルの `rotate`（±4°）と、遠いタイルの `filter: blur` は無い（GPUI の div と画像は回せず、ぼかせない）
-//! - 見出しの `tracking-[-0.065em]` は無い
+//! - 見出しの `tracking-[-0.065em]` は、行を字の形にしてから、字を 1 つごとに 0.065em ずつ左へずらして描いて代えた
 //! - 見出しの大きさ（`text-5xl sm:text-7xl md:text-8xl`）は、画面の幅の代わりに窓の幅で選ぶ
 //! - `className`・`containerClassName`・`titleClassName` は無い
 //! - 画像は GPUI の `img` で読む。アプリが http client を渡していないと読めず、タイルの地の色だけが出る
@@ -13,12 +13,13 @@
 use std::time::Instant;
 
 use gpui::{
-    App, BoxShadow, ElementId, FontWeight, IntoElement, ObjectFit, ParentElement, RenderOnce, SharedString, Window,
-    canvas, div, hsla, img, point, prelude::*, px, relative,
+    App, ElementId, FontWeight, IntoElement, ObjectFit, ParentElement, RenderOnce, SharedString, Window, canvas, div,
+    hsla, img, prelude::*, px, relative,
 };
 
-use crate::tailwind::{self, BREAKPOINT_MD, BREAKPOINT_SM, TailwindText};
-use crate::theme::ActiveTheme;
+use crate::tailwind::{self, BREAKPOINT_MD, BREAKPOINT_SM};
+use crate::theme::{self, ActiveTheme};
+use crate::vector;
 
 const TILE_RADIUS: f32 = 6.;
 const TILE_SIZE: f32 = 92.;
@@ -301,12 +302,13 @@ impl RenderOnce for CircularOrbit {
                     .rounded(rounding)
                     .overflow_hidden()
                     .bg(gpui::rgb(tile_bg))
-                    .shadow(vec![BoxShadow {
-                        color: hsla(0., 0., 0., 0.1),
-                        offset: point(px(0.), px(12. * scale)),
-                        blur_radius: px(40. * scale),
-                        spread_radius: px(0.),
-                    }])
+                    .shadow(vec![theme::shadow(
+                        0.,
+                        12. * scale,
+                        40. * scale,
+                        0.,
+                        hsla(0., 0., 0., 0.1),
+                    )])
                     .child(
                         img(item.src.clone())
                             .id(SharedString::from(format!("orbit-tile-{}", item.id)))
@@ -332,22 +334,30 @@ impl RenderOnce for CircularOrbit {
         } else {
             gpui::rgb(0x050505).into()
         };
+        // `text-5xl sm:text-7xl md:text-8xl leading-none`: their line height is 1 already.
+        let title_size = if viewport >= BREAKPOINT_MD {
+            96.
+        } else if viewport >= BREAKPOINT_SM {
+            72.
+        } else {
+            48.
+        };
+        let font_size = window.rem_size() * (title_size / 16.);
+        let font = gpui::Font {
+            weight: FontWeight::NORMAL,
+            ..gpui::font(theme.font_sans.clone())
+        };
         let title = div().absolute().inset_0().flex().items_center().justify_center().child(
-            div()
-                .whitespace_nowrap()
-                .font_weight(FontWeight::NORMAL)
-                // `text-5xl sm:text-7xl md:text-8xl leading-none`: their line height is 1 already.
-                .map(|title| {
-                    if viewport >= BREAKPOINT_MD {
-                        title.tw_text_8xl()
-                    } else if viewport >= BREAKPOINT_SM {
-                        title.tw_text_7xl()
-                    } else {
-                        title.tw_text_5xl()
-                    }
-                })
-                .text_color(title_color)
-                .child(self.title),
+            // `tracking-[-0.065em]`
+            vector::tracked(
+                window,
+                &self.title,
+                &font,
+                font_size,
+                font_size,
+                font_size * -0.065,
+                title_color,
+            ),
         );
 
         let measure = {

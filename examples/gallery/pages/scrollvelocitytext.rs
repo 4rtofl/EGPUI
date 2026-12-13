@@ -77,7 +77,7 @@ impl Render for ScrollVelocityTextPage {
         }
 
         let mut button = |id: &'static str, icon: IconName, label: &'static str, primary: bool| {
-            demo_button(id, theme.rounded_lg(), window, cx)
+            demo_button(id, theme.rounded_lg(), 1., window, cx)
                 .flex()
                 .items_center()
                 .gap_1()
@@ -154,6 +154,8 @@ impl Render for ScrollVelocityTextPage {
                     .child(
                         div()
                             .w_6()
+                            // "1.2x" has no place to break, so the browser lets it run past the 24px box.
+                            .whitespace_nowrap()
                             .font_family(theme.font_mono.clone())
                             .text_size(px(11.))
                             .text_color(theme.text_primary)

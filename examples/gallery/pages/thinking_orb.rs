@@ -49,7 +49,7 @@ fn option(
     window: &mut Window,
     cx: &mut App,
 ) -> Stateful<Div> {
-    let button = demo_button(id.into(), theme.rounded(), window, cx)
+    let button = demo_button(id.into(), theme.rounded(), 1., window, cx)
         .flex_1()
         .flex()
         .justify_center()
@@ -75,12 +75,17 @@ fn option(
     }
 }
 
-fn label(text: &'static str, theme: &Theme) -> Div {
+/// The label is an inline span in a block, so `space-y-*` gives it no margin and its line is the block's 24px
+/// line; on the shared baseline its 13px box sits 7.5px down (measured on easyui.site).
+fn label(text: impl Into<SharedString>, theme: &Theme) -> Div {
     div()
+        .h(px(24.))
+        .pt(px(7.5))
         .text_size(px(10.))
+        .line_height(px(13.))
         .font_family(theme.font_mono.clone())
         .text_color(theme.text_muted)
-        .child(text.to_uppercase())
+        .child(text.into().to_uppercase())
 }
 
 impl Render for ThinkingOrbPage {
@@ -153,7 +158,6 @@ impl Render for ThinkingOrbPage {
         let states = div()
             .flex()
             .flex_col()
-            .gap_1p5()
             .child(label("Cognitive State Preset", &theme))
             .child(
                 div()
@@ -162,18 +166,24 @@ impl Render for ThinkingOrbPage {
                     .gap_1p5()
                     .children(ThinkingOrbState::ALL.map(|state| {
                         let active = state == self.state;
-                        let button = demo_button(state.name(), theme.rounded_lg(), window, cx)
-                            .px_2p5()
-                            .py_1()
-                            .rounded(theme.rounded_lg())
-                            .tw_text_xs()
-                            .font_weight(FontWeight::MEDIUM)
-                            .cursor_pointer()
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                this.state = state;
-                                cx.notify();
-                            }))
-                            .child(capitalized(state.name()));
+                        let button = demo_button(
+                            state.name(),
+                            theme.rounded_lg(),
+                            if active { 0. } else { 1. },
+                            window,
+                            cx,
+                        )
+                        .px_2p5()
+                        .py_1()
+                        .rounded(theme.rounded_lg())
+                        .tw_text_xs()
+                        .font_weight(FontWeight::MEDIUM)
+                        .cursor_pointer()
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.state = state;
+                            cx.notify();
+                        }))
+                        .child(capitalized(state.name()));
                         if active {
                             button
                                 .bg(theme.text_primary)
@@ -196,8 +206,7 @@ impl Render for ThinkingOrbPage {
             .flex_1()
             .flex()
             .flex_col()
-            .gap_1()
-            .child(label("", &theme).child(format!("SIZE ({}PX)", self.size)))
+            .child(label(format!("Size ({}px)", self.size), &theme))
             .child(div().flex().gap_1().children([40., 64., 80., 110.].map(|size: f32| {
                 option(
                     format!("size-{size}"),
@@ -212,31 +221,30 @@ impl Render for ThinkingOrbPage {
                     cx.notify();
                 }))
             })));
-        let speeds = div()
-            .flex_1()
-            .flex()
-            .flex_col()
-            .gap_1()
-            .child(label("Speed", &theme))
-            .child(div().flex().gap_1().children([0.5, 1., 1.5, 2.].map(|speed: f32| {
-                option(
-                    format!("speed-{speed}"),
-                    format!("{speed}x"),
-                    self.speed == speed,
-                    &theme,
-                    window,
-                    cx,
-                )
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    this.speed = speed;
-                    cx.notify();
-                }))
-            })));
+        let speeds =
+            div()
+                .flex_1()
+                .flex()
+                .flex_col()
+                .child(label("Speed", &theme))
+                .child(div().flex().gap_1().children([0.5, 1., 1.5, 2.].map(|speed: f32| {
+                    option(
+                        format!("speed-{speed}"),
+                        format!("{speed}x"),
+                        self.speed == speed,
+                        &theme,
+                        window,
+                        cx,
+                    )
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.speed = speed;
+                        cx.notify();
+                    }))
+                })));
         let atmosphere = div()
             .flex_1()
             .flex()
             .flex_col()
-            .gap_1()
             .child(label("Atmosphere", &theme))
             .child(
                 option(
@@ -254,32 +262,27 @@ impl Render for ThinkingOrbPage {
                     cx.notify();
                 })),
             );
-        let playback = div()
-            .flex_1()
-            .flex()
-            .flex_col()
-            .gap_1()
-            .child(label("Playback", &theme))
-            .child(
-                option(
-                    "playback",
-                    if self.paused { "Paused" } else { "Playing" },
-                    self.paused,
-                    &theme,
-                    window,
-                    cx,
-                )
-                .font_weight(FontWeight::MEDIUM)
-                .when(!self.paused, |button| button.text_color(theme.text_primary))
-                .on_click(cx.listener(|this, _, _, cx| {
-                    this.paused = !this.paused;
-                    cx.notify();
-                })),
-            );
+        let playback = div().flex_1().flex().flex_col().child(label("Playback", &theme)).child(
+            option(
+                "playback",
+                if self.paused { "Paused" } else { "Playing" },
+                self.paused,
+                &theme,
+                window,
+                cx,
+            )
+            .font_weight(FontWeight::MEDIUM)
+            .when(!self.paused, |button| button.text_color(theme.text_primary))
+            .on_click(cx.listener(|this, _, _, cx| {
+                this.paused = !this.paused;
+                cx.notify();
+            })),
+        );
 
+        // taffy 0.9 lays a flex box of no set width out at its width before `max_w`, and keeps those heights, so
+        // the box takes `max_w` as a block and the flex box inside fills it.
         let controls = div()
             .w_full()
-            .max_w(gpui::rems(32.))
             .flex()
             .flex_col()
             .gap_3()
@@ -312,7 +315,7 @@ impl Render for ThinkingOrbPage {
                 .gap_6()
                 .py_6()
                 .child(display)
-                .child(controls),
+                .child(div().w_full().max_w(gpui::rems(32.)).child(controls)),
         )
     }
 }
