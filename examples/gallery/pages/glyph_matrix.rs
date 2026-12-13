@@ -1,0 +1,201 @@
+use egpui::{ActiveTheme, GlyphMatrix};
+use gpui::{AnyView, App, BoxShadow, Context, FontWeight, Window, div, point, prelude::*, px, rgb};
+
+use super::effect_controls::round_corners;
+
+pub fn build(_: &mut Window, cx: &mut App) -> AnyView {
+    cx.new(|_| GlyphMatrixPage {
+        color: 0x00ff66,
+        speed: 1.2,
+        paused: false,
+    })
+    .into()
+}
+
+struct GlyphMatrixPage {
+    color: u32,
+    speed: f32,
+    paused: bool,
+}
+
+const COLORS: [u32; 4] = [0x00ff66, 0x00e5ff, 0xff007f, 0xffb000];
+
+impl Render for GlyphMatrixPage {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = cx.theme().clone();
+        let white = gpui::white();
+        let mono = theme.font_mono.clone();
+        let label = |text: &'static str| {
+            div()
+                .text_xs()
+                .line_height(px(16.))
+                .text_color(theme.text_muted)
+                .font_family(mono.clone())
+                .child(text)
+        };
+
+        div()
+            .w_full()
+            .max_w(px(768.))
+            .mx_auto()
+            .flex()
+            .flex_col()
+            .gap_4()
+            .child(
+                div()
+                    .relative()
+                    .h(px(440.))
+                    .w_full()
+                    .overflow_hidden()
+                    .rounded(theme.rounded_2xl())
+                    .border_1()
+                    .border_color(theme.border)
+                    .bg(theme.bg)
+                    .shadow_2xl()
+                    .child(
+                        GlyphMatrix::new("glyph-matrix")
+                            .color(rgb(self.color))
+                            .head_color(rgb(0xffffff))
+                            .speed(self.speed)
+                            .paused(self.paused)
+                            .interactive(true)
+                            .child(
+                                div()
+                                    .relative()
+                                    .h_full()
+                                    .flex()
+                                    .flex_col()
+                                    .items_center()
+                                    .justify_center()
+                                    .px_4()
+                                    .child(
+                                        div()
+                                            .text_size(px(36.))
+                                            .line_height(px(40.))
+                                            .font_weight(FontWeight::EXTRA_BOLD)
+                                            .font_family(mono.clone())
+                                            .text_color(white)
+                                            .child("Wake up, Neo..."),
+                                    )
+                                    .child(
+                                        div()
+                                            .mt_3()
+                                            .px_3()
+                                            .py_1()
+                                            .rounded_full()
+                                            .bg(gpui::black().opacity(0.6))
+                                            .border_1()
+                                            .border_color(white.opacity(0.1))
+                                            .text_sm()
+                                            .line_height(px(20.))
+                                            .font_family(mono.clone())
+                                            .text_color(white.opacity(0.8))
+                                            .child("Interactive Canvas • Move cursor to scatter glyphs"),
+                                    ),
+                            ),
+                    )
+                    .child(round_corners(theme.rounded_2xl(), theme.bg, theme.border)),
+            )
+            .child(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .items_center()
+                    .justify_between()
+                    .gap_3()
+                    .p_3()
+                    .rounded(theme.rounded_xl())
+                    .bg(theme.surface_raised)
+                    .border_1()
+                    .border_color(theme.border)
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .child(label("Color:"))
+                            .children(COLORS.map(|color| {
+                                let selected = self.color == color;
+                                div()
+                                    .id(("color", color as usize))
+                                    .size(px(if selected { 26.4 } else { 24. }))
+                                    .when(selected, |swatch| swatch.m(px(-1.2)))
+                                    .flex_none()
+                                    .rounded_full()
+                                    .border_2()
+                                    .bg(rgb(color))
+                                    .cursor_pointer()
+                                    .when(selected, |swatch| {
+                                        swatch.border_color(white).shadow(vec![BoxShadow {
+                                            color: white.opacity(0.2),
+                                            offset: point(px(0.), px(0.)),
+                                            blur_radius: px(0.),
+                                            spread_radius: px(2.),
+                                        }])
+                                    })
+                                    .when(!selected, |swatch| {
+                                        swatch
+                                            .border_color(gpui::transparent_black())
+                                            .opacity(0.7)
+                                            .hover(|swatch| swatch.opacity(1.))
+                                    })
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        this.color = color;
+                                        cx.notify();
+                                    }))
+                            })),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap_3()
+                            .child(
+                                div()
+                                    .id("pause")
+                                    .px_3()
+                                    .py_1()
+                                    .rounded(theme.rounded_lg())
+                                    .bg(theme.surface)
+                                    .border_1()
+                                    .border_color(theme.border)
+                                    .text_xs()
+                                    .line_height(px(16.))
+                                    .font_family(mono.clone())
+                                    .text_color(theme.text_primary)
+                                    .cursor_pointer()
+                                    .hover(|button| button.bg(theme.surface_hover))
+                                    .child(if self.paused { "▶ Resume" } else { "⏸ Pause" })
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.paused = !this.paused;
+                                        cx.notify();
+                                    })),
+                            )
+                            .child(div().flex().items_center().gap_2().child(label("Speed:")).children(
+                                [0.8, 1.2, 2.0].map(|speed: f32| {
+                                    let selected = self.speed == speed;
+                                    div()
+                                        .id(("speed", (speed * 10.) as usize))
+                                        .px_2()
+                                        .py_0p5()
+                                        .rounded(theme.rounded())
+                                        .text_xs()
+                                        .line_height(px(16.))
+                                        .font_family(mono.clone())
+                                        .cursor_pointer()
+                                        .when(selected, |chip| chip.bg(theme.text_primary).text_color(theme.bg))
+                                        .when(!selected, |chip| {
+                                            chip.text_color(theme.text_secondary)
+                                                .hover(|chip| chip.text_color(theme.text_primary))
+                                        })
+                                        .child(format!("{speed}x"))
+                                        .on_click(cx.listener(move |this, _, _, cx| {
+                                            this.speed = speed;
+                                            cx.notify();
+                                        }))
+                                }),
+                            )),
+                    ),
+            )
+    }
+}

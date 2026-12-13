@@ -11,6 +11,7 @@ mod button;
 mod dot_field;
 mod dot_shader;
 mod effect_controls;
+mod glyph_matrix;
 mod gravity_particle_burst;
 mod shooting_stars;
 mod sparkles_core;
@@ -39,6 +40,11 @@ pub const PAGES: &[Page] = &[
         name: "Dot Shader",
         slug: "dot-shader",
         build: dot_shader::build,
+    },
+    Page {
+        name: "Glyph Matrix",
+        slug: "glyph-matrix",
+        build: glyph_matrix::build,
     },
     Page {
         name: "Gravity Particle Burst",
