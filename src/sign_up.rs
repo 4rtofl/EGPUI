@@ -37,8 +37,8 @@
 //! - The glow at the card's top (`blur-2xl` of a gradient) is three blurred boxes of white over each other: GPUI cannot
 //!   blur an element.
 //! - The social buttons' logos are painted from their SVG paths.
-//! - The title's `tracking-tight`, the divider's `tracking-widest` and the page's `letter-spacing: -0.011em` are left
-//!   out: GPUI has no letter spacing.
+//! - The page's `letter-spacing: -0.011em` is left out (the title's `tracking-tight` and the divider's
+//!   `tracking-widest` are drawn by `text::TrackedText`), so texts are a little wider.
 //! - Enter in a field submits, and does nothing while loading, as a browser does when the submit button is disabled.
 //! - `className` is left out.
 

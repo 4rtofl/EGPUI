@@ -23,6 +23,7 @@ use crate::svg_path::{self, Flatness};
 use crate::tailwind::TailwindShadow;
 use crate::tailwind::TailwindText;
 use crate::tailwind::{BREAKPOINT_SM, ROSE_400, ROSE_500, WHITE};
+use crate::text::TrackedText;
 use crate::theme::{ActiveTheme, Theme, gaussian_shadow, shadow};
 use crate::vector::{self, Affine, P, Paint};
 
@@ -122,6 +123,11 @@ fn default_logo(theme: &Theme) -> AnyElement {
         .into_any_element()
 }
 
+/// Tailwind's `tracking-tight`, in em: the title.
+const TRACKING_TIGHT: f32 = -0.025;
+/// Tailwind's `tracking-widest`, in em: the divider's text.
+const TRACKING_WIDEST: f32 = 0.1;
+
 /// The header: the logo, the title and the description, centered (`mb-6 relative z-10`).
 pub(crate) fn header(
     logo: Option<AnyElement>,
@@ -147,7 +153,7 @@ pub(crate) fn header(
                 .line_height(px(title_line))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(theme.text_primary)
-                .child(title),
+                .child(TrackedText::new(title, TRACKING_TIGHT).wrap()),
         )
         .when(!description.is_empty(), |header| {
             header.child(
@@ -256,7 +262,8 @@ pub(crate) fn social_buttons(
                             .line_height(px(15.))
                             .font_family(theme.font_mono.clone())
                             .text_color(theme.text_subtle)
-                            .child(divider.to_uppercase()),
+                            .flex()
+                            .child(TrackedText::new(divider.to_uppercase(), TRACKING_WIDEST)),
                     ),
                 ),
         )
