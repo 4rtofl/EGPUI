@@ -1,7 +1,10 @@
+use egpui::TrackedText;
 use egpui::{ActiveTheme, ShootingStars};
 use gpui::{AnyView, App, Context, FontWeight, Hsla, Window, div, prelude::*, px, rgb};
 
-use super::effect_controls::{Slider, checkbox, focusable_with_border, muted, round_corners, swatch, toolbar};
+use super::effect_controls::{
+    Slider, checkbox, focusable_with_border, muted, page_ground, round_corners, swatch, toolbar,
+};
 use egpui::TailwindShadow;
 use egpui::TailwindText;
 
@@ -23,7 +26,7 @@ struct ShootingStarsPage {
 const PALETTES: [u32; 4] = [0xe5e5e5, 0x94a3b8, 0x38bdf8, 0xc084fc];
 
 /// `text-[11px] font-mono text-[#A3A3A3] border border-[#363636] px-3 py-1 rounded-md`
-fn label_chip(font: gpui::SharedString, text: &'static str) -> gpui::Div {
+fn label_chip(font: gpui::SharedString, text: impl IntoElement) -> gpui::Div {
     div()
         .px_3()
         .py_1()
@@ -137,6 +140,9 @@ impl Render for ShootingStarsPage {
                             .child(
                                 div()
                                     .relative()
+                                    // A width the heading can wrap in: taffy lays out the children of a box whose
+                                    // width is not set at the width before `max_w` narrows it.
+                                    .w_full()
                                     .max_w(px(512.))
                                     .mx_auto()
                                     .p_6()
@@ -146,17 +152,25 @@ impl Render for ShootingStarsPage {
                                     .justify_center()
                                     .text_center()
                                     .child(
-                                        label_chip(theme.font_mono.clone(), "CELESTIAL SHOOTING STARS")
-                                            .mb_3()
-                                            .bg(Hsla::from(rgb(0x242424)).opacity(0.9))
-                                            .tw_shadow_sm(),
+                                        // `uppercase tracking-wider`
+                                        label_chip(
+                                            theme.font_mono.clone(),
+                                            TrackedText::new("CELESTIAL SHOOTING STARS", 0.05),
+                                        )
+                                        .mb_3()
+                                        .bg(Hsla::from(rgb(0x242424)).opacity(0.9))
+                                        .tw_shadow_sm(),
                                     )
                                     .child(
                                         div()
                                             .tw_text_5xl()
                                             .font_weight(FontWeight::EXTRA_BOLD)
                                             .text_color(theme.text_primary)
-                                            .child("Shooting Stars Canvas"),
+                                            .text_center()
+                                            // The box's 464px, where Chrome's h1 wraps.
+                                            .w_full()
+                                            // `tracking-tight`
+                                            .child(TrackedText::new("Shooting Stars Canvas", -0.025).wrap()),
                                     )
                                     .child(
                                         div()
@@ -177,7 +191,11 @@ impl Render for ShootingStarsPage {
                                     ),
                             ),
                     )
-                    .child(round_corners(theme.rounded_2xl(), theme.bg, rgb(0x363636).into())),
+                    .child(round_corners(
+                        theme.rounded_2xl(),
+                        page_ground(cx),
+                        rgb(0x363636).into(),
+                    )),
             )
     }
 }

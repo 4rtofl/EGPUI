@@ -42,8 +42,8 @@ use std::sync::Arc;
 
 use gpui::{
     App, AvailableSpace, Bounds, Div, Element, ElementId, FontFeatures, FontId, GlobalElementId, GlyphId, Hsla,
-    InspectorElementId, IntoElement, LayoutId, ParentElement, Pixels, Point, SharedString, Styled, TextAlign, TextRun,
-    Window, div, point, px, size,
+    InspectorElementId, IntoElement, LayoutId, ParentElement, Pixels, Point, SharedString, Size, Styled, TextAlign,
+    TextRun, Window, div, point, px, size,
 };
 
 /* ------------------------------ letter spacing ------------------------------ */
@@ -226,25 +226,34 @@ impl Element for TrackedText {
             }
             Fit::Wrap => {
                 let paragraphs = paragraphs.clone();
+                let mut last: Option<(Option<Pixels>, Size<Pixels>)> = None;
                 window.request_measured_layout(gpui::Style::default(), move |known, available, window, _| {
-                    // As GPUI's own text measures itself: as wide as its lines unbroken where the layout asks for the
-                    // content's width, its smallest one too. A shrinking flex item takes `min_w_0` to break, as for
-                    // GPUI's text; breaking at the widest word there leaves flex a width its lines are not laid out
-                    // at.
+                    // As GPUI's own text measures itself (`elements/text.rs`), so that it takes the same width in any
+                    // layout: broken at the width the layout gives or offers, and where the layout asks for the
+                    // content's width, the size it was last laid out at (unbroken at first). A shrinking flex item
+                    // takes `min_w_0` to break, as for GPUI's text.
                     let width = known.width.or(match available.width {
                         AvailableSpace::Definite(width) => Some(width),
                         AvailableSpace::MinContent | AvailableSpace::MaxContent => None,
                     });
-                    let (mut widest, mut lines) = (px(0.), 0);
-                    for paragraph in paragraphs.iter() {
-                        for line in paragraph.lines(width) {
-                            widest = widest.max(paragraph.width(line));
-                            lines += 1;
+                    let measured = match last {
+                        Some((at, measured)) if width.is_none() || width == at => measured,
+                        _ => {
+                            let (mut widest, mut lines) = (px(0.), 0);
+                            for paragraph in paragraphs.iter() {
+                                for line in paragraph.lines(width) {
+                                    widest = widest.max(paragraph.width(line));
+                                    lines += 1;
+                                }
+                            }
+                            let measured = size(ceil_to_device_pixel(widest, window), line_height * lines as f32);
+                            last = Some((width, measured));
+                            measured
                         }
-                    }
+                    };
                     size(
-                        known.width.unwrap_or(ceil_to_device_pixel(widest, window)),
-                        known.height.unwrap_or(line_height * lines as f32),
+                        known.width.unwrap_or(measured.width),
+                        known.height.unwrap_or(measured.height),
                     )
                 })
             }

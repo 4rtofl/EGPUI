@@ -1557,7 +1557,7 @@ fn caret_element(id: ElementId, font_size: f32, color: Hsla) -> impl IntoElement
         .rounded_full()
         .bg(color)
         .with_animation(id, Animation::new(Duration::from_secs_f32(1.1)).repeat(), |caret, t| {
-            caret.opacity(motion::keyframes(&[1., 0.15, 1.], t, Easing::EASE_IN_OUT))
+            caret.opacity(motion::opacity_keyframes(&[1., 0.15, 1.], t, Easing::EASE_IN_OUT))
         })
 }
 
@@ -1585,7 +1585,7 @@ fn content(ctx: &Ctx, key: ElementId, window: &mut Window, cx: &mut App) -> AnyE
                         Animation::new(Duration::from_secs_f32(1.6)).repeat(),
                         move |bar, t| {
                             let t = crate::overlay::delayed(t, 1.6, i as f32 * 0.15);
-                            bar.opacity(motion::keyframes(&[0.5, 1., 0.5], t, Easing::EASE_IN_OUT))
+                            bar.opacity(motion::opacity_keyframes(&[0.5, 1., 0.5], t, Easing::EASE_IN_OUT))
                         },
                     )
             }))

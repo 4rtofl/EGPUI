@@ -50,7 +50,7 @@ gallery の中身は、統合のセッションの連絡に従って `src/compon
 - EasyUI との違い
   - `scale` は、タイルの幅・高さ・角丸・影を掛けて代えた
   - タイルの `rotate`（±4°）と、遠いタイルの `filter: blur` は無い（GPUI の div と画像は回せず、ぼかせない）
-  - 見出しの `tracking-[-0.065em]` は無い
+  - 見出しの `tracking-[-0.065em]` は、`text::TrackedText` で、字を 1 つごとに 0.065em ずつ左へずらして描いて代えた
   - 見出しの大きさ（`text-5xl sm:text-7xl md:text-8xl`）は、画面の幅の代わりに窓の幅で選ぶ
   - `className`・`containerClassName`・`titleClassName` は無い
   - 画像は GPUI の `img` で読む。アプリが http client を渡していないと読めず、タイルの地の色だけが出る（gallery は `examples/gallery/http.rs` の client を渡すので、画像が出る）
@@ -62,7 +62,7 @@ gallery の中身は、統合のセッションの連絡に従って `src/compon
 - EasyUI との違い
   - `position: fixed` は、`deferred` の中の `anchored` で代えた。`anchored` は窓からはみ出す位置を窓の内側へ寄せるので、窓の端では、元のように半分はみ出さずに端で止まる
   - 動いている間の拡大（`scale: 1.15`）は、枠の大きさと既定の中の点の大きさを変えて代えた。`children` の文字やアイコンは大きくならない
-  - 窓からポインターが出たとき（`mouseleave`）と、窓が前面でなくなったとき（`blur`）に隠す。GPUI の macOS では、ポインターが窓を出たことは窓が前面にある間だけ分かる
+  - 窓からポインターが出たとき（`mouseleave`）と、窓が前面でなくなったとき（`blur`）に隠し、次にポインターが動くとまた出す。GPUI の macOS では、ポインターが窓を出たことは窓が前面にある間だけ分かる
   - `prefers-reduced-motion` でばねを省く動きは無い
 
 ### Evil Eye（`evil-eye`）
@@ -86,11 +86,12 @@ gallery の中身は、統合のセッションの連絡に従って `src/compon
   - `filter: blur` と `text-shadow` は、同じ文字を少しずつずらして薄く重ねて代えた
   - `mix-blend-mode`（`screen`・`difference`）は無い。色の層はふつうに重ねる
   - pulse の `color` の `"inherit"` は、元の文字の色との間を補間する
-  - `tracking-wider`（scramble）と `as`（HTML の要素の名前）は無い
+  - `tracking-*` は、`text::TrackedText` で大きさを決め、字を 1 つごとに `tracking` の分ずつずらして描いて代えた。`className` の `tracking-*` は `GlitchText::tracking` で渡す。scramble の `tracking-wider` は、それにかかわらず 0.05em にする
+  - `as`（HTML の要素の名前）は無い
   - `prefers-reduced-motion` で止まる動きは無い
 - gallery
   - 見本の文字の入力欄は `TextInput` で、入れた文字を Glitch Text に渡す（空なら `EASYUI KINETIC MOTION`）。フォーカスがある間は、`focus-visible:ring-2 focus-visible:ring-[var(--indicator-active)]` の 2px の ring を出す（easyui.site で、`focus:ring-1 focus:ring-white` より後に来て勝つことを確かめた）
-  - `tracking-widest` と `break-all` は無い
+  - `tracking-widest` は `GlitchText::tracking(0.1)` で付ける。`break-all` は無い
 
 ### Meteors（`meteors`）
 
@@ -121,7 +122,8 @@ gallery の中身は、統合のセッションの連絡に従って `src/compon
 
 - 作った型: `ScrollVelocityText`（`src/scrollvelocitytext.rs`）
 - EasyUI との違い
-  - `letter-spacing` と `transform: scale3d` は、`canvas` に 1 字ずつ、間を空けて大きくして描いて代えた。並べるときの大きさは、休んでいるときの文字の大きさのままにする（元は字の間の分だけ箱が広がる）
+  - `letter-spacing` は `text::TrackedText` で代えた。元と同じく、字の間の分だけ箱が広がり、親の幅を越えると空白の後で折り返す。flex の行の中で 1 行の幅より縮めて折り返すには、GPUI の文と同じく `min_w_0` が要る
+  - `transform: scale3d` は、同じ文を文字の大きさに `scale` を掛けて、箱を `transformOrigin` を中心に大きくした所に描いて代えた。並べるのは大きくする前の箱で、元の `transform` と同じく、周りの並びは動かない
   - スクロールを読むのは、`scrollContainerRef` の代わりに `scroll_handle` で渡した要素。渡さないときは、窓の `scroll` の代わりに、窓のどこかで回したホイールの量を読む
   - `transformOrigin` は CSS の文字列の代わりに、幅と高さに対する割合（0 から 1）で受ける
   - `as`（HTML の要素の名前）と、`prefers-reduced-motion` で止まる動きは無い
@@ -129,14 +131,14 @@ gallery の中身は、統合のセッションの連絡に従って `src/compon
   - Intensity の `input type="range"`（0.5〜2.5、0.1 刻み）は、Meteors と同じ range にした
   - スクロールの箱は、Chrome と同じく Tab で止まり、キーでスクロールする（下の「キーボードとフォーカス」）
   - 上の説明の札の `sticky` は、GPUI に無いので、スクロールと一緒に動く
-  - `scrollBy({ behavior: 'smooth' })` は、0.4 秒の `EASE_IN_OUT` で `ScrollHandle::set_offset` を動かして代えた
+  - `scrollBy({ behavior: 'smooth' })` は、easyui.site で測った Chrome の動き（スクロールする px の平方根 × 25ms、`cubic-bezier(0.4, 0, 0, 1)`）で `ScrollHandle::set_offset` を動かして代えた
 
 ### Text Scramble Decoder（`text-scramble-decoder`）
 
 - 作った型: `TextScrambleDecoder`・`ScrambleTrigger`（`src/text_scramble_decoder.rs`）
 - EasyUI との違い
   - 解いている間の文字の光り（`drop-shadow-[0_0_8px_rgba(52,211,153,0.35)]`）は無い（GPUI は文字に影を付けられない）
-  - `tracking-tight`（字の間を詰める）は無い（GPUI に `letter-spacing` が無い）
+  - `tracking-tight` は、`text::TrackedText` で、字を 1 つごとに 0.025em ずつ詰めて描いて代えた
   - 解き始めて disabled になった再生ボタンからは、browser と同じくフォーカスが外れる。移る先は、ページの代わりに、文字とボタンの行（Tab で止まらない）にした（GPUI は描かれた要素にしかキーを送らないので、行が受けて窓へ送る）
   - `prefers-reduced-motion` で解く動きを省く動きは無い
 
@@ -175,7 +177,7 @@ gallery の見本の `<button>` も tab stop にしました（Glitch Text・Met
 
 - ボタンの枠は、見本に focus の class が無いので、`index.css` の `:where(button):focus-visible`（2px の `indicator_active`、2px 外）。Wave Transition の Confirm の `focus-visible:outline-[#3B82F6]` も同じ色。見本のボタンは `transition-colors` か `transition-all` なので、枠の色は `outline-ring/50` から 150ms かけて変わる（easyui.site で、枠が出た直後の色が `accent_ring` の半分の濃さで、あとで `#3b82f6` になることを確かめた）
 - range（Meteors・Scroll Velocity Text）: easyui.site で測った、高さ 16px の箱の中ほどの高さ 8px の溝（1px の `#858585` の縁、つまみの中心までが白、その先が `#3b3b3b`）と、白い 16px の丸いつまみ。←↓ で 1 段下げ、→↑ で 1 段上げ、Page Down と Page Up で幅の 10 分の 1、Home と End で端へ動く。押したところとドラッグで動く。枠は `#3B82F6` の 2px、2px 外の四角
-- Scroll Velocity Text のスクロールの箱: 中にフォーカスを取れる要素が無いので、Chrome は Tab で止め、↑↓ で 40px、Page Up・Page Down・Space（Shift で上）で箱の高さの 87.5%、Home・End で端までスクロールする。どれも 0.4 秒の `EASE_IN_OUT` で動かす。枠は、Chrome の `outline: auto`（`index.css` の決まりは当たらない）を easyui.site で測った形: 縁の両側 1px の `#101010` に、縁の内側 2px の `outline-ring/50` を重ねる
+- Scroll Velocity Text のスクロールの箱: 中にフォーカスを取れる要素が無いので、Chrome は Tab で止め、↑↓ で 40px、Page Up・Page Down・Space（Shift で上）で箱の高さの 87.5%、Home・End で端までスクロールする。どれも、上の Scroll Velocity Text の gallery と同じ Chrome の smooth の動きで動かす。枠は、Chrome の `outline: auto`（`index.css` の決まりは当たらない）を easyui.site で測った形: 縁の両側 1px の `#101010` に、縁の内側 2px の `outline-ring/50` を重ねる
 
 gallery の見本の部品の、Tab で止まる要素を描く関数（`demo_button`・`range`・`outline`）は `examples/gallery/pages/meteors.rs` に置き、ほかのページはそこから使います。`examples/gallery/pages/mod.rs` は共通の部分なので、新しいモジュールを足していません。
 
@@ -277,11 +279,87 @@ gallery の見本の部品の、Tab で止まる要素を描く関数（`demo_bu
 - 直したこと（gallery のページ）: カードの影は、CSS の数を `BoxShadow` にそのまま入れていたので 2 倍ぼけていました。`theme::shadow` にしました。「$49.00」の `tracking-[-0.045em]` を、Circular Orbit と同じ描き方で写しました（字の幅 93.5px、見本の箱 96.2px で、最後の字の後ろの −1.4px を含みます）。gallery からは `vector::tracked` を使えないので、ページに同じ処理を書きました。
 - 残る違い: なし。
 
+## 共通の部分をまとめたあとの比較
+
+4 回目の作業で、`feat/easyui-all` を取り込んだ build（共通の `text::TrackedText`・`layout`・`canvas_2d`・`focus::keyed_focus` などと、gallery の舞台）で、12 部品をもう一度 easyui.site の見本と比べました。
+
+- 比べ方: 前の回と同じく、gallery を `EGPUI_SHOT` と `EGPUI_SCRIPT` で写し、見本は `matchMedia` を書き換えた窓で開いて測りました。gallery の舞台は、見本の舞台より 65pt 下から始まるので、ポインターを置く位置はその分ずらしました。動きの途中は、1 回の起動で 1 枚ずつ写しました（取り込む前の build では、続けて写すと 2 枚目から PNG を書く時間の分だけ遅れたため）。
+- 明るい色: 12 部品を明るい色で写して見ました。Nimbu Mirchi は、見本も明るい色にして、ポインターを当てた形を並べて比べました。
+- 落ちないか: 12 ページすべてに、`EGPUI_SCRIPT` で部品の上の click と Tab・Enter・Space・Escape を送り、落ちず、ログに panic が無いことを確かめました。
+- 見本の CSS の動き: この Mac は「視差効果を減らす」が入っているので、見本の CSS の `@media (prefers-reduced-motion: reduce)` と transition は、`matchMedia` を書き換えても効いたままです。CSS で決まる動き（Scroll Velocity Text の字の間と拡大、Text Scramble Decoder の色の切り替え）は、その規則を外すか、元のコードの値で比べました。
+
+### 部品ごとの結果（4 回目）
+
+#### Butterfly
+
+- 同じだったこと: 3 匹の位置と、上の説明の文の位置。
+- 直したこと（gallery のページ）: 説明の文の `tracking-tight` を `TrackedText` で付けました。元の `<p>` と同じく、箱の幅で折り返して中央に置く段落（`TrackedText::wrap` と `text_center`）にしました。
+- 残る違い: 前の回と同じく、4.8px の ASCII の字が Chrome より濃く詰まって見えます。
+
+#### Circular Orbit
+
+- 同じだったこと: 題「Orbit」は、統合で `vector::tracked` から `TrackedText` に換わったあとも、前の回と同じ位置と幅（字の範囲は 463〜604px）でした。
+- 残る違い: 前の回と同じく、タイルの `rotate` と `filter: blur` はありません。
+
+#### Cursor Follower
+
+- 直したこと（部品）: 窓が前面でない間はずっと隠していたので、裏で動かした gallery ではポインターを動かしても出ませんでした。元の `blur` と同じく、前面でなくなったときに一度だけ隠し、次にポインターが動くとまた出すようにしました。
+- 同じだったこと: 円は 32px で、枠は 1px（`#f2f2f3` の 30%）、地は同じ色の 10%、中の点は 4px でした（見本は `getComputedStyle`、gallery は画素で測った）。
+- 残る違い: 前の回と同じく、窓の端では半分はみ出さずに端で止まります（`anchored` が窓の内側へ寄せるため）。
+
+#### Evil Eye
+
+- 同じだったこと: 円の右下にポインターを置いて 1.5 秒後、目玉が中心から左へ寄る量（見本と gallery で 18〜19px）と、紐の傾き。
+
+#### Glitch Text
+
+- 直したこと（部品と gallery のページ）: `className` の `tracking-*` を `GlitchText::tracking` で受け、字を 1 つごとにずらして描くようにしました。gallery は見本の `tracking-widest` を渡します。scramble の `tracking-wider` も付けました。字の範囲は 692.5pt で、見本の箱 705.6px（字の前後の余白と、最後の字の後ろの 4.8px を含む）と合います。
+- 同じだったこと: 明るい色で、入力欄と札の字が暗い地に暗い色で出ること。見本も同じです（`text-text-primary` に CSS が無く、ページの字の色を受けるため）。
+- 残る違い: `break-all` は無く、gallery の欄は広いので 1 行です。`font-black` は 600 の太さです（「全体に残る違い」）。
+
+#### Meteors
+
+- 直したこと（gallery のページ）: 札とラベルの `tracking-wider`、見出しの `tracking-tight` を `TrackedText` で付けました。
+- 同じだったこと: 色のボタン（Sky Tint）を押すと、選んだボタンと流れ星の色が変わること。札の右の点は、元も `#E5E5E5` の決まった色です。明るい色で見出しが暗い地に暗い色で出るのは、見本も同じです。
+- 残る違い: 前の回と同じく、操作の欄の `backdrop-blur-sm` はありません。
+
+#### Morphing Blob
+
+- 同じだったこと: ポインターを右上に置いて 2 秒後、形が中心からポインターの方へ寄る量（見本は右へ 46px・上へ 29px、gallery は右へ 35px・上へ 28px。形は毎回ばらつきます）。
+- 残る違い: 前の回と同じく、ぼかしは輪郭を重ねて近づけた形です。
+
+#### Nimbu Mirchi
+
+- 同じだったこと: 明るい色で、右にポインターを置いて 1.5 秒後の、唐辛子の傾き・レモンの位置・糸の向き。
+
+#### Scroll Velocity Text
+
+- 直したこと（部品）: 前は、並べる箱を休んだときの大きさのままにして、広がった字を 1 行に描いていました。元は字の間の分だけ箱が広がり、親の幅を越えると折り返します。見本で CSS の reduced motion の規則を外して測ると、676px の欄で、字の間が 0.2984em・拡大が 1.192 倍のとき、見出しは「BUILD THE」と「FUTURE」の 2 行になりました。箱を `TrackedText::wrap` で並べ、拡大した文は同じ文を大きくした写しで描くようにしました。箱には `max_w_full` を付けました（`TrackedText::wrap` は、flex の列の `items_center` の中では 1 行の幅を最小の幅として返すので、付けないと箱が親より広がり、折り返しません）。gallery の欄（915pt）では 0.6em まで 1 行に収まるので、字の間を一時的に 1.6em にして、2 行に折り返す形を確かめました（commit していません）。文の色の濃さに opacity が 2 回掛かっていたのも直しました。
+- 直したこと（gallery のページ）: Scroll Down などの smooth のスクロールを、見本で測った Chrome の動きにしました。120px・360px・40px のスクロールの位置を見本で測ると、時間はスクロールする px の平方根 × 25ms、曲線は `cubic-bezier(0.4, 0, 0, 1)` で、65 点が平均 1% ほどの差で合います。前の 0.4 秒の `EASE_IN_OUT` では、120px が見本より約 0.15 秒遅く着きました。見出しに見本の `text-center` を付けました。
+- 残る違い: この Mac の見本は、CSS の reduced motion の規則で字の間を 0.02em に固め、拡大もしません。gallery は元のコードの動く形を描きます。
+
+#### Text Scramble Decoder
+
+- 直したこと（部品）: `tracking-tight` を `TrackedText` で付けました。
+- 同じだったこと: 解ける速さ。見本は押してから約 0.15 秒で解き始め、約 0.9 秒で 22 字が解けます。gallery も、約 0.38 秒で「EASY」、約 1.1 秒で全部が解けて色が変わります。
+- 残る違い: 解いている間の文字の光り（`drop-shadow`）はありません。解き終えた色の切り替えは、この Mac の見本では CSS の transition が切られてすぐ変わりますが、gallery は元のコードの 150ms で変わります。
+
+#### Thinking Orb
+
+- 直したこと（gallery のページ）: ラベルと札の `tracking-wider` を `TrackedText` で付けました。
+- 同じだったこと: Connecting・Shaping を押すと、札の文と選んだボタンが変わること。
+
+#### Wave Transition
+
+- 直したこと（gallery のページ）: 「$49.00」を、ページに写していた処理から `TrackedText` に換えました。
+- 同じだったこと: 押したあとの動き。gallery は、押してから約 0.4 秒でボタンの所に色の輪が出て、約 0.6 秒で輪が箱を越えて広がり、約 0.8〜1.0 秒で次の画面が出て、約 1.3 秒で色が消えます。見本も、押した直後にボタンの中心に小さな輪が出ます。止まった形の行の位置は前の回と同じです。
+- 残る違い: 前の回と同じく、2 つの画面の `scale` と、色の波の `filter: blur(7px)` はありません。
+
 ## 群の中の共通モジュール
 
 どちらも `pub` にしていません（`src/lib.rs` に `mod vector;`・`mod hanging;`）。
 
-- `src/vector.rs`: `canvas` に描く部品が使う、SVG の path data の読み取り・アフィン変換・線形と放射のグラデーション（3 色以上は帯に分ける）・線・1 字ずつの字の描画・字の間を変えた 1 行の描画（`tracked`）
+- `src/vector.rs`: `canvas` に描く部品が使う、SVG の path data の読み取り・アフィン変換・線形と放射のグラデーション（3 色以上は帯に分ける）・線・1 字ずつの字の描画（字の間を変えた 1 行の描画は、統合で `text::TrackedText` に移った）
 - `src/hanging.rs`: Evil Eye と Nimbu Mirchi が使う、ポインターの読み取り・揺れの 2 つのばね・吊り下げの並べ方
 
 ## 統合する側に頼むこと（共通の部分）
@@ -290,7 +368,7 @@ gallery の見本の部品の、Tab で止まる要素を描く関数（`demo_bu
 2. （入れた。`focus::leave` が次のフレームでフォーカスを窓の一番外の要素へ戻す）`Button` が、フォーカスを持ったまま `loading` か `disabled` になると、`track_focus` を外すので、フォーカスが描かれない要素に残ります。GPUI は、フォーカスのある要素が描かれていないとき、キーを窓の root view の node にだけ送るので（`Window::focus_node_id_in_rendered_frame`）、窓の一番外の要素の `on_key_down` が呼ばれず、クリックするまで Tab が効かなくなります。browser は、disabled になったボタンからフォーカスを外してページに移します。Text Scramble Decoder の再生ボタンは、行の要素に Tab で止まらない focus handle を付けて、そこへ移しています
 3. （入れた）`focus::outline`・`focus::focus_visible`・`focus::focus_ring` は `pub(crate)` なので、gallery からは使えません。gallery の見本のボタンの枠は、`examples/gallery/pages/meteors.rs` に同じ形の `outline` を書いて描いています。`pub` にするなら、そちらに置き換えます
 4. （入れた。枠の色を文字の色から 150ms で `accent_ring` へ移す）`Button` は `focus-ring transition-colors` ですが、枠はすぐ `accent_ring` で出ます。browser では、`.transition-colors` の `transition-property` に `outline-color` が入っているので、枠の色は、`.focus-ring` の `outline: none` が残す `currentcolor`（ボタンの文字の色）から 150ms かけて `accent_ring` になります（easyui.site では、`focus-ring` の無い `transition-colors` の見本のボタンで、枠の色が出た直後と 150ms 後とで違うことを確かめた）
-5. （3 回目）`tracking-*` を描く関数を、共通の部分（`tailwind` など）に置いてください。この群では、行を字の形にして字ごとにずらして描く `vector::tracked` を crate の中に書き、gallery の Wave Transition のページには同じ処理を写しました（`vector` は `pub` でないため）。ほかの群の `tracking-*` の付いた文にも使えます
+5. （入れた。`text::TrackedText`）（3 回目）`tracking-*` を描く関数を、共通の部分（`tailwind` など）に置いてください。この群では、行を字の形にして字ごとにずらして描く `vector::tracked` を crate の中に書き、gallery の Wave Transition のページには同じ処理を写しました（`vector` は `pub` でないため）。ほかの群の `tracking-*` の付いた文にも使えます
 6. （3 回目）`font-black` の JetBrains Mono は、easyui.site では Chrome が 600 の字を太らせて描きますが、GPUI は字を太らせません。合わせるなら、900 の太さを頼まれたときに 800（ExtraBold）の字で描けるよう、`assets` に JetBrains Mono の 800 を入れる案があります。決めかねるので、この群では 600 のままにしました
 
 ## 決めかねて自分で決めたこと

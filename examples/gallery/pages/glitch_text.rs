@@ -278,6 +278,8 @@ impl Render for GlitchTextPage {
                         .intensity(intensity)
                         .color1(hex(0xffffff))
                         .color2(hex(0x737373))
+                        // `tracking-widest`.
+                        .tracking(0.1)
                         .tw_text_5xl()
                         .font_weight(FontWeight::BLACK)
                         .text_color(theme.text_primary)

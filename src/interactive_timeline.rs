@@ -33,6 +33,7 @@ use crate::motion::{self, Easing, Spring, Tween};
 use crate::overlay::{Ring, child_id, focus_rings};
 use crate::smooth_accordion::item_key;
 use crate::tailwind::{BREAKPOINT_SM, ROSE_300, ROSE_400, ROSE_500, ShadowSize, TailwindShadow, TailwindText, WHITE};
+use crate::text::TrackedText;
 use crate::theme::{ActiveTheme, Theme, shadow};
 use crate::truncate::TruncatedText;
 
@@ -343,7 +344,8 @@ fn badge(status: TimelineStatus, theme: &Theme) -> gpui::Div {
         .py_0p5()
         .rounded(theme.rounded())
         .border_1()
-        .child(status.label());
+        // `uppercase tracking-wider`
+        .child(TrackedText::new(status.label(), 0.05));
     match status {
         TimelineStatus::Completed => badge
             .bg(hex(WHITE).opacity(0.1))

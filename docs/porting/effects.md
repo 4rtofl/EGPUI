@@ -32,6 +32,8 @@ gallery の見本の操作も同じにしました（`effect_controls::focusable
 
 ## 共通の部分への頼み
 
+4 回目の作業で足した頼み（Geist の ExtraBold、不透明度の keyframes、`TrackedText::wrap` の形）は、「共通の部分をまとめたあとの比較」の節の終わりにあります。
+
 3 回目の作業で足した頼み:
 
 - **字の間隔**: easyui.site の body は `letter-spacing: -0.011em`（16px の字で -0.176px。子の要素は px のまま受け継ぐ）と `font-feature-settings: "cv02", "cv03", "cv04", "cv11"` です（Chrome で測りました）。GPUI には letter-spacing が無いので、どの文も見本より少し広くなります（Rocket Party Popper のボタン 172px、見本 169px。Car Smoke Page Transition のボタン 180px、見本 172.8px）。`tracking-*` も同じです。Geist にその 4 つの字形の切り替えがあるかと、GPUI の `FontFeatures` で指定できるかは確かめていません
@@ -113,7 +115,8 @@ EasyUI との違い:
   大きさで直に描くので、煙と線の縁がはっきりしている。煙の粒の `rotation` は、円の放射グラデーションの見た目を
   変えないので持たない
 - 煙・あと・線の動きは、元と同じく描くたびに 1 歩進める（120 Hz の画面では 60 Hz の 2 倍の速さで動く。Chrome の元も同じ）
-- 押している間の `active:scale-95`、`tracking-tight`、読み上げ用の `aria-*` は無い。`prefers-reduced-motion` で車を
+- 初めのボタンの `tracking-tight` は、`text::TrackedText` で字の間を詰める
+- 押している間の `active:scale-95`、読み上げ用の `aria-*` は無い。`prefers-reduced-motion` で車を
   出さずに覆うだけにする働きも無い
 - トリガーの中の要素に click の処理があると、その要素にフォーカスがあるときの Enter・Space で、車が走り出すのと一緒に
   その click も呼ばれる。元は `keydown` で `preventDefault` するので、中の `<button>` の click は起きない。GPUI は
@@ -210,6 +213,8 @@ EasyUI との違い:
 - 元の `useParticleDelete`・`particleDelete()`・`restoreParticleDelete()` の働きは `ParticleDeleteContainer` で使う。
   中身を作る関数に [`ParticleDeleteHandle`] を渡すので、そこから消し始める
 - `prefers-reduced-motion` で、粒の代わりに 160ms で薄くする働きは無い
+- 見出しの `tracking-[0.01em]` と、行の題の `truncate tracking-[-0.01em]` は、`text::TrackedText` で付ける（題は
+  `TrackedText::truncate` で「…」を付けて切る）
 
 ### Rocket Party Popper
 
@@ -370,6 +375,111 @@ EasyUI との違い:
 - 直したこと: 見出しの `drop-shadow-lg`（0 4px 4px、黒の 0.15）を描くようにしました。明るい色では、見本はこの影で白い見出しが見えますが、gallery は見出しが見えませんでした。GPUI は文字をぼかせないので、影の色の文字を、ぼかしの広がりの分ずらして 9 つ重ねて描きます。星を描くたびに 1 歩進めるようにしました
 - 残る違い: `tracking-tight` と札の `backdrop-blur` は無いです（「全体に残る違い」）
 
+## 共通の部分をまとめたあとの比較
+
+4 回目の作業です。feat/easyui-all の 63deb53（共通の部分をまとめたもの）を取り込んで比べ、途中で 136ce8f・0d02144（`TrackedText` の折り返す形と「…」で切る形）と 6b50ae3 も取り込みました。
+
+- 比べ方: 3 回目と同じです。gallery は各ページを欄（`min-h 440`・`p-8`）の真ん中に置くので、要素の上下は欄の上の端からの距離で、左右は欄の真ん中からの距離で見本と比べました。文の幅は、見本の canvas の `measureText`（同じ太さと `letterSpacing`）で測った字の形の幅と、gallery の画像の字の範囲で比べました。動きは、見本で `requestAnimationFrame` ごとに `getComputedStyle` と `getBoundingClientRect` を記録し、gallery を `EGPUI_SCRIPT` で決まった時刻に写して比べました
+- gallery の画像は、`wait` に書いた時刻より約 100ms 遅い形が写ります（Car Smoke Page Transition と Rocket Party Popper で、見本の 100ms あとの形と合いました）
+- 明るい表示: 11 部品とも gallery を明るい表示で写し、3 回目に見本で測った色と比べました。今回変えた所（角の外の色、字の間、影）も、明るい表示で見本と同じです
+
+### 群の中で直したこと
+
+- **角の外の色**（d6239d8）: Dot Shader・Glyph Matrix・Speed Warp・Shooting Stars・Sparkles Core は、箱の丸い角の外を `theme.bg`（#111113）で塗っていました。そのため、ページの地（暗い表示 #18181b、明るい表示 #f1f1f2）の上に四角い角が見えていました。`main.rs` のページの地と同じ色で塗るようにしました（`effect_controls::page_ground`）
+- **字の間**（fe3884b・c284f7a・4efd4d6・f551c5f）: `tracking-*` の付いた文を `text::TrackedText` で描きました。文の幅（gallery / 見本、px）は次のとおりです
+  - Dot Shader: 見出し 376 / 375.8、札 183.5 / 183.9
+  - Sparkles Core: 見出し 313.5 / 313.6、札 169 / 169.2
+  - Shooting Stars: 札 169 / 169.3
+  - Car Smoke Page Transition: ボタンの文 107.5 / 107.9
+  - Particle Delete: 「Resources」58.5 / 58.6。行の題（`TrackedText::truncate`）75 / 75.15、79.5 / 80.1、107 / 106.9
+  - Glyph Matrix・Speed Warp・Shooting Stars の見出しは、字の太さの違いが残ります（下の「全体に残る違い」）
+- **描き直しを頼む時刻**（075c96e）: Particle Delete は、行が消え終わったあと、ポインターを動かすまでカードが縮みませんでした。描く途中の `cx.notify()` では窓が描き直されないので、粒が終わった回に次のフレームを頼むようにしました（`ParticleDeleteContainer` も同じ）
+- **不透明度の keyframes**（45decd9）: framer-motion は `opacity` を Web Animations API で動かします。このとき 1 つの `ease` は全体に 1 回だけ掛かり、keyframes の間は直線でつながります。`motion::keyframes` は段ごとに ease を掛けるので、Rocket Party Popper の中で、全体に 1 回掛ける `opacity_keyframes` を使うようにしました。`y`・`scale`・`scaleY` は framer-motion が自分で動かす値で、段ごとに ease が掛かるので、`motion::keyframes` のままです
+
+### 部品ごとの結果
+
+#### AI Image Reveal
+
+- 同じだったこと: 箱の上の端 72px とボタン 532px（見本 72・532。欄の高さ 640px）、共通の `canvas_2d::mulberry32` と `tw_shadow_sm` に変わったあとの粒の並びとボタンの影、動きの流れ。見本は、押すと粒が約 0.3 秒で現れて散り、そのあと写真の形に集まります。4.0 秒から写真が不透明度 0→1・`scale` 1.05→1 で出て、粒の canvas は 4.0〜5.05 秒で消えます。gallery も、1.5 秒で散った粒が 3.2 秒で集まり、4.2 秒で写真の色の升目になり、6.5 秒で写真だけになります
+- 直したこと: なし
+- 残る違い: 写真の `blur(22px)` から 0 への変化と、印の `backdrop-blur` は無いです。理由: GPUI に、要素をぼかす働きと後ろをぼかす働きが無いからです
+
+#### Car Smoke Page Transition
+
+- 同じだったこと: ボタンの上の端 146〜147px、説明の文 202px、操作の帯 251px（見本 146.7・202.7・250.7）。走る流れも、gallery は見本と同じ時刻の形でした。見本は、押して 0.3 秒で車が窓の幅の 70% まで進み、0.5 秒で右の端を出ます。黒い幕は 0.85 秒から濃くなって 1.1 秒で覆い、1.8〜2.15 秒で消えます。完了の文は 1.0 秒で出て 3.5 秒で消えます
+- 直したこと: ボタンの `tracking-tight` と矢印の字の間を付けました。ボタンの幅は 180px から 175px になりました
+- 残る違い: ボタンの幅 175px（見本 172.8px）。文の幅は見本と同じなので、残りの 2px の理由は分かっていません
+
+#### Dot Field
+
+- 同じだったこと: 箱の上の端 80px（見本 80）、明るい表示の地と枠 #ffffff/#e4e4e7、ページの地 #f1f1f2
+- 直したこと: なし
+- 残る違い: 点の列の始まりの位置（下の「全体に残る違い」の欄の幅）
+
+#### Dot Shader
+
+- 同じだったこと: 操作の帯 32px、箱 94px、札 約 222px、見出し 約 260px、説明の文 約 307px（見本 32・94・220.8・259.3・307.3）
+- 直したこと: 角の外の色、札（`uppercase tracking-wider`）と見出し（`tracking-tight`）の字の間
+- 残る違い: 札の `backdrop-blur` は無いです
+
+#### Glyph Matrix
+
+- 同じだったこと: 箱の上の端 32px、操作の帯 488px
+- 直したこと: 角の外の色。見出しの `drop-shadow-md`（見本で測った値は 0 3px 3px、黒の 0.122）を `drop_shadow_text` で描きました（3 回目の比較で見落としていました）。見出しの `tracking-tight` を付けました
+- 残る違い: 見出しの字の太さ。見本の JetBrains Mono は 600 までしか読み込まれないので、Chrome は 800 の字を 600 から太らせて描きます。gallery は SemiBold（600）で描くので、線が細く見えます。札の `backdrop-blur` は無いです
+
+#### Gravity Particle Burst
+
+- 同じだったこと: ボタンの上の端 181px（見本 181）、粒（元と同じく描くたびに 1 歩進め、押して約 0.15 秒で広がり、約 0.5 秒で消えます）
+- 直したこと: なし
+- 残る違い: 3 回目と同じです（字の描き方）
+
+#### Particle Delete
+
+- 同じだったこと: カードの上の端 102px（見本 102）と消す動き。見本は、押して約 0.6 秒で行の半分が消え、約 1.1 秒で消え終わります。約 2.07 秒で行が外れ、カードが 236px から 174px に縮みます。gallery は 0.6 秒で約 70% が消えた形で、縮んだあとのカードは 175px、欄の上から 132〜307px です（見本 133〜307）
+- 直したこと: 行が外れたあとにカードが縮まなかったこと（上の「描き直しを頼む時刻」）、見出しと行の題の字の間
+- 残る違い: 行の説明の文（`truncate` だけで字の間の指定が無い）は、下の body の字の間の分だけ広いです
+
+#### Rocket Party Popper
+
+- 同じだったこと: ロケットの箱の上の端 181px、ボタン 260px（見本 179.8・260）。打ち上げの高さ（gallery の 200ms・300ms の上の端 30px・-1px が、見本の 296ms・420ms の 30.3px・0.1px）。祝いのあとの「Launch again」の上の端 201px・下の端 239px（見本も同じ）
+- 直したこと: ロケット・炎・光の不透明度（上の「不透明度の keyframes」）。見本のロケットの不透明度は、押して 296ms で 0.52 で、全体に 1 回 ease を掛けると 0.51、段ごとに掛けると 0.84 です。炎（ease の指定が無く easeOut）は 0.02 以内、光（繰り返す `[0.4, 0.7, 0.4]`）は山が尖る形で、どちらも全体に 1 回掛ける形と合いました
+- 残る違い: 「Launch again」の幅 141px（見本 137px）。理由: 下の body の字の間です
+
+#### Shooting Stars
+
+- 同じだったこと: 操作の帯の上の端 32px、箱 94px（見本 32・94）、見出しが「Stars」の後で折り返すこと
+- 直したこと: 角の外の色、札と見出しの字の間。見出しは `TrackedText::wrap` で描き、0d02144 のあとは見出しの箱を flex の列にして、幅を見本の 464px に伸ばしました（下の「共通の部分への頼み」の 3）
+- 残る違い: 見出しの 2 行の幅 349px・173.5px（見本 339.9・168.9）。理由: 下の字の太さです。説明の文の折り返しの位置（body の字の間）
+
+#### Sparkles Core
+
+- 同じだったこと: 操作の帯 32〜90.5px、箱の上の端 106.5px（見本 32〜90.7・106.7）
+- 直したこと: 角の外の色、札と見出しの字の間
+- 残る違い: 3 回目と同じです（粒のぼかし）
+
+#### Speed Warp
+
+- 同じだったこと: 箱の上の端 32px（見本 32）
+- 直したこと: 角の外の色、見出しの `tracking-tight`
+- 残る違い: 見出しの幅 約 440px（見本 430.5px）。理由: 下の字の太さです。札の `backdrop-blur` は無いです
+
+### 全体に残る違い
+
+- **字の太さ 800**: `assets/fonts` に Geist の ExtraBold（800）が無いので、GPUI は `FontWeight::EXTRA_BOLD` を Black（900）で描きます（`FontWeight::BLACK` にした一時的な build と、画素の幅が同じでした。確かめたあとに元に戻しました）。easyui.site は Geist の 400〜800 を読み込みます。`font-extrabold` の見出し（Shooting Stars・Speed Warp）は約 2.5% 広くなります
+- **body の字の間**: easyui.site の body の `letter-spacing: -0.011em`（16px で -0.176px。子の要素はこの px を受け継ぐ）は、統合する側の決めたとおり付けていません（`src/lib.rs` の doc）。`tracking-*` の無い文は 2〜3% 広くなります
+- **`backdrop-blur`・`filter: blur`**: 3 回目と同じです
+- **欄の幅**: gallery の欄は 980px、見本の欄は 892px（窓の幅 1260px のとき）です。幅で並びの決まる部品（Dot Field・Dot Shader の点の列の始まり）は、左の余りが見本と違います
+
+### 共通の部分への頼み
+
+1. **Geist の ExtraBold**: `Geist-ExtraBold.ttf` を `assets/fonts` と `src/assets.rs` に足すと、`font-extrabold` の見出しが見本と同じ太さと幅になります
+2. **不透明度の keyframes**: framer-motion の `opacity` の keyframes（3 つ以上で `ease` が 1 つ）は、ease が全体に 1 回だけ掛かります（easyui.site で 1 フレームずつ測りました。ease の指定が無いときは easeOut です）。`motion::keyframes` は段ごとに掛けるので、`opacity` 用の関数（Rocket Party Popper の `opacity_keyframes` と同じ計算）を共通の部分に置くとよいと考えます。ほかの群で `opacity` に 3 つの keyframes を使う所（`ai_response.rs` のカーソルとバー、`orbital_loading_ring.rs`）も、見本と形が違う見込みがあります（見本では測っていません）
+3. **`TrackedText::wrap` の形**: Shooting Stars の見出し「Shooting Stars Canvas」（48px、外の箱の中身の幅 464px）で、0d02144 の `wrap()` は次のように並びました。見本は 464px の中で「Stars」の後で折り返します
+   - flex の列（`items_center`）の中の block の div（`w_full`）に入れると、折り返さずに 1 行（約 535px）で並び、箱の左の端から始まって右へ 71px はみ出しました
+   - その div に `min_w_0()` を足すと、1 語ずつ 3 行に折り返しました
+   - その div を flex の列（`flex().flex_col()`）にすると、464px の中で 2 行に折り返し、見本と同じ形になりました（今の gallery の形）
+
 ## 確かめたこと
 
 ```sh
@@ -390,6 +500,8 @@ cargo build --example gallery --features gpui/runtime_shaders
   - `keyup` で GPUI が呼ぶ click（ボタンの Enter・Space、checkbox の Space）は、`keyup` を外から送る手段が GPUI に無いので確かめていません。GPUI の `Interactivity` のソースで、フォーカスのある要素の `keyup` の Enter・Space で click を呼ぶことを読みました
 
 3 回目の作業（見本との見た目の比較）のあとも、feat/easyui-all（7d11e27）を取り込んでから、上の 4 つのコマンドを `CARGO_BUILD_JOBS=4` を付けて通しました。テストは、ライブラリの 229 個と doc の例の 143 個が通りました（doc の例の 1 個は ignore）。11 部品のページを 5 秒ずつ動かし、どれも落ちず、ログは空でした。
+
+4 回目の作業（共通の部分をまとめたあとの比較）のあとも、feat/easyui-all（6b50ae3）を取り込んでから、上の 4 つのコマンドを `CARGO_BUILD_JOBS=4` を付けて通しました。テストは、ライブラリの 235 個と doc の例の 145 個が通りました（doc の例の 2 個は ignore）。11 部品のページに、暗い表示と明るい表示のそれぞれで、`EGPUI_SCRIPT` で部品の上の click、Tab、Enter、Space、Escape、Shift+Tab と 2 回目の click を送り、最後に写しました。22 回とも終了コード 0 で終わり、ログに panic は無く、最後の画像も写りました。
 
 ## 守れなかった決まり
 

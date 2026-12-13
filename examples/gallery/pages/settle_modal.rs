@@ -1,6 +1,6 @@
 use egpui::TailwindText;
 use egpui::focus::is_focus_visible;
-use egpui::{ActiveTheme, SettleModal, SettleModalSize};
+use egpui::{ActiveTheme, SettleModal, SettleModalSize, TrackedText};
 use gpui::{AnyView, App, Context, Div, FocusHandle, FontWeight, Pixels, Window, div, prelude::*};
 
 pub fn build(_: &mut Window, cx: &mut App) -> AnyView {
@@ -62,7 +62,7 @@ impl Render for SettleModalPage {
                 SettleModal::new("settle-modal")
                     .open(self.open)
                     .on_close(move |_, cx| this.update(cx, |this, cx| this.set_open(false, cx)))
-                    .title("Confirm archive")
+                    .title(TrackedText::new("Confirm archive", -0.025).wrap())
                     .description("This will archive the project and notify collaborators.")
                     .size(SettleModalSize::Sm)
                     .footer(

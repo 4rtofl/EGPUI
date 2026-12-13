@@ -15,6 +15,8 @@
 //! - 行が動くときの `layout="position"` は、行の高さと間から行の場所を計算し、前の場所からばねで動かす
 //! - アイコンは元と同じ path を、線の端と角を丸くして描く（lucide のアイコンではないので `Icon` を使わない）
 //! - 行の上に重ねたポインターの横に出る説明（HTML の `title`）は、GPUI の tooltip で出す
+//! - 見出しの `tracking-[0.01em]` と、行の題の `truncate tracking-[-0.01em]` は、`text::TrackedText` で付ける（題は
+//!   `TrackedText::truncate` で「…」を付けて切る）
 //! - カードの内側の影（`inset 0 1px 0`）は、GPUI に内側の影が無いので、カードの上の縁に沿った 1px の線にする
 //! - 行とアイコンの箱の `ring-1` は、要素の外に 1px の枠を重ねて描く。GPUI の影は要素の下にも描かれ、半透明の地を
 //!   明るくするため
@@ -40,6 +42,7 @@ use crate::svg_path::{self, Contour, Flatness};
 use crate::tailwind::{
     EMERALD_400, NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500, NEUTRAL_600, ROSE_300, ROSE_500,
 };
+use crate::text::TrackedText;
 use crate::theme::{self, ActiveTheme};
 use crate::truncate::TruncatedText;
 
@@ -726,7 +729,8 @@ impl RenderOnce for ParticleDelete {
                             .line_height(px(18.))
                             .font_weight(FontWeight::MEDIUM)
                             .text_color(rgb(NEUTRAL_300))
-                            .child("Resources"),
+                            // `tracking-[0.01em]`
+                            .child(TrackedText::new("Resources", 0.01)),
                     )
                     .child(counter),
             )
@@ -918,7 +922,9 @@ impl RenderOnce for ParticleDelete {
                         }
                         (finished, !list.dissolving.is_empty())
                     });
-                    if busy {
+                    // A notify while painting does not draw the window again: without the frame asked for here, the
+                    // card would keep the dissolved row's room until something else (the pointer) drew it.
+                    if busy || !finished.is_empty() {
                         window.request_animation_frame();
                     }
                     list.update(cx, |list, _| {
@@ -1060,12 +1066,12 @@ fn row(
                 .flex_1()
                 .child(
                     div()
-                        .truncate()
                         .text_size(px(13.))
                         .line_height(px(16.25))
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(rgb(NEUTRAL_100))
-                        .child(TruncatedText::new(item.title.clone())),
+                        // `truncate tracking-[-0.01em]`
+                        .child(TrackedText::new(item.title.clone(), -0.01).truncate()),
                 )
                 .child(
                     div()
@@ -1312,7 +1318,9 @@ impl RenderOnce for ParticleDeleteContainer {
                     dissolve.paint_specks(window);
                     false
                 });
-                if state.read(cx).dissolve.is_some() {
+                // Also on the frame it finishes: a notify while painting does not draw the window again, and
+                // `on_delete` waits for the next frame.
+                if finished || state.read(cx).dissolve.is_some() {
                     window.request_animation_frame();
                 }
                 if finished && let Some(on_delete) = on_delete.clone() {

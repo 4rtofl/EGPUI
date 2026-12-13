@@ -412,9 +412,10 @@ impl RenderOnce for RocketPartyPopper {
                             launching: true,
                             y: motion::keyframes(&[-2., -170.], t, LAUNCH_EASE),
                             scale: motion::keyframes(&[1., 1.1], t, LAUNCH_EASE),
-                            opacity: motion::keyframes(&[1., 1., 0.8, 0.], t, LAUNCH_EASE),
+                            opacity: motion::opacity_keyframes(&[1., 1., 0.8, 0.], t, LAUNCH_EASE),
                             flame_scale: motion::keyframes(&[1., 1.3, 1.1], flame_t, Easing::EASE_IN_OUT),
-                            flame_opacity: motion::keyframes(&[0.9, 1., 0.], flame_t, Easing::EASE_IN_OUT),
+                            // No `ease`: the Web Animations API's run of framer-motion takes `easeOut`.
+                            flame_opacity: motion::opacity_keyframes(&[0.9, 1., 0.], flame_t, Easing::EASE_OUT),
                         },
                     )
                     .into_any_element()
@@ -683,7 +684,7 @@ fn rocket(theme: &crate::theme::Theme, flight: Flight) -> gpui::Div {
             Animation::new(Duration::from_secs_f32(1.2)).repeat(),
             |room, delta| {
                 let scale_y = motion::keyframes(&[0.8, 1.2, 0.8], delta, Easing::EASE_IN_OUT);
-                let opacity = motion::keyframes(&[0.4, 0.7, 0.4], delta, Easing::EASE_IN_OUT);
+                let opacity = motion::opacity_keyframes(&[0.4, 0.7, 0.4], delta, Easing::EASE_IN_OUT);
                 room.child(
                     canvas(
                         |_, _, _| {},

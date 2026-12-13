@@ -1,7 +1,8 @@
+use egpui::TrackedText;
 use egpui::{ActiveTheme, GlyphMatrix};
 use gpui::{AnyView, App, Context, FontWeight, Window, div, prelude::*, px, rgb};
 
-use super::effect_controls::{focusable, focusable_with_border, round_corners};
+use super::effect_controls::{drop_shadow_text, focusable, focusable_with_border, page_ground, round_corners};
 use egpui::TailwindShadow;
 use egpui::TailwindText;
 use egpui::theme::shadow;
@@ -70,14 +71,21 @@ impl Render for GlyphMatrixPage {
                                     .items_center()
                                     .justify_center()
                                     .px_4()
-                                    .child(
-                                        div()
-                                            .tw_text_4xl()
-                                            .font_weight(FontWeight::EXTRA_BOLD)
-                                            .font_family(mono.clone())
-                                            .text_color(white)
-                                            .child("Wake up, Neo..."),
-                                    )
+                                    // `tracking-tight drop-shadow-md`: 0 3px 3px black/0.12.
+                                    .child(drop_shadow_text(
+                                        || {
+                                            div()
+                                                .tw_text_4xl()
+                                                .font_weight(FontWeight::EXTRA_BOLD)
+                                                .font_family(mono.clone())
+                                                .text_color(white)
+                                                .child(TrackedText::new("Wake up, Neo...", -0.025))
+                                        },
+                                        0.,
+                                        3.,
+                                        3.,
+                                        gpui::black().opacity(0.12),
+                                    ))
                                     .child(
                                         div()
                                             .mt_3()
@@ -94,7 +102,7 @@ impl Render for GlyphMatrixPage {
                                     ),
                             ),
                     )
-                    .child(round_corners(theme.rounded_2xl(), theme.bg, theme.border)),
+                    .child(round_corners(theme.rounded_2xl(), page_ground(cx), theme.border)),
             )
             .child(
                 div()

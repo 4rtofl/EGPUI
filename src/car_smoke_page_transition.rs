@@ -24,7 +24,8 @@
 //!   大きさで直に描くので、煙と線の縁がはっきりしている。煙の粒の `rotation` は、円の放射グラデーションの見た目を
 //!   変えないので持たない
 //! - 煙・あと・線の動きは、元と同じく描くたびに 1 歩進める（120 Hz の画面では 60 Hz の 2 倍の速さで動く。Chrome の元も同じ）
-//! - 押している間の `active:scale-95`、`tracking-tight`、読み上げ用の `aria-*` は無い。`prefers-reduced-motion` で車を
+//! - 初めのボタンの `tracking-tight` は、`text::TrackedText` で字の間を詰める
+//! - 押している間の `active:scale-95`、読み上げ用の `aria-*` は無い。`prefers-reduced-motion` で車を
 //!   出さずに覆うだけにする働きも無い
 //! - トリガーの中の要素に click の処理があると、その要素にフォーカスがあるときの Enter・Space で、車が走り出すのと一緒に
 //!   その click も呼ばれる。元は `keydown` で `preventDefault` するので、中の `<button>` の click は起きない。GPUI は
@@ -43,6 +44,7 @@ use crate::motion::Easing;
 use crate::pressable::child_id;
 use crate::tailwind::TailwindText;
 use crate::tailwind::{BREAKPOINT_LG, BREAKPOINT_SM, TailwindShadow};
+use crate::text::TrackedText;
 use crate::theme::ActiveTheme;
 
 const MAX_SMOKE_PARTICLES: usize = 160;
@@ -964,13 +966,14 @@ impl RenderOnce for CarSmokePageTransition {
                 .tw_shadow_md()
                 .cursor_pointer()
                 .hover(|button| button.opacity(0.9))
-                .child("Launch Transition")
+                // `tracking-tight`: -0.025em of 14px, which the 12px arrow takes in px.
+                .child(TrackedText::new("Launch Transition", -0.025))
                 .child(
                     div()
                         .font_family(theme.font_mono.clone())
                         .tw_text_xs()
                         .opacity(0.6)
-                        .child("→"),
+                        .child(TrackedText::px("→", px(-0.35))),
                 )
                 .into_any_element()
         } else {
