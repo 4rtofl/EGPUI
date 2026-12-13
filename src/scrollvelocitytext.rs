@@ -2,8 +2,10 @@
 //!
 //! ## EasyUI との違い
 //!
-//! - `letter-spacing` と `transform: scale3d` は、`canvas` に 1 字ずつ、間を空けて大きくして描いて代えた。並べるときの
-//!   大きさは、休んでいるときの文字の大きさのままにする（元は字の間の分だけ箱が広がる）
+//! - `letter-spacing` は `text::TrackedText` で代えた。元と同じく、字の間の分だけ箱が広がり、親の幅を越えると空白の後で
+//!   折り返す。flex の行の中で 1 行の幅より縮めて折り返すには、GPUI の文と同じく `min_w_0` が要る
+//! - `transform: scale3d` は、同じ文を文字の大きさに `scale` を掛けて、箱を `transform_origin` を中心に大きくした所に
+//!   描いて代えた。並べるのは大きくする前の箱で、元の `transform` と同じく、周りの並びは動かない
 //! - スクロールを読むのは、`scroll_container_ref` の代わりに [`ScrollVelocityText::scroll_handle`] で渡した要素。渡さない
 //!   ときは、窓の `scroll` の代わりに、窓のどこかで回したホイールの量を読む
 //! - `transform_origin` は CSS の文字列の代わりに、幅と高さに対する割合（0 から 1）で受ける
@@ -12,11 +14,11 @@
 use std::time::Instant;
 
 use gpui::{
-    App, ElementId, IntoElement, ParentElement, Refineable, RenderOnce, ScrollDelta, ScrollHandle, ScrollWheelEvent,
-    SharedString, StyleRefinement, Styled, Window, canvas, div,
+    App, DefiniteLength, ElementId, IntoElement, ParentElement, Refineable, RenderOnce, ScrollDelta, ScrollHandle,
+    ScrollWheelEvent, SharedString, StyleRefinement, Styled, Window, canvas, div, prelude::FluentBuilder, relative,
 };
 
-use crate::vector;
+use crate::text::TrackedText;
 
 /// Text that spreads its letters, grows and fades as its container scrolls down, and winds back as it scrolls up.
 /// It holds where it is when the scrolling stops.
@@ -213,61 +215,65 @@ impl RenderOnce for ScrollVelocityText {
             self.fade_start,
         );
         let (origin_x, origin_y) = self.transform_origin;
-        let text = self.text.clone();
+        let mut text_style = window.text_style();
+        if let Some(text) = &self.style.text {
+            text_style.refine(text);
+        }
+        let font_size = text_style.font_size.to_pixels(window.rem_size());
+        // A line height in pixels grows with the scale; a fraction of the font size follows the grown font.
+        let line_height = match text_style.line_height {
+            DefiniteLength::Absolute(length) => Some(length.to_pixels(window.rem_size()) * scale),
+            DefiniteLength::Fraction(_) => None,
+        };
         let wheel = handle.is_none().then(|| state.clone());
-        let drawing = canvas(
+        let listener = canvas(
             |_, _, _| {},
-            move |area, _, window, _| {
-                if let Some(state) = &wheel {
-                    let state = state.clone();
-                    window.on_mouse_event(move |event: &ScrollWheelEvent, phase, window, cx| {
-                        if !phase.bubble() {
-                            return;
-                        }
-                        let dy = match event.delta {
-                            ScrollDelta::Pixels(delta) => -f32::from(delta.y),
-                            ScrollDelta::Lines(delta) => -delta.y * f32::from(window.line_height()),
-                        };
-                        state.update(cx, |progress, cx| {
-                            progress.scroll(dy, distance, intensity);
-                            cx.notify();
-                        });
+            move |_, _, window, _| {
+                let Some(state) = &wheel else {
+                    return;
+                };
+                let state = state.clone();
+                window.on_mouse_event(move |event: &ScrollWheelEvent, phase, window, cx| {
+                    if !phase.bubble() {
+                        return;
+                    }
+                    let dy = match event.delta {
+                        ScrollDelta::Pixels(delta) => -f32::from(delta.y),
+                        ScrollDelta::Lines(delta) => -delta.y * f32::from(window.line_height()),
+                    };
+                    state.update(cx, |progress, cx| {
+                        progress.scroll(dy, distance, intensity);
+                        cx.notify();
                     });
-                }
-                let style = window.text_style();
-                let font = style.font();
-                let font_size = style.font_size.to_pixels(window.rem_size());
-                let (x0, y0) = vector::origin_of(area);
-                let (width, height) = vector::size_of(area);
-                let rest = vector::shape(window, &text, &font, font_size);
-                let gap = spacing * f32::from(font_size);
-                // The spread text centered where the text at rest is, as its centered box would grow.
-                let spread_width = rest.width + gap * rest.glyphs.len() as f32;
-                let left = x0 + width / 2. - spread_width / 2.;
-                let (ox, oy) = (x0 + width * origin_x, y0 + height * origin_y);
-                let baseline = rest.baseline(y0, height);
-                let grown = vector::shape(window, &text, &font, font_size * scale);
-                vector::paint_line(
-                    window,
-                    &grown,
-                    oy + (baseline - oy) * scale,
-                    font_size * scale,
-                    style.color.opacity(style.color.a * opacity),
-                    |index, _| {
-                        let x = rest.glyphs.get(index).map_or(0., |glyph| glyph.1) + gap * index as f32;
-                        ox + (left + x - ox) * scale
-                    },
-                );
+                });
             },
         )
         .absolute()
         .inset_0();
 
-        let mut element = div().relative().flex_none().whitespace_nowrap();
+        // The grown text breaks where the text at rest does, as its box and its letters grow alike.
+        let grown = div()
+            .absolute()
+            .left(relative((1. - scale) * origin_x))
+            .top(relative((1. - scale) * origin_y))
+            .w(relative(scale))
+            .h(relative(scale))
+            .text_size(font_size * scale)
+            .when_some(line_height, |grown, line_height| grown.line_height(line_height))
+            .text_color(text_style.color.opacity(opacity))
+            .child(TrackedText::new(self.text.clone(), spacing).wrap());
+
+        // `inline-block`: as wide as its text, and no wider than its box.
+        let mut element = div().relative().max_w_full();
         element.style().refine(&self.style);
         element
-            .child(div().text_color(gpui::transparent_black()).child(self.text))
-            .child(drawing)
+            .child(
+                div()
+                    .text_color(gpui::transparent_black())
+                    .child(TrackedText::new(self.text, spacing).wrap()),
+            )
+            .child(grown)
+            .child(listener)
     }
 }
 

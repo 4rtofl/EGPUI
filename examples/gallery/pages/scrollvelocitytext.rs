@@ -35,7 +35,13 @@ struct ScrollVelocityTextPage {
     intensity: f32,
 }
 
-const GLIDE_SECONDS: f32 = 0.4;
+/// Chrome's `behavior: 'smooth'` as measured on easyui.site: 120px in 0.27s, 360px in 0.47s, on this curve.
+const GLIDE_EASING: Easing = Easing::CubicBezier(0.4, 0., 0., 1.);
+
+/// How long Chrome takes to scroll `distance` pixels smoothly: 25ms times the square root of the pixels.
+fn glide_seconds(distance: f32) -> f32 {
+    0.025 * distance.abs().sqrt()
+}
 
 impl ScrollVelocityTextPage {
     /// Scrolls smoothly to `to` pixels down (`None` for `by` pixels from where it is).
@@ -66,8 +72,9 @@ impl Render for ScrollVelocityTextPage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme().clone();
         if let Some(glide) = &self.glide {
-            let t = (glide.started.elapsed().as_secs_f32() / GLIDE_SECONDS).min(1.);
-            let y = glide.from + (glide.to - glide.from) * Easing::EASE_IN_OUT.apply(t);
+            let seconds = glide_seconds(glide.to - glide.from).max(f32::EPSILON);
+            let t = (glide.started.elapsed().as_secs_f32() / seconds).min(1.);
+            let y = glide.from + (glide.to - glide.from) * GLIDE_EASING.apply(t);
             self.scroll.set_offset(point(px(0.), px(-y)));
             if t >= 1. {
                 self.glide = None;
@@ -201,6 +208,7 @@ impl Render for ScrollVelocityTextPage {
                             .max_scale(1.4)
                             .fade_start(0.6)
                             .tw_text_6xl()
+                            .text_center()
                             .font_weight(FontWeight::BLACK)
                             .text_color(theme.text_primary)
                             .font_family(theme.font_mono.clone()),
