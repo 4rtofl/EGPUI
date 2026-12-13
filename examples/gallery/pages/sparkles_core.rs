@@ -2,6 +2,7 @@ use egpui::{ActiveTheme, SparkleCursorMode, SparkleShape, SparklesCore};
 use gpui::{AnyView, App, Context, FontWeight, SharedString, Window, div, prelude::*, px, rgb};
 
 use super::effect_controls::{Slider, focusable, muted, round_corners, toolbar};
+use egpui::TailwindShadow;
 use egpui::TailwindText;
 
 pub fn build(_: &mut Window, cx: &mut App) -> AnyView {
@@ -61,7 +62,7 @@ pub fn tab(id: SharedString, label: &'static str, selected: bool) -> gpui::State
             tab.bg(gpui::white())
                 .text_color(gpui::black())
                 .font_weight(FontWeight::SEMIBOLD)
-                .shadow_sm()
+                .tw_shadow_sm()
         })
         .when(!selected, |tab| {
             tab.font_weight(FontWeight::MEDIUM)
@@ -148,7 +149,7 @@ impl Render for SparklesCorePage {
                     .border_1()
                     .border_color(rgb(0x363636))
                     .bg(theme.bg)
-                    .shadow_2xl()
+                    .tw_shadow_2xl()
                     .child(
                         SparklesCore::new("sparkles-core")
                             .background(rgb(0x151515))
@@ -179,7 +180,7 @@ impl Render for SparklesCorePage {
                                             .border_1()
                                             .border_color(rgb(0x363636))
                                             .bg(gpui::Hsla::from(rgb(0x242424)).opacity(0.9))
-                                            .shadow_sm()
+                                            .tw_shadow_sm()
                                             .font_family(theme.font_mono.clone())
                                             .text_size(px(11.))
                                             .line_height(px(16.5))

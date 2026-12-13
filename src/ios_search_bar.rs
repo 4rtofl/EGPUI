@@ -48,6 +48,7 @@ use crate::form::keep_from_submitting;
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Spring, Tween};
 use crate::tailwind::BREAKPOINT_SM;
+use crate::tailwind::TailwindShadow;
 use crate::text_input::{TextInput, TextInputEvent};
 use crate::theme::ActiveTheme;
 
@@ -351,7 +352,7 @@ impl Render for IOSSearchBar {
                 .border_1()
                 .border_color(border)
                 .bg(bg)
-                .when(focused, |pill| pill.shadow_xs())
+                .when(focused, |pill| pill.tw_shadow_xs())
                 .on_hover(cx.listener(|this, hovered, _, cx| {
                     this.hovered = *hovered;
                     cx.notify();

@@ -43,6 +43,7 @@ use crate::canvas_2d::{
 use crate::focus::{focus_ring, is_focus_visible};
 use crate::motion::Easing;
 use crate::pressable::child_id;
+use crate::tailwind::TailwindShadow;
 use crate::tailwind::TailwindText;
 use crate::theme::ActiveTheme;
 
@@ -963,7 +964,7 @@ impl RenderOnce for CarSmokePageTransition {
                         button.tw_text_xs()
                     }
                 })
-                .shadow_md()
+                .tw_shadow_md()
                 .cursor_pointer()
                 .hover(|button| button.opacity(0.9))
                 .child("Launch Transition")

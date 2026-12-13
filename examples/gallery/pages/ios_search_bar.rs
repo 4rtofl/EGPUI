@@ -2,6 +2,7 @@ use egpui::{ActiveTheme, IOSSearchBar};
 use gpui::{AnyView, App, Context, Entity, SharedString, Window, div, prelude::*};
 
 use super::{page, section};
+use egpui::TailwindShadow;
 use egpui::TailwindText;
 
 pub fn build(window: &mut Window, cx: &mut App) -> AnyView {
@@ -72,7 +73,7 @@ impl Render for IOSSearchBarPage {
                         .flex_col()
                         .items_center()
                         .gap_4()
-                        .shadow_md()
+                        .tw_shadow_md()
                         .child(self.search.clone())
                         .child(
                             div()

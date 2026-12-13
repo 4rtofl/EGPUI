@@ -1,11 +1,13 @@
 //! Tailwind CSS 4's theme (`tailwindcss/theme.css`, 4.3.5), for the values EasyUI's components use by name: the
-//! palette (`rose-500`, `emerald-400`…), the text sizes with their line heights, and the breakpoints.
+//! palette (`rose-500`, `emerald-400`…), the text sizes with their line heights, the shadows, and the breakpoints.
 
 mod palette;
 
 pub use palette::*;
 
-use gpui::{Pixels, Styled, px, relative, rems};
+use gpui::{Pixels, Styled, hsla, px, relative, rems};
+
+use crate::theme::shadow;
 
 /// `sm:`: 40rem.
 pub const BREAKPOINT_SM: Pixels = px(640.);
@@ -98,3 +100,61 @@ pub trait TailwindText: Styled + Sized {
 }
 
 impl<T: Styled> TailwindText for T {}
+
+/// Tailwind's `shadow-*` classes, blurred as CSS blurs them. GPUI's own `shadow_xs()` and the others have the same
+/// numbers but take the blur as the Gaussian's standard deviation, which CSS takes as half the blur, so their shadows
+/// spread twice as far and fade sooner than in the browser.
+pub trait TailwindShadow: Styled + Sized {
+    /// `shadow-2xs`: `0 1px rgb(0 0 0 / 0.05)`.
+    fn tw_shadow_2xs(self) -> Self {
+        self.shadow(vec![shadow(0., 1., 0., 0., black(0.05))])
+    }
+
+    /// `shadow-xs`: `0 1px 2px 0 rgb(0 0 0 / 0.05)`.
+    fn tw_shadow_xs(self) -> Self {
+        self.shadow(vec![shadow(0., 1., 2., 0., black(0.05))])
+    }
+
+    /// `shadow-sm`: `0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1)`.
+    fn tw_shadow_sm(self) -> Self {
+        self.shadow(vec![
+            shadow(0., 1., 3., 0., black(0.1)),
+            shadow(0., 1., 2., -1., black(0.1)),
+        ])
+    }
+
+    /// `shadow-md`: `0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1)`.
+    fn tw_shadow_md(self) -> Self {
+        self.shadow(vec![
+            shadow(0., 4., 6., -1., black(0.1)),
+            shadow(0., 2., 4., -2., black(0.1)),
+        ])
+    }
+
+    /// `shadow-lg`: `0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1)`.
+    fn tw_shadow_lg(self) -> Self {
+        self.shadow(vec![
+            shadow(0., 10., 15., -3., black(0.1)),
+            shadow(0., 4., 6., -4., black(0.1)),
+        ])
+    }
+
+    /// `shadow-xl`: `0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1)`.
+    fn tw_shadow_xl(self) -> Self {
+        self.shadow(vec![
+            shadow(0., 20., 25., -5., black(0.1)),
+            shadow(0., 8., 10., -6., black(0.1)),
+        ])
+    }
+
+    /// `shadow-2xl`: `0 25px 50px -12px rgb(0 0 0 / 0.25)`.
+    fn tw_shadow_2xl(self) -> Self {
+        self.shadow(vec![shadow(0., 25., 50., -12., black(0.25))])
+    }
+}
+
+impl<T: Styled> TailwindShadow for T {}
+
+fn black(alpha: f32) -> gpui::Hsla {
+    hsla(0., 0., 0., alpha)
+}

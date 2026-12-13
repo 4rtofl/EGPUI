@@ -218,7 +218,7 @@ pub mod wave_transition;
 
 pub use assets::{Assets, init};
 pub use icon::{Icon, IconName};
-pub use tailwind::TailwindText;
+pub use tailwind::{TailwindShadow, TailwindText};
 pub use theme::{ActiveTheme, Appearance, Theme};
 
 pub use activity_feed::ActivityFeed;

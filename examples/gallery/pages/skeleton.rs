@@ -1,3 +1,4 @@
+use egpui::TailwindShadow;
 use egpui::TailwindText;
 use egpui::{ActiveTheme, Skeleton, SkeletonAvatar, SkeletonReveal, SkeletonText, tailwind};
 use gpui::{
@@ -126,7 +127,7 @@ impl Render for SkeletonPage {
                         .border_color(theme.border)
                         .bg(theme.bg)
                         .p_5()
-                        .shadow_xs()
+                        .tw_shadow_xs()
                         .child(
                             SkeletonReveal::new("reveal")
                                 .loading(self.loading)

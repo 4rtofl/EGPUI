@@ -1,5 +1,6 @@
 use std::time::Duration;
 
+use egpui::TailwindShadow;
 use egpui::TailwindText;
 use egpui::{ActiveTheme, AnimatedNumber, motion::Easing, tailwind};
 use gpui::{
@@ -140,7 +141,7 @@ impl Render for AnimatedNumberPage {
                     .bg(theme.surface)
                     .border_1()
                     .border_color(theme.border)
-                    .shadow_xs()
+                    .tw_shadow_xs()
                     .flex()
                     .flex_col()
                     .items_center()

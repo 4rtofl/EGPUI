@@ -33,6 +33,7 @@ use crate::motion::{self, Easing, Spring, Tween};
 use crate::nav_layout::{
     Hover, Measured, fixed, glide, key, key_n, measure, on_window_key, ring, use_measured, use_tab_stop,
 };
+use crate::tailwind::TailwindShadow;
 use crate::tailwind::TailwindText;
 use crate::tailwind::{
     NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500, NEUTRAL_600, NEUTRAL_800, NEUTRAL_900, NEUTRAL_950,
@@ -921,7 +922,7 @@ fn panel(id: &ElementId, content: &Content, props: PanelProps, window: &mut Wind
                 .tw_text_xs()
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(text)
-                .shadow_lg()
+                .tw_shadow_lg()
                 .child(tip.label),
         ))
     });

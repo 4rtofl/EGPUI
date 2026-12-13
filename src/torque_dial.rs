@@ -22,6 +22,7 @@ use gpui::{
 use crate::focus;
 use crate::motion::{self, Easing, Spring, Transition, Tween};
 use crate::pressable::{self, child_id};
+use crate::tailwind::TailwindShadow;
 use crate::tailwind::TailwindText;
 use crate::theme::{ActiveTheme, shadow};
 
@@ -521,7 +522,7 @@ impl Render for TorqueDial {
                                 blue.opacity(0.2),
                             )])
                         } else {
-                            knob.border_color(theme.border).shadow_xs()
+                            knob.border_color(theme.border).tw_shadow_xs()
                         }
                     })
                     .child(pip)

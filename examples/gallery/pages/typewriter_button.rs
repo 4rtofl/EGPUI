@@ -1,3 +1,4 @@
+use egpui::TailwindShadow;
 use egpui::TailwindText;
 use egpui::{ActiveTheme, TypewriterButton, TypewriterButtonVariant};
 use gpui::{AnyView, App, Context, Window, div, prelude::*};
@@ -31,7 +32,7 @@ impl Render for TypewriterButtonPage {
                     .border_1()
                     .border_color(theme.border)
                     .max_w_full()
-                    .shadow_md()
+                    .tw_shadow_md()
                     .child(
                         TypewriterButton::new("add", "npx easyui add button")
                             .variant(TypewriterButtonVariant::Primary)

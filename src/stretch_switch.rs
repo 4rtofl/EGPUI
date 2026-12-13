@@ -15,6 +15,7 @@ use crate::focus;
 use crate::motion::Tween;
 use crate::motion::{self, Spring};
 use crate::pressable::{self, OutlineTransition, child_id};
+use crate::tailwind::TailwindShadow;
 use crate::tailwind::TailwindText;
 use crate::theme::ActiveTheme;
 
@@ -184,7 +185,7 @@ impl RenderOnce for StretchSwitch {
                     .child(
                         pressable::scaled_xy(stretch_x, stretch_y)
                             .rounded_full()
-                            .shadow_xs()
+                            .tw_shadow_xs()
                             .bg(if current { theme.bg } else { theme.text_secondary }),
                     ),
             )
