@@ -9,22 +9,24 @@
 //!
 //! - The card's `scale` (0.96) is not drawn: GPUI cannot scale a `div` and its text. It still fades and moves 6px in
 //!   (4px out).
-//! - The trigger does not show the card when it gets the keyboard's focus, and has no `focus-ring`: GPUI gives no
-//!   focus by Tab to an element without a focus handle.
+//! - The card is drawn over the window (`deferred`), which puts its copy button at the end of GPUI's tab order: Tab
+//!   on the trigger moves to it, and on from it to what follows the trigger, as in EasyUI's DOM. Shift+Tab from what
+//!   follows the trigger moves to the trigger, where a browser moves to the copy button.
 //! - `actions` and the customer's `avatar` are taken but not drawn, as in EasyUI.
 
 use std::rc::Rc;
 use std::time::Duration;
 
 use gpui::{
-    AnimationExt, AnyElement, App, Bounds, BoxShadow, ClipboardItem, ElementId, Entity, FontWeight, Hsla, IntoElement,
-    ParentElement, Pixels, Refineable, RenderOnce, SharedString, StyleRefinement, Styled, Task, Window, canvas,
-    deferred, div, point, prelude::*, px, relative, rgb, rgba,
+    AnimationExt, AnyElement, App, Bounds, BoxShadow, ClipboardItem, ElementId, Entity, FocusHandle, FontWeight, Hsla,
+    IntoElement, ParentElement, Pixels, Refineable, RenderOnce, SharedString, StyleRefinement, Styled, Task, Window,
+    canvas, deferred, div, point, prelude::*, px, relative, rgb, rgba,
 };
 
+use crate::focus::is_focus_visible;
 use crate::icon::{Icon, IconName};
-use crate::motion::{self, Spring, Transition};
-use crate::overlay::{child_id, icon_svg, tween};
+use crate::motion::{self, Spring, Transition, Tween};
+use crate::overlay::{Ring, child_id, focus_rings, popover_tab, pulse, tab_stop};
 use crate::tailwind::TailwindText;
 use crate::tailwind::{EMERALD_400, WHITE};
 use crate::theme::{ActiveTheme, Theme};
@@ -199,6 +201,8 @@ struct PeekState {
     pending: Option<Task<()>>,
     copied: Option<Task<()>>,
     bounds: Bounds<Pixels>,
+    /// Whether the focus was on the trigger or inside it (the card is inside it in EasyUI's DOM) when last drawn.
+    focus_within: bool,
 }
 
 impl PeekState {
@@ -258,6 +262,24 @@ impl RenderOnce for PeekCard {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let id = self.id.clone();
         let state = window.use_keyed_state(child_id(&id, "state"), cx, |_, _| PeekState::default());
+        // `tabIndex={0}`, and `onFocus` and `onBlur`, which bubble: the card opens when the focus comes to the trigger
+        // or into the card, and closes when it leaves them.
+        let focus = tab_stop(window, cx, child_id(&id, "focus"));
+        let focus_within = focus.contains_focused(window, cx);
+        if focus_within != state.read(cx).focus_within {
+            let height = window.viewport_size().height;
+            state.update(cx, |state, _| {
+                state.focus_within = focus_within;
+                state.pending = None;
+                if focus_within {
+                    state.place(self.placement, height);
+                }
+                state.open = focus_within;
+            });
+        }
+        let custom_content = self.render_content.is_some();
+        let copy_focus = tab_stop(window, cx, child_id(&id, "copy-focus"));
+        let copy_visible = is_focus_visible(&copy_focus, window, cx);
         let (open, below, copied) = {
             let state = state.read(cx);
             (state.open, state.below, state.copied.is_some())
@@ -270,7 +292,7 @@ impl RenderOnce for PeekCard {
         let transition: Transition = if open {
             Spring::SNAPPY.into()
         } else {
-            tween(0.12).into()
+            Tween::ease_in_out(0.12).into()
         };
         let card = motion::presence(window, cx, child_id(&id, "presence"), open, transition).map(|shown| {
             let travel = (1. - shown) * if open { 6. } else { 4. };
@@ -283,7 +305,9 @@ impl RenderOnce for PeekCard {
             let content = match self.render_content {
                 Some(render) => render(window, cx),
                 None if self.is_loading => skeleton(&id, &theme).into_any_element(),
-                None => details(&id, &self.data, &state, copied, &theme).into_any_element(),
+                None => {
+                    details(&id, &self.data, &state, copied, (&copy_focus, copy_visible), &theme).into_any_element()
+                }
             };
             let outside = {
                 let state = state.clone();
@@ -344,7 +368,11 @@ impl RenderOnce for PeekCard {
 
         let toggle = {
             let state = state.clone();
-            move |_: &gpui::ClickEvent, window: &mut Window, cx: &mut App| {
+            move |event: &gpui::ClickEvent, window: &mut Window, cx: &mut App| {
+                // A `div` with `tabIndex` is not clicked by Enter or Space, as a button is.
+                if event.is_keyboard() {
+                    return;
+                }
                 let height = window.viewport_size().height;
                 state.update(cx, |state, cx| {
                     state.place(placement, height);
@@ -355,8 +383,19 @@ impl RenderOnce for PeekCard {
             }
         };
 
+        // The copy button follows the trigger in EasyUI's DOM.
+        let shows_copy = card.is_some() && !custom_content && !self.is_loading && self.data.customer.is_some();
+        let stops = if shows_copy { vec![copy_focus] } else { Vec::new() };
+        let focus_visible = is_focus_visible(&focus, window, cx);
         let mut trigger = div()
             .id(id)
+            .track_focus(&focus)
+            .on_key_down({
+                let focus = focus.clone();
+                move |event, window, cx| {
+                    popover_tab(event, &focus, &stops, window, cx);
+                }
+            })
             .relative()
             .flex()
             .items_center()
@@ -366,7 +405,17 @@ impl RenderOnce for PeekCard {
             .on_hover(hover_handler(&state, delay, placement))
             .on_click(toggle);
         trigger.style().refine(&self.style);
-        trigger.child(measure).children(self.children).children(card)
+        trigger
+            .child(measure)
+            .children(self.children)
+            // `focus-ring rounded`
+            .children(focus_rings(
+                focus_visible,
+                theme.rounded(),
+                0.,
+                &[Ring::focus_ring(&theme)],
+            ))
+            .children(card)
     }
 }
 
@@ -383,13 +432,7 @@ fn skeleton(id: &ElementId, theme: &Theme) -> impl IntoElement {
         .with_animation(
             child_id(id, "pulse"),
             gpui::Animation::new(Duration::from_secs(2)).repeat(),
-            |bars, t| {
-                bars.opacity(motion::keyframes(
-                    &[1., 0.5, 1.],
-                    t,
-                    crate::motion::Easing::CubicBezier(0.4, 0., 0.6, 1.),
-                ))
-            },
+            |bars, t| bars.opacity(pulse(t)),
         )
 }
 
@@ -398,6 +441,7 @@ fn details(
     data: &PeekCardData,
     state: &Entity<PeekState>,
     copied: bool,
+    (copy_focus, copy_visible): (&FocusHandle, bool),
     theme: &Theme,
 ) -> impl IntoElement {
     let header = div()
@@ -496,6 +540,7 @@ fn details(
             .child(
                 div()
                     .id(child_id(id, "copy"))
+                    .track_focus(copy_focus)
                     .group(group)
                     .flex_none()
                     .p_1()
@@ -526,12 +571,13 @@ fn details(
                             .color(hex(EMERALD_400))
                             .into_any_element()
                     } else {
-                        icon_svg(IconName::Copy)
+                        Icon::new(IconName::Copy)
                             .size(px(12.))
-                            .text_color(theme.text_subtle)
-                            .group_hover(group, |style| style.text_color(hex(WHITE)))
+                            .color(theme.text_subtle)
+                            .group_hover_color(group, hex(WHITE))
                             .into_any_element()
-                    }),
+                    })
+                    .children(focus_rings(copy_visible, theme.rounded(), 0., &[Ring::page(theme)])),
             )
     });
 
