@@ -267,11 +267,15 @@ impl RenderOnce for DrawCheckbox {
                 },
             )
         });
+        // `w-2.5` laid out in the middle of the box, and `scaleX` from its left edge (`transformOrigin: left center`):
+        // the bar grows in a box of its full width.
         let bar = self.indeterminate.then(|| {
-            div().h(px(2.)).w(px(10.) * scale).rounded_full().bg(mark).with_motion(
-                (id.clone(), "bar"),
-                Spring::SNAPPY,
-                move |bar, delta| bar.w(px(10.) * scale * delta.max(0.)),
+            div().flex_none().w(px(10.) * scale).h(px(2.)).child(
+                div().h(px(2.)).w(px(10.) * scale).rounded_full().bg(mark).with_motion(
+                    (id.clone(), "bar"),
+                    Spring::SNAPPY,
+                    move |bar, delta| bar.w(px(10.) * scale * delta.max(0.)),
+                ),
             )
         });
 
