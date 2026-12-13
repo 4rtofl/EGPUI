@@ -55,6 +55,8 @@ Button::new("save")
 
 EasyUI の部品ごとに、同じ名前のモジュールがあります（Smooth Accordion は `egpui::smooth_accordion`）。主な型は crate の直下にもあります（`egpui::SmoothAccordion`）。EasyUI と違うところは、各モジュールの doc の「EasyUI との違い」に書いてあります。GPUI の要素は回転・拡大縮小・ぼかし・字間を持たないので、それを使う部品は `canvas` で描くか、近い動きで代えています。
 
+文の長さは easyui.site より 2〜3% 長くなります。easyui.site は `body` と `p` に `letter-spacing: -0.011em`（`--tracking-body`）を付けていて、16px の body では -0.176px になり、中の字はこの px をそのまま受け継ぎます（`h1`・`h2`・`h3` は -0.035em・-0.028em・-0.02em）。EGPUI の部品はこの字間を付けていません。14px の Geist の「Forever」は、easyui.site で 46.91px、EGPUI で 48.13px です。部品が指定する `tracking-*` は、`egpui::text::TrackedText` で描きます。
+
 `cargo run --example gallery` で、すべての部品を、easyui.site の部品のページと同じ見本で見られます。ページを指定して開くときは `cargo run --example gallery -- <gallery のページ>` です。
 
 <!-- components:start -->
