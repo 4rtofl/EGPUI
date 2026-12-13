@@ -1,3 +1,4 @@
+use egpui::TrackedText;
 use egpui::{ActiveTheme, SparkleCursorMode, SparkleShape, SparklesCore};
 use gpui::{AnyView, App, Context, FontWeight, SharedString, Window, div, prelude::*, px, rgb};
 
@@ -186,14 +187,16 @@ impl Render for SparklesCorePage {
                                             .text_size(px(11.))
                                             .line_height(px(16.5))
                                             .text_color(rgb(0xa3a3a3))
-                                            .child("PARTICLE SPARKLES ENGINE"),
+                                            // `uppercase tracking-wider`
+                                            .child(TrackedText::new("PARTICLE SPARKLES ENGINE", 0.05)),
                                     )
                                     .child(
                                         div()
                                             .tw_text_5xl()
                                             .font_weight(FontWeight::BOLD)
                                             .text_color(theme.text_primary)
-                                            .child("Sparkles Core"),
+                                            // `tracking-tight`
+                                            .child(TrackedText::new("Sparkles Core", -0.025)),
                                     )
                                     .child(
                                         div()

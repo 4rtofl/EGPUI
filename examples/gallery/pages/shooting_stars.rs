@@ -1,3 +1,4 @@
+use egpui::TrackedText;
 use egpui::{ActiveTheme, ShootingStars};
 use gpui::{AnyView, App, Context, FontWeight, Hsla, Window, div, prelude::*, px, rgb};
 
@@ -25,7 +26,7 @@ struct ShootingStarsPage {
 const PALETTES: [u32; 4] = [0xe5e5e5, 0x94a3b8, 0x38bdf8, 0xc084fc];
 
 /// `text-[11px] font-mono text-[#A3A3A3] border border-[#363636] px-3 py-1 rounded-md`
-fn label_chip(font: gpui::SharedString, text: &'static str) -> gpui::Div {
+fn label_chip(font: gpui::SharedString, text: impl IntoElement) -> gpui::Div {
     div()
         .px_3()
         .py_1()
@@ -148,17 +149,27 @@ impl Render for ShootingStarsPage {
                                     .justify_center()
                                     .text_center()
                                     .child(
-                                        label_chip(theme.font_mono.clone(), "CELESTIAL SHOOTING STARS")
-                                            .mb_3()
-                                            .bg(Hsla::from(rgb(0x242424)).opacity(0.9))
-                                            .tw_shadow_sm(),
+                                        // `uppercase tracking-wider`
+                                        label_chip(
+                                            theme.font_mono.clone(),
+                                            TrackedText::new("CELESTIAL SHOOTING STARS", 0.05),
+                                        )
+                                        .mb_3()
+                                        .bg(Hsla::from(rgb(0x242424)).opacity(0.9))
+                                        .tw_shadow_sm(),
                                     )
                                     .child(
                                         div()
                                             .tw_text_5xl()
                                             .font_weight(FontWeight::EXTRA_BOLD)
                                             .text_color(theme.text_primary)
-                                            .child("Shooting Stars Canvas"),
+                                            // `tracking-tight`, which only one line of text takes: the heading wraps
+                                            // after "Stars" in the box's 464px, as on easyui.site.
+                                            .flex()
+                                            .flex_col()
+                                            .items_center()
+                                            .child(TrackedText::new("Shooting Stars", -0.025))
+                                            .child(TrackedText::new("Canvas", -0.025)),
                                     )
                                     .child(
                                         div()

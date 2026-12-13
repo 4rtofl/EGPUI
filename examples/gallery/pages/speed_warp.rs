@@ -1,3 +1,4 @@
+use egpui::TrackedText;
 use egpui::{ActiveTheme, SpeedWarp};
 use gpui::{AnyView, App, Context, FontWeight, SharedString, Window, div, prelude::*, px};
 
@@ -76,7 +77,8 @@ impl Render for SpeedWarpPage {
                                         .tw_text_5xl()
                                         .font_weight(FontWeight::EXTRA_BOLD)
                                         .text_color(white)
-                                        .child("Engage Warp Drive")
+                                        // `tracking-tight`
+                                        .child(TrackedText::new("Engage Warp Drive", -0.025))
                                 },
                                 0.,
                                 4.,

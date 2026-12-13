@@ -1,3 +1,4 @@
+use egpui::TrackedText;
 use egpui::{ActiveTheme, GlyphMatrix};
 use gpui::{AnyView, App, Context, FontWeight, Window, div, prelude::*, px, rgb};
 
@@ -70,14 +71,21 @@ impl Render for GlyphMatrixPage {
                                     .items_center()
                                     .justify_center()
                                     .px_4()
-                                    .child(
-                                        div()
-                                            .tw_text_4xl()
-                                            .font_weight(FontWeight::EXTRA_BOLD)
-                                            .font_family(mono.clone())
-                                            .text_color(white)
-                                            .child("Wake up, Neo..."),
-                                    )
+                                    // `tracking-tight drop-shadow-md`: 0 3px 3px black/0.12.
+                                    .child(drop_shadow_text(
+                                        || {
+                                            div()
+                                                .tw_text_4xl()
+                                                .font_weight(FontWeight::EXTRA_BOLD)
+                                                .font_family(mono.clone())
+                                                .text_color(white)
+                                                .child(TrackedText::new("Wake up, Neo...", -0.025))
+                                        },
+                                        0.,
+                                        3.,
+                                        3.,
+                                        gpui::black().opacity(0.12),
+                                    ))
                                     .child(
                                         div()
                                             .mt_3()
