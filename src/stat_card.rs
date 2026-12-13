@@ -3,7 +3,7 @@
 //! # EasyUI との違い
 //!
 //! - The sparkline is drawn on GPUI's `canvas`; its `pathLength` entrance draws the first part of the line by length.
-//! - The number's `tracking-[-0.035em]` is left out: GPUI 0.2.2 has no letter spacing.
+//! - The number's `tracking-[-0.035em]`: GPUI 0.2.2 has no letter spacing, so each character is laid out on its own with a margin after it.
 //! - [`StatGrid`] measures its width and picks the number of columns that `repeat(auto-fit, minmax(min(100%, 210px),
 //!   1fr))` gives (GPUI's grid has no `auto-fit`).
 //! - `role="group"`, the `aria-label`s, the live region and `className` are left out: GPUI 0.2.2 has no accessibility
@@ -481,7 +481,8 @@ impl RenderOnce for StatCard {
                     .font_weight(FontWeight::SEMIBOLD)
                     .line_height(relative(1.))
                     .text_color(value_color)
-                    .child((self.format)(shown as f64)),
+                    // `tracking-[-0.035em]`
+                    .child(chart::spaced(&(self.format)(shown as f64), 30., -0.035)),
             )
             .child(
                 div()

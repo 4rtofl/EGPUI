@@ -27,7 +27,7 @@ use gpui::{
     prelude::*, px, relative,
 };
 
-use crate::chart::{self, EASE_OUT, P, key, tabular};
+use crate::chart::{self, EASE_OUT, P, key, spaced, tabular};
 use crate::focus;
 use crate::motion::Spring;
 use crate::motion::{self, Easing, Transition, Tween};
@@ -95,21 +95,6 @@ impl WalletAccount {
         self.amount_color = Some(color.into());
         self
     }
-}
-
-/// Text with `tracking` em after each character: GPUI 0.2.2 has no `letter-spacing`.
-fn spaced(text: &str, size: f32, tracking: f32) -> Div {
-    div()
-        .flex()
-        .flex_none()
-        .whitespace_nowrap()
-        .text_size(px(size))
-        .children(text.chars().map(|c| {
-            div()
-                .flex_none()
-                .mr(px(size * tracking))
-                .child(SharedString::from(c.to_string()))
-        }))
 }
 
 fn stripe_mark(scale: f32) -> AnyElement {

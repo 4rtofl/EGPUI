@@ -592,8 +592,10 @@ impl RenderOnce for ActivityHeatmap {
             };
             format!("{} {} in the last {span}", chart::full_format(model.total), self.unit)
         };
+        let header_margins = chart::baseline_margins([chart::baseline(13., 19.5), chart::baseline(12., 18.)]);
         let peak = model.best.map(|b| &model.cells[b]).filter(|b| b.v > 0.).map(|best| {
             div()
+                .mt(header_margins[1])
                 .text_size(px(12.))
                 .text_color(muted())
                 .child(format!("Peak {} · ", best.title))
@@ -604,12 +606,13 @@ impl RenderOnce for ActivityHeatmap {
             .mb_3()
             .flex()
             .flex_wrap()
-            .items_baseline()
+            .items_start()
             .justify_between()
             .gap_x_4()
             .gap_y_1()
             .child(
                 tabular(div())
+                    .mt(header_margins[0])
                     .text_size(px(13.))
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(strong(&theme))
@@ -668,16 +671,7 @@ impl RenderOnce for ActivityHeatmap {
                     }
                     if let Some(bands) = scene.bands {
                         for (x, y, w, h, opacity) in bands {
-                            chart::rect(
-                                window,
-                                origin,
-                                x,
-                                y,
-                                w,
-                                h,
-                                5.,
-                                band_color.opacity(opacity),
-                            );
+                            chart::rect(window, origin, x, y, w, h, 5., band_color.opacity(opacity));
                         }
                     }
                     for cell in &scene.cells {

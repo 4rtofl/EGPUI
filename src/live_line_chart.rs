@@ -9,8 +9,9 @@
 //!   stop it.
 //! - Nothing is drawn where the line's head would be until two readings have arrived (EasyUI leaves the dot at the
 //!   top left corner).
-//! - The readout's `tracking-[-0.035em]` and the pause button's `active:scale-[0.97]` are left out: GPUI 0.2.2 has
-//!   no letter spacing or transform.
+//! - The readout's `tracking-[-0.035em]`: GPUI 0.2.2 has no letter spacing, so each character is laid out on its own with a margin after it. The unit is put on the value's
+//!   baseline with a top margin: GPUI's text gives taffy no baseline.
+//! - The pause button's `active:scale-[0.97]` is left out: GPUI 0.2.2 has no transform.
 //! - `role="img"`, `ariaLabel`, `aria-pressed`, the live region and `className` are left out: GPUI 0.2.2 has no
 //!   accessibility tree.
 //! - `prefers-reduced-motion` is not read.
@@ -386,6 +387,7 @@ impl RenderOnce for LiveLineChart {
                 format!("{}s", self.window_seconds)
             };
             let value_color = chart::pick(&theme, NEUTRAL_900, NEUTRAL_50);
+            let readout_margins = chart::baseline_margins([chart::baseline(32., 32.), chart::baseline(13., 13.)]);
             let toggle = state.clone();
             // A `<button>` with `focus` of `chart-primitives`.
             let pause_focus = window
@@ -417,16 +419,27 @@ impl RenderOnce for LiveLineChart {
                     div()
                         .min_w_0()
                         .child(
+                            // One line of text (`leading-none`): the unit shares the value's baseline.
                             tabular(div())
                                 .flex()
-                                .items_baseline()
+                                .items_start()
                                 .text_size(px(32.))
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .line_height(relative(1.))
                                 .text_color(value_color)
-                                .child(latest.map_or("—".to_string(), |v| (self.format_value)(v)))
+                                .child(
+                                    div()
+                                        .mt(readout_margins[0])
+                                        // `tracking-[-0.035em]`
+                                        .child(chart::spaced(
+                                            &latest.map_or("—".to_string(), |v| (self.format_value)(v)),
+                                            32.,
+                                            -0.035,
+                                        )),
+                                )
                                 .children((!self.unit.is_empty()).then(|| {
                                     div()
+                                        .mt(readout_margins[1])
                                         .ml_1p5()
                                         .text_size(px(13.))
                                         .font_weight(FontWeight::NORMAL)

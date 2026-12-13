@@ -6,7 +6,7 @@
 //!   each of its 32 points, and its `pathLength` entrance draws the first part of the line by length.
 //! - The split bar's `scaleY` grows the segment's height around its middle, and the source bars' `scaleX` sets their
 //!   width, so their round ends keep their shape.
-//! - The total's `tracking-[-0.04em]` is left out: GPUI 0.2.2 has no letter spacing.
+//! - The total's `tracking-[-0.04em]`: GPUI 0.2.2 has no letter spacing, so each character is laid out on its own with a margin after it.
 //! - The sizes are those from the `sm:` breakpoint up (`p-6`, the 44px total, the 32px period buttons).
 //! - There is no `locale`: amounts are written as `en-US` writes them, with the symbol `en-US` gives the currency.
 //! - The trend is drawn from the second frame: its width is measured first.
@@ -684,7 +684,8 @@ impl RenderOnce for Earnings {
                     .font_weight(FontWeight::SEMIBOLD)
                     .line_height(relative(1.))
                     .text_color(chart::pick(&theme, NEUTRAL_900, NEUTRAL_50))
-                    .child(readout_text),
+                    // `tracking-[-0.04em]`
+                    .child(chart::spaced(&readout_text, 44., -0.04)),
             )
             .child(
                 div()

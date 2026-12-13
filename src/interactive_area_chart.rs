@@ -5,8 +5,8 @@
 //! - The SVG is drawn on GPUI's `canvas`; the left-to-right reveal is a clip of the same width.
 //! - When the range changes twice within 0.2s, only the last two axes cross-fade (`AnimatePresence` can fade out
 //!   more than one).
-//! - The value's `tracking-tight` and the range buttons' `active:scale-[0.97]` are left out: GPUI 0.2.2 has no
-//!   letter spacing or transform.
+//! - The value's `tracking-tight`: GPUI 0.2.2 has no letter spacing, so each character is laid out on its own with a margin after it.
+//! - The range buttons' `active:scale-[0.97]` is left out: GPUI 0.2.2 has no transform.
 //! - `role="img"`, `aria-label`s and `className` are left out: GPUI 0.2.2 has no accessibility tree.
 //! - `prefers-reduced-motion` is not read.
 
@@ -453,7 +453,8 @@ impl RenderOnce for InteractiveAreaChart {
                             .tw_text_3xl()
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(chart::pick(&theme, NEUTRAL_900, NEUTRAL_50))
-                            .child(chart::usd(shown.value, 0, 0)),
+                            // `tracking-tight`
+                            .child(chart::spaced(&chart::usd(shown.value, 0, 0), 30., -0.025)),
                     )
                     .child(
                         tabular(div())

@@ -3,7 +3,8 @@
 //! # EasyUI との違い
 //!
 //! - The SVG bars, bridges and chips are drawn on GPUI's `canvas`; a bridge's shape springs by its four corners.
-//! - The headline's `tracking-[-0.03em]` is left out: GPUI 0.2.2 has no letter spacing.
+//! - The headline's `tracking-[-0.03em]`: GPUI 0.2.2 has no letter spacing, so each character is laid out on its own with a margin after it. The number and the words after it are put on one
+//!   baseline with top margins: GPUI's text gives taffy no baseline.
 //! - The table for screen readers, `role="img"`, `ariaLabel` and `className` are left out: GPUI 0.2.2 has no
 //!   accessibility tree.
 //! - The chart is drawn from its second frame, once its width is known: React measures it before the first paint.
@@ -331,7 +332,8 @@ impl RenderOnce for FunnelChart {
                                 .mt(conversion_margins[0])
                                 .text_size(px(22.))
                                 .font_weight(FontWeight::SEMIBOLD)
-                                .child(pct_text(pct(n - 1))),
+                                // `tracking-[-0.03em]`
+                                .child(chart::spaced(&pct_text(pct(n - 1)), 22., -0.03)),
                         )
                         .child(
                             div()

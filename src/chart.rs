@@ -13,10 +13,10 @@
 use std::{rc::Rc, sync::Arc, time::Instant};
 
 use gpui::{
-    AnyElement, App, BorderStyle, Bounds, BoxShadow, Corners, DispatchPhase, ElementId, Entity, FillOptions, FillRule,
-    FocusHandle, Font, FontFeatures, FontStyle, FontWeight, Hitbox, Hsla, IntoElement, KeyDownEvent, MouseDownEvent,
-    MouseMoveEvent, ParentElement, PathBuilder, PathStyle, Pixels, Point, RenderOnce, Rgba, SharedString, Styled,
-    TextRun, Window, canvas, div, point, prelude::*, px, quad, relative, rgb, size,
+    AnyElement, App, BorderStyle, Bounds, BoxShadow, Corners, DispatchPhase, Div, ElementId, Entity, FillOptions,
+    FillRule, FocusHandle, Font, FontFeatures, FontStyle, FontWeight, Hitbox, Hsla, IntoElement, KeyDownEvent,
+    MouseDownEvent, MouseMoveEvent, ParentElement, PathBuilder, PathStyle, Pixels, Point, RenderOnce, Rgba,
+    SharedString, Styled, TextRun, Window, canvas, div, point, prelude::*, px, quad, relative, rgb, size,
 };
 
 use crate::focus;
@@ -1063,6 +1063,24 @@ pub(crate) fn on_pointer_down(
 pub(crate) fn tabular<E: Styled>(mut element: E) -> E {
     element.text_style().get_or_insert_with(Default::default).font_features = Some(tnum());
     element
+}
+
+/// Text of `size` px with `tracking` em after each character, as CSS's `letter-spacing` (`tracking-*`) puts it:
+/// GPUI 0.2.2 has no letter spacing, so each character is laid out on its own (kerning between them is lost).
+pub(crate) fn spaced(text: &str, size: f32, tracking: f32) -> Div {
+    div()
+        .flex()
+        .flex_none()
+        .whitespace_nowrap()
+        .text_size(px(size))
+        .children(text.chars().map(|c| {
+            // A flex container that may shrink: taffy 0.9 gives a character with a negative margin no width when it
+            // is a block or may not shrink. The row itself does not shrink, so nothing is narrowed.
+            div()
+                .flex()
+                .mr(px(size * tracking))
+                .child(SharedString::from(c.to_string()))
+        }))
 }
 
 /// How far below the top of its line box a line of text has its baseline: half the line height plus 0.355 em, as

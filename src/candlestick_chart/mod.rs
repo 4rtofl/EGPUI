@@ -15,7 +15,9 @@
 //! - There is no `locale`: prices, volumes and dates are written as `en-US` writes them.
 //! - A time that is a string is read when it is `YYYY-MM-DD` or an ISO 8601 date and time; `Date.parse` reads more.
 //! - The sizes are those from the `sm:` breakpoint up (`px-5`, the 28px price, the volume in the readout).
-//! - Letter spacing (`tracking-*`) is left out: GPUI 0.2.2 has no letter spacing.
+//! - The letter spacing of the price (`-0.03em`), the ticker mark (`0.04em`) and the exchange (`0.08em`): GPUI 0.2.2 has no letter spacing, so each character is laid out on its own with a margin after it.
+//!   The symbol's `-0.01em` (0.13px a character) is left out. The price and its change are put on one baseline with
+//!   top margins: GPUI's text gives taffy no baseline.
 //! - The glyphs (reset, chart, alert, refresh) are drawn on `canvas` with square line ends: GPUI 0.2.2 does not
 //!   expose the line caps. The range buttons' inset ring is a border drawn over the button.
 //! - The row of range buttons does not scroll sideways.
@@ -841,6 +843,7 @@ impl RenderOnce for CandlestickChart {
             .collect::<String>()
             .to_uppercase();
         let ticker = if ticker.is_empty() { "—".to_string() } else { ticker };
+        let price_margins = chart::baseline_margins([chart::baseline(28., 28.), chart::baseline(11.5, 17.25)]);
         let ring = |color: Hsla| vec![shadow(0., 0., 0., 1., color)];
         let timeframe = state.read(cx).timeframe.clone();
         let reset_hover = state.read(cx).reset_hover;
@@ -982,7 +985,8 @@ impl RenderOnce for CandlestickChart {
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(pal.text)
                             .shadow(ring(pal.border))
-                            .child(ticker),
+                            // `tracking-[0.04em]`
+                            .child(chart::spaced(&ticker, 10., 0.04)),
                     )
                     .child(
                         div()
@@ -1010,7 +1014,8 @@ impl RenderOnce for CandlestickChart {
                                             .font_weight(FontWeight::MEDIUM)
                                             .text_color(pal.muted)
                                             .shadow(ring(pal.border))
-                                            .child(self.exchange.to_uppercase())
+                                            // `tracking-[0.08em]`
+                                            .child(chart::spaced(&self.exchange.to_uppercase(), 8.5, 0.08))
                                     })),
                             )
                             .child(
@@ -1082,18 +1087,25 @@ impl RenderOnce for CandlestickChart {
                         div()
                             .flex()
                             .flex_wrap()
-                            .items_baseline()
+                            .items_start()
                             .gap_x_2()
                             .gap_y_1()
                             .child(
                                 tabular(div())
+                                    .mt(price_margins[0])
                                     .text_size(px(28.))
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .line_height(relative(1.))
-                                    .child(last_bar.map_or("—".to_string(), |bar| price(bar.close))),
+                                    // `tracking-[-0.03em]`
+                                    .child(chart::spaced(
+                                        &last_bar.map_or("—".to_string(), |bar| price(bar.close)),
+                                        28.,
+                                        -0.03,
+                                    )),
                             )
                             .child(
                                 tabular(div())
+                                    .mt(price_margins[1])
                                     .text_size(px(11.5))
                                     .font_weight(FontWeight::MEDIUM)
                                     .text_color(if change > 0. {
