@@ -450,7 +450,7 @@ impl RenderOnce for FinancialStatsCard {
                         .font_weight(FontWeight::BOLD)
                         .line_height(relative(1.))
                         .text_color(if dark { hex(WHITE) } else { hex(NEUTRAL_900) })
-                        .child(integer),
+                        .child(TrackedText::new(integer, -0.03)),
                 )
                 .when(!decimal.is_empty(), |value| {
                     value.child(
@@ -461,7 +461,7 @@ impl RenderOnce for FinancialStatsCard {
                             .line_height(relative(1.))
                             .ml_0p5()
                             .text_color(if dark { hex(0x8a8a8a) } else { hex(NEUTRAL_400) })
-                            .child(format!(".{decimal}")),
+                            .child(TrackedText::new(format!(".{decimal}"), -0.02)),
                     )
                 })
         };
@@ -489,7 +489,7 @@ impl RenderOnce for FinancialStatsCard {
         let change_text = div()
             .font_weight(FontWeight::MEDIUM)
             .text_color(if negative { hex(0xef4444) } else { hex(0xe5e5e5) })
-            .child(display_change.clone());
+            .child(TrackedText::new(display_change.clone(), -0.025));
         let change_text: AnyElement = if change_changes == 0 {
             change_text.into_any_element()
         } else {
@@ -790,7 +790,7 @@ impl RenderOnce for FinancialStatsCard {
                             }
                         }
                     })
-                    .child(range)
+                    .child(TrackedText::new(range, 0.025))
                     // `focus-ring outline-none`
                     .when(focus_shown, |tab| tab.child(focus_ring(px(9999.), theme.accent_ring)));
                 pointer.track(tab).into_any_element()

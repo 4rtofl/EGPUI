@@ -6,8 +6,8 @@
 //! - The printer's three-stop gradient is drawn with its first and last stops, which differ from it by a shade at
 //!   most; the highlight along its top and the line in its slot, which fade in and out, are two gradients each.
 //! - The slot's inset shadow is a dark gradient along its top.
-//! - The letter-spacing of the merchant's name and the barcode's number is drawn by `text::TrackedText`, which paints
-//!   each glyph after the spacing of the characters before it; `tracking-tight` goes.
+//! - The letter-spacing of the merchant's name, the line under it, the printer's name and the barcode's number is
+//!   drawn by `text::TrackedText`, which paints each glyph after the spacing of the characters before it.
 //! - `date` takes text: a `Date` is formatted by the caller. `className`, `printerClassName` and `receiptClassName`
 //!   are not taken, nor `prefers-reduced-motion`.
 //! - As in EasyUI, after printing the LED keeps looping from where its pulse stopped to full (framer-motion repeats
@@ -33,7 +33,7 @@ use crate::showcase::child_id;
 use crate::tailwind::TailwindShadow;
 use crate::tailwind::TailwindText;
 use crate::tailwind::{AMBER_400, EMERALD_400, EMERALD_500, EMERALD_600};
-use crate::text;
+use crate::text::{self, TrackedText};
 use crate::theme::{ActiveTheme, Theme, shadow};
 use crate::truncate::TruncatedText;
 
@@ -475,9 +475,13 @@ fn keyframes(values: &[f32], t: f32) -> f32 {
     motion::keyframes(values, t, Easing::EASE_IN_OUT)
 }
 
-/// The LED's opacity and scale at `t` of its 0.8s pulse.
+/// The LED's opacity and scale at `t` of its 0.8s pulse. Its transition names no `ease`, so framer-motion eases out:
+/// the scale each step, the opacity the whole run (measured on easyui.site's Dependency Trace ring, which is the same).
 fn led_pulse(t: f32) -> (f32, f32) {
-    (keyframes(&[0.4, 1., 0.4], t), keyframes(&[0.9, 1.1, 0.9], t))
+    (
+        motion::opacity_keyframes(&[0.4, 1., 0.4], t, Easing::EASE_OUT),
+        motion::keyframes(&[0.9, 1.1, 0.9], t, Easing::EASE_OUT),
+    )
 }
 
 /// The serrated edge: teeth up along the paper's top (or down along its bottom), drawn in `color`.
@@ -844,7 +848,7 @@ impl RenderOnce for PaymentReceiptPrinter {
                                     .font_family(theme.font_mono.clone())
                                     .font_weight(FontWeight::MEDIUM)
                                     .text_color(theme.text_primary)
-                                    .child("POS-8000"),
+                                    .child(TrackedText::new("POS-8000", -0.025)),
                             ),
                     )
                     .child(
@@ -1257,12 +1261,13 @@ fn receipt(printer: &PaymentReceiptPrinter, theme: &Theme, ink: Hsla, logo: AnyE
                         .tw_text_xs()
                         .font_weight(FontWeight::BOLD),
                 )
-                .children(
-                    printer
-                        .merchant_subtext
-                        .clone()
-                        .map(|subtext| paragraph().text_size(px(9.)).opacity(0.6).mt_0p5().child(subtext)),
-                ),
+                .children(printer.merchant_subtext.clone().map(|subtext| {
+                    paragraph()
+                        .text_size(px(9.))
+                        .opacity(0.6)
+                        .mt_0p5()
+                        .child(TrackedText::new(subtext, -0.025))
+                })),
         )
         .child(
             section()

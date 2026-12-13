@@ -6,20 +6,22 @@
 //! - `Fixed` lays the toolbar over the window with `anchored`, as GPUI has no `position: fixed`.
 //! - The toolbar scales by its rem size, which its spacing and text are set in; the icons are scaled with it.
 //! - An action's `icon` is an `IconName`, drawn in the button's text color as `currentColor` would.
-//! - The toolbar has no `backdrop-blur`, and its row of actions does not scroll sideways: it is clipped. The link
-//!   underline has no `underline-offset`. `className` is not taken.
+//! - The toolbar has no `backdrop-blur`. It scrolls sideways under easyui.site's scrollbar (`scrollbar::Scrollbar`)
+//!   while its actions overflow it, but does not scroll to an action that Tab focuses. The link underline has no
+//!   `underline-offset`. `className` is not taken.
 
 use std::rc::Rc;
 
 use gpui::{
     AnchoredPositionMode, AnyElement, App, ClickEvent, ElementId, FontWeight, Hsla, IntoElement, ParentElement,
-    RenderOnce, SharedString, Styled, Window, anchored, deferred, div, point, prelude::*, px, rems, rgb,
+    RenderOnce, ScrollHandle, SharedString, Styled, Window, anchored, deferred, div, point, prelude::*, px, rems, rgb,
 };
 
 use crate::focus::{focus_visible, is_focus_visible, keyed_focus, outline_with_border};
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Spring, Transition, Tween};
 use crate::pointer::Pointer;
+use crate::scrollbar::{self, Scrollbar};
 use crate::showcase::{RemScaled, child_id};
 use crate::tailwind::TailwindText;
 use crate::tailwind::{BREAKPOINT_SM, ROSE_400, ROSE_500, WHITE};
@@ -429,12 +431,18 @@ impl RenderOnce for SelectionBasket {
             button.track(element)
         });
 
+        // `overflow-x-auto`: Chrome gives the toolbar easyui.site's scrollbar along its bottom while its actions
+        // overflow it, the toolbar growing by the bar's height.
+        let scroll = window
+            .use_keyed_state(child_id(&id, "scroll"), cx, |_, _| ScrollHandle::new())
+            .read(cx)
+            .clone();
+        let bar_shown = Scrollbar::shown(&scroll, false);
+        let bar_id = child_id(&id, "scrollbar");
         let toolbar = div()
             .id(child_id(&id, "toolbar"))
             .occlude()
-            .flex()
-            .items_center()
-            .map(|bar| if sm { bar.gap_3().p_2() } else { bar.gap_2().p_1p5() })
+            .relative()
             .rounded(theme.rounded_2xl())
             .border_1()
             .border_color(theme.border)
@@ -446,22 +454,37 @@ impl RenderOnce for SelectionBasket {
                 0.,
                 Hsla::from(rgb(0x000000)).opacity(0.6),
             )])
-            .overflow_hidden()
             .max_w_full()
             .font_family(theme.font_sans.clone())
-            .child(counter)
+            .when(bar_shown, |bar| bar.pb(px(scrollbar::WIDTH)))
             .child(
                 div()
+                    .id(child_id(&id, "toolbar-row"))
                     .flex()
-                    .flex_none()
                     .items_center()
-                    .gap_1p5()
-                    .py_0p5()
-                    // `overflow-x-auto`: what the row cannot show, the focus rings of its ends included, is cut off.
-                    .overflow_hidden()
-                    .children(actions),
+                    .map(|row| if sm { row.gap_3().p_2() } else { row.gap_2().p_1p5() })
+                    .overflow_x_scroll()
+                    .track_scroll(&scroll)
+                    .child(counter)
+                    .child(
+                        div()
+                            .flex()
+                            .flex_none()
+                            .items_center()
+                            .gap_1p5()
+                            .py_0p5()
+                            // `overflow-x-auto`: what the row cannot show, the focus rings of its ends included, is
+                            // cut off.
+                            .overflow_hidden()
+                            .children(actions),
+                    )
+                    .children(clear),
             )
-            .children(clear);
+            // On easyui.site the toolbar's rounded corners do not cut its scrollbar.
+            .when(bar_shown, |bar| {
+                bar.child(Scrollbar::new(bar_id.clone(), &scroll, false))
+            })
+            .child(scrollbar::watch_overflow(bar_id, &scroll, false, bar_shown, window, cx));
         let toolbar = div()
             .relative()
             .top(px(y))

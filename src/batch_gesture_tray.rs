@@ -27,6 +27,7 @@ use crate::showcase::{child_id, scale_box};
 use crate::tailwind::TailwindShadow;
 use crate::tailwind::TailwindText;
 use crate::tailwind::{ROSE_400, ROSE_500, WHITE};
+use crate::text::TrackedText;
 use crate::theme::{ActiveTheme, Theme, shadow};
 use crate::truncate::TruncatedText;
 use {crate::pointer::Pointer, crate::tailwind::ShadowSize};
@@ -421,8 +422,8 @@ fn item_row(
                         .tw_text_xs()
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(theme.text_primary)
-                        .truncate()
-                        .child(TruncatedText::new(item.title)),
+                        // `tracking-tight`
+                        .child(TrackedText::new(item.title, -0.025).truncate()),
                 )
                 .children(item.subtitle.map(|subtitle| {
                     div()

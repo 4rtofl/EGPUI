@@ -511,17 +511,15 @@ impl RenderOnce for DependencyTrace {
     }
 }
 
-/// The active node's ring at `elapsed`: `scale: [1, 1.15, 1]` and `opacity: [0.6, 0.2, 0.6]` over 2s, each half
-/// eased in and out, over and over.
+/// The active node's ring at `elapsed`: `scale: [1, 1.15, 1]` and `opacity: [0.6, 0.2, 0.6]` over 2s, over and over.
+/// The transition names no `ease`, so framer-motion eases out: the scale each half, the opacity the whole run once
+/// (measured frame by frame on easyui.site).
 fn ring_pulse(elapsed: Duration) -> (f32, f32) {
     let t = elapsed.as_secs_f32() % 2. / 2.;
-    let (from, to, progress) = if t < 0.5 {
-        (0., 1., t * 2.)
-    } else {
-        (1., 0., t * 2. - 1.)
-    };
-    let p = motion::lerp(from, to, Easing::EASE_IN_OUT.apply(progress));
-    (motion::lerp(1., 1.15, p), motion::lerp(0.6, 0.2, p))
+    (
+        motion::keyframes(&[1., 1.15, 1.], t, Easing::EASE_OUT),
+        motion::opacity_keyframes(&[0.6, 0.2, 0.6], t, Easing::EASE_OUT),
+    )
 }
 
 /// The quadratic curve from one node to another, bowed up 15 units at its middle, under its glow when lit.

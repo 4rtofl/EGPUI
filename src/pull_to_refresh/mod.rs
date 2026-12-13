@@ -10,8 +10,8 @@
 //!   both are kept here, the release starting from rest.
 //! - The card's value crossfades without its 2px blur, and its chart's glow (`feGaussianBlur`) is wider, fainter
 //!   lines under it. The indicator has no `backdrop-blur`.
-//! - The letter-spacing of the card's labels is drawn by `text::TrackedText`, which paints each glyph after the
-//!   spacing of the characters before it; `tracking-wide` on the tabs and the negative tracking of the value go.
+//! - The letter-spacing of the card's labels, value, change and tabs, and of the indicator's text, is drawn by
+//!   `text::TrackedText`, which paints each glyph after the spacing of the characters before it.
 //! - The card's chart is drawn at its box's width by 116px as EasyUI stretches it, its circles and lines keeping
 //!   their shape.
 //! - The selected range's pill shows behind its label. On easyui.site its `-z-10` puts it under the card's own ground
@@ -44,6 +44,7 @@ use crate::pointer;
 use crate::showcase::{RemScaled, child_id};
 use crate::tailwind::TailwindText;
 use crate::tailwind::{NEUTRAL_200, NEUTRAL_400, NEUTRAL_600, NEUTRAL_800, WHITE};
+use crate::text::TrackedText;
 use crate::theme::{ActiveTheme, shadow};
 
 /// Where a pull is.
@@ -566,7 +567,7 @@ impl RenderOnce for PullToRefresh {
                         .text_size(rems(11. / 16.))
                         .font_family(theme.font_sans.clone())
                         .text_color(if dark { theme.text_secondary } else { hex(NEUTRAL_600) })
-                        .child(label),
+                        .child(TrackedText::new(label, -0.025)),
                 );
             div()
                 .absolute()
