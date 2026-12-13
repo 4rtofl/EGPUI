@@ -40,31 +40,29 @@
 //!   ground, and easyui.site does not show it either (checked in Chrome). Only the tabs' text color moves.
 //! - The checkbox and the select are drawn as Chrome draws `<input type="checkbox">` and `<select>` under EasyUI's
 //!   `color-scheme` (the classes on them change only the select's ground and border). The select opens a list of its
-//!   options below it, where a browser opens the system's.
+//!   options below it, where a browser opens the system's; its keys are Chrome's on macOS (the arrows, Space and Enter
+//!   open the list, the arrows move in it, Enter and Space pick, Escape and Tab close it).
 //! - `tracking-wider` (letter spacing) is left out: GPUI has none.
-//! - The `role` and `aria-*` attributes and `className` are left out. The tabs, the buttons, the checkbox and the
-//!   select take no focus; the text field does.
+//! - The `role` and `aria-*` attributes and `className` are left out.
 
 use std::collections::HashMap;
 use std::rc::Rc;
 use std::time::Duration;
 
 use gpui::{
-    AnyElement, Bounds, ClipboardItem, Context, ElementId, Entity, FontWeight, Hsla, IntoElement, MouseButton,
-    ParentElement, Pixels, Render, SharedString, Styled, Subscription, Task, Window, canvas, deferred, div, prelude::*,
-    px, relative, rgb,
+    AnyElement, Bounds, ClickEvent, ClipboardItem, Context, ElementId, Entity, FocusHandle, FontWeight, Hsla,
+    IntoElement, KeyDownEvent, KeyboardButton, MouseButton, ParentElement, Pixels, Render, SharedString, Styled,
+    Subscription, Task, Window, canvas, deferred, div, prelude::*, px, relative, rgb,
 };
 
-use crate::expandable_search::SM;
+use crate::command_menu::focus_after_tab;
+use crate::focus::{focus_visible, is_focus_visible, outline};
 use crate::icon::{Icon, IconName};
 use crate::motion;
 use crate::motion::Tween;
-use crate::tailwind::TailwindText;
+use crate::tailwind::{BREAKPOINT_SM, TailwindText};
 use crate::text_input::{TextInput, TextInputEvent};
 use crate::theme::{ActiveTheme, shadow};
-
-/// Tailwind's `text-xs` line height, a ratio that the children inherit.
-const LEADING_XS: f32 = 4. / 3.;
 
 type CodeBuilder = Rc<dyn Fn(&SnippetParams) -> String + 'static>;
 
@@ -255,9 +253,12 @@ pub struct CodeSnippetDeck {
     copied: bool,
     copied_reset: Option<Task<()>>,
     show_config: bool,
-    /// The select whose list is open, and where its box is.
+    /// The select whose list is open, the option its keys move to, and where its box is.
     open_select: Option<SharedString>,
+    select_highlight: usize,
     select_bounds: HashMap<SharedString, Bounds<Pixels>>,
+    /// The focus handles of the tabs, the buttons, the checkboxes and the selects: Tab stops at each.
+    focus: HashMap<String, FocusHandle>,
     hover: Option<Hover>,
     _subscriptions: Vec<Subscription>,
 }
@@ -277,7 +278,9 @@ impl CodeSnippetDeck {
             copied_reset: None,
             show_config: false,
             open_select: None,
+            select_highlight: 0,
             select_bounds: HashMap::new(),
+            focus: HashMap::new(),
             hover: None,
             _subscriptions: Vec::new(),
         }
@@ -362,7 +365,10 @@ impl CodeSnippetDeck {
         let field = cx.new(|cx| TextInput::new(window, cx).default_value(value));
         let key = id.clone();
         self._subscriptions
-            .push(cx.subscribe_in(&field, window, move |this, field, event, _, cx| {
+            .push(cx.subscribe_in(&field, window, move |this, field, event, window, cx| {
+                if matches!(event, TextInputEvent::Tab { .. }) {
+                    focus_after_tab(window, cx);
+                }
                 if *event == TextInputEvent::Change {
                     let value = field.read(cx).value().to_owned();
                     this.values.insert(key.clone(), SnippetValue::Text(value.into()));
@@ -371,6 +377,69 @@ impl CodeSnippetDeck {
             }));
         self.fields.insert(id.clone(), field.clone());
         field
+    }
+
+    fn focus_handle(&mut self, name: String, cx: &mut Context<Self>) -> FocusHandle {
+        self.focus
+            .entry(name)
+            .or_insert_with(|| cx.focus_handle().tab_stop(true))
+            .clone()
+    }
+
+    /// Opens the select `id`'s list at its value, or closes it.
+    fn toggle_select(&mut self, id: &SharedString, options: &[SharedString], cx: &mut Context<Self>) {
+        if self.open_select.as_ref() == Some(id) {
+            self.open_select = None;
+        } else {
+            let value = match self.values.get(id) {
+                Some(SnippetValue::Text(text)) => Some(text),
+                _ => None,
+            };
+            self.select_highlight = options.iter().position(|option| Some(option) == value).unwrap_or(0);
+            self.open_select = Some(id.clone());
+        }
+        cx.notify();
+    }
+
+    /// A focused `<select>`'s keys, as Chrome on macOS has them: the arrows, Space and Enter open its list; in the
+    /// list, the arrows move, Enter and Space pick, and Escape and Tab close it.
+    fn on_select_key(
+        &mut self,
+        id: &SharedString,
+        options: &[SharedString],
+        event: &KeyDownEvent,
+        cx: &mut Context<Self>,
+    ) {
+        let open = self.open_select.as_ref() == Some(id);
+        let key = event.keystroke.key.as_str();
+        if key == "tab" {
+            // The window's root moves the focus.
+            if open {
+                self.open_select = None;
+                cx.notify();
+            }
+            return;
+        }
+        if event.keystroke.modifiers.modified() || options.is_empty() {
+            return;
+        }
+        let last = options.len() - 1;
+        match (open, key) {
+            (false, "up" | "down" | "space" | "enter") => self.toggle_select(id, options, cx),
+            (true, "up") => self.select_highlight = self.select_highlight.saturating_sub(1),
+            (true, "down") => self.select_highlight = (self.select_highlight + 1).min(last),
+            (true, "home") => self.select_highlight = 0,
+            (true, "end") => self.select_highlight = last,
+            (true, "enter" | "space") => {
+                let pick = options[self.select_highlight.min(last)].clone();
+                self.values.insert(id.clone(), SnippetValue::Text(pick));
+                self.open_select = None;
+            }
+            (true, "escape") => self.open_select = None,
+            _ => return,
+        }
+        cx.notify();
+        cx.stop_propagation();
     }
 
     fn set_hover(&mut self, hover: Hover, hovered: bool, cx: &mut Context<Self>) {
@@ -389,20 +458,30 @@ impl CodeSnippetDeck {
         match parameter.kind {
             SnippetParameterType::Boolean => {
                 let checked = matches!(self.values.get(&id), Some(SnippetValue::Bool(true)));
+                // The `<input>` takes the focus; the `<label>` around it takes the clicks.
+                let handle = self.focus_handle(format!("checkbox-{id}"), cx);
+                let ring = is_focus_visible(&handle, window, cx).then_some(theme.indicator_active);
                 div()
                     .id(ElementId::Name(format!("snippet-param-{id}").into()))
+                    .track_focus(&handle)
                     .flex()
                     .items_center()
                     .gap_2()
                     .cursor_pointer()
                     .text_color(theme.text_secondary)
                     .hover(|label| label.text_color(gpui::white()))
-                    .on_click(cx.listener(move |this, _, _, cx| {
+                    .on_click(cx.listener(move |this, event: &ClickEvent, _, cx| {
+                        // A checkbox toggles on Space, not on Enter.
+                        if let ClickEvent::Keyboard(key) = event
+                            && key.button == KeyboardButton::Enter
+                        {
+                            return;
+                        }
                         let checked = matches!(this.values.get(&id), Some(SnippetValue::Bool(true)));
                         this.values.insert(id.clone(), SnippetValue::Bool(!checked));
                         cx.notify();
                     }))
-                    .child(checkbox(checked, theme.is_dark()))
+                    .child(checkbox(checked, theme.is_dark(), ring))
                     .child(parameter.label.clone())
                     .into_any_element()
             }
@@ -414,10 +493,17 @@ impl CodeSnippetDeck {
                 let open = self.open_select.as_ref() == Some(&id);
                 let options = parameter.options.clone();
                 let toggle_id = id.clone();
+                let toggle_options = options.clone();
+                let key_id = id.clone();
+                let key_options = options.clone();
                 let measure_id = id.clone();
                 let this = cx.entity().downgrade();
+                // A `<select>` matches `:focus-visible` whenever it has the focus, a click's included.
+                let handle = self.focus_handle(format!("select-{id}"), cx);
+                let focused = handle.is_focused(window);
                 let select = div()
                     .id(ElementId::Name(format!("snippet-select-{id}").into()))
+                    .track_focus(&handle)
                     .relative()
                     .flex()
                     .items_center()
@@ -426,18 +512,24 @@ impl CodeSnippetDeck {
                     .py_0p5()
                     .rounded(theme.rounded_md())
                     .border_1()
-                    .border_color(if open { theme.border_hover } else { theme.border })
+                    // `focus:border-border-hover`.
+                    .border_color(if open || focused {
+                        theme.border_hover
+                    } else {
+                        theme.border
+                    })
                     .bg(theme.surface_raised)
                     .line_height(px(17.5))
                     .text_color(theme.text_primary)
                     .cursor_pointer()
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.open_select = if this.open_select.as_ref() == Some(&toggle_id) {
-                            None
-                        } else {
-                            Some(toggle_id.clone())
-                        };
-                        cx.notify();
+                    .on_click(cx.listener(move |this, event: &ClickEvent, _, cx| {
+                        // Its keys are in `on_select_key`, on the key's press.
+                        if !event.is_keyboard() {
+                            this.toggle_select(&toggle_id, &toggle_options, cx);
+                        }
+                    }))
+                    .on_key_down(cx.listener(move |this, event: &KeyDownEvent, _, cx| {
+                        this.on_select_key(&key_id, &key_options, event, cx)
                     }))
                     // As wide as its widest option, as a `<select>` is.
                     .child(
@@ -465,11 +557,15 @@ impl CodeSnippetDeck {
                         )
                         .absolute()
                         .size_full(),
-                    );
+                    )
+                    // `focus-visible:ring-2 focus-visible:ring-[var(--indicator-active)]`, with the outline off.
+                    .when(focused, |select| {
+                        select.child(outline(theme.rounded_md(), 2., 0., theme.indicator_active))
+                    });
                 let list = open.then(|| {
                     let bounds = self.select_bounds.get(&id).copied().unwrap_or_default();
+                    let highlight = self.select_highlight;
                     let rows = options.into_iter().enumerate().map(|(index, option)| {
-                        let picked = option == value;
                         let pick_id = id.clone();
                         let pick = option.clone();
                         div()
@@ -477,8 +573,14 @@ impl CodeSnippetDeck {
                             .px_2()
                             .py_1()
                             .rounded(theme.rounded())
-                            .when(picked, |row| row.bg(theme.surface_hover))
-                            .hover(|row| row.bg(theme.surface_hover))
+                            // The option the keys or the pointer are on, as a browser's list marks one.
+                            .when(index == highlight, |row| row.bg(theme.surface_hover))
+                            .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
+                                if *hovered {
+                                    this.select_highlight = index;
+                                    cx.notify();
+                                }
+                            }))
                             .cursor_pointer()
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 this.values.insert(pick_id.clone(), SnippetValue::Text(pick.clone()));
@@ -501,7 +603,6 @@ impl CodeSnippetDeck {
                             .bg(theme.surface)
                             .shadow(vec![shadow(0., 10., 25., -8., gpui::black().opacity(0.4))])
                             .tw_text_xs()
-                            .line_height(relative(LEADING_XS))
                             .text_color(theme.text_primary)
                             .occlude()
                             .on_mouse_down_out(cx.listener(move |this, event: &gpui::MouseDownEvent, _, cx| {
@@ -558,8 +659,9 @@ impl CodeSnippetDeck {
     }
 }
 
-/// Chrome's `<input type="checkbox">`, 13px, in the dark or the light `color-scheme`.
-fn checkbox(checked: bool, dark: bool) -> impl IntoElement {
+/// Chrome's `<input type="checkbox">`, 13px, in the dark or the light `color-scheme`, with the page's `:focus-visible`
+/// outline in `ring` (its `focus:ring-0` draws no ring).
+fn checkbox(checked: bool, dark: bool, ring: Option<Hsla>) -> impl IntoElement {
     let (ground, border, mark) = match (checked, dark) {
         (true, true) => (hex(0x99c8ff), hex(0x99c8ff), hex(0x3b3b3b)),
         (true, false) => (hex(0x0075ff), hex(0x0075ff), hex(0xffffff)),
@@ -567,6 +669,7 @@ fn checkbox(checked: bool, dark: bool) -> impl IntoElement {
         (false, false) => (hex(0xffffff), hex(0x767676), hex(0xffffff)),
     };
     div()
+        .relative()
         .size(px(13.))
         .flex_none()
         .flex()
@@ -579,6 +682,7 @@ fn checkbox(checked: bool, dark: bool) -> impl IntoElement {
         .when(checked, |box_| {
             box_.child(Icon::new(IconName::Check).size(px(11.)).stroke_width(3.).color(mark))
         })
+        .children(ring.map(|color| focus_visible(px(0.), color)))
 }
 
 fn hex(color: u32) -> Hsla {
@@ -589,7 +693,7 @@ impl Render for CodeSnippetDeck {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme().clone();
         let entity = cx.entity_id().as_u64() as usize;
-        let wide = f32::from(window.viewport_size().width) >= SM;
+        let wide = window.viewport_size().width >= BREAKPOINT_SM;
         let snippet = self.active_snippet().cloned();
         let code = snippet
             .as_ref()
@@ -627,7 +731,6 @@ impl Render for CodeSnippetDeck {
                             .items_center()
                             .gap_1p5()
                             .tw_text_xs()
-                            .line_height(relative(LEADING_XS))
                             .font_family(theme.font_mono.clone())
                             .text_color(theme.text_secondary)
                             .child(Icon::new(IconName::Terminal).size(px(14.)).color(theme.text_subtle))
@@ -645,20 +748,22 @@ impl Render for CodeSnippetDeck {
                 let hovered = self.hover == Some(Hover::Tab(index));
                 let to_selected = lit(format!("tab-{index}"), window, cx, selected);
                 let to_hover = lit(format!("tab-hover-{index}"), window, cx, hovered);
-                let rest = motion::mix(theme.text_subtle, theme.text_secondary, to_hover);
+                let rest = motion::mix_css(theme.text_subtle, theme.text_secondary, to_hover);
                 let language = item.language.clone();
+                let handle = self.focus_handle(format!("tab-{index}"), cx);
+                let ring = is_focus_visible(&handle, window, cx);
                 div()
                     .id(("snippet-tab-button", index))
+                    .track_focus(&handle)
                     .relative()
                     .flex_none()
                     .py_1()
                     .px_3()
                     .rounded(theme.rounded_lg())
                     .tw_text_xs()
-                    .line_height(relative(LEADING_XS))
                     .font_weight(FontWeight::MEDIUM)
                     .whitespace_nowrap()
-                    .text_color(motion::mix(rest, gpui::white(), to_selected))
+                    .text_color(motion::mix_css(rest, gpui::white(), to_selected))
                     .cursor_pointer()
                     .on_hover(
                         cx.listener(move |this, hovered: &bool, _, cx| this.set_hover(Hover::Tab(index), *hovered, cx)),
@@ -668,6 +773,10 @@ impl Render for CodeSnippetDeck {
                         cx.notify();
                     }))
                     .child(item.label.clone())
+                    // The page's `:focus-visible` outline: the buttons have no focus classes.
+                    .when(ring, |tab| {
+                        tab.child(focus_visible(theme.rounded_lg(), theme.indicator_active))
+                    })
                     .into_any_element()
             })
             .collect();
@@ -685,10 +794,14 @@ impl Render for CodeSnippetDeck {
 
         let params_hover = lit("params-hover".into(), window, cx, self.hover == Some(Hover::Params));
         let params_on = lit("params".into(), window, cx, self.show_config);
+        let params_focus = self.focus_handle("params".into(), cx);
+        let params_ring = is_focus_visible(&params_focus, window, cx);
         let params = (!self.parameters.is_empty()).then(|| {
-            let off_text = motion::mix(theme.text_secondary, gpui::white(), params_hover);
+            let off_text = motion::mix_css(theme.text_secondary, gpui::white(), params_hover);
             div()
                 .id(("snippet-params-button", entity))
+                .track_focus(&params_focus)
+                .relative()
                 .flex()
                 .items_center()
                 .gap_1p5()
@@ -696,30 +809,36 @@ impl Render for CodeSnippetDeck {
                 .py_1()
                 .rounded(theme.rounded_lg())
                 .border_1()
-                .border_color(motion::mix(theme.border, gpui::white(), params_on))
-                .bg(motion::mix(theme.surface, gpui::white(), params_on))
+                .border_color(motion::mix_css(theme.border, gpui::white(), params_on))
+                .bg(motion::mix_css(theme.surface, gpui::white(), params_on))
                 .tw_text_xs()
-                .line_height(relative(LEADING_XS))
                 .font_weight(FontWeight::MEDIUM)
-                .text_color(motion::mix(off_text, gpui::black(), params_on))
+                .text_color(motion::mix_css(off_text, gpui::black(), params_on))
                 .cursor_pointer()
                 .on_hover(cx.listener(|this, hovered: &bool, _, cx| this.set_hover(Hover::Params, *hovered, cx)))
                 .on_click(cx.listener(|this, _, _, cx| {
                     this.show_config = !this.show_config;
                     cx.notify();
                 }))
-                .child(Icon::new(IconName::SlidersHorizontal).size(px(14.)).color(motion::mix(
-                    off_text,
-                    gpui::black(),
-                    params_on,
-                )))
+                .child(
+                    Icon::new(IconName::SlidersHorizontal)
+                        .size(px(14.))
+                        .color(motion::mix_css(off_text, gpui::black(), params_on)),
+                )
                 .when(wide, |button| button.child("Params"))
+                .when(params_ring, |button| {
+                    button.child(focus_visible(theme.rounded_lg(), theme.indicator_active))
+                })
         });
         let copy_hover = lit("copy-hover".into(), window, cx, self.hover == Some(Hover::Copy));
-        let copy_text = motion::mix(theme.text_secondary, gpui::white(), copy_hover);
+        let copy_text = motion::mix_css(theme.text_secondary, gpui::white(), copy_hover);
         let copy_code = code.clone();
+        let copy_focus = self.focus_handle("copy".into(), cx);
+        let copy_ring = is_focus_visible(&copy_focus, window, cx);
         let copy = div()
             .id(("snippet-copy-button", entity))
+            .track_focus(&copy_focus)
+            .relative()
             .flex()
             .items_center()
             .gap_1p5()
@@ -728,9 +847,8 @@ impl Render for CodeSnippetDeck {
             .rounded(theme.rounded_lg())
             .border_1()
             .border_color(theme.border)
-            .bg(motion::mix(theme.surface, hex(0x282828), copy_hover))
+            .bg(motion::mix_css(theme.surface, hex(0x282828), copy_hover))
             .tw_text_xs()
-            .line_height(relative(LEADING_XS))
             .font_family(theme.font_mono.clone())
             .text_color(copy_text)
             .cursor_pointer()
@@ -746,6 +864,9 @@ impl Render for CodeSnippetDeck {
                         .child(Icon::new(IconName::Copy).size(px(14.)).color(copy_text))
                         .child("Copy")
                 }
+            })
+            .when(copy_ring, |button| {
+                button.child(focus_visible(theme.rounded_lg(), theme.indicator_active))
             });
 
         let header = div()
@@ -779,7 +900,6 @@ impl Render for CodeSnippetDeck {
                 .items_center()
                 .gap_4()
                 .tw_text_xs()
-                .line_height(relative(LEADING_XS))
                 .child(
                     div()
                         .flex()
