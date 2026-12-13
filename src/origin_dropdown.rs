@@ -2,8 +2,12 @@
 //!
 //! ## EasyUI との違い
 //!
-//! - Escape で閉じる操作は、EasyUI では画面のどこにフォーカスがあっても効きます。ここでは trigger を押したときに
-//!   部品にフォーカスを移し、部品にフォーカスがある間に効きます
+//! - GPUI は menu を最後に描くので、menu の項目は Tab の並びの最後に入ります。trigger と項目が Tab を受けて、
+//!   ブラウザーと同じく trigger・項目・その次の要素の順に移します。次の要素から Shift+Tab で戻ると、最後の項目を
+//!   飛ばして trigger に移ります
+//! - フォーカスのある項目が menu ごと消えると、ブラウザーではフォーカスが外れます。ここでは trigger の後ろにある、
+//!   Tab で止まらない要素にフォーカスを移します。次の Tab と Shift+Tab は、ブラウザーと同じく、Origin Dropdown の
+//!   次の要素と trigger へ移ります
 //! - 項目の `icon`（EasyUI では ReactNode）は、[`IconName`] で受けます
 //! - menu の `scale`（0.96 倍から）は、menu の地・枠・影に掛け、項目の大きさは変えていません。出てくる向きの動き
 //!   （`x`・`y`）は余白を動かしています
@@ -13,14 +17,16 @@
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, Bounds, DispatchPhase, ElementId, FontWeight, Hsla, IntoElement, MouseDownEvent, ParentElement,
-    Pixels, RenderOnce, SharedString, Styled, Window, canvas, deferred, div, prelude::*, px, radians, relative, rgb,
+    AnyElement, App, Bounds, DispatchPhase, ElementId, FocusHandle, FontWeight, Hsla, IntoElement, KeyDownEvent,
+    MouseDownEvent, ParentElement, Pixels, RenderOnce, SharedString, Styled, Subscription, Window, canvas, deferred,
+    div, prelude::*, px, radians, relative, rgb,
 };
 
+use crate::focus;
 use crate::icon::{Icon, IconName};
 use crate::motion::Tween;
 use crate::motion::{self, Spring};
-use crate::pressable::{self, child_id};
+use crate::pressable::{self, OutlineTransition, child_id};
 use crate::tailwind::ROSE_400;
 use crate::tailwind::TailwindText;
 use crate::theme::ActiveTheme;
@@ -212,15 +218,63 @@ struct Drawn {
 
 type SetOpen = Rc<dyn Fn(bool, &mut Window, &mut App)>;
 
+/// The focus handles of the menu's `<button>`s by item id, kept while the dropdown is drawn (the menu is not, while
+/// closed).
+#[derive(Default)]
+struct ItemFocus(Vec<(SharedString, FocusHandle)>);
+
+/// Moves the focus on Tab as a browser would in the dropdown's order: the trigger, the menu's enabled items, then
+/// what follows the dropdown. `at` is the focused one (0 the trigger, then the items), `stops` all of them; the last
+/// one goes on from the trigger, which GPUI's order puts just before what follows.
+fn tab_in_order(event: &KeyDownEvent, at: usize, stops: &[FocusHandle], window: &mut Window, cx: &mut App) {
+    let keystroke = &event.keystroke;
+    if keystroke.key != "tab" || keystroke.modifiers.control || keystroke.modifiers.alt || keystroke.modifiers.platform
+    {
+        return;
+    }
+    if keystroke.modifiers.shift {
+        if at > 0 {
+            focus::focus_from_key(&stops[at - 1], window, cx);
+            cx.stop_propagation();
+        }
+    } else if at + 1 < stops.len() {
+        focus::focus_from_key(&stops[at + 1], window, cx);
+        cx.stop_propagation();
+    } else if at > 0 {
+        window.focus(&stops[0]);
+        focus::tab(event, window, cx);
+    }
+}
+
 impl RenderOnce for OriginDropdown {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let id = self.id;
         let default_open = self.default_open;
         let internal = window.use_keyed_state(child_id(&id, "open"), cx, |_, _| default_open);
-        let focus = window.use_keyed_state(child_id(&id, "focus"), cx, |_, cx| cx.focus_handle());
         let drawn = window.use_keyed_state(child_id(&id, "drawn"), cx, |_, _| Drawn::default());
         let open = self.open.unwrap_or(*internal.read(cx));
-        let focus_handle = focus.read(cx).clone();
+        // The trigger's `<button>`, and the items', kept by id.
+        let trigger_focus = pressable::focus_handle(window, cx, &id, "focus").tab_stop(true);
+        // Where the focus goes when the item that had it leaves with the menu, as the browser's focus starts there.
+        let lost_focus = pressable::focus_handle(window, cx, &id, "lost-focus").tab_stop(false);
+        let item_focus = window.use_keyed_state(child_id(&id, "item-focus"), cx, |_, _| ItemFocus::default());
+        let item_handles: Vec<FocusHandle> = item_focus.update(cx, |kept, cx| {
+            let handles = self
+                .items
+                .iter()
+                .map(|item| match kept.0.iter().find(|(id, _)| id == &item.id) {
+                    Some((_, handle)) => handle.clone(),
+                    None => cx.focus_handle(),
+                })
+                .collect::<Vec<_>>();
+            kept.0 = self
+                .items
+                .iter()
+                .map(|item| item.id.clone())
+                .zip(handles.iter().cloned())
+                .collect();
+            handles
+        });
 
         let set_open: SetOpen = {
             let controlled = self.open.is_some();
@@ -247,6 +301,41 @@ impl RenderOnce for OriginDropdown {
             Spring::SNAPPY,
         );
         let presence = motion::presence(window, cx, child_id(&id, "menu"), open, Spring::SNAPPY);
+        if presence.is_none() && item_handles.iter().any(|handle| handle.is_focused(window)) {
+            window.focus(&lost_focus);
+        }
+        // The tab stops in the browser's order, while the menu is drawn.
+        let stops: Rc<Vec<FocusHandle>> = Rc::new(
+            std::iter::once(trigger_focus.clone())
+                .chain(
+                    presence
+                        .is_some()
+                        .then(|| {
+                            self.items
+                                .iter()
+                                .zip(&item_handles)
+                                .filter(|(item, _)| !item.disabled)
+                                .map(|(_, handle)| handle.clone())
+                        })
+                        .into_iter()
+                        .flatten(),
+                )
+                .collect(),
+        );
+        // EasyUI's `keydown` listener on the `document` while open: Escape closes the menu wherever the focus is.
+        let escape = window.use_keyed_state(child_id(&id, "escape"), cx, |_, _| None::<Subscription>);
+        if open != escape.read(cx).is_some() {
+            let watch = open.then(|| {
+                let set_open = set_open.clone();
+                let ours = window.window_handle();
+                cx.observe_keystrokes(move |event, window, cx| {
+                    if event.keystroke.key == "escape" && window.window_handle() == ours {
+                        set_open(false, window, cx);
+                    }
+                })
+            });
+            escape.update(cx, |escape, _| *escape = watch);
+        }
 
         let trigger_id = child_id(&id, "trigger");
         let pointer = pressable::pointer(window, cx, &trigger_id);
@@ -256,9 +345,21 @@ impl RenderOnce for OriginDropdown {
             cx,
             child_id(&trigger_id, "hover"),
             if hovered { 1. } else { 0. },
-            Tween::tailwind(0.15),
+            Tween::TAILWIND,
         );
         let theme = cx.theme().clone();
+        // `.focus-ring`, its color moved by `transition-colors`.
+        let trigger_outline = pressable::css_outline(
+            window,
+            cx,
+            child_id(&trigger_id, "outline"),
+            focus::is_focus_visible(&trigger_focus, window, cx),
+            theme.rounded_lg(),
+            1.,
+            1.,
+            theme.accent_ring,
+            OutlineTransition::Colors(Tween::TAILWIND, theme.text_primary),
+        );
 
         let trigger = div()
             .id(trigger_id)
@@ -271,10 +372,15 @@ impl RenderOnce for OriginDropdown {
             .font_weight(FontWeight::MEDIUM)
             .rounded(theme.rounded_lg())
             .border_1()
-            .border_color(motion::mix(theme.border, theme.border_hover, hover))
-            .bg(motion::mix(theme.surface, theme.surface_raised, hover))
+            .border_color(motion::mix_css(theme.border, theme.border_hover, hover))
+            .bg(motion::mix_css(theme.surface, theme.surface_raised, hover))
             .text_color(theme.text_primary)
             .cursor_pointer()
+            .track_focus(&trigger_focus)
+            .on_key_down({
+                let stops = stops.clone();
+                move |event, window, cx| tab_in_order(event, 0, &stops, window, cx)
+            })
             .child(match self.trigger {
                 Some(trigger) => trigger,
                 None => div().child(self.placeholder.clone()).into_any_element(),
@@ -284,14 +390,11 @@ impl RenderOnce for OriginDropdown {
                     .size(px(14.))
                     .color(theme.text_secondary)
                     .rotate(radians(rotation.to_radians())),
-            );
+            )
+            .children(trigger_outline.map(|outline| pressable::border_box(1.).child(outline)));
         let trigger = pressable::track_pointer(trigger, &pointer).on_click({
             let set_open = set_open.clone();
-            let focus_handle = focus_handle.clone();
-            move |_, window, cx| {
-                window.focus(&focus_handle);
-                set_open(!open, window, cx);
-            }
+            move |_, window, cx| set_open(!open, window, cx)
         });
 
         let side = self.side;
@@ -303,7 +406,8 @@ impl RenderOnce for OriginDropdown {
                 (motion::lerp(0.97, 1., progress), 0.4 * (1. - progress))
             };
             let content = if self.children.is_empty() {
-                let items = self.items.into_iter().map(|item| {
+                let mut stop = 0;
+                let items = self.items.into_iter().zip(item_handles).map(|(item, handle)| {
                     let color: Hsla = if item.destructive {
                         rgb(ROSE_400).into()
                     } else {
@@ -312,8 +416,29 @@ impl RenderOnce for OriginDropdown {
                     let disabled = item.disabled;
                     let on_select = item.on_select.clone();
                     let set_open = set_open.clone();
+                    let item_id = ElementId::NamedChild(Box::new(child_id(&id, "item")), item.id.clone());
+                    // `.focus-ring`, its color moved by `transition-colors`.
+                    let outline = pressable::css_outline(
+                        window,
+                        cx,
+                        child_id(&item_id, "outline"),
+                        !disabled && focus::is_focus_visible(&handle, window, cx),
+                        px(0.),
+                        1.,
+                        1.,
+                        theme.accent_ring,
+                        OutlineTransition::Colors(Tween::TAILWIND, color),
+                    );
+                    let at = if disabled {
+                        None
+                    } else {
+                        stop += 1;
+                        Some(stop)
+                    };
+                    let stops = stops.clone();
                     div()
-                        .id(ElementId::NamedChild(Box::new(child_id(&id, "item")), item.id.clone()))
+                        .id(item_id)
+                        .relative()
                         .w_full()
                         .flex()
                         .items_start()
@@ -323,17 +448,22 @@ impl RenderOnce for OriginDropdown {
                         .tw_text_xs()
                         .text_color(color)
                         .map(|row| {
-                            if disabled {
-                                row.opacity(0.3)
-                            } else {
-                                row.cursor_pointer().hover(|row| row.bg(theme.surface_raised)).on_click(
-                                    move |_, window, cx| {
+                            match at {
+                                // A disabled `<button>` takes no focus, from Tab or a click.
+                                None => row
+                                    .opacity(0.3)
+                                    .on_mouse_down(gpui::MouseButton::Left, |_, window, _| window.prevent_default()),
+                                Some(at) => row
+                                    .cursor_pointer()
+                                    .hover(|row| row.bg(theme.surface_raised))
+                                    .track_focus(&handle.clone().tab_stop(true))
+                                    .on_key_down(move |event, window, cx| tab_in_order(event, at, &stops, window, cx))
+                                    .on_click(move |_, window, cx| {
                                         if let Some(on_select) = &on_select {
                                             on_select(window, cx);
                                         }
                                         set_open(false, window, cx);
-                                    },
-                                )
+                                    }),
                             }
                         })
                         .children(item.icon.map(|icon| {
@@ -359,6 +489,7 @@ impl RenderOnce for OriginDropdown {
                                         .child(description)
                                 })),
                         )
+                        .children(outline)
                 });
                 div().flex().flex_col().children(items).into_any_element()
             } else {
@@ -450,17 +581,9 @@ impl RenderOnce for OriginDropdown {
             .relative()
             .flex()
             .flex_none()
-            .track_focus(&focus_handle)
-            .on_key_down({
-                let set_open = set_open.clone();
-                move |event, window, cx| {
-                    if open && event.keystroke.key == "escape" {
-                        set_open(false, window, cx);
-                    }
-                }
-            })
             .child(watcher)
             .child(trigger)
+            .child(div().track_focus(&lost_focus))
             .children(menu)
     }
 }
