@@ -56,7 +56,9 @@
 //! - `whileTap={{ scale: 0.96 }}` shrinks a button's ground and edge; its icon and label keep their size.
 //! - `title` tooltips, `aria-*`, `accentColor` (EasyUI sets a CSS variable that nothing reads), `priority` (EasyUI
 //!   reads it nowhere) and `className` are left out.
-//! - The title's `tracking-tight` is left out: GPUI has no letter spacing.
+//! - The title's `tracking-tight` is left out: the title is cut with "…" by `truncate::TruncatedText`, which has no
+//!   letter spacing (`text::TrackedText` has spacing and does not cut). Nor is the letter spacing the texts take from
+//!   easyui.site's `body` (-0.011em), so they are about 2% longer.
 //! - `useReducedMotion` is not followed: GPUI does not read the system's setting.
 
 use std::cell::RefCell;
