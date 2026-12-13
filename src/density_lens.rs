@@ -17,13 +17,12 @@
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, Bounds, Element, ElementId, GlobalElementId, InspectorElementId, IntoElement, LayoutId,
-    MouseMoveEvent, ParentElement, Pixels, Point, RenderOnce, Styled, Window, canvas, div, linear_color_stop,
-    linear_gradient, prelude::*, px, rgb,
+    AnyElement, App, Bounds, ElementId, IntoElement, MouseMoveEvent, ParentElement, Pixels, Point, RenderOnce, Styled,
+    Window, canvas, div, linear_color_stop, linear_gradient, prelude::*, px, rgb,
 };
 
 use crate::motion::{self, Spring};
-use crate::showcase::child_id;
+use crate::showcase::{RemScaled, child_id};
 use crate::theme::{ActiveTheme, shadow};
 
 /// The shape of a [`DensityLens`]'s lens.
@@ -332,71 +331,6 @@ fn bands(size: f32, radius: f32) -> Vec<(f32, f32, f32)> {
         top += height;
     }
     bands
-}
-
-/// Lays out and draws its child with a rem size of `rem`.
-struct RemScaled {
-    rem: Pixels,
-    child: AnyElement,
-}
-
-impl IntoElement for RemScaled {
-    type Element = Self;
-
-    fn into_element(self) -> Self::Element {
-        self
-    }
-}
-
-impl Element for RemScaled {
-    type RequestLayoutState = ();
-    type PrepaintState = ();
-
-    fn id(&self) -> Option<ElementId> {
-        None
-    }
-
-    fn source_location(&self) -> Option<&'static std::panic::Location<'static>> {
-        None
-    }
-
-    fn request_layout(
-        &mut self,
-        _: Option<&GlobalElementId>,
-        _: Option<&InspectorElementId>,
-        window: &mut Window,
-        cx: &mut App,
-    ) -> (LayoutId, Self::RequestLayoutState) {
-        let layout = window.with_rem_size(Some(self.rem), |window| self.child.request_layout(window, cx));
-        (layout, ())
-    }
-
-    fn prepaint(
-        &mut self,
-        _: Option<&GlobalElementId>,
-        _: Option<&InspectorElementId>,
-        _: Bounds<Pixels>,
-        _: &mut Self::RequestLayoutState,
-        window: &mut Window,
-        cx: &mut App,
-    ) -> Self::PrepaintState {
-        window.with_rem_size(Some(self.rem), |window| {
-            self.child.prepaint(window, cx);
-        });
-    }
-
-    fn paint(
-        &mut self,
-        _: Option<&GlobalElementId>,
-        _: Option<&InspectorElementId>,
-        _: Bounds<Pixels>,
-        _: &mut Self::RequestLayoutState,
-        _: &mut Self::PrepaintState,
-        window: &mut Window,
-        cx: &mut App,
-    ) {
-        window.with_rem_size(Some(self.rem), |window| self.child.paint(window, cx));
-    }
 }
 
 #[cfg(test)]

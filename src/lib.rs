@@ -36,6 +36,7 @@ pub mod batch_gesture_tray;
 pub mod button;
 pub mod density_lens;
 pub mod dependency_trace;
+pub mod depth_corridor;
 
 pub use assets::{Assets, init};
 pub use icon::{Icon, IconName};
@@ -47,3 +48,4 @@ pub use batch_gesture_tray::{BatchAction, BatchActionColor, BatchGestureTray, Ba
 pub use button::{Button, ButtonSize, ButtonVariant};
 pub use density_lens::{DensityLens, LensPosition, LensShape};
 pub use dependency_trace::{DependencyTrace, TraceConnection, TraceNode, TraceNodeType};
+pub use depth_corridor::{DepthCorridor, DepthLayer};

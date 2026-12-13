@@ -2,8 +2,9 @@
 //! CSS's `ease` and letter-spacing.
 
 use gpui::{
-    App, Div, ElementId, Entity, InteractiveElement, IntoElement, MouseButton, ParentElement, Pixels, SharedString,
-    Size, Stateful, StatefulInteractiveElement, Styled, Window, canvas, div, px,
+    AnyElement, App, Bounds, Div, Element, ElementId, Entity, GlobalElementId, InspectorElementId, InteractiveElement,
+    IntoElement, LayoutId, MouseButton, ParentElement, Pixels, SharedString, Size, Stateful,
+    StatefulInteractiveElement, Styled, Window, canvas, div, px,
 };
 
 use crate::motion::{self, Easing, Transition, Tween};
@@ -13,9 +14,10 @@ pub(crate) fn child_id(id: &ElementId, name: impl Into<SharedString>) -> Element
     ElementId::NamedChild(Box::new(id.clone()), name.into())
 }
 
-/// CSS's `transition` with its default timing function, `ease`, for `seconds`.
-pub(crate) fn css_ease(seconds: f32) -> Tween {
-    Tween::new(seconds, Easing::CubicBezier(0.25, 0.1, 0.25, 1.))
+/// Tailwind's `transition-*` utilities, which ease with `cubic-bezier(0.4, 0, 0.2, 1)`, over `seconds` (150ms when
+/// no `duration-*` is given).
+pub(crate) fn tailwind_transition(seconds: f32) -> Tween {
+    Tween::new(seconds, Easing::CubicBezier(0.4, 0., 0.2, 1.))
 }
 
 #[derive(Clone, Copy, Default)]
@@ -138,4 +140,69 @@ pub(crate) fn tracked_mono(text: &str, font_size: f32, tracking: f32) -> Div {
             cell.child(char.to_string()).into_any_element()
         }
     }))
+}
+
+/// Lays out and draws its child with a rem size of `rem`.
+pub(crate) struct RemScaled {
+    pub rem: Pixels,
+    pub child: AnyElement,
+}
+
+impl IntoElement for RemScaled {
+    type Element = Self;
+
+    fn into_element(self) -> Self::Element {
+        self
+    }
+}
+
+impl Element for RemScaled {
+    type RequestLayoutState = ();
+    type PrepaintState = ();
+
+    fn id(&self) -> Option<ElementId> {
+        None
+    }
+
+    fn source_location(&self) -> Option<&'static std::panic::Location<'static>> {
+        None
+    }
+
+    fn request_layout(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> (LayoutId, Self::RequestLayoutState) {
+        let layout = window.with_rem_size(Some(self.rem), |window| self.child.request_layout(window, cx));
+        (layout, ())
+    }
+
+    fn prepaint(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        _: Bounds<Pixels>,
+        _: &mut Self::RequestLayoutState,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Self::PrepaintState {
+        window.with_rem_size(Some(self.rem), |window| {
+            self.child.prepaint(window, cx);
+        });
+    }
+
+    fn paint(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        _: Bounds<Pixels>,
+        _: &mut Self::RequestLayoutState,
+        _: &mut Self::PrepaintState,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        window.with_rem_size(Some(self.rem), |window| self.child.paint(window, cx));
+    }
 }

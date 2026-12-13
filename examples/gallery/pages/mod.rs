@@ -13,6 +13,7 @@ mod batch_gesture_tray;
 mod button;
 mod density_lens;
 mod dependency_trace;
+mod depth_corridor;
 
 /// A page: EasyUI's name of the component, its slug (easyui.site/components/<slug>), and how to build it.
 pub struct Page {
@@ -52,6 +53,11 @@ pub const PAGES: &[Page] = &[
         name: "Dependency Trace",
         slug: "dependency-trace",
         build: dependency_trace::build,
+    },
+    Page {
+        name: "Depth Corridor",
+        slug: "depth-corridor",
+        build: depth_corridor::build,
     },
 ];
 
