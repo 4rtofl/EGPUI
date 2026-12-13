@@ -93,8 +93,6 @@ use transfer::Transfer;
 
 /// `EASE_OUT`: `[0.23, 1, 0.32, 1]`.
 const EASE_OUT: Easing = Easing::CubicBezier(0.23, 1., 0.32, 1.);
-/// Tailwind's `ease-out`.
-const CSS_EASE_OUT: Easing = Easing::CubicBezier(0., 0., 0.2, 1.);
 /// `MAX_VISIBLE_CONTACTS`
 const MAX_VISIBLE_CONTACTS: usize = 5;
 
@@ -906,7 +904,7 @@ impl MoneyCard {
                 cx,
                 child_id(&id, "lift"),
                 if hovered { -3. } else { 0. },
-                Tween::new(0.2, CSS_EASE_OUT),
+                Tween::new(0.2, Easing::TAILWIND_EASE_OUT),
             );
             // `color-mix(in srgb, tint 45%, white)`
             let ring = motion::mix_css(contact.tint, gpui::white(), 0.55);
@@ -1154,7 +1152,7 @@ impl MoneyCard {
     fn actions(&mut self, window: &mut Window, cx: &mut Context<Self>, cq: Cq) -> AnyElement {
         let height = cq.clamp(46., 13.2, 62.);
         let font = cq.clamp(15., 4.6, 21.);
-        let press = Tween::new(0.15, CSS_EASE_OUT);
+        let press = Tween::new(0.15, Easing::TAILWIND_EASE_OUT);
 
         // The buttons' inline `boxShadow`s take the place of their `focus-visible:ring-2`.
         let settings_id = self.key(cx, "settings");
