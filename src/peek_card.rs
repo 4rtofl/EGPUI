@@ -18,9 +18,9 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use gpui::{
-    AnimationExt, AnyElement, App, Bounds, BoxShadow, ClipboardItem, ElementId, Entity, FocusHandle, FontWeight, Hsla,
+    AnimationExt, AnyElement, App, Bounds, ClipboardItem, ElementId, Entity, FocusHandle, FontWeight, Hsla,
     IntoElement, ParentElement, Pixels, Refineable, RenderOnce, SharedString, StyleRefinement, Styled, Task, Window,
-    canvas, deferred, div, point, prelude::*, px, relative, rgb, rgba,
+    canvas, deferred, div, prelude::*, px, relative, rgb, rgba,
 };
 
 use crate::focus::is_focus_visible;
@@ -29,7 +29,7 @@ use crate::motion::{self, Spring, Transition, Tween};
 use crate::overlay::{Ring, child_id, focus_rings, popover_tab, pulse, tab_stop};
 use crate::tailwind::TailwindText;
 use crate::tailwind::{EMERALD_400, WHITE};
-use crate::theme::{ActiveTheme, Theme};
+use crate::theme::{ActiveTheme, Theme, shadow};
 
 /// The customer of a [`PeekCardData`].
 #[derive(Clone, Debug, PartialEq)]
@@ -336,12 +336,7 @@ impl RenderOnce for PeekCard {
                 .p_4()
                 .text_color(theme.text_primary)
                 .font_family(theme.font_sans.clone())
-                .shadow(vec![BoxShadow {
-                    color: rgba(0x00000099).into(),
-                    offset: point(px(0.), px(16.)),
-                    blur_radius: px(40.),
-                    spread_radius: px(0.),
-                }])
+                .shadow(vec![shadow(0., 16., 40., 0., rgba(0x00000099).into())])
                 .cursor_default()
                 .on_hover(hover_handler(&state, delay, placement))
                 .when(open, |card| card.on_mouse_down_out(outside))

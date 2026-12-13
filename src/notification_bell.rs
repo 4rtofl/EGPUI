@@ -17,9 +17,9 @@ use std::rc::Rc;
 use std::time::Instant;
 
 use gpui::{
-    Animation, AnimationExt, App, Bounds, BoxShadow, Corner, ElementId, FocusHandle, FontWeight, Hsla, IntoElement,
-    ParentElement, Pixels, Radians, Refineable, RenderOnce, SharedString, StyleRefinement, Styled, Window, canvas, div,
-    point, prelude::*, px, relative, rgb, rgba,
+    Animation, AnimationExt, App, Bounds, Corner, ElementId, FocusHandle, FontWeight, Hsla, IntoElement, ParentElement,
+    Pixels, Radians, Refineable, RenderOnce, SharedString, StyleRefinement, Styled, Window, canvas, div, point,
+    prelude::*, px, relative, rgb, rgba,
 };
 
 use crate::focus::is_focus_visible;
@@ -29,7 +29,7 @@ use crate::motion::{self, Easing, Spring};
 use crate::overlay::{Ring, child_id, focus_rings, popover, popover_tab, pulse, tab_stop};
 use crate::tailwind::TailwindText;
 use crate::tailwind::{ROSE_400, ROSE_500, WHITE};
-use crate::theme::{ActiveTheme, Theme};
+use crate::theme::{ActiveTheme, Theme, shadow};
 
 /// A notification of a [`NotificationBell`].
 #[derive(Clone, Debug, PartialEq)]
@@ -627,12 +627,7 @@ impl NotificationBell {
             .bg(theme.surface.opacity(0.95))
             .border_1()
             .border_color(theme.border)
-            .shadow(vec![BoxShadow {
-                color: rgba(0x00000099).into(),
-                offset: point(px(0.), px(16.)),
-                blur_radius: px(40.),
-                spread_radius: px(0.),
-            }])
+            .shadow(vec![shadow(0., 16., 40., 0., rgba(0x00000099).into())])
             .overflow_hidden()
             .text_color(theme.text_primary)
             .font_family(theme.font_sans.clone())
