@@ -412,6 +412,8 @@ impl Render for BranchingSubmenu {
                         |_, _, _, _| {},
                     )
                     .absolute()
+                    .top_0()
+                    .left_0()
                     .size_full(),
                 )
                 .child(
@@ -458,6 +460,8 @@ impl Render for BranchingSubmenu {
                     |_, _, _, _| {},
                 )
                 .absolute()
+                .top_0()
+                .left_0()
                 .size_full(),
             )
             .children(pill)
@@ -574,6 +578,8 @@ impl Render for BranchingSubmenu {
                         |_, _, _, _| {},
                     )
                     .absolute()
+                    .top_0()
+                    .left_0()
                     .size_full(),
                 )
                 .child(

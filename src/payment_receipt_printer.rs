@@ -22,10 +22,10 @@ use gpui::{
     linear_gradient, percentage, point, prelude::*, px, relative, rgb, size,
 };
 
-use crate::focus::{focus_ring, is_focus_visible};
+use crate::focus::{is_focus_visible, outline_with_border};
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Spring, Tween};
-use crate::showcase::{child_id, pointer, tab_stop, tracked_mono};
+use crate::showcase::{child_id, pointer, tab_stop, tracked_mono, tracked_text};
 use crate::tailwind::TailwindShadow;
 use crate::tailwind::TailwindText;
 use crate::tailwind::{AMBER_400, EMERALD_400, EMERALD_500, EMERALD_600};
@@ -967,7 +967,7 @@ impl RenderOnce for PaymentReceiptPrinter {
             .merchant_logo
             .take()
             .unwrap_or_else(|| Icon::new(IconName::Store).size(px(14.)).color(ink).into_any_element());
-        let paper = receipt(&self, &theme, ink, logo)
+        let paper = receipt(window, &self, &theme, ink, logo)
             .relative()
             .top(-paper_height * (1. - paper_shown))
             .opacity(motion::lerp(0.4, 1., paper_shown))
@@ -1188,13 +1188,21 @@ fn action_button(
         .child(label)
         // `focus-ring`
         .when(focus_shown, |button| {
-            button.child(focus_ring(theme.rounded_lg(), theme.accent_ring))
+            button.child(outline_with_border(theme.rounded_lg(), 1., 1., 1., theme.accent_ring))
         });
     pointer.track(button)
 }
 
 /// The receipt's text: the merchant, the order, the items, the totals, the barcode and the message, in `ink`.
-fn receipt(printer: &PaymentReceiptPrinter, theme: &Theme, ink: Hsla, logo: AnyElement) -> gpui::Div {
+fn receipt(
+    window: &mut Window,
+    printer: &PaymentReceiptPrinter,
+    theme: &Theme,
+    ink: Hsla,
+    logo: AnyElement,
+) -> gpui::Div {
+    // easyui.site's own CSS sets every `<p>` and `<h3>` in Geist, over the receipt's mono.
+    let paragraph = || div().font_family(theme.font_sans.clone());
     let rule = ink.opacity(0.25);
     let section = || div().border_b_1().border_dashed().border_color(rule);
     let pair = |label: &'static str, value: gpui::Div| {
@@ -1258,15 +1266,25 @@ fn receipt(printer: &PaymentReceiptPrinter, theme: &Theme, ink: Hsla, logo: AnyE
                         .child(logo),
                 )
                 .child(
-                    tracked_mono(&printer.merchant.to_uppercase(), 12., 0.05)
-                        .tw_text_xs()
-                        .font_weight(FontWeight::BOLD),
+                    tracked_text(
+                        window,
+                        &printer.merchant.to_uppercase(),
+                        gpui::Font {
+                            weight: FontWeight::BOLD,
+                            ..gpui::font(theme.font_sans.clone())
+                        },
+                        12.,
+                        0.05,
+                    )
+                    .font_family(theme.font_sans.clone())
+                    .tw_text_xs()
+                    .font_weight(FontWeight::BOLD),
                 )
                 .children(
                     printer
                         .merchant_subtext
                         .clone()
-                        .map(|subtext| div().text_size(px(9.)).opacity(0.6).mt_0p5().child(subtext)),
+                        .map(|subtext| paragraph().text_size(px(9.)).opacity(0.6).mt_0p5().child(subtext)),
                 ),
         )
         .child(
@@ -1347,9 +1365,9 @@ fn receipt(printer: &PaymentReceiptPrinter, theme: &Theme, ink: Hsla, logo: AnyE
                                 ),
                         )
                         .children(
-                            item.description
-                                .clone()
-                                .map(|description| div().text_size(px(9.)).opacity(0.6).italic().child(description)),
+                            item.description.clone().map(|description| {
+                                paragraph().text_size(px(9.)).opacity(0.6).italic().child(description)
+                            }),
                         )
                 })),
         )
@@ -1423,9 +1441,13 @@ fn receipt(printer: &PaymentReceiptPrinter, theme: &Theme, ink: Hsla, logo: AnyE
                 .items_center()
                 .text_size(px(9.))
                 .opacity(0.7)
-                .child(div().font_weight(FontWeight::MEDIUM).child(printer.message.clone()))
                 .child(
-                    div()
+                    paragraph()
+                        .font_weight(FontWeight::MEDIUM)
+                        .child(printer.message.clone()),
+                )
+                .child(
+                    paragraph()
                         .text_size(px(8.))
                         .opacity(0.5)
                         .mt_0p5()

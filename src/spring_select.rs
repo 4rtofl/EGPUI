@@ -555,6 +555,8 @@ impl Render for SpringSelect {
                             |_, _, _, _| {},
                         )
                         .absolute()
+                        .top_0()
+                        .left_0()
                         .size_full(),
                     ),
             )

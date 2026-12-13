@@ -24,7 +24,9 @@ impl Render for NotFoundPage {
                     .description("The requested page doesn't exist or may have moved.")
                     .action_label("Go back home")
                     // easyui.site shows its own location here, which the demo leaves the component to read.
-                    .path("/components/not-found"),
+                    .path("/components/not-found")
+                    // easyui.site shows "Go back" as the browser has a page to go back to; the gallery has none.
+                    .on_back(|_, _, _| {}),
             )
     }
 }

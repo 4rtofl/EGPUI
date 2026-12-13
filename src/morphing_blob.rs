@@ -2,7 +2,7 @@
 //!
 //! ## EasyUI との違い
 //!
-//! - `filter: blur(10px)` は、輪郭を外と内へ広げた形を 12 枚、縁がぼけて見える濃さで重ねて代えた
+//! - `filter: blur(10px)` は、輪郭を外と内へ広げた形を 32 枚、縁がぼけて見える濃さで重ねて代えた
 //! - 2 色の `linearGradient`（`0% 0%` から `100% 100%`）は、GPUI の 135° の `linear_gradient` で代えた
 //! - `prefers-reduced-motion` で止まる動きは無い
 
@@ -169,6 +169,9 @@ impl Blob {
     }
 }
 
+/// How many grown and shrunk outlines paint the blur: 1.25px apart over the 40px it fades across, so no steps show.
+const BLUR_LAYERS: usize = 32;
+
 /// The share of a blur of standard deviation 1 that lies below `x` (the normal distribution's CDF).
 fn normal_cdf(x: f32) -> f32 {
     // Abramowitz and Stegun 7.1.26.
@@ -306,7 +309,7 @@ impl RenderOnce for MorphingBlob {
                     linear_gradient(135., linear_color_stop(colors[0], 0.), linear_color_stop(colors[1], 1.));
                 let (sum_x, sum_y) = coords.iter().fold((0., 0.), |(x, y), p| (x + p.0, y + p.1));
                 let middle = (sum_x / coords.len() as f32, sum_y / coords.len() as f32);
-                for (offset, alpha) in blur_layers(10., 12) {
+                for (offset, alpha) in blur_layers(10., BLUR_LAYERS) {
                     if alpha <= 0. {
                         continue;
                     }
@@ -346,7 +349,7 @@ mod tests {
     // The layers' opacities are solved one from the last; a wrong step leaves the middle of the blob see-through.
     #[test]
     fn blur_layers_cover_the_inside_fully_and_the_edge_by_half() {
-        let layers = blur_layers(10., 12);
+        let layers = blur_layers(10., BLUR_LAYERS);
         let mut covered = 0f32;
         let mut at_edge = None;
         for &(offset, alpha) in &layers {

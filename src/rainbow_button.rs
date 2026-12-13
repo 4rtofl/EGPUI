@@ -4,7 +4,10 @@
 //!
 //! - 縁を流れる 5 色のグラデーション（`background-size: 200%` の `background-position` を動かすもの）は、`canvas` で縁を
 //!   細かく分け、それぞれをその位置の色で塗って描いています
-//! - 下の光り（`blur(12px)` の掛かったグラデーション）は、横に 16 に分けた帯の `BoxShadow` の blur で描いています
+//! - 下の光り（`blur(12px)` の掛かったグラデーション）は、横に 16 に分けた帯の影で描いています。`filter: blur` の
+//!   値は Gaussian の標準偏差なので、`theme::gaussian_shadow` に同じ値を渡しています
+//! - 下の光りは、EasyUI では `z-index: -1` で、地の色の付いた親（easyui.site の見本の箱）の後ろに描かれて見えません。
+//!   GPUI は子を親の背景の後ろに描けないので、光りは親の地の上に見えます
 //! - hover の `brightness-110` は、描く色の明るさを 1.1 倍にしています
 //! - 押したときの 0.98 倍（`active:scale`）は、地・縁・光り・フォーカスの輪と枠に掛けて中心を保って大きさを変え、
 //!   中身の大きさは変えていません
@@ -12,8 +15,8 @@
 //! - `prefers-reduced-motion` はありません
 
 use gpui::{
-    AnimationExt, AnyElement, App, BoxShadow, ClickEvent, ElementId, FontWeight, Hsla, IntoElement, ParentElement,
-    Pixels, RenderOnce, Rgba, Styled, Window, canvas, div, fill, point, prelude::*, px, relative, rgb,
+    AnimationExt, AnyElement, App, ClickEvent, ElementId, FontWeight, Hsla, IntoElement, ParentElement, Pixels,
+    RenderOnce, Rgba, Styled, Window, canvas, div, fill, prelude::*, px, relative, rgb,
 };
 
 use crate::focus;
@@ -22,7 +25,7 @@ use crate::pressable::{self, ACTIVE_KEYS, OutlineTransition, child_id};
 use crate::tailwind::TailwindShadow;
 use crate::tailwind::TailwindText;
 use crate::tailwind::{SKY_400, SLATE_100, WHITE};
-use crate::theme::ActiveTheme;
+use crate::theme::{ActiveTheme, gaussian_shadow};
 
 /// The look of a [`RainbowButton`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -340,12 +343,13 @@ impl RenderOnce for RainbowButton {
                         .opacity(motion::lerp(0.85, 1., glow_hover))
                         .children((0..GLOW_SLICES).map(|slice| {
                             let x = (slice as f32 + 0.5) / GLOW_SLICES as f32;
-                            div().flex_1().h_full().shadow(vec![BoxShadow {
-                                color: brighten(flowing(&colors, x, cycle), brightness),
-                                offset: point(px(0.), px(0.)),
-                                blur_radius: px(blur),
-                                spread_radius: px(0.),
-                            }])
+                            div().flex_1().h_full().shadow(vec![gaussian_shadow(
+                                0.,
+                                0.,
+                                blur,
+                                0.,
+                                brighten(flowing(&colors, x, cycle), brightness),
+                            )])
                         }))
                 });
                 layer.children(glow_layer).child(

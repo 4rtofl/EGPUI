@@ -7,14 +7,17 @@
 //! - 水面の光る線の 3 色のグラデーション（透明・`cyan-300/80`・透明）は、2 色のグラデーションを左右に 2 つ並べて
 //!   描いています
 //! - 文字の `drop-shadow-sm` と `tracking-tight` は、GPUI に無いので付けていません
+//! - 地の `overflow-hidden` は丸い角の形で中身を切りますが、GPUI の `overflow_hidden` は四角で切ります。波は丸い角の
+//!   内側の形に合わせて `canvas` で描き、上半分の白い光りは上の角を丸めています。押したときの波紋の輪と水面の線の光りは、
+//!   丸い角の外にも少し出ます
 //! - `prefers-reduced-motion`（波と波紋を出さない）はありません
 
 use std::time::Instant;
 
 use gpui::{
-    AnimationExt, AnyElement, App, BoxShadow, ClickEvent, ElementId, FontWeight, Hsla, IntoElement, MouseButton,
-    ParentElement, PathBuilder, Pixels, Point, RenderOnce, Styled, Window, canvas, div, linear_color_stop,
-    linear_gradient, point, prelude::*, px, radians, relative, rgb, rgba,
+    AnyElement, App, ClickEvent, ElementId, FontWeight, Hsla, IntoElement, MouseButton, ParentElement, PathBuilder,
+    Pixels, Point, RenderOnce, Styled, Window, canvas, div, linear_color_stop, linear_gradient, point, prelude::*, px,
+    radians, relative, rgb, rgba,
 };
 
 use crate::focus;
@@ -193,6 +196,12 @@ impl RenderOnce for LiquidRippleButton {
             }
         };
 
+        let started_at = *window
+            .use_keyed_state(child_id(&id, "waves-started"), cx, |_, _| Instant::now())
+            .read(cx);
+        // `overflow-hidden` with `rounded-xl` cuts the water at the ground's inner corners; GPUI cuts only to a
+        // rectangle, so the waves are drawn already cut.
+        let inner_radius = f32::from(radius) - if primary { 0. } else { 1. };
         let waves = div()
             .absolute()
             .left_0()
@@ -200,20 +209,25 @@ impl RenderOnce for LiquidRippleButton {
             .bottom_0()
             .h(relative(water))
             .overflow_hidden()
-            .child(wave(
-                (&id, "back-wave"),
-                &BACK_WAVE,
-                hsla(SKY_400).opacity(if primary { 0.2 } else { 0.35 }),
-                6.,
-                true,
-            ))
-            .child(wave(
-                (&id, "front-wave"),
-                &FRONT_WAVE,
-                hsla(CYAN_300).opacity(if primary { 0.3 } else { 0.55 }),
-                4.,
-                false,
-            ))
+            .child(
+                canvas(
+                    |_, _, _| {},
+                    move |bounds, _, window, _| {
+                        window.request_animation_frame();
+                        let seconds = started_at.elapsed().as_secs_f32();
+                        let back = hsla(SKY_400).opacity(if primary { 0.2 } else { 0.35 });
+                        let front = hsla(CYAN_300).opacity(if primary { 0.3 } else { 0.55 });
+                        // The back wave slides right every 6s, the front one left every 4s.
+                        for (path, color, offset) in [
+                            (&BACK_WAVE, back, (seconds / 6.).fract() - 1.),
+                            (&FRONT_WAVE, front, -(seconds / 4.).fract()),
+                        ] {
+                            paint_wave(bounds, path, offset, water, inner_radius, color, window);
+                        }
+                    },
+                )
+                .size_full(),
+            )
             .child(glow_line());
 
         let sheen = div()
@@ -222,6 +236,8 @@ impl RenderOnce for LiquidRippleButton {
             .left_0()
             .right_0()
             .h(relative(0.5))
+            .rounded_tl(px(inner_radius))
+            .rounded_tr(px(inner_radius))
             .bg(linear_gradient(
                 180.,
                 linear_color_stop(hsla(WHITE).opacity(0.1), 0.),
@@ -366,6 +382,22 @@ struct WavePath {
     curves: [((f32, f32), (f32, f32)); 4],
 }
 
+impl WavePath {
+    /// The outline's height at `x` in its box. Each control point is halfway across its curve, so `x` moves evenly
+    /// along it.
+    fn y_at(&self, x: f32) -> f32 {
+        let mut from = self.start;
+        for ((_, control_y), to) in self.curves {
+            if x <= to.0 {
+                let t = ((x - from.0) / (to.0 - from.0)).clamp(0., 1.);
+                return (1. - t).powi(2) * from.1 + 2. * t * (1. - t) * control_y + t * t * to.1;
+            }
+            from = to;
+        }
+        from.1
+    }
+}
+
 const BACK_WAVE: WavePath = WavePath {
     start: (0., 30.),
     curves: [
@@ -386,47 +418,53 @@ const FRONT_WAVE: WavePath = WavePath {
     ],
 };
 
-/// A wave twice as wide as the water, sliding by the water's width every `seconds` (to the right when `rightward`).
-fn wave(
-    id: (&ElementId, &'static str),
-    path: &'static WavePath,
+/// Paints `path`, stretched over twice the width of `water` (the water's bounds) and moved left by `offset` widths,
+/// inside the ground's rounded inner edge: the water fills `fill` of the ground's height and the inner corners have
+/// `radius`.
+fn paint_wave(
+    water: gpui::Bounds<Pixels>,
+    path: &WavePath,
+    offset: f32,
+    fill: f32,
+    radius: f32,
     color: Hsla,
-    seconds: f32,
-    rightward: bool,
-) -> impl IntoElement {
-    let shape = canvas(
-        |_, _, _| {},
-        move |bounds, _, window, _| {
-            let (width, height): (f32, f32) = (bounds.size.width.into(), bounds.size.height.into());
-            let at = |(x, y): (f32, f32)| bounds.origin + point(px(x / 2000. * width), px(y / 100. * height));
-            let mut builder = PathBuilder::fill();
-            builder.move_to(at(path.start));
-            for (control, end) in path.curves {
-                builder.curve_to(at(end), at(control));
-            }
-            builder.line_to(at((2000., 100.)));
-            builder.line_to(at((0., 100.)));
-            builder.close();
-            if let Ok(path) = builder.build() {
-                window.paint_path(path, color);
-            }
-        },
-    )
-    .size_full();
-    div()
-        .absolute()
-        .top_0()
-        .bottom_0()
-        .w(relative(2.))
-        .child(shape)
-        .with_animation(
-            child_id(id.0, id.1),
-            Tween::new(seconds, Easing::Linear).animation().repeat(),
-            move |layer, delta| {
-                let offset = if rightward { delta - 1. } else { -delta };
-                layer.left(relative(offset))
-            },
-        )
+    window: &mut Window,
+) {
+    let (width, height): (f32, f32) = (water.size.width.into(), water.size.height.into());
+    if width <= 0. || height <= 0. || fill <= 0. {
+        return;
+    }
+    let ground_top = height - height / fill;
+    let radius = radius.clamp(0., width / 2.).min(height / fill / 2.);
+    let surface = |x: f32| path.y_at((x / width - offset) / 2. * 2000.) / 100. * height;
+    // How far the rounded corners cut into the ground at `x`, from its top and from its bottom.
+    let corner = |x: f32| {
+        let from_edge = x.min(width - x);
+        if from_edge >= radius {
+            0.
+        } else {
+            radius - (radius * radius - (radius - from_edge).powi(2)).max(0.).sqrt()
+        }
+    };
+    let steps = width.ceil().max(1.) as usize;
+    let xs = (0..=steps).map(|step| (step as f32 / steps as f32) * width);
+    let at = |x: f32, y: f32| water.origin + point(px(x), px(y));
+    let mut builder = PathBuilder::fill();
+    for (index, x) in xs.clone().enumerate() {
+        let top = surface(x).max(ground_top + corner(x));
+        if index == 0 {
+            builder.move_to(at(x, top));
+        } else {
+            builder.line_to(at(x, top));
+        }
+    }
+    for x in xs.rev() {
+        builder.line_to(at(x, height - corner(x)));
+    }
+    builder.close();
+    if let Ok(path) = builder.build() {
+        window.paint_path(path, color);
+    }
 }
 
 /// The glowing line along the water's surface: transparent at both ends, `cyan-300/80` in the middle.
@@ -440,12 +478,7 @@ fn glow_line() -> impl IntoElement {
         .right_0()
         .h(px(1.))
         .flex()
-        .shadow(vec![BoxShadow {
-            color: rgba(0x67e8f9cc).into(),
-            offset: point(px(0.), px(0.)),
-            blur_radius: px(8.),
-            spread_radius: px(0.),
-        }])
+        .shadow(vec![shadow(0., 0., 8., 0., rgba(0x67e8f9cc).into())])
         .child(div().flex_1().h_full().bg(linear_gradient(
             90.,
             linear_color_stop(clear, 0.),
@@ -456,4 +489,19 @@ fn glow_line() -> impl IntoElement {
             linear_color_stop(glow, 0.),
             linear_color_stop(clear, 1.),
         )))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::BACK_WAVE;
+
+    #[test]
+    fn the_wave_outline_passes_its_points() {
+        assert_eq!(BACK_WAVE.y_at(0.), 30.);
+        assert_eq!(BACK_WAVE.y_at(500.), 30.);
+        assert_eq!(BACK_WAVE.y_at(1500.), 70.);
+        // Halfway along a curve: a quarter of each end and half of the control point.
+        assert_eq!(BACK_WAVE.y_at(250.), 50.);
+        assert_eq!(BACK_WAVE.y_at(750.), 10.);
+    }
 }

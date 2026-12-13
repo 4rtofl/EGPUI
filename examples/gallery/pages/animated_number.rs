@@ -102,7 +102,13 @@ impl Render for AnimatedNumberPage {
                 })
                 .child(label)
                 .when(shown[focus], |button| {
-                    button.child(egpui::focus::focus_visible(theme.rounded_lg(), theme.indicator_active))
+                    button.child(egpui::focus::outline_with_border(
+                        theme.rounded_lg(),
+                        1.,
+                        2.,
+                        2.,
+                        theme.indicator_active,
+                    ))
                 })
         };
 
@@ -145,9 +151,11 @@ impl Render for AnimatedNumberPage {
                     .flex()
                     .flex_col()
                     .items_center()
-                    .gap_3()
                     .child(
+                        // A `<span>` in the card: it sits on a line of the card's 16px text at a line height of 1.5,
+                        // and `space-y-3` gives it no margin, as it is inline.
                         div()
+                            .line_height(px(24.))
                             .text_size(px(11.))
                             .font_family(theme.font_mono.clone())
                             .text_color(theme.text_subtle)
@@ -163,6 +171,7 @@ impl Render for AnimatedNumberPage {
                     )
                     .child(
                         div()
+                            .mt_3()
                             .flex()
                             .items_center()
                             .justify_center()
@@ -190,6 +199,8 @@ impl Render for AnimatedNumberPage {
                             .flex()
                             .items_center()
                             .justify_between()
+                            // `text-xs`: its line height, 4/3 of the text's size, holds for the smaller text in it.
+                            .line_height(gpui::relative(4. / 3.))
                             .child(
                                 div()
                                     .text_size(px(11.))
@@ -237,8 +248,11 @@ impl Render for AnimatedNumberPage {
                                         "Simulate Ticker"
                                     }))
                                     .when(shown[0], |button| {
-                                        button.child(egpui::focus::focus_visible(
+                                        button.child(egpui::focus::outline_with_border(
                                             theme.rounded_md(),
+                                            1.,
+                                            2.,
+                                            2.,
                                             theme.indicator_active,
                                         ))
                                     }),

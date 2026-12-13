@@ -70,7 +70,9 @@ impl Render for SidebarPage {
             .border_1()
             .border_color(if dark { white().alpha(0.15) } else { black().alpha(0.1) })
             .px_1()
+            .font_family(theme.font_mono.clone())
             .text_size(px(10.))
+            .line_height(px(40. / 3.))
             .child("⌘B");
         div().py_6().w_full().child(
             div()
@@ -115,17 +117,24 @@ impl Render for SidebarPage {
                                 cx.notify();
                             })),
                         )
+                        // The `<p>` wraps around the `<kbd>`: GPUI cannot put a box in a run of text, so each word is an
+                        // item of a wrapping row, a space (3px of 12px Geist) apart.
                         .child(
                             div()
+                                .w_full()
                                 .flex()
                                 .flex_wrap()
                                 .items_center()
-                                .gap_1()
+                                .gap_x(px(3.))
                                 .tw_text_xs()
                                 .text_color(theme.text_muted)
                                 .child("Press")
                                 .child(kbd)
-                                .child("to collapse — or shrink the window for the mobile drawer."),
+                                .children(
+                                    "to collapse — or shrink the window for the mobile drawer."
+                                        .split(' ')
+                                        .map(|word| div().child(word)),
+                                ),
                         ),
                 ),
         )

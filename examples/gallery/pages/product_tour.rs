@@ -1,7 +1,7 @@
 use egpui::TailwindText;
 use egpui::tailwind::EMERALD_500;
 use egpui::{ActiveTheme, Icon, IconName, ProductTour, TourPlacement, TourStep, TourTarget};
-use gpui::{AnyView, App, BoxShadow, Context, FontWeight, Window, div, point, prelude::*, px, rgb};
+use gpui::{AnyView, App, Context, FontWeight, Window, div, prelude::*, px, rgb};
 
 pub fn build(_: &mut Window, cx: &mut App) -> AnyView {
     cx.new(|_| ProductTourPage { open: false }).into()
@@ -45,12 +45,7 @@ impl Render for ProductTourPage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme().clone();
         let sm = window.viewport_size().width >= px(640.);
-        let shadow_2xs = vec![BoxShadow {
-            color: gpui::black().alpha(0.05),
-            offset: point(px(0.), px(1.)),
-            blur_radius: px(0.),
-            spread_radius: px(0.),
-        }];
+        let shadow_2xs = vec![egpui::theme::shadow(0., 1., 0., 0., gpui::black().alpha(0.05))];
         let card = || {
             div()
                 .relative()

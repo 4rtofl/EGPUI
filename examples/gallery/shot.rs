@@ -1,29 +1,303 @@
-//! `EGPUI_SHOT=<file.png>` writes a picture of the gallery's window to the file and quits, so that a page can be
-//! compared with its demo on easyui.site. `EGPUI_SHOT_DELAY_MS` (2000 by default) lets the page's animations settle.
+//! Pictures of the gallery's window, to compare a page with its demo on easyui.site.
+//!
+//! - `EGPUI_SHOT=<file.png>` writes a picture of the window to the file and quits. `EGPUI_SHOT_DELAY_MS` (4000 by
+//!   default) lets the page's animations settle: the first frames of a build with `gpui/runtime_shaders` are slow, and
+//!   2000 caught some of them unfinished.
+//! - `EGPUI_SCRIPT` runs steps, separated by `;` or new lines, and quits: `wait <ms>`, `move <x> <y>`,
+//!   `down <x> <y>`, `up <x> <y>`, `click <x> <y>`, `key <keystroke>` (GPUI's `Keystroke::parse`: `tab`, `enter`,
+//!   `shift-tab`, `cmd-k`) and `shot <file.png>`. `x` and `y` are in the window's pixels from the top left of its
+//!   content, under the title bar: the picture's pixels halved on a Retina screen, as the picture leaves the title bar
+//!   out. A `shot` a few frames after a `click` shows the motion it starts.
 //!
 //! macOS lets an app take a picture of its own windows without the Screen Recording permission, so this works where
-//! `screencapture` cannot.
+//! `screencapture` cannot. The pictures are sRGB, as the components are drawn.
 
-use std::{path::PathBuf, time::Duration};
+use std::{
+    path::PathBuf,
+    time::{Duration, Instant},
+};
 
-use gpui::{AnyWindowHandle, App};
+use gpui::{AnyWindowHandle, App, Keystroke, Point, point, px};
 
 pub fn after_delay(window: AnyWindowHandle, path: PathBuf, cx: &mut App) {
     let delay = std::env::var("EGPUI_SHOT_DELAY_MS")
         .ok()
         .and_then(|delay| delay.parse().ok())
-        .unwrap_or(2000);
-    cx.spawn(async move |cx| {
-        cx.background_executor().timer(Duration::from_millis(delay)).await;
-        let _ = window.update(cx, |_, window, cx| {
-            if let Err(error) = capture(window, &path) {
-                eprintln!("EGPUI_SHOT: {error}");
-                std::process::exit(1);
+        .unwrap_or(4000);
+    run(window, vec![Step::Wait(delay), Step::Shot(path)], cx);
+}
+
+/// Runs `EGPUI_SCRIPT`'s steps on `window`.
+pub fn script(window: AnyWindowHandle, script: &str, cx: &mut App) {
+    match parse(script) {
+        Ok(steps) => run(window, steps, cx),
+        Err(error) => {
+            eprintln!("EGPUI_SCRIPT: {error}");
+            std::process::exit(2);
+        }
+    }
+}
+
+enum Step {
+    Wait(u64),
+    Move(Point<gpui::Pixels>),
+    Down(Point<gpui::Pixels>),
+    Up(Point<gpui::Pixels>),
+    Click(Point<gpui::Pixels>),
+    Key(Keystroke),
+    Shot(PathBuf),
+}
+
+fn parse(script: &str) -> Result<Vec<Step>, String> {
+    let at = |args: &[&str]| -> Result<Point<gpui::Pixels>, String> {
+        match args {
+            [x, y] => {
+                let x: f32 = x.parse().map_err(|_| format!("not a number: {x}"))?;
+                let y: f32 = y.parse().map_err(|_| format!("not a number: {y}"))?;
+                Ok(point(px(x), px(y)))
             }
-            cx.quit();
-        });
+            _ => Err(format!("expected x and y, got {args:?}")),
+        }
+    };
+    script
+        .split([';', '\n'])
+        .map(str::trim)
+        .filter(|step| !step.is_empty())
+        .map(|step| {
+            let words: Vec<&str> = step.split_whitespace().collect();
+            match words.as_slice() {
+                ["wait", ms] => ms.parse().map(Step::Wait).map_err(|_| format!("not a number: {ms}")),
+                ["move", args @ ..] => at(args).map(Step::Move),
+                ["down", args @ ..] => at(args).map(Step::Down),
+                ["up", args @ ..] => at(args).map(Step::Up),
+                ["click", args @ ..] => at(args).map(Step::Click),
+                ["key", key] => Keystroke::parse(key).map(Step::Key).map_err(|error| error.to_string()),
+                ["shot", path] => Ok(Step::Shot(PathBuf::from(path))),
+                _ => Err(format!("unknown step: {step}")),
+            }
+        })
+        .collect()
+}
+
+fn run(window: AnyWindowHandle, steps: Vec<Step>, cx: &mut App) {
+    cx.spawn(async move |cx| {
+        let Ok(Some(target)) = window.update(cx, |_, window, _| input::Target::of(window)) else {
+            eprintln!("EGPUI_SCRIPT: the window has no AppKit view");
+            std::process::exit(1);
+        };
+        // AppKit's events and frames go through GPUI's own update of the app, so they are sent between updates.
+        let fail = |error: Box<dyn std::error::Error>| -> ! {
+            eprintln!("EGPUI_SCRIPT: {error}");
+            std::process::exit(1);
+        };
+        let mut pressed = false;
+        for step in steps {
+            let result = match step {
+                Step::Wait(ms) => {
+                    // GPUI stops drawing a window that other windows cover, and the gallery's window is often under
+                    // another one: draw its frames here, so that the pictures show the page as it is.
+                    let end = Instant::now() + Duration::from_millis(ms);
+                    while Instant::now() < end {
+                        cx.background_executor().timer(Duration::from_millis(16)).await;
+                        target.draw();
+                    }
+                    Ok(())
+                }
+                Step::Move(at) => target.mouse(if pressed { input::DRAGGED } else { input::MOVED }, at),
+                Step::Down(at) => {
+                    pressed = true;
+                    target
+                        .mouse(input::MOVED, at)
+                        .and_then(|_| target.mouse(input::DOWN, at))
+                }
+                Step::Up(at) => {
+                    pressed = false;
+                    target.mouse(input::UP, at)
+                }
+                Step::Click(at) => target
+                    .mouse(input::MOVED, at)
+                    .and_then(|_| target.mouse(input::DOWN, at))
+                    .and_then(|_| target.mouse(input::UP, at)),
+                Step::Key(keystroke) => {
+                    let _ = window.update(cx, |_, window, cx| window.dispatch_keystroke(keystroke.clone(), cx));
+                    // GPUI clicks a focused element when Enter or Space comes up, so the key goes down and up.
+                    target.key_up(&keystroke)
+                }
+                Step::Shot(path) => {
+                    target.draw();
+                    window
+                        .update(cx, |_, window, _| capture(window, &path))
+                        .unwrap_or_else(|error| Err(error.into()))
+                }
+            };
+            if let Err(error) = result {
+                fail(error);
+            }
+            target.draw();
+        }
+        let _ = cx.update(|cx| cx.quit());
     })
     .detach();
+}
+
+/// Input and frames for the window, as AppKit sends them: GPUI's own `Window::dispatch_event` returns a type private to
+/// it, so it cannot be called from here. None of this may run while the app is updated.
+#[cfg(target_os = "macos")]
+// objc 0.2's `msg_send!` checks `feature = "cargo-clippy"`, which this crate does not declare.
+#[allow(unexpected_cfgs)]
+mod input {
+    use gpui::{Keystroke, Pixels, Point, Window};
+    use objc::{
+        Encode, Encoding, class, msg_send,
+        runtime::{NO, Object},
+        sel, sel_impl,
+    };
+    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+
+    pub const DOWN: u64 = 1;
+    pub const UP: u64 = 2;
+    pub const MOVED: u64 = 5;
+    pub const DRAGGED: u64 = 6;
+    const KEY_UP: u64 = 11;
+
+    type Result = std::result::Result<(), Box<dyn std::error::Error>>;
+
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    struct NSPoint {
+        x: f64,
+        y: f64,
+    }
+
+    unsafe impl Encode for NSPoint {
+        fn encode() -> Encoding {
+            unsafe { Encoding::from_str("{CGPoint=dd}") }
+        }
+    }
+
+    pub struct Target {
+        window: *mut Object,
+        layer: *mut Object,
+        height: f64,
+    }
+
+    impl Target {
+        pub fn of(window: &Window) -> Option<Self> {
+            let RawWindowHandle::AppKit(handle) = HasWindowHandle::window_handle(window).ok()?.as_raw() else {
+                return None;
+            };
+            let view = handle.ns_view.as_ptr() as *mut Object;
+            let (ns_window, layer): (*mut Object, *mut Object) =
+                unsafe { (msg_send![view, window], msg_send![view, layer]) };
+            (!ns_window.is_null() && !layer.is_null()).then(|| Self {
+                window: ns_window,
+                layer,
+                height: f32::from(window.viewport_size().height) as f64,
+            })
+        }
+
+        /// Draws a frame now, as when AppKit resizes the window: the layer asks the view, which runs GPUI's frame.
+        pub fn draw(&self) {
+            unsafe {
+                let _: () = msg_send![self.layer, display];
+            }
+        }
+
+        /// A left-button event of `kind` at `at`, from the top left of the window's content.
+        pub fn mouse(&self, kind: u64, at: Point<Pixels>) -> Result {
+            // AppKit's window coordinates start at the bottom left of the content.
+            let location = NSPoint {
+                x: f32::from(at.x) as f64,
+                y: self.height - f32::from(at.y) as f64,
+            };
+            unsafe {
+                let number: isize = msg_send![self.window, windowNumber];
+                let context: *mut Object = std::ptr::null_mut();
+                let event: *mut Object = msg_send![class!(NSEvent),
+                    mouseEventWithType: kind
+                    location: location
+                    modifierFlags: 0u64
+                    timestamp: 0f64
+                    windowNumber: number
+                    context: context
+                    eventNumber: 0isize
+                    clickCount: 1isize
+                    pressure: if kind == DOWN || kind == DRAGGED { 1f32 } else { 0f32 }];
+                if event.is_null() {
+                    return Err("NSEvent made no mouse event".into());
+                }
+                let _: () = msg_send![self.window, sendEvent: event];
+            }
+            Ok(())
+        }
+
+        /// The key coming up after `Window::dispatch_keystroke` put it down. Only the keys a demo is driven with have a
+        /// key code here.
+        pub fn key_up(&self, keystroke: &Keystroke) -> Result {
+            let (code, characters): (u16, &str) = match keystroke.key.as_str() {
+                "enter" => (36, "\r"),
+                "tab" => (48, "\t"),
+                "space" => (49, " "),
+                "backspace" => (51, ""),
+                "escape" => (53, ""),
+                "left" => (123, ""),
+                "right" => (124, ""),
+                "down" => (125, ""),
+                "up" => (126, ""),
+                _ => return Ok(()),
+            };
+            unsafe {
+                let number: isize = msg_send![self.window, windowNumber];
+                let context: *mut Object = std::ptr::null_mut();
+                let text = std::ffi::CString::new(characters).expect("no NUL in a key's characters");
+                let string: *mut Object = msg_send![class!(NSString), stringWithUTF8String: text.as_ptr()];
+                let event: *mut Object = msg_send![class!(NSEvent),
+                    keyEventWithType: KEY_UP
+                    location: NSPoint { x: 0., y: 0. }
+                    modifierFlags: 0u64
+                    timestamp: 0f64
+                    windowNumber: number
+                    context: context
+                    characters: string
+                    charactersIgnoringModifiers: string
+                    isARepeat: NO
+                    keyCode: code];
+                if event.is_null() {
+                    return Err("NSEvent made no key event".into());
+                }
+                let _: () = msg_send![self.window, sendEvent: event];
+            }
+            Ok(())
+        }
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+mod input {
+    use gpui::{Keystroke, Pixels, Point, Window};
+
+    pub const DOWN: u64 = 1;
+    pub const UP: u64 = 2;
+    pub const MOVED: u64 = 5;
+    pub const DRAGGED: u64 = 6;
+
+    pub struct Target;
+
+    impl Target {
+        pub fn of(_: &Window) -> Option<Self> {
+            None
+        }
+
+        pub fn draw(&self) {}
+
+        pub fn mouse(&self, _: u64, _: Point<Pixels>) -> Result<(), Box<dyn std::error::Error>> {
+            Ok(())
+        }
+
+        pub fn key_up(&self, _: &Keystroke) -> Result<(), Box<dyn std::error::Error>> {
+            Ok(())
+        }
+    }
 }
 
 #[cfg(target_os = "macos")]
@@ -75,8 +349,12 @@ fn capture(window: &gpui::Window, path: &std::path::Path) -> Result<(), Box<dyn 
     );
     let rect = CGRect::new(&CGPoint::new(0., 0.), &CGSize::new(width as f64, height as f64));
     context.draw_image(rect, &image);
-    // The window is opaque, so the premultiplied alpha is all 255.
-    let rgba = context.data().to_vec();
+    // The window is opaque, so the premultiplied alpha is all 255. The title bar is above the content: leave it out,
+    // so that the picture's pixels are the window's coordinates times the scale.
+    let content = (f32::from(window.viewport_size().height) * window.scale_factor()).round() as usize;
+    let title_bar = height.saturating_sub(content);
+    let rgba = context.data()[title_bar * width * 4..].to_vec();
+    let height = height - title_bar;
     image::save_buffer(
         path,
         &rgba,

@@ -189,7 +189,14 @@ impl RenderOnce for SlidePagination {
                 )))
                 // `.focus-ring:focus-visible`
                 .when(focus_visible, |button| {
-                    button.child(focus_ring(theme.rounded_md(), theme.accent_ring))
+                    // The button has a border: the ring goes outside it.
+                    button.child(focus::outline_with_border(
+                        theme.rounded_md(),
+                        1.,
+                        1.,
+                        1.,
+                        theme.accent_ring,
+                    ))
                 })
         };
         let previous = self.show_controls.then(|| {

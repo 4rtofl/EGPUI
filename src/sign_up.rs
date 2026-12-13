@@ -37,7 +37,8 @@
 //! - The glow at the card's top (`blur-2xl` of a gradient) is three blurred boxes of white over each other: GPUI cannot
 //!   blur an element.
 //! - The social buttons' logos are painted from their SVG paths.
-//! - The title's `tracking-tight` and the divider's `tracking-widest` (letter spacing) are left out: GPUI has none.
+//! - The title's `tracking-tight`, the divider's `tracking-widest` and the page's `letter-spacing: -0.011em` are left
+//!   out: GPUI has no letter spacing.
 //! - Enter in a field submits, and does nothing while loading, as a browser does when the submit button is disabled.
 //! - `className` is left out.
 
@@ -535,14 +536,14 @@ impl Render for SignUp {
                     )
                     .child(FormMessage::new(key("sign-up-terms-message")).error(field_error(&self.errors.terms))),
             )
-            .child(submit_button(
+            .child(div().w_full().mt_3().child(submit_button(
                 key("sign-up-submit"),
                 "Create Account",
                 "Creating account...",
                 loading,
                 &theme,
                 submit,
-            ));
+            )));
 
         card(sm, &theme)
             .child(header(logo, self.title.clone(), self.description.clone(), sm, &theme))

@@ -26,7 +26,7 @@ use gpui::{
     Pixels, RenderOnce, Styled, Task, Window, anchored, canvas, deferred, div, fill, point, prelude::*, px, rgb, size,
 };
 
-use crate::focus::{focus_visible, is_focus_visible};
+use crate::focus::{focus_visible, is_focus_visible, outline_with_border};
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Spring, Transition, Tween};
 use crate::showcase::{child_id, tab_stop, tracked_mono};
@@ -357,6 +357,9 @@ const CELL_WIDTH: f32 = 20.;
 const CELL_HEIGHT: f32 = CELL_WIDTH * 7. / 5.;
 const CELL_GAP: f32 = 2.;
 const DOT_RADIUS: f32 = 0.34;
+/// The space under a line of the matrix: the line is an `inline-flex` on a CSS line's baseline, and under the baseline
+/// the line keeps the descent of the page's 16px Geist at a line height of 1.5 (6.5px on easyui.site).
+const LINE_DESCENT: f32 = 6.5;
 
 /// One drawing of a character in its cell: moved down by `dy` (a fraction of the cell's height), at `opacity`.
 #[derive(Clone, Copy)]
@@ -734,9 +737,16 @@ impl RenderOnce for AirportMatrixClock {
                 } else {
                     (140., 0.8, 1.2)
                 };
-                let mut time_column = div().min_w(px(time_min)).flex_basis(px(0.)).child(time_text);
+                let mut time_column = div()
+                    .min_w(px(time_min))
+                    .flex_basis(px(0.))
+                    .child(div().pb(px(LINE_DESCENT)).child(time_text));
                 time_column.style().flex_grow = Some(time_grow);
-                let mut name_column = div().min_w_0().flex_basis(px(0.)).child(name_text).children(country);
+                let mut name_column = div()
+                    .min_w_0()
+                    .flex_basis(px(0.))
+                    .child(div().pb(px(LINE_DESCENT)).child(name_text))
+                    .children(country);
                 name_column.style().flex_grow = Some(name_grow);
 
                 let remove = controls_visible.then(|| {
@@ -1286,7 +1296,13 @@ fn select(
                 )
                 // `outline-none` gives way to the page's `:focus-visible` outline.
                 .when(focus_shown, |field| {
-                    field.child(focus_visible(theme.rounded_md(), theme.indicator_active))
+                    field.child(outline_with_border(
+                        theme.rounded_md(),
+                        1.,
+                        2.,
+                        2.,
+                        theme.indicator_active,
+                    ))
                 }),
         )
         .child(div().absolute().top_full().left_0().children(list))

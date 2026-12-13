@@ -52,8 +52,8 @@ use crate::tailwind::TailwindShadow;
 use crate::text_input::{TextInput, TextInputEvent};
 use crate::theme::ActiveTheme;
 
-/// The clear button's `transition: { duration: 0.15 }` for its opacity, which framer-motion hands to the browser
-/// with `easeOut`; its `scale` moves along [`Tween::ease_in_out`].
+/// The clear button's `transition: { duration: 0.15 }`, which framer-motion runs with `easeOut` for both its
+/// opacity and its `scale` (measured on easyui.site).
 const CLEAR: Tween = Tween::new(0.15, Easing::EASE_OUT);
 
 type TextHandler = Rc<dyn Fn(&str, &mut Window, &mut App) + 'static>;
@@ -314,14 +314,7 @@ impl Render for IOSSearchBar {
         let icon = motion::animate(window, cx, ("ios-search-bar-icon", id), f(focused), Tween::TAILWIND);
         let search_color = motion::mix_css(theme.text_subtle, theme.text_primary, icon);
         let clear = motion::presence(window, cx, ("ios-search-bar-clear", id), has_value, CLEAR);
-        let clear_scale = motion::animate_from(
-            window,
-            cx,
-            ("ios-search-bar-clear-scale", id),
-            0.,
-            f(has_value),
-            Tween::ease_in_out(0.15),
-        );
+        let clear_scale = motion::animate_from(window, cx, ("ios-search-bar-clear-scale", id), 0., f(has_value), CLEAR);
         let clear_focused = is_focus_visible(&self.clear, window, cx);
         let clear_hover = motion::animate(
             window,

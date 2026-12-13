@@ -248,6 +248,7 @@ impl RenderOnce for CursorFollower {
             .priority(1)
         });
 
-        div().size_0().child(listener).children(follower)
+        // `position: fixed` takes the follower out of its parent's layout, so no `gap` is left for it.
+        div().absolute().size_0().child(listener).children(follower)
     }
 }
