@@ -23,6 +23,7 @@ mod neon_edge_button;
 mod origin_dropdown;
 mod press_button;
 mod rainbow_button;
+mod skeleton;
 mod split_button;
 mod spring_select;
 mod stretch_switch;
@@ -117,6 +118,11 @@ pub const PAGES: &[Page] = &[
         name: "Rainbow Button",
         slug: "rainbow-button",
         build: rainbow_button::build,
+    },
+    Page {
+        name: "Skeleton",
+        slug: "skeleton",
+        build: skeleton::build,
     },
     Page {
         name: "Split Button",
