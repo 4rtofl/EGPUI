@@ -12,7 +12,7 @@
 //!   大きさを測るまでの最初のフレームは、pill と panel を描かない。
 //! - `optionClassName` は、項目ごとの文字の色と hover の色を返す [`GooeyMenu::option_color`] で受ける。
 //! - 外を押すと閉じる動きは、ウィンドウのマウスを押す出来事で受ける。
-//! - `tracking-[0.1px]`・`useReducedMotion`・`aria-*` と、`className`・`style`・`triggerLabel` は無い。
+//! - `useReducedMotion`・`aria-*` と、`className`・`style`・`triggerLabel` は無い。
 
 use std::rc::Rc;
 
@@ -28,6 +28,7 @@ use crate::layout::{slot_probe, use_slots};
 use crate::motion::{self, Easing, Spring, Transition, Tween};
 use crate::nav_layout::{key, key_n, ring};
 use crate::pointer::Hover;
+use crate::text::TrackedText;
 use crate::theme::ActiveTheme;
 
 const W: f32 = 306.;
@@ -552,7 +553,8 @@ impl RenderOnce for GooeyMenu {
                             .text_size(px(15.5))
                             .font_weight(FontWeight::MEDIUM)
                             .text_color(rgb(0xf4f4f4))
-                            .child(selected.clone()),
+                            // `tracking-[0.1px]`
+                            .child(TrackedText::px(selected.clone(), px(0.1))),
                     )
                     .child(
                         Icon::new(IconName::ChevronDown)
@@ -743,7 +745,7 @@ impl RenderOnce for GooeyMenu {
             }
         };
 
-        div()
+        let menu = div()
             .id(id.clone())
             .relative()
             .flex()
@@ -760,7 +762,10 @@ impl RenderOnce for GooeyMenu {
                     .child(trigger)
                     .child(list),
             )
-            .children(outside)
+            .children(outside);
+        // `inline-flex` with `width: fit-content` around a given trigger: as wide as the trigger, at the start of its
+        // line. A GPUI `div` in a block takes the block's width, and a flex row gives it its content's.
+        div().flex().child(menu)
     }
 }
 
