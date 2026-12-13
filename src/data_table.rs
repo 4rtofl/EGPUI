@@ -94,6 +94,7 @@ use gpui::{
 use crate::canvas_2d;
 use crate::data::{self, EASE_OUT, NativeSelect, PathIcon, child_id, hex, transition_color};
 use crate::motion::{self, Spring, Tween};
+use crate::tailwind::TailwindText;
 use crate::tailwind::{
     EMERALD_400, EMERALD_500, EMERALD_600, NEUTRAL_50, NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500,
     NEUTRAL_600, NEUTRAL_700, NEUTRAL_800, NEUTRAL_900, ROSE_400, ROSE_500, ROSE_600,
@@ -1923,9 +1924,13 @@ impl<T: DataTableRow> DataTable<T> {
                 .items_center()
                 .gap_2()
                 .when(self.searchable && sm, |right| {
-                    right.child(data::tabular_nums(
-                        div().text_size(px(12.5)).text_color(colors.muted).child(rows),
-                    ))
+                    right.child(
+                        div()
+                            .text_size(px(12.5))
+                            .text_color(colors.muted)
+                            .child(rows)
+                            .tw_tabular_nums(),
+                    )
                 })
                 .children(toolbar)
                 .into_any_element(),
@@ -2028,11 +2033,12 @@ impl<T: DataTableRow> DataTable<T> {
             .text_size(px(12.5))
             .when(!cards, |footer| footer.border_t_1().border_color(colors.hairline))
             .when(cards, |footer| footer.pt_4())
-            .child(data::tabular_nums(
+            .child(
                 div()
                     .text_color(colors.muted)
-                    .child(format!("Showing {} of {processed}", self.visible.len())),
-            ))
+                    .child(format!("Showing {} of {processed}", self.visible.len()))
+                    .tw_tabular_nums(),
+            )
             .child(
                 self.soft_button("show-more", format!("Show {more} more"), true, colors, window, cx)
                     .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
@@ -2841,29 +2847,28 @@ impl RenderOnce for DeltaPill {
             ),
             Some(false) => (hex(ROSE_500).opacity(0.1), hex(if dark { ROSE_400 } else { ROSE_600 })),
         };
-        data::tabular_nums(
-            div()
-                .flex()
-                .flex_none()
-                .items_center()
-                .gap_1()
-                .rounded_full()
-                .px_2()
-                .py(px(2.))
-                .bg(bg)
-                .text_size(px(11.5))
-                .font_weight(FontWeight::MEDIUM)
-                .text_color(text)
-                .when(r != 0., |pill| {
-                    pill.child(
-                        PathIcon::new(10., 10.)
-                            .size(px(8.))
-                            .fill("M5 1.5 9 7.5H1Z", text)
-                            .flip(r < 0.),
-                    )
-                })
-                .child(format!("{:.1}%", r.abs())),
-        )
+        div()
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap_1()
+            .rounded_full()
+            .px_2()
+            .py(px(2.))
+            .bg(bg)
+            .text_size(px(11.5))
+            .font_weight(FontWeight::MEDIUM)
+            .text_color(text)
+            .when(r != 0., |pill| {
+                pill.child(
+                    PathIcon::new(10., 10.)
+                        .size(px(8.))
+                        .fill("M5 1.5 9 7.5H1Z", text)
+                        .flip(r < 0.),
+                )
+            })
+            .child(format!("{:.1}%", r.abs()))
+            .tw_tabular_nums()
     }
 }
 

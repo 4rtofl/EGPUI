@@ -125,37 +125,6 @@ pub(crate) fn catmull_rom_closed(points: &[P]) -> Vec<P> {
     out
 }
 
-/// One line of `text` with CSS's `letter-spacing`, which GPUI's text has no way to set: the line is shaped whole (so
-/// the font's kerning stays) and its glyphs are painted `spacing` apart more, with `spacing` after the last one too,
-/// as the browser does. The box is as wide as the spaced line and `line_height` high.
-pub(crate) fn tracked(
-    window: &mut Window,
-    text: &str,
-    font: &Font,
-    font_size: Pixels,
-    line_height: Pixels,
-    spacing: Pixels,
-    color: Hsla,
-) -> impl gpui::IntoElement {
-    use gpui::Styled;
-    let line = shape(window, text, font, font_size);
-    let spacing = f32::from(spacing);
-    let width = line.width + spacing * line.glyphs.len() as f32;
-    gpui::canvas(
-        |_, _, _| {},
-        move |bounds, _, window, _| {
-            let (x, y) = origin_of(bounds);
-            let baseline = line.baseline(y, f32::from(bounds.size.height));
-            paint_line(window, &line, baseline, font_size, color, |index, at| {
-                x + at + spacing * index as f32
-            });
-        },
-    )
-    .flex_none()
-    .w(px(width.max(0.)))
-    .h(line_height)
-}
-
 /// The id of a part of the element `id` names.
 pub(crate) fn child_id(id: &gpui::ElementId, name: &'static str) -> gpui::ElementId {
     gpui::ElementId::NamedChild(Box::new(id.clone()), name.into())

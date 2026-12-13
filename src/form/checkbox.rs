@@ -3,14 +3,14 @@
 use std::rc::Rc;
 
 use gpui::{
-    AnimationExt, AnyElement, App, ClickEvent, ElementId, FocusHandle, IntoElement, KeyboardButton, KeyboardClickEvent,
+    AnyElement, App, ClickEvent, ElementId, FocusHandle, IntoElement, KeyboardButton, KeyboardClickEvent,
     ParentElement, RenderOnce, SharedString, Styled, Window, div, prelude::*, px, rgb,
 };
 
 use super::{CHECKED, choice_text, field::set_hovered, submit};
 use crate::icon::{Icon, IconName};
-use crate::motion::Tween;
 use crate::motion::{self, Spring};
+use crate::motion::{Tween, WithMotion};
 use crate::theme::ActiveTheme;
 
 type ChangeHandler = Rc<dyn Fn(&bool, &mut Window, &mut App) + 'static>;
@@ -123,9 +123,9 @@ impl RenderOnce for Checkbox {
         };
         // Mounted with the box checked, without `AnimatePresence`: it pops in, and goes at once.
         let check = checked.then(|| {
-            div().flex().items_center().justify_center().with_animation(
+            div().flex().items_center().justify_center().with_motion(
                 (id.clone(), "check"),
-                Spring::SNAPPY.animation(),
+                Spring::SNAPPY,
                 |mark, delta| {
                     mark.opacity(delta.clamp(0., 1.)).child(
                         Icon::new(IconName::Check)

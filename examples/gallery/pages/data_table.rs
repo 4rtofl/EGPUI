@@ -1,15 +1,14 @@
 //! The demo of easyui.site/components/data-table: 24 products sorted by revenue, 12 at a time.
 
-use std::sync::Arc;
 use std::time::Duration;
 
 use egpui::data_table::{
     CellValue, ColumnAlign, ColumnWidth, DataTable, DataTableColumn, DataTableRow, DeltaPill, RowId, Sort, Sparkline,
 };
+use egpui::tailwind::TailwindText;
 use egpui::{ActiveTheme, focus, tailwind};
 use gpui::{
-    AnyView, App, Context, Entity, FontFeatures, FontWeight, SharedString, Styled, Task, Window, div, prelude::*, px,
-    relative, rgb,
+    AnyView, App, Context, Entity, FontWeight, SharedString, Styled, Task, Window, div, prelude::*, px, relative, rgb,
 };
 
 pub fn build(window: &mut Window, cx: &mut App) -> AnyView {
@@ -137,13 +136,6 @@ fn grouped(n: f64) -> String {
     if n < 0. { format!("-{out}") } else { out }
 }
 
-/// `tabular-nums`.
-fn tabular(mut element: gpui::Div) -> gpui::Div {
-    element.text_style().get_or_insert_with(Default::default).font_features =
-        Some(FontFeatures(Arc::new(vec![("tnum".into(), 1)])));
-    element
-}
-
 fn columns() -> Vec<DataTableColumn<Product>> {
     vec![
         DataTableColumn::new("name", "Product")
@@ -167,14 +159,14 @@ fn columns() -> Vec<DataTableColumn<Product>> {
             }),
         DataTableColumn::new("revenue", "Revenue")
             .align(ColumnAlign::Right)
-            .cell(|row: &Product, _, _| tabular(div()).child(format!("${}", grouped(row.revenue)))),
+            .cell(|row: &Product, _, _| div().tw_tabular_nums().child(format!("${}", grouped(row.revenue)))),
         DataTableColumn::new("orders", "Orders")
             .align(ColumnAlign::Right)
-            .cell(|row: &Product, _, _| tabular(div()).child(grouped(row.orders))),
+            .cell(|row: &Product, _, _| div().tw_tabular_nums().child(grouped(row.orders))),
         DataTableColumn::new("conversion", "Conv.")
             .align(ColumnAlign::Right)
             .hide_on_mobile(true)
-            .cell(|row: &Product, _, _| tabular(div()).child(format!("{:.1}%", row.conversion))),
+            .cell(|row: &Product, _, _| div().tw_tabular_nums().child(format!("{:.1}%", row.conversion))),
         DataTableColumn::new("trend", "14-day trend")
             .sortable(false)
             .width(ColumnWidth::Px(132.))

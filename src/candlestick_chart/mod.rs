@@ -15,7 +15,7 @@
 //! - There is no `locale`: prices, volumes and dates are written as `en-US` writes them.
 //! - A time that is a string is read when it is `YYYY-MM-DD` or an ISO 8601 date and time; `Date.parse` reads more.
 //! - The sizes are those from the `sm:` breakpoint up (`px-5`, the 28px price, the volume in the readout).
-//! - The letter spacing of the price (`-0.03em`), the ticker mark (`0.04em`) and the exchange (`0.08em`): GPUI 0.2.2 has no letter spacing, so each character is laid out on its own with a margin after it.
+//! - The letter spacing of the price (`-0.03em`), the ticker mark (`0.04em`) and the exchange (`0.08em`): GPUI 0.2.2 has no letter spacing, so it is drawn by `text::TrackedText`, which paints each glyph after the spacing of the characters before it.
 //!   The symbol's `-0.01em` (0.13px a character) is left out. The price and its change are put on one baseline with
 //!   top margins: GPUI's text gives taffy no baseline.
 //! - The glyphs (reset, chart, alert, refresh) are drawn on `canvas` with square line ends: GPUI 0.2.2 does not
@@ -42,10 +42,12 @@ pub use data::{
 };
 use scale::{PriceScale, RIGHT_OFFSET, TIME_LABEL_WIDTH, TimeScale, weight};
 
-use crate::chart::{self, Anchor, Baseline, TextStyle, key, key_at, tabular};
+use crate::chart::{self, Anchor, Baseline, TextStyle, key, key_at};
 use crate::focus;
 use crate::motion::Tween;
 use crate::motion::{self, Easing};
+use crate::tailwind::TailwindText;
+use crate::text;
 use crate::theme::{ActiveTheme, shadow};
 
 const TIME_AXIS_H: f32 = 26.;
@@ -853,7 +855,7 @@ impl RenderOnce for CandlestickChart {
             .collect::<String>()
             .to_uppercase();
         let ticker = if ticker.is_empty() { "—".to_string() } else { ticker };
-        let price_margins = chart::baseline_margins([chart::baseline(28., 28.), chart::baseline(11.5, 17.25)]);
+        let price_margins = text::baseline_margins([text::baseline(28., 28.), text::baseline(11.5, 17.25)]);
         // `ring-1` as a line around the box: a GPUI box shadow would also paint under it.
         let ring = |radius: Pixels, color: Hsla| focus::outline(radius, 1., 0., color);
         let timeframe = state.read(cx).timeframe.clone();
@@ -883,7 +885,8 @@ impl RenderOnce for CandlestickChart {
                 .read(cx)
                 .clone();
             let frame_visible = focus::is_focus_visible(&frame_focus, window, cx);
-            tabular(div())
+            div()
+                .tw_tabular_nums()
                 .id(key_at(&id, "frame-button", i))
                 .track_focus(&frame_focus)
                 .relative()
@@ -997,7 +1000,7 @@ impl RenderOnce for CandlestickChart {
                             .text_color(pal.text)
                             .relative()
                             // `tracking-[0.04em]`
-                            .child(chart::spaced(&ticker, 10., 0.04))
+                            .child(text::tracked(&ticker, 10., 0.04))
                             .child(ring(px(10.), pal.border)),
                     )
                     .child(
@@ -1027,7 +1030,7 @@ impl RenderOnce for CandlestickChart {
                                             .text_color(pal.muted)
                                             .relative()
                                             // `tracking-[0.08em]`
-                                            .child(chart::spaced(&self.exchange.to_uppercase(), 8.5, 0.08))
+                                            .child(text::tracked(&self.exchange.to_uppercase(), 8.5, 0.08))
                                             .child(ring(px(4.), pal.border))
                                     })),
                             )
@@ -1104,20 +1107,22 @@ impl RenderOnce for CandlestickChart {
                             .gap_x_2()
                             .gap_y_1()
                             .child(
-                                tabular(div())
+                                div()
+                                    .tw_tabular_nums()
                                     .mt(price_margins[0])
                                     .text_size(px(28.))
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .line_height(relative(1.))
                                     // `tracking-[-0.03em]`
-                                    .child(chart::spaced(
+                                    .child(text::tracked(
                                         &last_bar.map_or("—".to_string(), |bar| price(bar.close)),
                                         28.,
                                         -0.03,
                                     )),
                             )
                             .child(
-                                tabular(div())
+                                div()
+                                    .tw_tabular_nums()
                                     .mt(price_margins[1])
                                     .text_size(px(11.5))
                                     .font_weight(FontWeight::MEDIUM)
@@ -1134,7 +1139,8 @@ impl RenderOnce for CandlestickChart {
                     .child(div().mt_1p5().text_size(px(10.5)).text_color(pal.muted).child(as_of)),
             )
             .child(
-                tabular(div())
+                div()
+                    .tw_tabular_nums()
                     .flex()
                     .flex_wrap()
                     .items_center()
@@ -1206,7 +1212,8 @@ impl RenderOnce for CandlestickChart {
                             )
                             .children(change.map(|change| {
                                 let color = if change >= 0. { pal.up } else { pal.down };
-                                tabular(div())
+                                div()
+                                    .tw_tabular_nums()
                                     .rounded(px(4.))
                                     .px_1()
                                     .py(px(1.))
@@ -1222,7 +1229,8 @@ impl RenderOnce for CandlestickChart {
                             })),
                     )
                     .child(
-                        tabular(div())
+                        div()
+                            .tw_tabular_nums()
                             .grid()
                             .grid_cols(2)
                             .gap_x_3()
@@ -1234,7 +1242,8 @@ impl RenderOnce for CandlestickChart {
                             .child(row("Close", price(bar.close))),
                     )
                     .child(
-                        tabular(div())
+                        div()
+                            .tw_tabular_nums()
                             .mt_1p5()
                             .flex()
                             .items_baseline()
@@ -1762,7 +1771,8 @@ impl RenderOnce for CandlestickChart {
             )
             .child(
                 // An `<a href>`: a tab stop, opened by Enter (Space does not follow a link).
-                tabular(div())
+                div()
+                    .tw_tabular_nums()
                     .id(key(&id, "attribution"))
                     .track_focus(&link_focus)
                     .relative()

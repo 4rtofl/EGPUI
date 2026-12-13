@@ -46,6 +46,8 @@
 //!   them in EasyUI.
 //! - `uppercase` is the text in capitals; `tracking-*` (letter spacing) is left out: GPUI has none.
 //! - The `role` and `aria-*` attributes and `className` are left out.
+//! - A plan's price and its period sit on one baseline (`items-baseline`) by the top margins
+//!   `text::baseline_margins` gives: GPUI's text gives taffy no baseline, and `items_baseline()` lines the bottoms up.
 
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
@@ -63,6 +65,7 @@ use crate::overlay::auto_height;
 use crate::tailwind::TailwindShadow;
 use crate::tailwind::{BREAKPOINT_SM, TailwindText};
 use crate::tailwind::{EMERALD_400, EMERALD_500};
+use crate::text;
 use crate::text_input::{TextInput, TextInputEvent};
 use crate::theme::ActiveTheme;
 
@@ -713,15 +716,20 @@ impl SmartComparison {
                 ))
             });
 
+        // `items-baseline` (GPUI aligns the bottoms): the 20px price on its 28px line and the 10px period on its 15px
+        // line, both in JetBrains Mono.
+        let [price_top, period_top] =
+            text::baseline_margins([text::mono_baseline(20., 28.), text::mono_baseline(10., 15.)]);
         let bottom = div()
             .child(
                 div()
                     .flex()
-                    .items_baseline()
+                    .items_start()
                     .gap_1()
                     .mb_3()
                     .child(
                         div()
+                            .mt(price_top)
                             .tw_text_xl()
                             .line_height(relative(1.4))
                             .font_weight(FontWeight::BOLD)
@@ -731,7 +739,9 @@ impl SmartComparison {
                     )
                     .children(plan.billing_period.clone().map(|period| {
                         div()
+                            .mt(period_top)
                             .text_size(px(10.))
+                            .line_height(px(15.))
                             .font_family(theme.font_mono.clone())
                             .text_color(theme.text_subtle)
                             .child(format!("/{period}"))

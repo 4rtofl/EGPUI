@@ -1,11 +1,14 @@
 //! Tailwind CSS 4's theme (`tailwindcss/theme.css`, 4.3.5), for the values EasyUI's components use by name: the
-//! palette (`rose-500`, `emerald-400`…), the text sizes with their line heights, the shadows, and the breakpoints.
+//! palette (`rose-500`, `emerald-400`…), the text sizes with their line heights, `tabular-nums`, the shadows, and the
+//! breakpoints.
 
 mod palette;
 
 pub use palette::*;
 
-use gpui::{BoxShadow, Hsla, Pixels, Styled, hsla, px, relative, rems};
+use std::sync::Arc;
+
+use gpui::{BoxShadow, FontFeatures, Hsla, Pixels, Styled, hsla, px, relative, rems};
 
 use crate::theme::shadow;
 
@@ -19,6 +22,13 @@ pub const BREAKPOINT_LG: Pixels = px(1024.);
 pub const BREAKPOINT_XL: Pixels = px(1280.);
 /// `2xl:`: 96rem.
 pub const BREAKPOINT_2XL: Pixels = px(1536.);
+
+/// The font features of `tabular-nums`: `tnum`, the font's figures of one width, so that numbers keep their width
+/// as they change. Geist and JetBrains Mono have them. For a [`gpui::Font`] or a [`gpui::TextRun`] drawn by hand;
+/// an element takes [`TailwindText::tw_tabular_nums`].
+pub fn tabular_nums() -> FontFeatures {
+    FontFeatures(Arc::new(vec![("tnum".into(), 1)]))
+}
 
 /// Tailwind's `text-*` classes, which set the font size and the line height together. GPUI's `text_xs()` and the
 /// others set only the size and keep the line height they inherit (GPUI's own default is about 1.618 times the
@@ -96,6 +106,13 @@ pub trait TailwindText: Styled + Sized {
     /// `text-9xl`: 128px, a line height of 1.
     fn tw_text_9xl(self) -> Self {
         self.tw_text(128., 128.)
+    }
+
+    /// `tabular-nums`: the font's figures of one width ([`tabular_nums`]). GPUI keeps one list of font features in
+    /// a text style, so this list takes the place of the one the element would inherit.
+    fn tw_tabular_nums(mut self) -> Self {
+        self.text_style().get_or_insert_with(Default::default).font_features = Some(tabular_nums());
+        self
     }
 }
 

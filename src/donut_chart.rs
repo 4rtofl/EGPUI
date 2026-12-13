@@ -3,7 +3,7 @@
 //! # EasyUI との違い
 //!
 //! - The SVG arcs are drawn on GPUI's `canvas` as filled outlines of the same round-ended strokes.
-//! - The centre value's `tracking-[-0.03em]`: GPUI 0.2.2 has no letter spacing, so each character is laid out on its own with a margin after it.
+//! - The centre value's `tracking-[-0.03em]`: GPUI 0.2.2 has no letter spacing, so it is drawn by `text::TrackedText`, which paints each glyph after the spacing of the characters before it.
 //! - `role="img"`, `ariaLabel` and the legend's `aria-pressed` are left out: GPUI 0.2.2 has no accessibility tree.
 //!   `className` is left out too.
 //! - The chart is drawn from its second frame, once its width is known: React measures it before the first paint.
@@ -16,11 +16,13 @@ use gpui::{
     Styled, Window, canvas, div, prelude::*, px, relative,
 };
 
-use crate::chart::{self, Dot, EASE_OUT, P, chart_color, key, key_at, muted, polar, round_arc, strong, tabular};
+use crate::chart::{self, Dot, EASE_OUT, P, chart_color, key, key_at, muted, polar, round_arc, strong};
 use crate::focus;
 use crate::motion::Spring;
 use crate::motion::{self, Transition, Tween};
+use crate::tailwind::TailwindText;
 use crate::tailwind::{NEUTRAL_50, NEUTRAL_900};
+use crate::text;
 use crate::theme::ActiveTheme;
 
 /// A slice of a [`DonutChart`].
@@ -447,16 +449,18 @@ impl RenderOnce for DonutChart {
                             .child(shown_seg.map_or(self.center_label.clone(), |seg| seg.label.clone())),
                     )
                     .child(
-                        tabular(div())
+                        div()
+                            .tw_tabular_nums()
                             .font_weight(FontWeight::SEMIBOLD)
                             .line_height(relative(1.25))
                             .text_size(px(value_size))
                             .text_color(value_color)
                             // `tracking-[-0.03em]`
-                            .child(chart::spaced(&value_text, value_size, -0.03)),
+                            .child(text::tracked(&value_text, value_size, -0.03)),
                     )
                     .children(shown_seg.map(|seg| {
-                        tabular(div())
+                        div()
+                            .tw_tabular_nums()
                             .text_size(px(12.))
                             .text_color(muted())
                             .child(format!("{}%", chart::js_round(seg.f * 100.)))
@@ -617,12 +621,14 @@ impl RenderOnce for DonutChart {
                         .child(Dot::new(seg.color))
                         .child(label.child(seg.label.clone()))
                         .child(
-                            tabular(div())
+                            div()
+                                .tw_tabular_nums()
                                 .text_color(strong(&theme))
                                 .child((self.format_value)(seg.value)),
                         )
                         .child(
-                            tabular(div())
+                            div()
+                                .tw_tabular_nums()
                                 .w_9()
                                 .text_right()
                                 .text_size(px(12.))
