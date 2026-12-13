@@ -38,6 +38,7 @@ pub mod glass_navbar;
 pub mod hamburger_menu;
 pub mod pill_navigation;
 pub mod scroll_progress_nav;
+pub mod sidebar;
 pub mod slide_pagination;
 pub mod small_floating_dock;
 pub mod stepper;
@@ -55,6 +56,7 @@ pub use glass_navbar::{GlassNavbar, GlassNavbarVariant, NavItem};
 pub use hamburger_menu::HamburgerMenu;
 pub use pill_navigation::{PillNavigation, PillNavigationChange, PillNavigationItem, PillSubItem};
 pub use scroll_progress_nav::{NavSectionItem, ScrollProgressNav, ScrollProgressNavMode, ScrollProgressNavPosition};
+pub use sidebar::{Sidebar, SidebarChild, SidebarItem, SidebarSection, SidebarTrigger};
 pub use slide_pagination::SlidePagination;
 pub use small_floating_dock::{
     SmallFloatingDock, SmallFloatingDockItem, SmallFloatingDockPosition, SmallFloatingDockSize,

@@ -15,6 +15,7 @@ mod glass_navbar;
 mod hamburger_menu;
 mod pill_navigation;
 mod scroll_progress_nav;
+mod sidebar;
 mod slide_pagination;
 mod small_floating_dock;
 mod stepper;
@@ -68,6 +69,11 @@ pub const PAGES: &[Page] = &[
         name: "Scroll Progress Navigation",
         slug: "scroll-progress-nav",
         build: scroll_progress_nav::build,
+    },
+    Page {
+        name: "Sidebar",
+        slug: "sidebar",
+        build: sidebar::build,
     },
     Page {
         name: "SlidePagination",

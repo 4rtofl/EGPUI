@@ -2,7 +2,9 @@
 //! to where it is drawn now), and Tailwind's `transition-colors` on hover. GPUI 0.2.2 has neither: an element's
 //! bounds are only known once it is laid out, so they are measured each frame and used the next.
 
+use std::cell::RefCell;
 use std::collections::HashMap;
+use std::rc::Rc;
 use std::time::Instant;
 
 use std::f32::consts::PI;
@@ -442,4 +444,109 @@ impl gpui::Element for Clip {
         let mask = gpui::ContentMask { bounds: self.mask };
         window.with_content_mask(Some(mask), |window| self.child.paint(window, cx));
     }
+}
+
+/// CSS's `position: fixed` at `position` in the window: `child` is drawn there over everything else.
+pub(crate) fn fixed(position: Point<Pixels>, child: impl IntoElement) -> impl IntoElement {
+    gpui::deferred(gpui::ParentElement::child(gpui::anchored().position(position), child))
+}
+
+/// framer-motion's default transition of `opacity` (and of colors) when a motion names none: a 0.3s tween.
+pub(crate) const OPACITY_TWEEN: Tween = Tween::new(0.3, Easing::CubicBezier(0.25, 0.1, 0.35, 1.));
+
+type KeyHandler = Rc<dyn Fn(&gpui::Keystroke, &mut Window, &mut App) + 'static>;
+
+struct WindowKeys {
+    handler: Rc<RefCell<Option<KeyHandler>>>,
+    _subscription: gpui::Subscription,
+}
+
+/// A `keydown` listener on the browser's `window`: `handler` gets the keys pressed in this window while the
+/// element of `key` is drawn, wherever the focus is (GPUI's key listeners only get the keys of the focused element
+/// and its parents).
+pub(crate) fn on_window_key(
+    window: &mut Window,
+    cx: &mut App,
+    key: ElementId,
+    handler: impl Fn(&gpui::Keystroke, &mut Window, &mut App) + 'static,
+) {
+    let this_window = window.window_handle();
+    let keys = window.use_keyed_state(key, cx, |_, cx| {
+        let handler: Rc<RefCell<Option<KeyHandler>>> = Rc::default();
+        let current = handler.clone();
+        let app: &mut App = cx;
+        let subscription = app.observe_keystrokes(move |event, window, cx| {
+            if window.window_handle() != this_window {
+                return;
+            }
+            let handler = current.borrow().clone();
+            if let Some(handler) = handler {
+                handler(&event.keystroke, window, cx);
+            }
+        });
+        WindowKeys {
+            handler,
+            _subscription: subscription,
+        }
+    });
+    *keys.read(cx).handler.borrow_mut() = Some(Rc::new(handler));
+}
+
+struct Glide {
+    owner: usize,
+    offset: Point<Pixels>,
+}
+
+/// framer-motion's `layoutId` for an element drawn inside the element it belongs to (measured in the slot `owner`):
+/// when it moves to another owner, it glides there from where it was drawn; when only its owner moves (the layout
+/// changes), it moves with it. The offset to draw it at, from its place in its owner.
+pub(crate) fn glide(
+    window: &mut Window,
+    cx: &mut App,
+    name: &ElementId,
+    owner: usize,
+    measured: &Entity<Measured>,
+    transition: impl Into<Transition>,
+) -> Point<Pixels> {
+    let transition = transition.into();
+    let state = window.use_keyed_state(key(name, "glide"), cx, |_, _| Glide {
+        owner,
+        offset: Point::default(),
+    });
+    let (from, offset) = {
+        let state = state.read(cx);
+        (state.owner, state.offset)
+    };
+    let start = if from == owner {
+        Point::default()
+    } else {
+        let measured = measured.read(cx);
+        match (measured.get(from), measured.get(owner)) {
+            (Some(from), Some(to)) => from.origin + offset - to.origin,
+            _ => Point::default(),
+        }
+    };
+    // A new owner starts new motions (keyed by the owner) from where the element was.
+    let x = motion::animate_from(
+        window,
+        cx,
+        key_n(name, "glide-x", owner),
+        f32::from(start.x),
+        0.,
+        transition,
+    );
+    let y = motion::animate_from(
+        window,
+        cx,
+        key_n(name, "glide-y", owner),
+        f32::from(start.y),
+        0.,
+        transition,
+    );
+    let offset = point(px(x), px(y));
+    state.update(cx, |state, _| {
+        state.owner = owner;
+        state.offset = offset;
+    });
+    offset
 }

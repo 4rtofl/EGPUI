@@ -18,14 +18,15 @@
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, BoxShadow, DispatchPhase, ElementId, FontWeight, Hsla, IntoElement, KeyDownEvent, ParentElement,
-    RenderOnce, ScrollHandle, SharedString, Styled, Window, canvas, div, point, prelude::*, px, rgb,
+    AnyElement, App, BoxShadow, ElementId, FontWeight, Hsla, IntoElement, ParentElement, RenderOnce, ScrollHandle,
+    SharedString, Styled, Window, div, point, prelude::*, px, rgb,
 };
 
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Spring};
 use crate::nav_layout::{
-    Hover, TRANSITION_COLORS, animate_bounds, key, key_n, measure, measure_in, on_top, sticky_offset, use_measured,
+    Hover, TRANSITION_COLORS, animate_bounds, key, key_n, measure, measure_in, on_top, on_window_key, sticky_offset,
+    use_measured,
 };
 use crate::theme::ActiveTheme;
 
@@ -663,24 +664,18 @@ impl RenderOnce for GlassNavbar {
             });
 
         // Esc closes the menu, wherever the focus is.
-        let escape = menu_open.then(|| {
+        on_window_key(window, cx, key(&id, "keys"), {
             let state = state.clone();
-            canvas(
-                |_, _, _| {},
-                move |_, _, window, _| {
-                    let state = state.clone();
-                    window.on_key_event(move |event: &KeyDownEvent, phase, _, cx| {
-                        if phase == DispatchPhase::Bubble && event.keystroke.key == "escape" {
-                            state.update(cx, |state, cx| {
-                                state.menu_open = false;
-                                cx.notify();
-                            });
+            move |keystroke, _, cx| {
+                if keystroke.key == "escape" {
+                    state.update(cx, |state, cx| {
+                        if state.menu_open {
+                            state.menu_open = false;
+                            cx.notify();
                         }
                     });
-                },
-            )
-            .absolute()
-            .size_0()
+                }
+            }
         });
 
         let bar = div()
@@ -710,8 +705,7 @@ impl RenderOnce for GlassNavbar {
                 }
             })
             .child(nav)
-            .children(menu)
-            .children(escape);
+            .children(menu);
         let header = div()
             .w_full()
             .map(|header| if floating { header.pt_4().px_6() } else { header })
