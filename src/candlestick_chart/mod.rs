@@ -49,6 +49,8 @@ use crate::motion::{self, Easing};
 use crate::theme::{ActiveTheme, shadow};
 
 const TIME_AXIS_H: f32 = 26.;
+/// The letter spacing of easyui.site's page (`--tracking-body`: -0.011em of 16px), which its canvases take.
+const PAGE_TRACKING: f32 = 0.176;
 const TOOLTIP_W: f32 = 196.;
 const TOOLTIP_H: f32 = 172.;
 const LOADING_BARS: [f32; 20] = [
@@ -667,12 +669,20 @@ impl RenderOnce for CandlestickChart {
                 let marks = scale::price_marks(&prices, 10f64.powi(precision as i32));
                 let labels: Vec<String> = marks.iter().map(|m| price(*m)).collect();
                 let last_text = price(last.close);
-                let widest = labels
-                    .iter()
-                    .chain(std::iter::once(&last_text))
-                    .map(|text| chart::text_width(window, text, &axis_style))
+                // `optimalWidth` measures the first and the last mark, the last value's label and the crosshair's
+                // labels at the top and the bottom of the pane. easyui.site's canvas takes the page's letter spacing
+                // (`--tracking-body`, -0.011em of 16px), which Chrome takes off twice for each character it measures.
+                let edges = [prices.price(1.), prices.price(ph - 2.)].map(|p| price(p));
+                let widest = [labels.first(), labels.last(), Some(&last_text)]
+                    .into_iter()
+                    .flatten()
+                    .chain(edges.iter())
+                    .map(|text| {
+                        let key = scale::width_key(text);
+                        chart::text_width(window, &key, &axis_style) - 2. * PAGE_TRACKING * key.chars().count() as f32
+                    })
                     .fold(0., f32::max);
-                let needed = (widest + 25.5).ceil();
+                let needed = scale::price_axis_width(widest, 10.);
                 layout = Some((first, last_i, prices, marks, labels, last_text));
                 if needed == axis_w {
                     break;
