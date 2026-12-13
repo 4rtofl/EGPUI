@@ -43,8 +43,12 @@
 //! - The sheet is dragged by the mouse on its handle (a browser's `pointerdown` takes touch too).
 //! - The page does not stop scrolling while the sheet is open: GPUI has no page to lock.
 //! - `letter-spacing` (`tracking-*`) is left out: GPUI has none.
-//! - A focused button shows `focusRing`'s ring and, around it, the page's `:focus-visible` outline, which EasyUI's
-//!   `outline-none` does not take away; the search field shows the outline too.
+//! - A button that a key moved the focus to shows `focusRing`'s ring and, around it, the page's `:focus-visible`
+//!   outline, which EasyUI's `outline-none` does not take away; so do the search field whenever it has the focus, and
+//!   the list (without a search field) when a key opened it.
+//! - GPUI clicks a focused button when Enter comes up, where a browser clicks on its press: Enter opens the list from
+//!   the trigger on its release. The trigger takes the click only from a key pressed on it, so the Enter that picks a
+//!   model, which comes up on the trigger, does not open the list again.
 //! - The `role`, `aria-*` and `id` attributes, the `announce` region for screen readers and `className` are left out;
 //!   the reduced-motion settings are not read.
 
@@ -53,19 +57,19 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use gpui::{
-    AnyElement, App, Bounds, Context, ElementId, Entity, FocusHandle, FontWeight, Hsla, IntoElement, KeyDownEvent,
-    MouseButton, MouseDownEvent, ParentElement, Pixels, Point, Render, ScrollHandle, SharedString, Styled,
-    Subscription, Task, Window, canvas, div, linear_color_stop, linear_gradient, prelude::*, px, relative, rgb,
+    AnyElement, App, Bounds, ClickEvent, Context, ElementId, Entity, FocusHandle, FontWeight, Hsla, IntoElement,
+    KeyDownEvent, MouseButton, MouseDownEvent, ParentElement, Pixels, Point, Render, ScrollHandle, SharedString,
+    Styled, Subscription, Task, Window, canvas, div, linear_color_stop, linear_gradient, prelude::*, px, relative, rgb,
 };
 
-use crate::expandable_search::SM;
-use crate::focus::{self, focus_visible, outline};
+use crate::focus::{self, focus_visible, is_focus_visible, outline};
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Spring, Tween};
 use crate::overlay::{SpringValue, overlay, track_pointer, trap_tab};
 use crate::path_icon::PathIcon;
 use crate::tailwind::{
-    NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500, NEUTRAL_600, NEUTRAL_700, NEUTRAL_900,
+    BREAKPOINT_SM, NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500, NEUTRAL_600, NEUTRAL_700,
+    NEUTRAL_900,
 };
 use crate::text_input::{TextInput, TextInputEvent};
 use crate::theme::{ActiveTheme, shadow};
@@ -425,8 +429,9 @@ pub struct ModelPicker {
     clear: FocusHandle,
     close_button: FocusHandle,
     scope: FocusHandle,
-    /// Whether the last press was a key: the trigger shows `focus-visible` then.
-    keyboard: bool,
+    /// Whether Enter or Space went down on the trigger. GPUI clicks the focused element when the key comes up, and the
+    /// key that picks a model in the list comes up on the trigger, which takes the focus back.
+    trigger_key: bool,
     trigger_hovered: bool,
     clear_hovered: bool,
     typed: String,
@@ -480,7 +485,7 @@ impl ModelPicker {
             clear: cx.focus_handle().tab_stop(true),
             close_button: cx.focus_handle().tab_stop(true),
             scope: cx.focus_handle(),
-            keyboard: false,
+            trigger_key: false,
             trigger_hovered: false,
             clear_hovered: false,
             typed: String::new(),
@@ -626,7 +631,8 @@ impl ModelPicker {
         cx.notify();
     }
 
-    fn open_picker(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    /// Opens the list; `by_key` when a key opened it, which makes the list match `:focus-visible`.
+    fn open_picker(&mut self, by_key: bool, window: &mut Window, cx: &mut Context<Self>) {
         if self.disabled {
             return;
         }
@@ -653,6 +659,8 @@ impl ModelPicker {
         window.on_next_frame(move |window, cx| {
             if searchable {
                 search.read(cx).focus(window);
+            } else if by_key {
+                focus::focus_from_key(&list, window, cx);
             } else {
                 list.focus(window);
             }
@@ -660,19 +668,26 @@ impl ModelPicker {
         cx.notify();
     }
 
-    fn close(&mut self, refocus: bool, window: &mut Window, cx: &mut Context<Self>) {
+    /// Closes the list, and with `refocus` focuses the trigger, as matching `:focus-visible` when `by_key`.
+    fn close(&mut self, refocus: bool, by_key: bool, window: &mut Window, cx: &mut Context<Self>) {
         if !self.open {
             return;
         }
         self.open = false;
         if refocus {
             let trigger = self.trigger.clone();
-            window.on_next_frame(move |window, _| trigger.focus(window));
+            window.on_next_frame(move |window, cx| {
+                if by_key {
+                    focus::focus_from_key(&trigger, window, cx);
+                } else {
+                    trigger.focus(window);
+                }
+            });
         }
         cx.notify();
     }
 
-    fn pick(&mut self, model: AIModel, window: &mut Window, cx: &mut Context<Self>) {
+    fn pick(&mut self, model: AIModel, by_key: bool, window: &mut Window, cx: &mut Context<Self>) {
         if model.disabled {
             return;
         }
@@ -680,7 +695,7 @@ impl ModelPicker {
             self.inner = Some(model.id.clone());
             self.inner_set = true;
         }
-        self.close(true, window, cx);
+        self.close(true, by_key, window, cx);
         if let Some(handler) = self.on_change.clone() {
             window.defer(cx, move |window, cx| handler(&model.id, &model, window, cx));
         }
@@ -712,7 +727,6 @@ impl ModelPicker {
 
     /// The list's keys (`onKeyDown`), from the search field or the list.
     fn on_panel_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
-        self.keyboard = true;
         if self.search.read(cx).is_composing() {
             return;
         }
@@ -730,11 +744,16 @@ impl ModelPicker {
                     .into_iter()
                     .find(|model| Some(&model.id) == self.active.as_ref())
                 {
-                    self.pick(model, window, cx);
+                    self.pick(model, true, window, cx);
                 }
             }
-            "escape" => self.close(true, window, cx),
-            "tab" => trap_tab(&self.scope, keystroke.modifiers.shift, window, cx),
+            "escape" => self.close(true, true, window, cx),
+            "tab" => {
+                trap_tab(&self.scope, keystroke.modifiers.shift, window, cx);
+                if let Some(focused) = window.focused(cx) {
+                    focus::focus_from_key(&focused, window, cx);
+                }
+            }
             _ => {
                 let typed = keystroke.key_char.as_deref().filter(|typed| typed.chars().count() == 1);
                 if let Some(typed) = typed
@@ -764,28 +783,33 @@ impl ModelPicker {
         }
     }
 
+    /// The trigger's keys (`onTriggerKey`): the arrows open the list. Enter and Space click it when they come up.
     fn on_trigger_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
-        self.keyboard = true;
-        if focus::tab(event, window, cx) {
-            cx.notify();
-            return;
-        }
         let keystroke = &event.keystroke;
         if keystroke.modifiers.modified() {
             return;
         }
         match keystroke.key.as_str() {
-            "down" | "up" => self.open_picker(window, cx),
+            "down" | "up" => self.open_picker(true, window, cx),
             "space" | "enter" => {
-                if self.open {
-                    self.close(false, window, cx);
-                } else {
-                    self.open_picker(window, cx);
-                }
+                self.trigger_key = true;
+                return;
             }
             _ => return,
         }
         cx.stop_propagation();
+    }
+
+    fn on_trigger_click(&mut self, event: &ClickEvent, window: &mut Window, cx: &mut Context<Self>) {
+        let from_key = std::mem::take(&mut self.trigger_key);
+        if event.is_keyboard() && !from_key {
+            return;
+        }
+        if self.open {
+            self.close(false, false, window, cx);
+        } else {
+            self.open_picker(event.is_keyboard(), window, cx);
+        }
     }
 
     fn key(&self, name: impl Into<SharedString>) -> ElementId {
@@ -894,7 +918,7 @@ impl ModelPicker {
                 } else {
                     hex(NEUTRAL_400)
                 };
-                let focused = self.clear.is_focused(window);
+                let ring = is_focus_visible(&self.clear, window, cx);
                 div()
                     .id(self.key("clear"))
                     .track_focus(&self.clear)
@@ -910,24 +934,15 @@ impl ModelPicker {
                         this.clear_hovered = *hovered;
                         cx.notify();
                     }))
-                    .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
+                    // Enter on it picks the highlighted model, as the list's `onKeyDown` takes it first in EasyUI.
                     .on_click(cx.listener(|this, _, window, cx| {
                         this.search.update(cx, |search, cx| search.clear(cx));
                         this.search.read(cx).focus(window);
                         this.on_query(cx);
                     }))
-                    .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
-                        let keystroke = &event.keystroke;
-                        if !keystroke.modifiers.modified() && matches!(keystroke.key.as_str(), "space" | "enter") {
-                            this.search.update(cx, |search, cx| search.clear(cx));
-                            this.search.read(cx).focus(window);
-                            this.on_query(cx);
-                            cx.stop_propagation();
-                        }
-                    }))
                     .child(Icon::new(IconName::X).size(px(14.)).stroke_width(2.).color(color))
                     // `focusRing`'s ring, and the page's `:focus-visible` outline that its `outline-none` leaves.
-                    .when(focused, |button| {
+                    .when(ring, |button| {
                         button
                             .child(outline(
                                 theme.rounded_lg(),
@@ -1081,9 +1096,12 @@ impl ModelPicker {
             }
         }
 
+        // The page's `:focus-visible` outline, which `outline-none` leaves; the popover and the sheet cut it.
+        let list_ring = is_focus_visible(&self.list, window, cx);
         let list = div()
             .id(self.key("list"))
             .track_focus(&self.list.clone().tab_stop(!searchable))
+            .relative()
             .min_h_0()
             .flex_shrink()
             .overflow_y_scroll()
@@ -1091,6 +1109,16 @@ impl ModelPicker {
             .px_1p5()
             .pb_1p5()
             .child(content);
+        let list = div()
+            .relative()
+            .min_h_0()
+            .flex()
+            .flex_col()
+            .flex_shrink()
+            .child(list)
+            .when(list_ring, |list| {
+                list.child(focus_visible(px(0.), theme.indicator_active))
+            });
 
         let footer = self.footer.clone().map(|build| {
             div()
@@ -1259,10 +1287,7 @@ impl ModelPicker {
                 }
             }))
             .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
-            .on_click(cx.listener(move |this, _, window, cx| {
-                this.keyboard = false;
-                this.pick(picked.clone(), window, cx);
-            }))
+            .on_click(cx.listener(move |this, _, window, cx| this.pick(picked.clone(), false, window, cx)))
             .child(measure)
             .child(div().mt_0p5().child(mark(model, 24., window, cx)))
             .child(div().min_w_0().flex_1().child(name).children(details))
@@ -1335,7 +1360,7 @@ impl ModelPicker {
             .occlude()
             .on_mouse_down_out(cx.listener(move |this, event: &MouseDownEvent, window, cx| {
                 if !trigger_bounds.contains(&event.position) {
-                    this.close(false, window, cx);
+                    this.close(false, false, window, cx);
                 }
             }))
             .child(panel);
@@ -1394,7 +1419,7 @@ impl ModelPicker {
         .absolute()
         .size_full();
 
-        let close_focused = self.close_button.is_focused(window);
+        let close_ring = is_focus_visible(&self.close_button, window, cx);
         let handle = div()
             .px_4()
             .pb_1()
@@ -1450,22 +1475,9 @@ impl ModelPicker {
                                 button.bg(tone(dark, gpui::black().opacity(0.05), gpui::white().opacity(0.08)))
                             })
                             // `onPointerDown` stops here: the close button does not start a drag.
-                            .on_mouse_down(MouseButton::Left, |_, window, cx| {
-                                window.prevent_default();
-                                cx.stop_propagation();
-                            })
-                            .on_click(cx.listener(|this, _, window, cx| this.close(true, window, cx)))
-                            .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
-                                if focus::tab(event, window, cx) {
-                                    return;
-                                }
-                                let keystroke = &event.keystroke;
-                                if !keystroke.modifiers.modified()
-                                    && matches!(keystroke.key.as_str(), "space" | "enter")
-                                {
-                                    this.close(true, window, cx);
-                                    cx.stop_propagation();
-                                }
+                            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                            .on_click(cx.listener(|this, event: &ClickEvent, window, cx| {
+                                this.close(true, event.is_keyboard(), window, cx)
                             }))
                             .child(
                                 Icon::new(IconName::X)
@@ -1473,7 +1485,7 @@ impl ModelPicker {
                                     .stroke_width(1.8)
                                     .color(hex(NEUTRAL_500)),
                             )
-                            .when(close_focused, |button| {
+                            .when(close_ring, |button| {
                                 button
                                     .child(outline(
                                         px(999.),
@@ -1523,7 +1535,7 @@ impl ModelPicker {
                     let (offset, velocity) = (drag.offset(), drag.velocity());
                     this.drag_back.set(offset.max(0.) * 0.6);
                     if offset > 110. || velocity > 600. {
-                        this.close(true, window, cx);
+                        this.close(true, false, window, cx);
                     } else {
                         this.drag_back.spring_to(0., Spring::new(200., 40., 1.));
                     }
@@ -1543,7 +1555,7 @@ impl ModelPicker {
                     .inset_0()
                     .bg(gpui::black().opacity(0.4))
                     .occlude()
-                    .on_click(cx.listener(|this, _, window, cx| this.close(true, window, cx))),
+                    .on_click(cx.listener(|this, _, window, cx| this.close(true, false, window, cx))),
             )
             .child(
                 div()
@@ -1638,7 +1650,7 @@ impl Render for ModelPicker {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme().clone();
         let dark = theme.is_dark();
-        let wide = f32::from(window.viewport_size().width) >= SM;
+        let wide = window.viewport_size().width >= BREAKPOINT_SM;
         let pill = self.variant == ModelPickerVariant::Pill;
         let disabled = self.disabled;
 
@@ -1667,7 +1679,7 @@ impl Render for ModelPicker {
         );
         let ink = if dark { gpui::white() } else { gpui::black() };
         let radius = if pill { px(999.) } else { theme.rounded_2xl() };
-        let ring_shown = self.keyboard && self.trigger.is_focused(window);
+        let ring_shown = !disabled && is_focus_visible(&self.trigger, window, cx);
 
         let mark_size = if pill { 28. } else { 34. };
         let selected = self.selected().cloned();
@@ -1731,20 +1743,7 @@ impl Render for ModelPicker {
                         this.trigger_hovered = *hovered;
                         cx.notify();
                     }))
-                    .on_mouse_down(
-                        MouseButton::Left,
-                        cx.listener(|this, _, window, _| {
-                            this.keyboard = false;
-                            window.prevent_default();
-                        }),
-                    )
-                    .on_click(cx.listener(|this, _, window, cx| {
-                        if this.open {
-                            this.close(false, window, cx);
-                        } else {
-                            this.open_picker(window, cx);
-                        }
-                    }))
+                    .on_click(cx.listener(Self::on_trigger_click))
                     .on_key_down(cx.listener(Self::on_trigger_key))
             })
             .child(measure)
