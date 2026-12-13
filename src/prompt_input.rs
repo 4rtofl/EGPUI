@@ -46,7 +46,7 @@
 //! - The drop overlay's `backdrop-blur-sm` is left out (its ground is nearly opaque). `ring-dashed` is no Tailwind
 //!   class, so its ring is solid, as in EasyUI.
 //! - The card's `ring-1` and `focus-within` ring do not show, as in EasyUI: its inline `boxShadow` replaces them.
-//! - `safeArea` pads nothing: GPUI windows have no safe area. `tabular-nums` is left out.
+//! - `safeArea` pads nothing: GPUI windows have no safe area.
 //! - A button that a key moved the focus to shows `focusRing`'s ring and, around it, the page's `:focus-visible`
 //!   outline, which EasyUI's `outline-none` does not take away; so does the model list when a key opened it. The text
 //!   field's outline is clipped by its box, as in EasyUI.
@@ -75,11 +75,11 @@ use crate::motion::{self, Easing, Tween};
 use crate::overlay::{arc_points, overlay};
 use crate::path_icon::PathIcon;
 use crate::scrollbar::{self, Scrollbar};
-use crate::tailwind::TailwindShadow;
 use crate::tailwind::{
     BREAKPOINT_SM, NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500, NEUTRAL_600, NEUTRAL_700,
     NEUTRAL_800, NEUTRAL_900, ROSE_500,
 };
+use crate::tailwind::{TailwindShadow, TailwindText};
 use crate::text_input::{TextInput, TextInputEvent};
 use crate::theme::{ActiveTheme, gaussian_shadow, shadow};
 use crate::truncate::TruncatedText;
@@ -1838,6 +1838,7 @@ impl Render for PromptInput {
             let over = length > self.field.max_length;
             div()
                 .text_size(px(11.5))
+                .tw_tabular_nums()
                 .text_color(if over { hex(ROSE_500) } else { hex(NEUTRAL_500) })
                 .child(format!("{length}/{}", self.field.max_length))
         });
