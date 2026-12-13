@@ -184,8 +184,9 @@ impl Render for ExpandableSearch {
         let target = if self.expanded { 1. } else { 0. };
         let open = motion::animate(window, cx, ("expandable-search", id), target, Spring::SNAPPY);
         let width = motion::lerp(160., 280., open);
-        let border = motion::mix(hex(0x1f1f1f), hex(0x4a4a4a), open);
-        let bg = motion::mix(hex(0x0e0e0e), hex(0x141414), open);
+        // framer-motion 13 mixes the two colors in sRGB as written (measured on easyui.site).
+        let border = motion::mix_css(hex(0x1f1f1f), hex(0x4a4a4a), open);
+        let bg = motion::mix_css(hex(0x0e0e0e), hex(0x141414), open);
         let has_value = !self.input.read(cx).value().is_empty();
         let focused = self.input.read(cx).is_focused(window);
         let sm = window.viewport_size().width >= BREAKPOINT_SM;

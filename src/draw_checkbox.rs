@@ -217,8 +217,9 @@ impl RenderOnce for DrawCheckbox {
             if show_check { 1. } else { 0. },
             Tween::new(0.32, SETTLE),
         );
-        let bg = motion::mix(theme.surface_raised, theme.accent, filled);
-        let border = motion::mix(theme.border, theme.accent, filled);
+        // framer-motion 13 mixes the two colors in sRGB as written (measured on easyui.site).
+        let bg = motion::mix_css(theme.surface_raised, theme.accent, filled);
+        let border = motion::mix_css(theme.border, theme.accent, filled);
         let mark = if theme.is_dark() { gpui::white() } else { gpui::black() };
 
         let toggle = {
