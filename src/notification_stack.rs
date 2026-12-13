@@ -448,14 +448,18 @@ impl RenderOnce for NotificationStack {
                             .items_start()
                             .justify_between()
                             .gap_2()
+                            // GPUI's text is as wide as its unwrapped line at the smallest: with `min_w_0` the
+                            // boxes shrink and the text wraps, as in a browser.
                             .child(
                                 div()
+                                    .min_w_0()
                                     .flex()
                                     .items_start()
                                     .gap_2p5()
                                     .child(div().mt_0p5().flex_none().child(kind_icon(item.kind, &theme)))
                                     .child(
                                         div()
+                                            .min_w_0()
                                             .child(
                                                 div()
                                                     .flex()
@@ -463,6 +467,7 @@ impl RenderOnce for NotificationStack {
                                                     .gap_2()
                                                     .child(
                                                         div()
+                                                            .min_w_0()
                                                             .tw_text_xs()
                                                             .font_weight(FontWeight::SEMIBOLD)
                                                             .text_color(theme.text_primary)
@@ -470,6 +475,7 @@ impl RenderOnce for NotificationStack {
                                                     )
                                                     .children(item.time.clone().map(|time| {
                                                         div()
+                                                            .min_w_0()
                                                             .text_size(px(10.))
                                                             .text_color(theme.text_subtle)
                                                             .child(time)
