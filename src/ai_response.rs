@@ -29,15 +29,19 @@
 //!   is solid.
 //! - Table cells do not wrap: a table wider than the answer scrolls sideways. Its columns share the room in
 //!   proportion to their widest cells, from the widths measured in the frame before.
-//! - List markers are drawn as text before each item (`•` or the number), right-aligned in the list's padding.
+//! - A list's numbers are drawn as text before each item, right-aligned in the list's padding, and its discs as
+//!   circles of the size Chrome paints, both in the middle of the item's first line.
 //! - The orb's conic gradient is drawn as 120 wedges; its inset ring is a 1px border.
 //! - "Thinking" shimmers letter by letter: each letter takes the color of the moving gradient at its middle (GPUI has
 //!   no `background-clip: text`).
 //! - `active:scale` shrinks a button's ground, and the icons of the icon buttons; labels keep their size.
 //! - The code's `:focus-visible` outline, which the code block's `overflow-hidden` cuts down to its top edge, is drawn
 //!   as that edge.
-//! - Links open with `cx.open_url`. `title` tooltips, `aria-*`, `sourceType` (EasyUI shows it nowhere), `className`
-//!   and the letter spacing (`tracking-*`) are left out.
+//! - The table and the code scroll sideways without easyui.site's 6px scrollbar.
+//! - The letter spacing of the text (`tracking-*`, and easyui.site's -0.011em on `p`) is left out, so a line holds a
+//!   little less than on easyui.site and can wrap a word earlier.
+//! - Links open with `cx.open_url`. `title` tooltips, `aria-*`, `sourceType` (EasyUI shows it nowhere) and
+//!   `className` are left out.
 //! - `useReducedMotion` is not followed: GPUI does not read the system's setting.
 
 use std::cell::RefCell;
@@ -586,9 +590,10 @@ fn pulse(element: Div, id: ElementId) -> impl IntoElement {
     })
 }
 
-/// The 1px `ring-1` outside an element.
-fn ring(color: Hsla) -> Vec<gpui::BoxShadow> {
-    vec![crate::theme::shadow(0., 0., 0., 1., color)]
+/// The 1px `ring-1` outside an element with corners of `radius`. A spread `box-shadow` would also paint GPUI's
+/// translucent background under the element, so this is drawn as a line around it; put it last in a `relative` element.
+fn ring(radius: gpui::Pixels, color: Hsla) -> Div {
+    crate::focus::outline(radius, 1., 0., color)
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -1404,15 +1409,16 @@ impl Flow<'_> {
         .whitespace_nowrap()
         .px(px(6.))
         .py(px(2.))
+        .relative()
         .rounded(self.theme.rounded_md())
         .bg(self.ink.wash())
-        .shadow(ring(self.ink.hair()))
         .font_family(self.theme.font_mono.clone())
         .text_size(px(self.font_size * 0.86))
         // The background covers the mono font's ascent and descent, which inline padding does not make taller.
         .line_height(relative(1.32))
         .text_color(self.ink.strong())
         .child(code.to_string())
+        .child(ring(self.theme.rounded_md(), self.ink.hair()))
         .into_any_element()
     }
 
@@ -1592,9 +1598,9 @@ fn content(ctx: &Ctx, key: ElementId, window: &mut Window, cx: &mut App) -> AnyE
             .flex()
             .items_start()
             .gap_3()
+            .relative()
             .rounded(theme.rounded_xl())
             .bg(data::hex(ROSE_500).opacity(0.06))
-            .shadow(ring(data::hex(ROSE_500).opacity(0.2)))
             .p_4()
             .child(div().mt(px(2.)).child(ico(ALERT, 16., 1.7, data::hex(ROSE_500))))
             .child(
@@ -1614,6 +1620,7 @@ fn content(ctx: &Ctx, key: ElementId, window: &mut Window, cx: &mut App) -> AnyE
                     .child(div().mt(px(2.)).text_color(ink.muted()).child(message))
                     .children(retry.map(|retry| div().flex().child(retry))),
             )
+            .child(ring(theme.rounded_xl(), data::hex(ROSE_500).opacity(0.2)))
             .into_any_element();
     }
     if ctx.content.is_empty() {
@@ -1684,8 +1691,12 @@ fn content(ctx: &Ctx, key: ElementId, window: &mut Window, cx: &mut App) -> AnyE
                     .children(items.iter().enumerate().map(|(j, item)| {
                         let marker = if *ordered {
                             data::tabular_nums(div().child(format!("{}.", j + 1)))
+                                // The marker's trailing space.
+                                .mr(px(14.5 * 0.25))
                         } else {
-                            div().child("\u{2022}")
+                            // Chrome paints `disc` as a circle (ascent × 2/3 + 1) / 2 wide, 7px and its 1px inset
+                            // before the item, in the middle of the line (Geist's ascent at 14.5px is 15px).
+                            div().mr(px(7.5)).size(px(5.5)).rounded_full().bg(ink.faint())
                         };
                         let item_caret = (caret.is_some() && j + 1 == count).then_some(text);
                         let item_key = child_id(&block_key, format!("item-{j}"));
@@ -1700,11 +1711,11 @@ fn content(ctx: &Ctx, key: ElementId, window: &mut Window, cx: &mut App) -> AnyE
                             .child(
                                 div()
                                     .w(px(20.))
+                                    .h(px(14.5 * 1.7))
                                     .flex_none()
                                     .flex()
+                                    .items_center()
                                     .justify_end()
-                                    // The marker's trailing space.
-                                    .pr(px(14.5 * 0.25))
                                     .text_color(ink.faint())
                                     .child(marker),
                             )
@@ -1791,7 +1802,7 @@ fn md_table(
     theme: &Theme,
     window: &mut Window,
     cx: &mut App,
-) -> Stateful<Div> {
+) -> Div {
     let columns = rows.iter().map(Vec::len).chain([headers.len()]).max().unwrap_or(0);
     let state = window.use_keyed_state(child_id(&id, "widths"), cx, |_, _| TableWidths::default());
     let (natural, room) = {
@@ -1895,16 +1906,22 @@ fn md_table(
     )
     .absolute()
     .size_full();
+    // The ring goes outside the box that scrolls, which would clip it.
     div()
-        .id(id)
         .relative()
         .w_full()
-        .rounded(theme.rounded_xl())
-        .shadow(ring(ink.hair()))
-        .overflow_x_scroll()
-        .text_size(px(13.))
-        .child(div().w(px(total)).child(header).children(body))
-        .child(commit)
+        .child(
+            div()
+                .id(id)
+                .relative()
+                .w_full()
+                .rounded(theme.rounded_xl())
+                .overflow_x_scroll()
+                .text_size(px(13.))
+                .child(div().w(px(total)).child(header).children(body))
+                .child(commit),
+        )
+        .child(ring(theme.rounded_xl(), ink.hair()))
 }
 
 /// EasyUI's `CodeBlock` without its `my-4`.
@@ -1992,9 +2009,9 @@ fn code_figure(
             )
         });
     div()
+        .relative()
         .rounded(theme.rounded_xl())
         .bg(ink.wash())
-        .shadow(ring(ink.hair()))
         .child(
             div()
                 .flex()
@@ -2015,6 +2032,7 @@ fn code_figure(
                 .child(button),
         )
         .child(data::tab_button(pre, &focus))
+        .child(ring(theme.rounded_xl(), ink.hair()))
 }
 
 /// A block of code with its language (or file name) and a copy button: EasyUI's `CodeBlock`.
@@ -2190,7 +2208,14 @@ impl AIResponseSources {
             )
             .opacity(progress.clamp(0., 1.))
         });
-        Some(div().pt_2().child(toggle).children(list).into_any_element())
+        // `inline-flex`: the button is as wide as what it holds.
+        Some(
+            div()
+                .pt_2()
+                .child(div().flex().child(toggle))
+                .children(list)
+                .into_any_element(),
+        )
     }
 }
 
@@ -2443,7 +2468,14 @@ impl AIResponseToolsSummary {
             )
             .opacity(progress.clamp(0., 1.))
         });
-        Some(div().pt_1().child(toggle).children(list).into_any_element())
+        // `inline-flex`: the button is as wide as what it holds.
+        Some(
+            div()
+                .pt_1()
+                .child(div().flex().child(toggle))
+                .children(list)
+                .into_any_element(),
+        )
     }
 }
 

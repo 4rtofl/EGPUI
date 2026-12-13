@@ -222,6 +222,7 @@ impl Render for AIResponsePage {
         div()
             .w_full()
             .max_w(px(672.))
+            .mx_auto()
             .min_w_0()
             .flex()
             .flex_col()
