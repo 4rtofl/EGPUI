@@ -43,18 +43,21 @@
 //! - The page's `:focus-visible` outline (2px of `indicator_active`, 2px out) shows around the search field, cut by
 //!   the popover's edge as `overflow-hidden` cuts it, and around the button with its ring when Enter or Escape closed
 //!   the list or Tab reached it; not after a click, as in a browser.
+//! - The popover is drawn over the page (`deferred`), which puts its search field last in GPUI's tab order. While it
+//!   is open, Tab from the button goes into the field, and Tab and Shift+Tab from the field go on from the button,
+//!   as in the DOM's order; Shift+Tab from the element after the combobox goes to the button.
 //! - `className` (its `w-64`) is left out: the combobox is 256px wide.
 
 use std::rc::Rc;
 
 use gpui::{
-    AnimationExt, App, Bounds, Context, ElementId, Entity, FocusHandle, Focusable, HighlightStyle, Hsla, IntoElement,
-    KeyDownEvent, MouseButton, ParentElement, Pixels, Render, ScrollHandle, SharedString, StyledText, Subscription,
+    AnimationExt, App, Bounds, ClickEvent, Context, ElementId, Entity, FocusHandle, Focusable, HighlightStyle, Hsla,
+    IntoElement, KeyDownEvent, ParentElement, Pixels, Render, ScrollHandle, SharedString, StyledText, Subscription,
     UnderlineStyle, Window, canvas, deferred, div, point, prelude::*, px, rgb, rgba,
 };
 
-use crate::expandable_search::DEFAULT_OPACITY;
-use crate::focus::{self, focus_visible, outline};
+use crate::focus::{self, focus_visible, is_focus_visible, outline};
+use crate::form::keep_from_submitting;
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Spring, Tween};
 use crate::tailwind::TailwindText;
@@ -178,9 +181,9 @@ pub struct Combobox {
     scroll: ScrollHandle,
     trigger_bounds: Bounds<Pixels>,
     trigger_hovered: bool,
-    /// Whether the button's next focus is a keyboard one, which shows the `:focus-visible` ring.
-    ring_on_focus: bool,
-    ring: bool,
+    /// Whether Enter or Space went down on the button: GPUI clicks the focused element on their key up, and a key
+    /// pressed in the search field (Enter picking an option) comes up on the button.
+    trigger_key_down: bool,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -189,15 +192,18 @@ impl Combobox {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let search = cx.new(|cx| TextInput::new(window, cx));
         let trigger = cx.focus_handle().tab_stop(true);
+        let window_handle = window.window_handle();
         let subscriptions = vec![
             cx.subscribe_in(&search, window, Self::on_search),
-            cx.on_focus(&trigger, window, |this, _, cx| {
-                this.ring = std::mem::replace(&mut this.ring_on_focus, true);
-                cx.notify();
-            }),
-            cx.on_blur(&trigger, window, |this, _, cx| {
-                this.ring = false;
-                cx.notify();
+            // `usePopover` listens to `keydown` on the document: Escape anywhere closes the open popover.
+            cx.observe_keystrokes(move |this, event, window, cx| {
+                if this.open
+                    && window.window_handle() == window_handle
+                    && event.keystroke.key == "escape"
+                    && !event.keystroke.modifiers.modified()
+                {
+                    this.close_to_trigger(true, window, cx);
+                }
             }),
         ];
         Self {
@@ -218,8 +224,7 @@ impl Combobox {
             scroll: ScrollHandle::new(),
             trigger_bounds: Bounds::default(),
             trigger_hovered: false,
-            ring_on_focus: true,
-            ring: false,
+            trigger_key_down: false,
             _subscriptions: subscriptions,
         }
     }
@@ -340,8 +345,11 @@ impl Combobox {
     /// Closes the popover and gives the button the focus, with its ring after a key.
     fn close_to_trigger(&mut self, by_key: bool, window: &mut Window, cx: &mut Context<Self>) {
         self.set_open(false, window, cx);
-        self.ring_on_focus = by_key;
-        window.focus(&self.trigger);
+        if by_key {
+            focus::focus_from_key(&self.trigger, window, cx);
+        } else {
+            window.focus(&self.trigger);
+        }
     }
 
     fn pick(&mut self, index: usize, by_key: bool, window: &mut Window, cx: &mut Context<Self>) {
@@ -434,27 +442,43 @@ impl Combobox {
         let keystroke = &event.keystroke;
         if !keystroke.modifiers.modified() {
             match keystroke.key.as_str() {
+                "enter" | "space" => self.trigger_key_down = true,
                 "up" | "down" => {
                     self.set_open(true, window, cx);
                     cx.stop_propagation();
-                    return;
                 }
-                // A `<button>`'s Space and Enter click it.
-                "space" | "enter" => {
-                    let open = !self.open;
-                    self.set_open(open, window, cx);
+                // In the DOM, the open popover's search field comes right after the button.
+                "tab" if self.open => {
+                    let search = self.search.focus_handle(cx);
+                    focus::focus_from_key(&search, window, cx);
                     cx.stop_propagation();
-                    return;
-                }
-                "escape" if self.open => {
-                    self.close_to_trigger(true, window, cx);
-                    cx.stop_propagation();
-                    return;
                 }
                 _ => {}
             }
         }
+    }
+
+    /// Tab and Shift+Tab in the search field: on from the button, as in the DOM's order.
+    fn on_search_tab(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        let keystroke = &event.keystroke;
+        let others = gpui::Modifiers {
+            shift: false,
+            ..keystroke.modifiers
+        };
+        if keystroke.key != "tab" || others.modified() || self.search.read(cx).is_composing() {
+            return;
+        }
+        if keystroke.modifiers.shift {
+            focus::focus_from_key(&self.trigger, window, cx);
+            cx.stop_propagation();
+            return;
+        }
+        window.focus(&self.trigger);
         focus::tab(event, window, cx);
+        // Drawn last, the field is the next tab stop when nothing focusable follows the combobox.
+        if self.search.read(cx).is_focused(window) {
+            focus::tab(event, window, cx);
+        }
     }
 }
 
@@ -525,8 +549,8 @@ impl Render for Combobox {
             Tween::TAILWIND,
         );
         let opened = motion::animate(window, cx, ("combobox-open", id), f(open), Tween::TAILWIND);
-        let border = motion::mix(
-            motion::mix(pick(NEUTRAL_200, NEUTRAL_800), pick(NEUTRAL_300, NEUTRAL_700), hover),
+        let border = motion::mix_css(
+            motion::mix_css(pick(NEUTRAL_200, NEUTRAL_800), pick(NEUTRAL_300, NEUTRAL_700), hover),
             pick(NEUTRAL_400, NEUTRAL_600),
             opened,
         );
@@ -536,7 +560,9 @@ impl Render for Combobox {
             .iter()
             .find(|option| Some(&option.value) == self.selected.as_ref());
         let radius = theme.rounded_lg();
-        let ring = self.ring && self.trigger.is_focused(window);
+        let ring = !self.disabled && is_focus_visible(&self.trigger, window, cx);
+        // A `<button>`: a tab stop unless disabled, clicked by Enter and Space too (GPUI clicks the focused element on
+        // their key up), and focused by a click without the ring.
         let trigger = div()
             .id(("combobox-trigger", id))
             .track_focus(&self.trigger)
@@ -552,7 +578,6 @@ impl Render for Combobox {
             .bg(surface)
             .px_3()
             .tw_text_sm()
-            .line_height(px(20.))
             .when(self.disabled, |button| button.opacity(0.5))
             .when(!self.disabled, |button| {
                 button
@@ -561,9 +586,11 @@ impl Render for Combobox {
                         this.trigger_hovered = *hovered;
                         cx.notify();
                     }))
-                    // A click shows no focus ring; the panel's search field takes the focus.
-                    .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
-                    .on_click(cx.listener(|this, _, window, cx| {
+                    .on_click(cx.listener(|this, event: &ClickEvent, window, cx| {
+                        let key_down = std::mem::take(&mut this.trigger_key_down);
+                        if event.is_keyboard() && !key_down {
+                            return;
+                        }
                         let open = !this.open;
                         if open {
                             this.set_open(true, window, cx);
@@ -660,7 +687,7 @@ impl Render for Combobox {
                         f(is_active),
                         Tween::TAILWIND,
                     );
-                    let color = motion::mix(pick(NEUTRAL_600, NEUTRAL_400), pick(NEUTRAL_900, WHITE), lit);
+                    let color = motion::mix_css(pick(NEUTRAL_600, NEUTRAL_400), pick(NEUTRAL_900, WHITE), lit);
                     let label = StyledText::new(option.label.clone()).with_highlights(
                         highlight_range(&option.label, &query).map(|range| {
                             (
@@ -689,7 +716,6 @@ impl Render for Combobox {
                         .px_2p5()
                         .py_2()
                         .tw_text_sm()
-                        .line_height(px(20.))
                         .text_color(color)
                         .map(|row| {
                             if disabled {
@@ -716,7 +742,6 @@ impl Render for Combobox {
                                     div()
                                         .truncate()
                                         .tw_text_xs()
-                                        .line_height(px(16.))
                                         .text_color(pick(NEUTRAL_400, NEUTRAL_500))
                                         .child(description)
                                 })),
@@ -742,12 +767,13 @@ impl Render for Combobox {
                     .py_6()
                     .text_center()
                     .tw_text_sm()
-                    .line_height(px(20.))
                     .text_color(pick(NEUTRAL_400, NEUTRAL_500))
                     .child(self.empty_text.clone())
-                    .with_animation(("combobox-empty", id), DEFAULT_OPACITY.animation(), |text, delta| {
-                        text.opacity(delta)
-                    })
+                    .with_animation(
+                        ("combobox-empty", id),
+                        Tween::FRAMER_DEFAULT.animation(),
+                        |text, delta| text.opacity(delta),
+                    )
             });
             let trigger_bounds = self.trigger_bounds;
             deferred(
@@ -799,10 +825,9 @@ impl Render for Combobox {
                                     .flex()
                                     .items_center()
                                     .tw_text_sm()
-                                    .line_height(px(20.))
                                     .text_color(pick(NEUTRAL_900, NEUTRAL_100))
                                     // Home and End move the active row instead of the cursor.
-                                    .capture_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
+                                    .capture_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
                                         let key = event.keystroke.key.as_str();
                                         if matches!(key, "home" | "end")
                                             && !event.keystroke.modifiers.modified()
@@ -810,6 +835,8 @@ impl Render for Combobox {
                                         {
                                             this.activate_end(key == "end", cx);
                                             cx.stop_propagation();
+                                        } else {
+                                            this.on_search_tab(event, window, cx);
                                         }
                                     }))
                                     .child(div().w_full().child(self.search.clone()))
@@ -844,7 +871,8 @@ impl Render for Combobox {
         } else {
             hex(NEUTRAL_400).opacity(0.4)
         };
-        div()
+        // Enter in the search field picks an option: its `preventDefault()` keeps a form around from submitting.
+        keep_from_submitting(div())
             .relative()
             .w(px(256.))
             .child(trigger)
