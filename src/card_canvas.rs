@@ -13,6 +13,8 @@ use gpui::{
     TextRun, Window, canvas, point, px, size,
 };
 
+use crate::text::TrackedLine;
+
 /// A key for a piece of state of the component `id`.
 pub(crate) fn key(id: &ElementId, name: &'static str) -> ElementId {
     ElementId::NamedChild(Box::new(id.clone()), name.into())
@@ -1020,8 +1022,8 @@ pub(crate) fn text_picture(
     })
 }
 
-/// Paints `text` on one line whose box is centred on `center`, with `lettering`'s spacing: glyph by glyph, each
-/// moved by the spacing after the letters before it. `text.align` is not used.
+/// Paints `text` on one line whose box is centred on `center`, with `lettering`'s spacing, as
+/// [`crate::text::TrackedText`] paints it. `text.align` is not used.
 pub(crate) fn paint_spaced(window: &mut Window, text: &Text, lettering: Lettering, center: P2) {
     if text.text.is_empty() || text.size < 0.5 || text.color.a <= 0.002 {
         return;
@@ -1038,24 +1040,18 @@ pub(crate) fn paint_spaced(window: &mut Window, text: &Text, lettering: Letterin
         underline: None,
         strikethrough: None,
     };
-    let line = window
-        .text_system()
-        .shape_line(text.text.clone(), px(text.size), &[run], None);
-    let gap = lettering.spacing * text.size;
-    let width = f32::from(line.width) + gap * text.text.chars().count() as f32;
-    let (ascent, descent) = (f32::from(line.ascent), f32::from(line.descent));
-    let (x, baseline) = (center.0 - width / 2., center.1 + (ascent - descent) / 2.);
-    for run in &line.runs {
-        for glyph in &run.glyphs {
-            let before = text.text[..glyph.index].chars().count() as f32;
-            let origin = point(px(x + gap * before) + glyph.position.x, px(baseline) + glyph.position.y);
-            let _ = if glyph.is_emoji {
-                window.paint_emoji(origin, run.font_id, glyph.id, px(text.size))
-            } else {
-                window.paint_glyph(origin, run.font_id, glyph.id, px(text.size), text.color)
-            };
-        }
-    }
+    let line = TrackedLine::shape(
+        window,
+        text.text.clone(),
+        px(text.size),
+        run,
+        px(lettering.spacing * text.size),
+    );
+    let (x, baseline) = (
+        px(center.0) - line.width / 2.,
+        px(center.1) + (line.ascent - line.descent) / 2.,
+    );
+    line.paint_on_baseline(point(x, baseline), text.color, window);
 }
 
 /// A line of `text` with `lettering`'s spacing, as wide as its parent and as tall as its line, centred.

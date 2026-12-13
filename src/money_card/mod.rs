@@ -51,9 +51,9 @@
 //!   backdrop, `blur(3px)` of the last transaction as it changes, `blur-[9px]` of the Send button's shine) are left out
 //!   or drawn as a blurred shadow; the shadows `inset` are drawn as borders.
 //! - GPUI has no letter spacing. The `tracking-*` of the balance, "YOUR BALANCE", the last transaction's amount and
-//!   the amount typed is drawn by placing each character at its advance and the spacing; the rest (the page's
-//!   `letter-spacing: -0.011em` too) is left out, so the info popover's text wraps a word earlier. The amounts use
-//!   tabular figures (`tnum`).
+//!   the amount typed is drawn by `text::TrackedText`, which paints each glyph after the spacing of the characters
+//!   before it; the rest (the page's `letter-spacing: -0.011em` too) is left out, so the info popover's text wraps a
+//!   word earlier. The amounts use tabular figures (`tnum`).
 //! - The sheet's buttons take no focus from Tab, and show no ring; Tab stays on the sheet and its note field, Escape
 //!   closes it, and the keys type the amount as in EasyUI. Enter and Space press no button.
 //! - The bottom sheet of a narrow window (under 640px) is dragged down by its top with the mouse; GPUI has no touch.
@@ -80,6 +80,7 @@ use crate::motion::{self, Easing, Spring, Tween};
 use crate::overlay::child_id;
 use crate::pressable::{self};
 use crate::tailwind::{BLUE_500, EMERALD_600, NEUTRAL_400, NEUTRAL_800, NEUTRAL_900, WHITE};
+use crate::text::TrackedText;
 use crate::theme::{ActiveTheme, gaussian_shadow, shadow};
 use crate::vector::{self, Affine, Radial};
 
@@ -531,53 +532,6 @@ impl Cq {
     }
 }
 
-/// `text` in `tracking-*` of `spacing` px, in `size` px of the sans font in `weight` (with `tabular-nums` when
-/// `tabular`). GPUI has no letter spacing, so each character is an element as wide as its advance in the shaped line
-/// and `spacing`, as CSS adds it after every character, the last too. The advances are read from the shaped line:
-/// GPUI rounds a text's measured width up, which would add up along the characters.
-pub(super) fn tracked(
-    window: &Window,
-    cx: &App,
-    text: impl AsRef<str>,
-    size: f32,
-    weight: FontWeight,
-    tabular: bool,
-    spacing: f32,
-) -> gpui::Div {
-    let text = text.as_ref();
-    let mut font = gpui::font(cx.theme().font_sans.clone());
-    font.weight = weight;
-    if tabular {
-        font.features = FontFeatures(std::sync::Arc::new(vec![("tnum".into(), 1)]));
-    }
-    let run = gpui::TextRun {
-        len: text.len(),
-        font,
-        color: gpui::black(),
-        background_color: None,
-        underline: None,
-        strikethrough: None,
-    };
-    let line = window
-        .text_system()
-        .shape_line(SharedString::from(text.to_string()), px(size), &[run], None);
-    let x = |index: usize| {
-        if index >= text.len() {
-            line.width
-        } else {
-            line.x_for_index(index)
-        }
-    };
-    div().flex().children(text.char_indices().map(|(index, c)| {
-        let advance = x(index + c.len_utf8()) - x(index);
-        div()
-            .flex_none()
-            .w(advance + px(spacing))
-            .whitespace_nowrap()
-            .when(c != ' ', |cell| cell.child(SharedString::from(c.to_string())))
-    }))
-}
-
 /// `tabular-nums`.
 fn tabular<E: Styled>(mut element: E) -> E {
     element.text_style().get_or_insert_with(Default::default).font_features =
@@ -884,15 +838,7 @@ impl MoneyCard {
                     .line_height(px(size * 1.5))
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(white.opacity(0.85))
-                    .child(tracked(
-                        window,
-                        cx,
-                        "YOUR BALANCE",
-                        size,
-                        FontWeight::MEDIUM,
-                        false,
-                        size * 0.05,
-                    ))
+                    .child(TrackedText::new("YOUR BALANCE", 0.05))
             }))
             .child(tabular(
                 div()
@@ -904,9 +850,11 @@ impl MoneyCard {
                     .text_color(white)
                     // As wide as the panel: a row sized by its characters is centred at a width taffy measured first.
                     .child(
-                        tracked(window, cx, balance, font, FontWeight::SEMIBOLD, true, font * -0.035)
+                        div()
                             .w_full()
-                            .justify_center(),
+                            .flex()
+                            .justify_center()
+                            .child(TrackedText::new(balance, -0.035)),
                     ),
             ))
             .into_any_element()
@@ -1081,18 +1029,13 @@ impl MoneyCard {
                 .line_height(px(amount * 1.5))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(hex(if incoming { EMERALD_600 } else { NEUTRAL_900 }))
-                .child(tracked(
-                    window,
-                    cx,
+                .child(TrackedText::new(
                     format!(
                         "{}{}",
                         if incoming { "+" } else { "" },
                         self.money.full(transaction.amount.abs())
                     ),
-                    amount,
-                    FontWeight::SEMIBOLD,
-                    true,
-                    amount * -0.02,
+                    -0.02,
                 )),
             ))
     }

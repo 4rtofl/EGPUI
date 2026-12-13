@@ -3,7 +3,7 @@
 //! # EasyUI との違い
 //!
 //! - The SVG bars, bridges and chips are drawn on GPUI's `canvas`; a bridge's shape springs by its four corners.
-//! - The headline's `tracking-[-0.03em]`: GPUI 0.2.2 has no letter spacing, so each character is laid out on its own with a margin after it. The number and the words after it are put on one
+//! - The headline's `tracking-[-0.03em]`: GPUI 0.2.2 has no letter spacing, so it is drawn by `text::TrackedText`, which paints each glyph after the spacing of the characters before it. The number and the words after it are put on one
 //!   baseline with top margins: GPUI's text gives taffy no baseline.
 //! - The table for screen readers, `role="img"`, `ariaLabel` and `className` are left out: GPUI 0.2.2 has no
 //!   accessibility tree.
@@ -25,6 +25,7 @@ use crate::motion::Spring;
 use crate::motion::Tween;
 use crate::motion::{self, Transition};
 use crate::tailwind::{NEUTRAL_400, NEUTRAL_600, NEUTRAL_900, ROSE_400, ROSE_500, WHITE};
+use crate::text;
 use crate::theme::ActiveTheme;
 
 /// A stage of a [`FunnelChart`].
@@ -333,7 +334,7 @@ impl RenderOnce for FunnelChart {
                                 .text_size(px(22.))
                                 .font_weight(FontWeight::SEMIBOLD)
                                 // `tracking-[-0.03em]`
-                                .child(chart::spaced(&pct_text(pct(n - 1)), 22., -0.03)),
+                                .child(text::tracked(&pct_text(pct(n - 1)), 22., -0.03)),
                         )
                         .child(
                             div()

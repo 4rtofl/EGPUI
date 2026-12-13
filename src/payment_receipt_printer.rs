@@ -6,8 +6,8 @@
 //! - The printer's three-stop gradient is drawn with its first and last stops, which differ from it by a shade at
 //!   most; the highlight along its top and the line in its slot, which fade in and out, are two gradients each.
 //! - The slot's inset shadow is a dark gradient along its top.
-//! - The letter-spacing of the merchant's name and the barcode's number is drawn by spacing their characters apart;
-//!   `tracking-tight` goes.
+//! - The letter-spacing of the merchant's name and the barcode's number is drawn by `text::TrackedText`, which paints
+//!   each glyph after the spacing of the characters before it; `tracking-tight` goes.
 //! - `date` takes text: a `Date` is formatted by the caller. `className`, `printerClassName` and `receiptClassName`
 //!   are not taken, nor `prefers-reduced-motion`.
 //! - As in EasyUI, after printing the LED keeps looping from where its pulse stopped to full (framer-motion repeats
@@ -25,10 +25,11 @@ use gpui::{
 use crate::focus::{is_focus_visible, outline_with_border};
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Spring, Tween};
-use crate::showcase::{child_id, pointer, tab_stop, tracked_mono, tracked_text};
+use crate::showcase::{child_id, pointer, tab_stop};
 use crate::tailwind::TailwindShadow;
 use crate::tailwind::TailwindText;
 use crate::tailwind::{AMBER_400, EMERALD_400, EMERALD_500, EMERALD_600};
+use crate::text;
 use crate::theme::{ActiveTheme, Theme, shadow};
 
 /// Where the receipt is in its printing.
@@ -967,7 +968,7 @@ impl RenderOnce for PaymentReceiptPrinter {
             .merchant_logo
             .take()
             .unwrap_or_else(|| Icon::new(IconName::Store).size(px(14.)).color(ink).into_any_element());
-        let paper = receipt(window, &self, &theme, ink, logo)
+        let paper = receipt(&self, &theme, ink, logo)
             .relative()
             .top(-paper_height * (1. - paper_shown))
             .opacity(motion::lerp(0.4, 1., paper_shown))
@@ -1194,13 +1195,7 @@ fn action_button(
 }
 
 /// The receipt's text: the merchant, the order, the items, the totals, the barcode and the message, in `ink`.
-fn receipt(
-    window: &mut Window,
-    printer: &PaymentReceiptPrinter,
-    theme: &Theme,
-    ink: Hsla,
-    logo: AnyElement,
-) -> gpui::Div {
+fn receipt(printer: &PaymentReceiptPrinter, theme: &Theme, ink: Hsla, logo: AnyElement) -> gpui::Div {
     // easyui.site's own CSS sets every `<p>` and `<h3>` in Geist, over the receipt's mono.
     let paragraph = || div().font_family(theme.font_sans.clone());
     let rule = ink.opacity(0.25);
@@ -1266,19 +1261,10 @@ fn receipt(
                         .child(logo),
                 )
                 .child(
-                    tracked_text(
-                        window,
-                        &printer.merchant.to_uppercase(),
-                        gpui::Font {
-                            weight: FontWeight::BOLD,
-                            ..gpui::font(theme.font_sans.clone())
-                        },
-                        12.,
-                        0.05,
-                    )
-                    .font_family(theme.font_sans.clone())
-                    .tw_text_xs()
-                    .font_weight(FontWeight::BOLD),
+                    text::tracked(&printer.merchant.to_uppercase(), 12., 0.05)
+                        .font_family(theme.font_sans.clone())
+                        .tw_text_xs()
+                        .font_weight(FontWeight::BOLD),
                 )
                 .children(
                     printer
@@ -1426,7 +1412,7 @@ fn receipt(
                     .items_center()
                     .child(div().w_full().max_w(px(200.)).h_7().opacity(0.8).child(barcode(ink)))
                     .child(
-                        tracked_mono(&format!("* {} *", printer.order_number.replacen('#', "", 1)), 8., 0.1)
+                        text::tracked(&format!("* {} *", printer.order_number.replacen('#', "", 1)), 8., 0.1)
                             .text_size(px(8.))
                             .opacity(0.6)
                             .mt_1(),

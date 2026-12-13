@@ -9,7 +9,7 @@
 //!   stop it.
 //! - Nothing is drawn where the line's head would be until two readings have arrived (EasyUI leaves the dot at the
 //!   top left corner).
-//! - The readout's `tracking-[-0.035em]`: GPUI 0.2.2 has no letter spacing, so each character is laid out on its own with a margin after it. The unit is put on the value's
+//! - The readout's `tracking-[-0.035em]`: GPUI 0.2.2 has no letter spacing, so it is drawn by `text::TrackedText`, which paints each glyph after the spacing of the characters before it. The unit is put on the value's
 //!   baseline with a top margin: GPUI's text gives taffy no baseline.
 //! - The pause button's `active:scale-[0.97]` is left out: GPUI 0.2.2 has no transform.
 //! - `role="img"`, `ariaLabel`, `aria-pressed`, the live region and `className` are left out: GPUI 0.2.2 has no
@@ -36,6 +36,7 @@ use crate::motion::{self, Easing};
 use crate::tailwind::{
     AMBER_400, EMERALD_400, EMERALD_500, NEUTRAL_50, NEUTRAL_300, NEUTRAL_600, NEUTRAL_900, ROSE_500,
 };
+use crate::text;
 use crate::theme::ActiveTheme;
 
 type Format = Rc<dyn Fn(f64) -> String>;
@@ -431,7 +432,7 @@ impl RenderOnce for LiveLineChart {
                                     div()
                                         .mt(readout_margins[0])
                                         // `tracking-[-0.035em]`
-                                        .child(chart::spaced(
+                                        .child(text::tracked(
                                             &latest.map_or("—".to_string(), |v| (self.format_value)(v)),
                                             32.,
                                             -0.035,

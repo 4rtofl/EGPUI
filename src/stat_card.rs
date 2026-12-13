@@ -3,7 +3,7 @@
 //! # EasyUI との違い
 //!
 //! - The sparkline is drawn on GPUI's `canvas`; its `pathLength` entrance draws the first part of the line by length.
-//! - The number's `tracking-[-0.035em]`: GPUI 0.2.2 has no letter spacing, so each character is laid out on its own with a margin after it.
+//! - The number's `tracking-[-0.035em]`: GPUI 0.2.2 has no letter spacing, so it is drawn by `text::TrackedText`, which paints each glyph after the spacing of the characters before it.
 //! - The card's `overflow-hidden` clips the sparkline to the card's round corners. GPUI clips to a square, so the area
 //!   and the line are cut along the corners' curves (`chart::area_in_rounded_bottom`); the end dot and its pulse are
 //!   not cut.
@@ -25,6 +25,7 @@ use crate::chart::{self, EASE_OUT, P, card_ground, card_shadow, chart_color, key
 use crate::focus;
 use crate::motion::{self, Easing, Spring, Tween};
 use crate::tailwind::{EMERALD_400, EMERALD_500, EMERALD_600, NEUTRAL_50, NEUTRAL_900, ROSE_400, ROSE_500, ROSE_600};
+use crate::text;
 use crate::theme::ActiveTheme;
 
 /// Which way is good news for a [`StatCard`].
@@ -489,7 +490,7 @@ impl RenderOnce for StatCard {
                     .line_height(relative(1.))
                     .text_color(value_color)
                     // `tracking-[-0.035em]`
-                    .child(chart::spaced(&(self.format)(shown as f64), 30., -0.035)),
+                    .child(text::tracked(&(self.format)(shown as f64), 30., -0.035)),
             )
             .child(
                 div()

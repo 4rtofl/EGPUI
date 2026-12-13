@@ -62,6 +62,7 @@ mod path_icon;
 mod pressable;
 mod showcase;
 pub mod tailwind;
+pub mod text;
 pub mod theme;
 mod vector;
 
@@ -219,6 +220,7 @@ pub mod wave_transition;
 pub use assets::{Assets, init};
 pub use icon::{Icon, IconName};
 pub use tailwind::{TailwindShadow, TailwindText};
+pub use text::TrackedText;
 pub use theme::{ActiveTheme, Appearance, Theme};
 
 pub use activity_feed::ActivityFeed;

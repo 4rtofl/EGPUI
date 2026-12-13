@@ -4,7 +4,7 @@
 //!
 //! - The SVG capsules are drawn on GPUI's `canvas`. Their entrance (`scaleY` from 0.9 at the bottom, and a fade) is
 //!   computed from the time the range was first shown, as React mounts the columns again for each range.
-//! - The number's `tracking-[-0.04em]`: GPUI 0.2.2 has no letter spacing, so each character is laid out on its own with a margin after it. The unit is put on the number's
+//! - The number's `tracking-[-0.04em]`: GPUI 0.2.2 has no letter spacing, so it is drawn by `text::TrackedText`, which paints each glyph after the spacing of the characters before it. The unit is put on the number's
 //!   baseline with a top margin: GPUI's text gives taffy no baseline. The title's `tracking-[-0.01em]` (0.14px a
 //!   character) and the tooltip's `backdrop-blur` are left out.
 //! - `aria-label`, the live region, the table for screen readers and `className` are left out: GPUI 0.2.2 has no
@@ -26,6 +26,7 @@ use crate::chart::{
 use crate::focus;
 use crate::motion::{self, Spring, Tween};
 use crate::tailwind::{NEUTRAL_50, NEUTRAL_300, NEUTRAL_700, NEUTRAL_900, WHITE};
+use crate::text;
 use crate::theme::{ActiveTheme, Theme, shadow};
 
 /// `TRAFFIC_COLORS`: the channel colors, in order.
@@ -510,7 +511,7 @@ impl RenderOnce for TrafficCard {
             .gap_2()
             .child(
                 // `tracking-[-0.04em]`
-                tabular(chart::spaced(&(self.format)(shown), 40., -0.04))
+                tabular(text::tracked(&(self.format)(shown), 40., -0.04))
                     .mt(headline_margins[0])
                     .font_weight(FontWeight::SEMIBOLD)
                     .line_height(relative(1.))

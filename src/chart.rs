@@ -11,19 +11,17 @@
 //! - `sm:` sizes are always used, as on a window wider than 640px.
 //! - `ring-1` is a 1px border on a box laid over the element (`ring`): GPUI paints a box shadow under the element
 //!   too, so a spread shadow would fill it.
-//! - Letter spacing (`tracking-*`) is drawn by `spaced`, which shapes each character and puts the spacing after it:
-//!   GPUI 0.2.2 has no letter spacing.
+//! - Letter spacing (`tracking-*`) is drawn by [`crate::text::TrackedText`]: GPUI 0.2.2 has no letter spacing.
 //! - Text of different sizes on one baseline (`items-baseline`) is aligned at the top with the margins
 //!   `baseline_margins` gives: GPUI's text gives taffy no baseline.
 
 use std::{rc::Rc, sync::Arc, time::Instant};
 
 use gpui::{
-    AnyElement, App, BorderStyle, Bounds, BoxShadow, Corners, DispatchPhase, Div, Element, ElementId, Entity,
-    FillOptions, FillRule, FocusHandle, Font, FontFeatures, FontStyle, FontWeight, GlobalElementId, Hitbox, Hsla,
-    InspectorElementId, IntoElement, KeyDownEvent, LayoutId, MouseDownEvent, MouseMoveEvent, ParentElement,
-    PathBuilder, PathStyle, Pixels, Point, RenderOnce, Rgba, SharedString, Styled, TextRun, Window, canvas, div, point,
-    prelude::*, px, quad, relative, rgb, size,
+    AnyElement, App, BorderStyle, Bounds, BoxShadow, Corners, DispatchPhase, Div, ElementId, Entity, FillOptions,
+    FillRule, FocusHandle, Font, FontFeatures, FontStyle, FontWeight, Hitbox, Hsla, IntoElement, KeyDownEvent,
+    MouseDownEvent, MouseMoveEvent, ParentElement, PathBuilder, PathStyle, Pixels, Point, RenderOnce, Rgba,
+    SharedString, Styled, TextRun, Window, canvas, div, point, prelude::*, px, quad, relative, rgb, size,
 };
 
 use crate::focus;
@@ -1149,99 +1147,6 @@ pub(crate) fn on_pointer_down(
 pub(crate) fn tabular<E: Styled>(mut element: E) -> E {
     element.text_style().get_or_insert_with(Default::default).font_features = Some(tnum());
     element
-}
-
-/// Text of `size` px with `tracking` em after each character, as CSS's `letter-spacing` (`tracking-*`) puts it. The
-/// font, weight, features, line height and color come from the text style, as for plain text.
-pub(crate) fn spaced(text: &str, size: f32, tracking: f32) -> Div {
-    div().flex().flex_none().text_size(px(size)).child(Spaced {
-        text: text.to_string().into(),
-        tracking,
-    })
-}
-
-/// GPUI 0.2.2 has no letter spacing, so each character is shaped on its own and painted after the one before it,
-/// its advance plus the tracking along (kerning between them is lost). A `div` per character would not do: GPUI
-/// rounds the width of a text up to a whole pixel, which adds up to several pixels over a number.
-struct Spaced {
-    text: SharedString,
-    tracking: f32,
-}
-
-impl IntoElement for Spaced {
-    type Element = Self;
-
-    fn into_element(self) -> Self::Element {
-        self
-    }
-}
-
-impl Element for Spaced {
-    /// Each character's shaped line and its left edge.
-    type RequestLayoutState = Vec<(gpui::ShapedLine, Pixels)>;
-    type PrepaintState = ();
-
-    fn id(&self) -> Option<ElementId> {
-        None
-    }
-
-    fn source_location(&self) -> Option<&'static std::panic::Location<'static>> {
-        None
-    }
-
-    fn request_layout(
-        &mut self,
-        _: Option<&GlobalElementId>,
-        _: Option<&InspectorElementId>,
-        window: &mut Window,
-        cx: &mut App,
-    ) -> (LayoutId, Self::RequestLayoutState) {
-        let style = window.text_style();
-        let font_size = style.font_size.to_pixels(window.rem_size());
-        let line_height = style.line_height_in_pixels(window.rem_size());
-        let mut left = px(0.);
-        let mut lines = Vec::new();
-        for c in self.text.chars() {
-            let text: SharedString = c.to_string().into();
-            let run = style.to_run(text.len());
-            let line = window.text_system().shape_line(text, font_size, &[run], None);
-            let advance = line.width;
-            lines.push((line, left));
-            left += advance + font_size * self.tracking;
-        }
-        let layout = gpui::Style {
-            size: size(left.into(), line_height.into()),
-            flex_shrink: 0.,
-            ..Default::default()
-        };
-        (window.request_layout(layout, [], cx), lines)
-    }
-
-    fn prepaint(
-        &mut self,
-        _: Option<&GlobalElementId>,
-        _: Option<&InspectorElementId>,
-        _: Bounds<Pixels>,
-        _: &mut Self::RequestLayoutState,
-        _: &mut Window,
-        _: &mut App,
-    ) {
-    }
-
-    fn paint(
-        &mut self,
-        _: Option<&GlobalElementId>,
-        _: Option<&InspectorElementId>,
-        bounds: Bounds<Pixels>,
-        lines: &mut Self::RequestLayoutState,
-        _: &mut (),
-        window: &mut Window,
-        cx: &mut App,
-    ) {
-        for (line, left) in lines.iter() {
-            let _ = line.paint(bounds.origin + point(*left, px(0.)), bounds.size.height, window, cx);
-        }
-    }
 }
 
 /// How far below the top of its line box a line of text has its baseline: half the line height plus 0.355 em, as

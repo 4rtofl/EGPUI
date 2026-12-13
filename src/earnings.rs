@@ -6,7 +6,7 @@
 //!   each of its 32 points, and its `pathLength` entrance draws the first part of the line by length.
 //! - The split bar's `scaleY` grows the segment's height around its middle, and the source bars' `scaleX` sets their
 //!   width, so their round ends keep their shape.
-//! - The total's `tracking-[-0.04em]`: GPUI 0.2.2 has no letter spacing, so each character is laid out on its own with a margin after it.
+//! - The total's `tracking-[-0.04em]`: GPUI 0.2.2 has no letter spacing, so it is drawn by `text::TrackedText`, which paints each glyph after the spacing of the characters before it.
 //! - The rows' ▲ and ▼ are drawn in the system UI font: Geist has neither, and the browser takes them from the system
 //!   font.
 //! - The sizes are those from the `sm:` breakpoint up (`p-6`, the 44px total, the 32px period buttons).
@@ -33,6 +33,7 @@ use crate::tailwind::{
     EMERALD_400, EMERALD_500, EMERALD_600, NEUTRAL_50, NEUTRAL_300, NEUTRAL_700, NEUTRAL_900, ROSE_400, ROSE_500,
     ROSE_600,
 };
+use crate::text;
 use crate::theme::ActiveTheme;
 
 /// `SOURCE_COLORS`: the colors of the sources that have none, in order.
@@ -687,7 +688,7 @@ impl RenderOnce for Earnings {
                     .line_height(relative(1.))
                     .text_color(chart::pick(&theme, NEUTRAL_900, NEUTRAL_50))
                     // `tracking-[-0.04em]`
-                    .child(chart::spaced(&readout_text, 44., -0.04)),
+                    .child(text::tracked(&readout_text, 44., -0.04)),
             )
             .child(
                 div()
