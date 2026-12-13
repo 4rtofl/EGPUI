@@ -576,8 +576,12 @@ impl RenderOnce for SheetHeader {
 }
 
 impl RenderOnce for SheetTitle {
-    fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
-        let title = div().tw_text_base().font_weight(FontWeight::SEMIBOLD);
+    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        // An `<h2>`, which easyui.site's own styles give `--text-primary`.
+        let title = div()
+            .tw_text_base()
+            .font_weight(FontWeight::SEMIBOLD)
+            .text_color(cx.theme().text_primary);
         refined(title, &self.style).children(self.children)
     }
 }
