@@ -8,10 +8,12 @@ use egpui::{ActiveTheme, Theme};
 use gpui::{AnyView, App, IntoElement, ParentElement, Styled, Window, div};
 
 mod alert;
+mod animated_tabs;
 mod avatar_stack;
 mod badge;
 mod book_call_button;
 mod branching_submenu;
+mod breadcrumb;
 mod butterfly;
 mod button;
 mod circular_orbit;
@@ -20,11 +22,16 @@ mod cursor_follower;
 mod directional_tooltip;
 mod drag_to_confirm;
 mod draw_checkbox;
+mod dynamic_island;
 mod evil_eye;
 mod expandable_search;
+mod floating_action_dock;
 mod focus_mode;
 mod form;
+mod glass_navbar;
 mod glitch_text;
+mod gooey_menu;
+mod hamburger_menu;
 mod interactive_timeline;
 mod intro_loader;
 mod ios_search_bar;
@@ -38,6 +45,7 @@ mod morphing_blob;
 mod morphing_button;
 mod morphing_dialog;
 mod morphing_icon;
+mod morphing_mega_menu;
 mod morphing_shape_loader;
 mod neon_edge_button;
 mod nimbu_mirchi;
@@ -48,16 +56,24 @@ mod origin_dropdown;
 mod otp_input;
 mod payment_status;
 mod peek_card;
+mod pill_navigation;
 mod press_button;
+mod product_tour;
 mod rainbow_button;
+mod scroll_progress_nav;
 mod scrollvelocitytext;
 mod settle_modal;
 mod sheet;
+mod sidebar;
 mod skeleton;
+mod slide_pagination;
+mod small_floating_dock;
 mod smooth_accordion;
 mod split_button;
 mod spring_select;
 mod stack_unfold_panel;
+mod stepper;
+mod sticky_pages;
 mod stretch_switch;
 mod text_scramble_decoder;
 mod thinking_orb;
@@ -83,6 +99,11 @@ pub const PAGES: &[Page] = &[
         build: alert::build,
     },
     Page {
+        name: "Animated Tabs",
+        slug: "animated-tabs",
+        build: animated_tabs::build,
+    },
+    Page {
         name: "Avatar Stack",
         slug: "avatar-stack",
         build: avatar_stack::build,
@@ -101,6 +122,11 @@ pub const PAGES: &[Page] = &[
         name: "Branching Submenu",
         slug: "branching-submenu",
         build: branching_submenu::build,
+    },
+    Page {
+        name: "Breadcrumb",
+        slug: "breadcrumb",
+        build: breadcrumb::build,
     },
     Page {
         name: "Butterfly",
@@ -143,6 +169,11 @@ pub const PAGES: &[Page] = &[
         build: draw_checkbox::build,
     },
     Page {
+        name: "Dynamic Island",
+        slug: "dynamic-island",
+        build: dynamic_island::build,
+    },
+    Page {
         name: "Evil Eye",
         slug: "evil-eye",
         build: evil_eye::build,
@@ -151,6 +182,11 @@ pub const PAGES: &[Page] = &[
         name: "Expandable Search",
         slug: "expandable-search",
         build: expandable_search::build,
+    },
+    Page {
+        name: "Floating Action Dock",
+        slug: "floating-action-dock",
+        build: floating_action_dock::build,
     },
     Page {
         name: "Focus Mode",
@@ -163,9 +199,24 @@ pub const PAGES: &[Page] = &[
         build: form::build,
     },
     Page {
+        name: "Glass Navbar",
+        slug: "glass-navbar",
+        build: glass_navbar::build,
+    },
+    Page {
         name: "Glitch Text",
         slug: "glitch-text",
         build: glitch_text::build,
+    },
+    Page {
+        name: "Gooey Menu",
+        slug: "gooey-menu",
+        build: gooey_menu::build,
+    },
+    Page {
+        name: "Hamburger Menu",
+        slug: "hamburger-menu",
+        build: hamburger_menu::build,
     },
     Page {
         name: "Interactive Timeline",
@@ -233,6 +284,11 @@ pub const PAGES: &[Page] = &[
         build: morphing_icon::build,
     },
     Page {
+        name: "Morphing Mega Menu",
+        slug: "morphing-mega-menu",
+        build: morphing_mega_menu::build,
+    },
+    Page {
         name: "Morphing Shape Loader",
         slug: "morphing-shape-loader",
         build: morphing_shape_loader::build,
@@ -283,14 +339,29 @@ pub const PAGES: &[Page] = &[
         build: peek_card::build,
     },
     Page {
+        name: "Pill Navigation",
+        slug: "pill-navigation",
+        build: pill_navigation::build,
+    },
+    Page {
         name: "PressButton",
         slug: "press-button",
         build: press_button::build,
     },
     Page {
+        name: "Product Tour",
+        slug: "product-tour",
+        build: product_tour::build,
+    },
+    Page {
         name: "Rainbow Button",
         slug: "rainbow-button",
         build: rainbow_button::build,
+    },
+    Page {
+        name: "Scroll Progress Navigation",
+        slug: "scroll-progress-nav",
+        build: scroll_progress_nav::build,
     },
     Page {
         name: "Scroll Velocity Text",
@@ -308,9 +379,24 @@ pub const PAGES: &[Page] = &[
         build: sheet::build,
     },
     Page {
+        name: "Sidebar",
+        slug: "sidebar",
+        build: sidebar::build,
+    },
+    Page {
         name: "Skeleton",
         slug: "skeleton",
         build: skeleton::build,
+    },
+    Page {
+        name: "SlidePagination",
+        slug: "slide-pagination",
+        build: slide_pagination::build,
+    },
+    Page {
+        name: "Small Floating Dock",
+        slug: "small-floating-dock",
+        build: small_floating_dock::build,
     },
     Page {
         name: "Smooth Accordion",
@@ -331,6 +417,16 @@ pub const PAGES: &[Page] = &[
         name: "Stack Unfold Panel",
         slug: "stack-unfold-panel",
         build: stack_unfold_panel::build,
+    },
+    Page {
+        name: "Stepper",
+        slug: "stepper",
+        build: stepper::build,
+    },
+    Page {
+        name: "Sticky Pages",
+        slug: "sticky-pages",
+        build: sticky_pages::build,
     },
     Page {
         name: "StretchSwitch",
