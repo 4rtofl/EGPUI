@@ -19,6 +19,7 @@ mod not_found;
 mod payment_receipt_printer;
 mod pricing;
 mod pull_to_refresh;
+mod recovery_ledger;
 
 /// A page: EasyUI's name of the component, its slug (easyui.site/components/<slug>), and how to build it.
 pub struct Page {
@@ -88,6 +89,11 @@ pub const PAGES: &[Page] = &[
         name: "Pull to Refresh",
         slug: "pull-to-refresh",
         build: pull_to_refresh::build,
+    },
+    Page {
+        name: "Recovery Ledger",
+        slug: "recovery-ledger",
+        build: recovery_ledger::build,
     },
 ];
 
