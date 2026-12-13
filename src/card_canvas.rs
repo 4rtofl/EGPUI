@@ -322,29 +322,55 @@ pub(crate) fn quadratic(from: P2, control: P2, to: P2, steps: usize) -> Vec<P2> 
         .collect()
 }
 
-/// A CSS `box-shadow` (`offset`, `blur`, `spread`) of any shape, which `shape(inflate)` gives grown by `inflate`:
-/// faint copies from `spread + blur / 2` out to `spread - blur / 2` in, whose overlap builds up to `color`.
+/// The standard normal distribution's quantile at `p` (Abramowitz and Stegun 26.2.23, within 4.5e-4).
+fn normal_quantile(p: f32) -> f32 {
+    let q = p.min(1. - p).clamp(1e-6, 0.5);
+    let t = (-2. * q.ln()).sqrt();
+    let x = t
+        - (2.515517 + 0.802853 * t + 0.010328 * t * t) / (1. + 1.432788 * t + 0.189269 * t * t + 0.001308 * t * t * t);
+    if p < 0.5 { -x } else { x }
+}
+
+/// The faint copies a CSS `box-shadow` of `blur` and `spread` is drawn as, the largest first: how much each is grown,
+/// and its opacity for a shadow of opacity `alpha`. They are grown by the quantiles of the Gaussian CSS blurs with
+/// (its standard deviation is half the blur). Where the `k` largest of `n` overlap, the shadow is `alpha · k / n`,
+/// as the Gaussian has it, so the `k`-th is `alpha / (n - alpha · (k - 1))`.
+pub(crate) fn shadow_layers(blur: f32, spread: f32, alpha: f32) -> Vec<(f32, f32)> {
+    let alpha = alpha.clamp(0., 1.);
+    if blur <= 0.5 {
+        return vec![(spread, alpha)];
+    }
+    // On a light page, fewer show as rings.
+    let n = 32;
+    (0..n)
+        .map(|i| {
+            let grow = spread - blur / 2. * normal_quantile((i as f32 + 0.5) / n as f32);
+            (grow, alpha / (n as f32 - alpha * i as f32))
+        })
+        .collect()
+}
+
+/// A CSS `box-shadow` (`offset`, `blur`, `spread`) of any shape, which `shape(inflate)` gives grown by `inflate`, as
+/// [`shadow_layers`] lays it out. With `outside`, only what lies outside that convex outline is painted, as CSS
+/// paints a box's shadow only outside its border box.
 pub(crate) fn soft_shadow(
     window: &mut Window,
     shape: impl Fn(f32) -> Vec<P2>,
     offset: P2,
-    blur: f32,
-    spread: f32,
+    (blur, spread): (f32, f32),
     color: Hsla,
+    outside: Option<&[P2]>,
 ) {
-    let layers = if blur <= 0.5 { 1 } else { 8 };
-    let alpha = 1. - (1. - color.a).powf(1. / layers as f32);
-    for layer in 0..layers {
-        let inflate = if layers == 1 {
-            spread
-        } else {
-            spread + blur / 2. - blur * layer as f32 / (layers - 1) as f32
-        };
+    for (inflate, alpha) in shadow_layers(blur, spread, color.a) {
         let points: Vec<P2> = shape(inflate)
             .into_iter()
             .map(|(x, y)| (x + offset.0, y + offset.1))
             .collect();
-        fill(window, &points, Hsla { a: alpha, ..color });
+        let color = Hsla { a: alpha, ..color };
+        match outside {
+            Some(hole) => fill_outside(window, &points, hole, color),
+            None => fill(window, &points, color),
+        }
     }
 }
 
@@ -432,6 +458,89 @@ pub(crate) fn gradient_strips(
             Some((band, gradient_at(stops, (t0 + t1) / 2.).into()))
         })
         .collect()
+}
+
+/// GPUI's two-color `linear_gradient` that, on a path whose bounding box is `bounds` (`x`, `y`, `w`, `h`), runs along
+/// the unit direction `d` from `from` to `to`: the distances along `d` of its two stops from the box's centre. Gives
+/// the angle and the two stops' percentages to pass.
+///
+/// GPUI turns its angle into a direction, squeezes it by the box's aspect ratio, and counts its percentages across
+/// the box's long side when the direction is nearer that axis, and across its short side otherwise.
+fn gpui_gradient((_, _, w, h): (f32, f32, f32, f32), d: P2, from: f32, to: f32) -> (f32, f32, f32) {
+    let unsqueezed = if w > h { (d.0, d.1 * w / h) } else { (d.0 * h / w, d.1) };
+    let angle = (unsqueezed.1.atan2(unsqueezed.0).to_degrees() + 90.).rem_euclid(360.);
+    let side = if d.0.abs() > d.1.abs() { w } else { h };
+    (angle, (from + side / 2.) / side, (to + side / 2.) / side)
+}
+
+/// CSS's `linear-gradient(angle, stops)` over the box `bounds`, painted where it lies inside the convex `outline`:
+/// one path for each two neighbouring stops, filled with GPUI's two-color gradient.
+///
+/// Each path also holds two specks too small to cover a sample at the box's corners, so that all of them have the
+/// box as their bounding box. Each is then drawn right after the one before it, with nothing GPUI orders between
+/// them, into one multisampled texture, where the edge two of them share shows no seam.
+pub(crate) fn paint_linear_gradient(
+    window: &mut Window,
+    outline: &[P2],
+    bounds: (f32, f32, f32, f32),
+    angle: f32,
+    stops: &[(f32, Hsla)],
+) {
+    let (x, y, w, h) = bounds;
+    if w <= 0. || h <= 0. || stops.is_empty() {
+        return;
+    }
+    let (sin, cos) = angle.to_radians().sin_cos();
+    let mut d = (sin, -cos);
+    // At 45° GPUI's choice of side is a tie; turn the line a twentieth of a degree to settle it.
+    if (d.0.abs() - d.1.abs()).abs() < 1e-3 {
+        let turn = 0.05_f32.to_radians() * d.0.signum() * d.1.signum();
+        let (s, c) = turn.sin_cos();
+        d = (d.0 * c - d.1 * s, d.0 * s + d.1 * c);
+    }
+    let length = (w * d.0).abs() + (h * d.1).abs();
+    let center = (x + w / 2., y + h / 2.);
+    let along = |t: f32| (t - 0.5) * length;
+    let at = |t: f32| (center.0 + d.0 * along(t), center.1 + d.1 * along(t));
+    let across = (-d.1, d.0);
+    let rect = [(x, y), (x + w, y), (x + w, y + h), (x, y + h)];
+    let area = clip_convex(outline, &rect);
+    let speck = 0.02;
+    let specks = [
+        [(x, y), (x + speck, y), (x, y + speck)],
+        [(x + w, y + h), (x + w - speck, y + h), (x + w, y + h - speck)],
+    ];
+    let mut pairs: Vec<((f32, Hsla), (f32, Hsla))> = stops.windows(2).map(|p| (p[0], p[1])).collect();
+    if pairs.is_empty() {
+        pairs.push((stops[0], (stops[0].0 + 1., stops[0].1)));
+    }
+    let last = pairs.len() - 1;
+    for (i, ((t0, c0), (t1, c1))) in pairs.into_iter().enumerate() {
+        let mut piece = area.clone();
+        if i > 0 {
+            let a = at(t0);
+            piece = clip_half(&piece, a, (a.0 + across.0, a.1 + across.1), false);
+        }
+        if i < last {
+            let b = at(t1);
+            piece = clip_half(&piece, b, (b.0 + across.0, b.1 + across.1), true);
+        }
+        if piece.len() < 3 {
+            continue;
+        }
+        let (angle, p0, p1) = gpui_gradient(bounds, d, along(t0), along(t1.max(t0 + 1e-4)));
+        let mut path = PathBuilder::fill();
+        for polygon in std::iter::once(&piece[..]).chain(specks.iter().map(|s| &s[..])) {
+            let points: Vec<Point<Pixels>> = polygon.iter().map(|&(x, y)| point(px(x), px(y))).collect();
+            path.add_polygon(&points, true);
+        }
+        if let Ok(path) = path.build() {
+            window.paint_path(
+                path,
+                gpui::linear_gradient(angle, gpui::linear_color_stop(c0, p0), gpui::linear_color_stop(c1, p1)),
+            );
+        }
+    }
 }
 
 /// CSS's `repeating-linear-gradient(angle, a 0 split, b split period)`: the bands of `b`, over a `w` × `h` box
@@ -595,15 +704,13 @@ pub(crate) fn paint_text(window: &mut Window, cx: &mut App, text: &Text, origin:
     width
 }
 
-/// A line of text as a picture, which GPUI can draw turned as it cannot draw text: [`text_picture`] makes it.
+/// How [`paint_spaced`] and [`text_picture`] set a line of text, which GPUI's own text cannot space out or turn.
 #[derive(Clone, Copy)]
 pub(crate) struct Lettering {
     /// CSS's `letter-spacing`, in em.
     pub spacing: f32,
     /// CSS's `line-height`, as a ratio of the size.
     pub line_height: f32,
-    /// CSS's `writing-mode: vertical-rl`: the line runs down, its letters turned a quarter clockwise.
-    pub vertical: bool,
 }
 
 /// The length `text` takes with `lettering`'s spacing, as CSS adds `letter-spacing` after each letter.
@@ -632,56 +739,59 @@ thread_local! {
     static PICTURES: RefCell<HashMap<String, Arc<RenderImage>>> = RefCell::new(HashMap::new());
 }
 
-/// `text` drawn by resvg into a picture of its line box, `length` long, `scale` pixels to the px: a line `length` ×
-/// `line_height` (or the other way round when vertical). resvg finds the font among the system's, so the crate's own
-/// fonts (Geist, JetBrains Mono) fall back to the system's sans and mono. The pictures are kept for the next frame.
+/// `text` drawn by resvg, centred in its line box `length` × `line_height`, turned `turn` degrees clockwise about its
+/// centre: a picture of the turned box's bounding box, `scale` pixels to the px, with that box's size. resvg finds the
+/// font among the system's, so the crate's own fonts (Geist, JetBrains Mono) fall back to the system's sans and mono.
+/// The pictures are kept for the next frame.
 pub(crate) fn text_picture(
     text: &Text,
     lettering: Lettering,
     length: f32,
+    turn: f32,
     scale: f32,
     cx: &App,
-) -> Option<Arc<RenderImage>> {
+) -> Option<(Arc<RenderImage>, (f32, f32))> {
     if text.text.is_empty() || length <= 0. {
         return None;
     }
     let thickness = text.size * lettering.line_height;
-    let (w, h) = if lettering.vertical {
-        (thickness, length)
-    } else {
-        (length, thickness)
-    };
-    let family = match text.family.as_ref() {
-        "Geist" => "Geist, 'Helvetica Neue', Helvetica, sans-serif".to_string(),
-        "JetBrains Mono" => "'JetBrains Mono', Menlo, monospace".to_string(),
-        family => format!("'{family}', serif"),
-    };
-    let color: Rgba = text.color.opacity(1.).into();
-    // Quantized, so that a fading book reuses a few pictures.
+    // Quantized, so that a moving or fading line reuses a few pictures.
+    let turn = (turn * 4.).round() / 4.;
     let alpha = (text.color.a * 32.).round() / 32.;
     if alpha <= 0. {
         return None;
     }
-    let turn = if lettering.vertical {
-        format!("translate({} 0) rotate(90)", w / 2.)
-    } else {
-        format!("translate(0 {})", h / 2.)
+    let (sin, cos) = turn.to_radians().sin_cos();
+    let (w, h) = (
+        (length * cos).abs() + (thickness * sin).abs(),
+        (length * sin).abs() + (thickness * cos).abs(),
+    );
+    let family = match text.family.as_ref() {
+        "Geist" => "Geist, 'Helvetica Neue', Helvetica, sans-serif".to_string(),
+        "JetBrains Mono" => "'JetBrains Mono', Menlo, monospace".to_string(),
+        family if family.contains("Sans") => format!("'{family}', sans-serif"),
+        family => format!("'{family}', serif"),
     };
+    let color: Rgba = text.color.opacity(1.).into();
     let escaped = text
         .text
         .replace('&', "&amp;")
         .replace('<', "&lt;")
         .replace('>', "&gt;");
+    let spacing = lettering.spacing * text.size;
+    // CSS puts the spacing after each letter, the last one too, so its centred line sits half a space to the left.
     let svg = format!(
         "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{}\" height=\"{}\" viewBox=\"0 0 {w} {h}\">\
-         <text transform=\"{turn}\" font-family=\"{family}\" font-weight=\"{}\" font-size=\"{}\" \
-         letter-spacing=\"{}\" fill=\"#{:02x}{:02x}{:02x}\" fill-opacity=\"{alpha}\" \
-         dominant-baseline=\"central\">{escaped}</text></svg>",
+         <text transform=\"translate({} {}) rotate({turn})\" x=\"{}\" text-anchor=\"middle\" \
+         font-family=\"{family}\" font-weight=\"{}\" font-size=\"{}\" letter-spacing=\"{spacing}\" \
+         fill=\"#{:02x}{:02x}{:02x}\" fill-opacity=\"{alpha}\" dominant-baseline=\"central\">{escaped}</text></svg>",
         (w * scale).ceil(),
         (h * scale).ceil(),
+        w / 2.,
+        h / 2.,
+        -spacing / 2.,
         text.weight.0,
         text.size,
-        lettering.spacing * text.size,
         (color.r * 255.).round() as u8,
         (color.g * 255.).round() as u8,
         (color.b * 255.).round() as u8,
@@ -689,15 +799,84 @@ pub(crate) fn text_picture(
     PICTURES.with(|pictures| {
         let mut pictures = pictures.borrow_mut();
         if let Some(picture) = pictures.get(&svg) {
-            return Some(picture.clone());
+            return Some((picture.clone(), (w, h)));
         }
         if pictures.len() > 512 {
             pictures.clear();
         }
         let picture = crate::canvas_2d::svg_image(&svg, cx, &mut Vec::new())?;
         pictures.insert(svg, picture.clone());
-        Some(picture)
+        Some((picture, (w, h)))
     })
+}
+
+/// Paints `text` on one line whose box is centred on `center`, with `lettering`'s spacing: glyph by glyph, each
+/// moved by the spacing after the letters before it. `text.align` is not used.
+pub(crate) fn paint_spaced(window: &mut Window, text: &Text, lettering: Lettering, center: P2) {
+    if text.text.is_empty() || text.size < 0.5 || text.color.a <= 0.002 {
+        return;
+    }
+    let font = Font {
+        weight: text.weight,
+        ..gpui::font(text.family.clone())
+    };
+    let run = TextRun {
+        len: text.text.len(),
+        font,
+        color: text.color,
+        background_color: None,
+        underline: None,
+        strikethrough: None,
+    };
+    let line = window
+        .text_system()
+        .shape_line(text.text.clone(), px(text.size), &[run], None);
+    let gap = lettering.spacing * text.size;
+    let width = f32::from(line.width) + gap * text.text.chars().count() as f32;
+    let (ascent, descent) = (f32::from(line.ascent), f32::from(line.descent));
+    let (x, baseline) = (center.0 - width / 2., center.1 + (ascent - descent) / 2.);
+    for run in &line.runs {
+        for glyph in &run.glyphs {
+            let before = text.text[..glyph.index].chars().count() as f32;
+            let origin = point(px(x + gap * before) + glyph.position.x, px(baseline) + glyph.position.y);
+            let _ = if glyph.is_emoji {
+                window.paint_emoji(origin, run.font_id, glyph.id, px(text.size))
+            } else {
+                window.paint_glyph(origin, run.font_id, glyph.id, px(text.size), text.color)
+            };
+        }
+    }
+}
+
+/// A line of `text` with `lettering`'s spacing, as wide as its parent and as tall as its line, centred.
+pub(crate) fn lettered_line(text: Text, lettering: Lettering) -> impl IntoElement {
+    let height = text.size * lettering.line_height;
+    canvas(
+        |_, _, _| {},
+        move |bounds, _, window, _| {
+            let center = (
+                f32::from(bounds.origin.x) + f32::from(bounds.size.width) / 2.,
+                f32::from(bounds.origin.y) + f32::from(bounds.size.height) / 2.,
+            );
+            paint_spaced(window, &text, lettering, center);
+        },
+    )
+    .w_full()
+    .h(px(height))
+}
+
+/// Paints `text` with `lettering`, its line box centred on `center` and turned `turn` degrees clockwise, as a
+/// [`text_picture`].
+pub(crate) fn paint_turned(window: &mut Window, cx: &App, text: &Text, lettering: Lettering, center: P2, turn: f32) {
+    let length = lettered_width(window, text, lettering);
+    let scale = window.scale_factor();
+    if let Some((picture, (w, h))) = text_picture(text, lettering, length, turn, scale, cx) {
+        let bounds = Bounds::new(
+            point(px(center.0 - w / 2.), px(center.1 - h / 2.)),
+            gpui::size(px(w), px(h)),
+        );
+        let _ = window.paint_image(bounds, Corners::default(), picture, 0, false);
+    }
 }
 
 /// The width `text` takes.
@@ -1266,6 +1445,54 @@ mod tests {
         assert!((signed_area(&outer).abs() - 100.).abs() < 1e-3);
         // The inner side of a clockwise outline's top edge is below it.
         assert!(inner.iter().all(|&(_, y)| y >= 5.));
+    }
+
+    #[test]
+    fn shadow_layers_build_up_in_proportion() {
+        let layers = shadow_layers(30., -14., 0.5);
+        assert!(layers.windows(2).all(|w| w[0].0 > w[1].0));
+        let mut clear = 1.;
+        for (k, &(_, a)) in layers.iter().enumerate() {
+            clear *= 1. - a;
+            assert!((1. - clear - 0.5 * (k + 1) as f32 / layers.len() as f32).abs() < 1e-5);
+        }
+    }
+
+    #[test]
+    fn gpui_gradient_runs_along_the_css_line() {
+        // GPUI's shader for a linear gradient on a path's bounding box, as `shaders.metal` computes it.
+        let shade = |(x, y, w, h): (f32, f32, f32, f32), angle: f32, p0: f32, p1: f32, p: P2| {
+            let r = (angle.rem_euclid(360.) - 90.).to_radians();
+            let mut dir = (r.cos(), r.sin());
+            if w > h {
+                dir.1 *= h / w;
+            } else {
+                dir.0 *= w / h;
+            }
+            let len = (dir.0 * dir.0 + dir.1 * dir.1).sqrt();
+            let t = ((p.0 - x - w / 2.) * dir.0 + (p.1 - y - h / 2.) * dir.1) / len;
+            let t = if dir.0.abs() > dir.1.abs() {
+                (t + w / 2.) / w
+            } else {
+                (t + h / 2.) / h
+            };
+            ((t - p0) / (p1 - p0)).clamp(0., 1.)
+        };
+        for (bounds, d) in [
+            ((10., 20., 314., 198.), (0.7076, 0.7066)),
+            ((0., 0., 80., 200.), (0.6, -0.8)),
+            ((5., 5., 120., 40.), (1., 0.)),
+        ] {
+            let (angle, p0, p1) = gpui_gradient(bounds, d, -30., 50.);
+            let center = (bounds.0 + bounds.2 / 2., bounds.1 + bounds.3 / 2.);
+            for s in [-30., -10., 0., 25., 50.] {
+                // A point at distance `s` along `d` from the centre, moved sideways, where the CSS gradient is
+                // `(s + 30) / 80` of the way.
+                let p = (center.0 + d.0 * s - d.1 * 7., center.1 + d.1 * s + d.0 * 7.);
+                let t = shade(bounds, angle, p0, p1, p);
+                assert!((t - (s + 30.) / 80.).abs() < 2e-3, "{bounds:?} {d:?} {s}: {t}");
+            }
+        }
     }
 
     #[test]

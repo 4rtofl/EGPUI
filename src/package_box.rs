@@ -29,7 +29,7 @@ use gpui::{
 
 use crate::card_canvas::{
     Align, Camera, Face, P2, Scene3, Text, Transform3, V3, clip_convex, cubic, ellipse, flag, gradient_at,
-    gradient_strips, hex, hexa, key, measure, rounded_rect, text_width, truncate, v3,
+    gradient_strips, hex, hexa, key, measure, rounded_rect, shadow_layers, text_width, truncate, v3,
 };
 use crate::focus::{focus_visible, is_focus_visible, outline};
 use crate::motion::Spring;
@@ -1245,10 +1245,7 @@ fn paint_paper(window: &mut Window, scene3: &mut Scene3, group: usize, face: &Fa
         (2., 6., 0., hexa(0x28190a, 0.12)),
         (14., 28., -10., hexa(0x28190a, 0.35)),
     ] {
-        let layers = 6;
-        let alpha = 1. - (1. - color.a).powf(1. / layers as f32);
-        for layer in 0..layers {
-            let grow = spread + blur / 2. - blur * layer as f32 / (layers - 1) as f32;
+        for (grow, alpha) in shadow_layers(blur, spread, color.a) {
             scene3.decal_local(group, face, &paper_shape(grow, dy), Hsla { a: alpha, ..color });
         }
     }

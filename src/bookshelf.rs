@@ -20,9 +20,9 @@
 use std::{rc::Rc, time::Duration};
 
 use gpui::{
-    AnyElement, App, Bounds, BoxShadow, ElementId, Entity, FocusHandle, FontWeight, Hsla, IntoElement, KeyDownEvent,
-    MouseButton, ParentElement, Pixels, RenderOnce, Rgba, ScrollHandle, SharedString, Styled, Subscription, Window,
-    canvas, div, point, prelude::*, px, relative,
+    AnyElement, App, Bounds, ElementId, Entity, FocusHandle, FontWeight, Hsla, IntoElement, KeyDownEvent, MouseButton,
+    ParentElement, Pixels, RenderOnce, Rgba, ScrollHandle, SharedString, Styled, Subscription, Window, canvas, div,
+    point, prelude::*, px, relative,
 };
 
 use crate::card_canvas::{
@@ -36,7 +36,7 @@ use crate::tailwind::{
     AMBER_400, NEUTRAL_50, NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500, NEUTRAL_600, NEUTRAL_700,
     NEUTRAL_800, NEUTRAL_900,
 };
-use crate::theme::ActiveTheme;
+use crate::theme::{ActiveTheme, gaussian_shadow, shadow};
 
 /// The typeface on a book's cover and spine (`type`).
 #[non_exhaustive]
@@ -673,12 +673,14 @@ impl RenderOnce for Bookshelf {
                 .w(px(shadow_w))
                 .h(px(shadow_h))
                 .rounded_full()
-                .shadow(vec![BoxShadow {
-                    color: hexa(0x000000, if dark { 0.7 } else { 0.45 } * shadow_o),
-                    offset: point(px(0.), px(0.)),
-                    blur_radius: px(12.),
-                    spread_radius: px(-shadow_h / 4.),
-                }]);
+                // `bg-black/45 blur-[6px]`: the blurred ellipse is the shadow of a box of its size, blurred by 6px.
+                .shadow(vec![gaussian_shadow(
+                    0.,
+                    0.,
+                    6.,
+                    0.,
+                    hexa(0x000000, if dark { 0.7 } else { 0.45 } * shadow_o),
+                )]);
 
             let probe_entity = slot_bounds[i].clone();
             let probe = canvas(
@@ -819,12 +821,13 @@ impl RenderOnce for Bookshelf {
                 gpui::linear_color_stop(hex(if dark { NEUTRAL_700 } else { NEUTRAL_200 }), 0.),
                 gpui::linear_color_stop(hex(if dark { NEUTRAL_800 } else { NEUTRAL_300 }), 1.),
             ))
-            .shadow(vec![BoxShadow {
-                color: hexa(0x000000, if dark { 0.6 } else { 0.25 }),
-                offset: point(px(0.), px(10.)),
-                blur_radius: px(20.),
-                spread_radius: px(-8.),
-            }])
+            .shadow(vec![shadow(
+                0.,
+                10.,
+                20.,
+                -8.,
+                hexa(0x000000, if dark { 0.6 } else { 0.25 }),
+            )])
             .child(
                 div()
                     .absolute()
@@ -1318,7 +1321,6 @@ fn paint_book(window: &mut Window, cx: &mut App, slot: Bounds<Pixels>, geo: &Geo
         let lettering = Lettering {
             spacing: -0.025,
             line_height: 1.5,
-            vertical: true,
         };
         let size = geo.fs((t * 0.36).clamp(10.5, 14.));
         let title = Text {
@@ -1332,12 +1334,12 @@ fn paint_book(window: &mut Window, cx: &mut App, slot: Bounds<Pixels>, geo: &Geo
         let max = h * 0.66;
         let title = truncate_lettered(window, title, lettering, max);
         let length = lettered_width(window, &title, lettering).min(max);
-        let thickness = size * lettering.line_height;
         // `justify-between`: the bar at the top, the dot at the bottom, the title halfway between.
         let free = (h - 2. * pad) - (2. + length + dot);
         let at = pad + 2. + free / 2.;
-        if let Some(picture) = text_picture(&title, lettering, length, 3., cx) {
-            scene.picture_local(group, &spine, ((t - thickness) / 2., at, thickness, length), picture);
+        // `writing-mode: vertical-rl`: the line runs down, its letters turned a quarter clockwise.
+        if let Some((picture, (pw, ph))) = text_picture(&title, lettering, length, 90., 3., cx) {
+            scene.picture_local(group, &spine, ((t - pw) / 2., at, pw, ph), picture);
         }
     }
 
