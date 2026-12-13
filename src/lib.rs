@@ -37,6 +37,7 @@ mod vector;
 
 pub mod activity_feed;
 pub mod alert;
+pub mod animated_file_upload;
 pub mod avatar_stack;
 pub mod badge;
 pub mod book_call_button;
@@ -108,6 +109,7 @@ pub use theme::{ActiveTheme, Appearance, Theme};
 
 pub use activity_feed::ActivityFeed;
 pub use alert::{Alert, AlertDescription, AlertTitle, AlertTone};
+pub use animated_file_upload::AnimatedFileUpload;
 pub use avatar_stack::{AvatarStack, AvatarStackItem, AvatarStackOverlap, AvatarStackSize};
 pub use badge::{Badge, BadgeTone, BadgeVariant};
 pub use book_call_button::BookCallButton;

@@ -9,6 +9,7 @@ use gpui::{AnyView, App, IntoElement, ParentElement, Styled, Window, div};
 
 mod activity_feed;
 mod alert;
+mod animated_file_upload;
 mod avatar_stack;
 mod badge;
 mod book_call_button;
@@ -89,6 +90,11 @@ pub const PAGES: &[Page] = &[
         name: "Alert",
         slug: "alert",
         build: alert::build,
+    },
+    Page {
+        name: "Animated File Upload",
+        slug: "animated-file-upload",
+        build: animated_file_upload::build,
     },
     Page {
         name: "Avatar Stack",
