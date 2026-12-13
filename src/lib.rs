@@ -27,6 +27,7 @@ mod auth_card;
 mod hanging;
 pub mod icon;
 mod icon_names;
+mod layout_motion;
 pub mod motion;
 mod overlay;
 mod pressable;
@@ -34,6 +35,7 @@ pub mod tailwind;
 pub mod theme;
 mod vector;
 
+pub mod activity_feed;
 pub mod alert;
 pub mod avatar_stack;
 pub mod badge;
@@ -104,6 +106,7 @@ pub use assets::{Assets, init};
 pub use icon::{Icon, IconName};
 pub use theme::{ActiveTheme, Appearance, Theme};
 
+pub use activity_feed::ActivityFeed;
 pub use alert::{Alert, AlertDescription, AlertTitle, AlertTone};
 pub use avatar_stack::{AvatarStack, AvatarStackItem, AvatarStackOverlap, AvatarStackSize};
 pub use badge::{Badge, BadgeTone, BadgeVariant};

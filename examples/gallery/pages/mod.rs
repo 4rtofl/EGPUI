@@ -7,6 +7,7 @@
 use egpui::{ActiveTheme, Theme};
 use gpui::{AnyView, App, IntoElement, ParentElement, Styled, Window, div};
 
+mod activity_feed;
 mod alert;
 mod avatar_stack;
 mod badge;
@@ -79,6 +80,11 @@ pub struct Page {
 
 /// The pages, in the order of EasyUI's names.
 pub const PAGES: &[Page] = &[
+    Page {
+        name: "Activity Feed",
+        slug: "activity-feed",
+        build: activity_feed::build,
+    },
     Page {
         name: "Alert",
         slug: "alert",
