@@ -1,7 +1,9 @@
 use egpui::TailwindShadow;
 use egpui::TailwindText;
+use egpui::scrollbar::{self, Scrollbar};
+use egpui::text;
 use egpui::{ActiveTheme, NavSectionItem, ScrollProgressNav, ScrollProgressNavMode};
-use gpui::{AnyView, App, Context, FontWeight, ScrollHandle, Window, div, prelude::*, px, relative};
+use gpui::{AnyView, App, Context, ElementId, FontWeight, ScrollHandle, Window, div, prelude::*, px, relative};
 
 pub fn build(_: &mut Window, cx: &mut App) -> AnyView {
     cx.new(|_| ScrollProgressNavPage {
@@ -53,8 +55,13 @@ const SECTIONS: [(&str, &str, &str, &str, &str); 5] = [
 ];
 
 impl Render for ScrollProgressNavPage {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme().clone();
+        let bar_id = ElementId::from("scroll-progress-nav-scrollbar");
+        let bar_shown = Scrollbar::shown(&self.scroll, true);
+        // The `<span>` sits on the baseline of its block's line (`text-base`, `leading-normal`: 16px on 24px), and
+        // `space-y-2` gives the inline span no margin.
+        let [_, label_top] = text::baseline_margins([text::baseline(16., 24.), text::mono_baseline(10., 15.)]);
         div()
             .w_full()
             .max_w(px(576.))
@@ -102,48 +109,74 @@ impl Render for ScrollProgressNavPage {
                             ),
                     )
                     .child(
+                        // easyui.site's `::-webkit-scrollbar` takes 6px from the box's content while it overflows.
                         div()
-                            .id("scroll-body")
+                            .relative()
                             .h(px(300.))
-                            .overflow_y_scroll()
-                            .track_scroll(&self.scroll)
-                            .p_5()
-                            .flex()
-                            .flex_col()
-                            .gap_6()
-                            .children(SECTIONS.map(|(_, index, label, title, text)| {
+                            .child(
                                 div()
-                                    .flex_none()
+                                    .id("scroll-body")
+                                    .h(px(300.))
+                                    .overflow_y_scroll()
+                                    .track_scroll(&self.scroll)
                                     .p_5()
-                                    .rounded(theme.rounded_xl())
-                                    .bg(theme.surface_raised)
-                                    .border_1()
-                                    .border_color(theme.border)
+                                    .when(bar_shown, |body| body.pr(px(20. + scrollbar::WIDTH)))
                                     .flex()
                                     .flex_col()
-                                    .gap_2()
-                                    .child(
+                                    .gap_6()
+                                    .children(SECTIONS.map(|(_, index, label, title, text)| {
                                         div()
-                                            .text_size(px(10.))
-                                            .font_family(theme.font_mono.clone())
-                                            .text_color(gpui::white().alpha(0.5))
-                                            .child(format!("{index} {}", label.to_uppercase())),
-                                    )
-                                    .child(
-                                        div()
-                                            .tw_text_sm()
-                                            .font_weight(FontWeight::SEMIBOLD)
-                                            .text_color(theme.text_primary)
-                                            .child(title),
-                                    )
-                                    .child(
-                                        div()
-                                            .tw_text_xs()
-                                            .line_height(relative(1.625))
-                                            .text_color(theme.text_secondary)
-                                            .child(text),
-                                    )
-                            })),
+                                            .flex_none()
+                                            .p_5()
+                                            .rounded(theme.rounded_xl())
+                                            .bg(theme.surface_raised)
+                                            .border_1()
+                                            .border_color(theme.border)
+                                            .flex()
+                                            .flex_col()
+                                            .child(
+                                                div().h(px(24.)).child(
+                                                    div()
+                                                        .mt(label_top)
+                                                        .text_size(px(10.))
+                                                        .line_height(px(15.))
+                                                        .font_family(theme.font_mono.clone())
+                                                        .text_color(gpui::white().alpha(0.5))
+                                                        .child(format!("{index} {}", label.to_uppercase())),
+                                                ),
+                                            )
+                                            .child(
+                                                div()
+                                                    .mb_2()
+                                                    .tw_text_sm()
+                                                    .font_weight(FontWeight::SEMIBOLD)
+                                                    .text_color(theme.text_primary)
+                                                    .child(title),
+                                            )
+                                            .child(
+                                                div()
+                                                    .tw_text_xs()
+                                                    .line_height(relative(1.625))
+                                                    .text_color(theme.text_secondary)
+                                                    .child(text),
+                                            )
+                                    })),
+                            )
+                            // The card's `overflow-hidden` cuts the bar by its bottom corner inside the border.
+                            .when(bar_shown, |body| {
+                                body.child(
+                                    Scrollbar::new(bar_id.clone(), &self.scroll, true)
+                                        .end_corner(theme.rounded_2xl() - px(1.)),
+                                )
+                            })
+                            .child(scrollbar::watch_overflow(
+                                bar_id,
+                                &self.scroll,
+                                true,
+                                bar_shown,
+                                window,
+                                cx,
+                            )),
                     ),
             )
     }

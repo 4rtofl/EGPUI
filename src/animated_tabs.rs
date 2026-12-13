@@ -12,8 +12,8 @@
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, ElementId, FontWeight, IntoElement, KeyDownEvent, ParentElement, RenderOnce, SharedString, Styled,
-    Window, div, prelude::*, px,
+    AlignSelf, AnyElement, App, ElementId, FontWeight, IntoElement, KeyDownEvent, ParentElement, RenderOnce,
+    SharedString, Styled, Window, div, prelude::*, px,
 };
 
 use crate::focus::{self, focus_ring, keyed_focus};
@@ -236,7 +236,10 @@ impl RenderOnce for AnimatedTabs {
             (theme.text_muted, theme.text_secondary)
         };
 
-        let mut row = div()
+        // `self-start`: the tabs keep their width, while the panel takes the root's.
+        let mut row = div();
+        row.style().align_self = Some(AlignSelf::FlexStart);
+        let mut row = row
             .relative()
             .flex()
             .flex_none()
@@ -414,7 +417,6 @@ impl RenderOnce for AnimatedTabs {
             .flex()
             .flex_col()
             .gap_4()
-            .items_start()
             .child(row)
             .when(self.render_content, |tabs| tabs.child(panel))
     }

@@ -16,7 +16,7 @@
 //!   オブジェクトの形は無く、[`DynamicIslandSocialItem`] の並びで受ける。
 //! - GitHub・X・LinkedIn・Instagram のアイコン（部品の中の SVG）は、同じ SVG を画像として描き、hover の色は 2 つの
 //!   色の画像を重ねて移す。
-//! - `title` の tooltip、`backdrop-blur-md`・`tracking-tight`・`aria-*`、`useReducedMotion`、
+//! - `title` の tooltip、`backdrop-blur-md`・`aria-*`、`useReducedMotion`、
 //!   `className`・`idPrefix` は無い。`sm:`（640px）は、ウィンドウの幅で分ける。
 
 use std::rc::Rc;
@@ -40,9 +40,13 @@ use crate::tailwind::{
     BREAKPOINT_SM, EMERALD_400, EMERALD_500, EMERALD_600, NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_400,
     NEUTRAL_500, NEUTRAL_600, NEUTRAL_700, NEUTRAL_800, NEUTRAL_900, NEUTRAL_950,
 };
+use crate::text::TrackedText;
 use crate::theme::ActiveTheme;
 use crate::truncate::TruncatedText;
 use {crate::photo, crate::pointer::Hover};
+
+/// Tailwind's `tracking-tight`: -0.025em.
+const TIGHT: f32 = -0.025;
 
 const SPRING: Spring = Spring::new(400., 30., 0.8);
 const CONTENT: Tween = Tween::new(0.2, Easing::CubicBezier(0.22, 1., 0.36, 1.));
@@ -781,7 +785,8 @@ impl DynamicIsland {
                                 .truncate()
                                 .max_w(px(if sm { 210. } else { 140. }))
                                 .text_color(colors.strong)
-                                .child(TruncatedText::new(greeting)),
+                                // `tracking-tight`
+                                .child(TrackedText::new(greeting, TIGHT).truncate()),
                         ),
                     )
                     .children(self.children.take())
@@ -911,7 +916,8 @@ impl DynamicIsland {
                                         .font_weight(FontWeight::SEMIBOLD)
                                         .text_color(colors.strong)
                                         .truncate()
-                                        .child(TruncatedText::new(name))
+                                        // `tracking-tight`
+                                        .child(TrackedText::new(name, TIGHT).truncate())
                                 }))
                                 .children(status),
                         )
