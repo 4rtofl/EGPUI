@@ -2,9 +2,9 @@
 //! CSS's `ease` and letter-spacing.
 
 use gpui::{
-    AnyElement, App, Bounds, Div, Element, ElementId, Entity, Font, GlobalElementId, Hsla, InspectorElementId,
-    InteractiveElement, IntoElement, LayoutId, MouseButton, ParentElement, Pixels, Rgba, SharedString, Size, Stateful,
-    StatefulInteractiveElement, Styled, TextRun, Window, canvas, div, px,
+    AnyElement, App, Bounds, Div, Element, ElementId, Entity, FocusHandle, Font, GlobalElementId, Hsla,
+    InspectorElementId, InteractiveElement, IntoElement, LayoutId, MouseButton, ParentElement, Pixels, Rgba,
+    SharedString, Size, Stateful, StatefulInteractiveElement, Styled, TextRun, Window, canvas, div, px,
 };
 
 use crate::motion::{self, Easing, Transition};
@@ -12,6 +12,15 @@ use crate::motion::{self, Easing, Transition};
 /// The id of a part of the element `id`.
 pub(crate) fn child_id(id: &ElementId, name: impl Into<SharedString>) -> ElementId {
     ElementId::NamedChild(Box::new(id.clone()), name.into())
+}
+
+/// The focus handle of a `<button>`, a link or an element with `tabIndex={0}`, kept under `key`: Tab stops on the
+/// element it tracks, and a click on it focuses it.
+pub(crate) fn tab_stop(window: &mut Window, cx: &mut App, key: ElementId) -> FocusHandle {
+    window
+        .use_keyed_state(key, cx, |_, cx| cx.focus_handle().tab_stop(true))
+        .read(cx)
+        .clone()
 }
 
 #[derive(Clone, Copy, Default)]
