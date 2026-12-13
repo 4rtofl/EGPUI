@@ -2,6 +2,8 @@
 //!
 //! ## EasyUI との違い
 //!
+//! - バーの地は 95% の不透明さで、その下に影が透けて少し暗くなる。GPUI の `BoxShadow` は要素の下にも描き、CSS の
+//!   `box-shadow` は要素の外だけに描くため。
 //! - ページ（`window`）のスクロールは無いので、スクロールする要素の [`ScrollHandle`] を必ず受ける（`containerRef`）。
 //!   節は `#id` で探す代わりに、その要素の子を順に節とする（`sections` の i 番目が i 番目の子）。
 //! - 節へ・先頭へのスクロールの `behavior: "smooth"` は、0.45 秒の ease-in-out で offset を動かす（ブラウザーの速さは

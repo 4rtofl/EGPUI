@@ -2,6 +2,8 @@
 //!
 //! ## EasyUI との違い
 //!
+//! - バーの地は 90% の不透明さで、その下に影が透けて少し暗くなる。GPUI の `BoxShadow` は要素の下にも描き、CSS の
+//!   `box-shadow` は要素の外だけに描くため。
 //! - リンク（`<a href>`・`brandHref`・`target="_blank"`）の代わりに、押されたリンクの `href` を
 //!   [`GlassNavbar::on_navigate`] に渡す。
 //! - `sticky` は、[`GlassNavbar::scroll`] に渡したスクロールする要素の上端で止まるように、毎フレーム位置をずらす（親の
