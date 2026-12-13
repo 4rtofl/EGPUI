@@ -23,6 +23,7 @@
 #![warn(missing_docs)]
 
 mod assets;
+mod auth_card;
 mod hanging;
 pub mod icon;
 mod icon_names;
@@ -60,6 +61,7 @@ pub mod liquid_ripple_button;
 pub mod liquid_toggle;
 pub mod loader;
 pub mod lock_input;
+pub mod login;
 pub mod magnetic_button;
 pub mod meteors;
 pub mod morphing_blob;
@@ -127,6 +129,7 @@ pub use liquid_ripple_button::{LiquidRippleButton, LiquidRippleButtonVariant};
 pub use liquid_toggle::LiquidToggle;
 pub use loader::{Loader, LoaderVariant};
 pub use lock_input::LockInput;
+pub use login::{Login, LoginFormData, SocialProvider};
 pub use magnetic_button::{MagneticButton, MagneticButtonSize, MagneticButtonVariant};
 pub use meteors::Meteors;
 pub use morphing_blob::MorphingBlob;

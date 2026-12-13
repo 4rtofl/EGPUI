@@ -32,6 +32,7 @@ mod liquid_ripple_button;
 mod liquid_toggle;
 mod loader;
 mod lock_input;
+mod login;
 mod magnetic_button;
 mod meteors;
 mod morphing_blob;
@@ -201,6 +202,11 @@ pub const PAGES: &[Page] = &[
         name: "LockInput",
         slug: "lock-input",
         build: lock_input::build,
+    },
+    Page {
+        name: "Login",
+        slug: "login",
+        build: login::build,
     },
     Page {
         name: "Magnetic Button",
