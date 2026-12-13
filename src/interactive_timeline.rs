@@ -12,8 +12,7 @@
 //!   middle.
 //! - The filled line's three-color gradient (blue, 80% blue, transparent) is two 2-color gradients one above the other.
 //! - The details' height is measured while drawing: the first frame of an open step is drawn closed.
-//! - No focus ring, no Enter or Space on a card (GPUI gives no focus by Tab to it), no `aria-*` and no `title`
-//!   tooltips.
+//! - No `aria-*` and no `title` tooltips.
 
 use std::rc::Rc;
 use std::time::Duration;
@@ -24,9 +23,10 @@ use gpui::{
     relative, rgb,
 };
 
+use crate::focus::is_focus_visible;
 use crate::icon::{Icon, IconName};
-use crate::motion::{self, Easing, Spring};
-use crate::overlay::{auto_height, child_id, icon_svg, tween};
+use crate::motion::{self, Easing, Spring, Tween};
+use crate::overlay::{Ring, auto_height, child_id, focus_rings, tab_stop};
 use crate::smooth_accordion::item_key;
 use crate::tailwind::TailwindText;
 use crate::tailwind::{ROSE_300, ROSE_400, ROSE_500, WHITE};
@@ -237,7 +237,7 @@ fn hex(color: u32) -> Hsla {
     rgb(color).into()
 }
 
-fn status_node(item: &TimelineItem, selected: bool, id: &ElementId, theme: &Theme) -> gpui::Div {
+fn status_node(item: &TimelineItem, selected: bool, focus_visible: bool, id: &ElementId, theme: &Theme) -> gpui::Div {
     let node = div()
         .relative()
         .size_9()
@@ -264,6 +264,16 @@ fn status_node(item: &TimelineItem, selected: bool, id: &ElementId, theme: &Them
             .shadow(vec![ring(1., hex(ROSE_500).opacity(0.3))]),
         TimelineStatus::Pending if selected => node.bg(theme.surface_raised).border_color(theme.border_hover),
         TimelineStatus::Pending => node.bg(theme.surface).border_color(theme.border),
+    };
+    // `focus-visible:ring-2 focus-visible:ring-white` in place of the status's ring.
+    let node = if focus_visible {
+        let mut shadows = vec![ring(2., hex(WHITE))];
+        if item.status == TimelineStatus::InProgress {
+            shadows.extend(theme_shadow_xs());
+        }
+        node.shadow(shadows)
+    } else {
+        node
     };
     // `animate-ping`, drawn under the icon.
     let node = node.when(item.status == TimelineStatus::InProgress, |node| {
@@ -359,8 +369,10 @@ fn details(
     state: &Entity<TimelineState>,
     copied: bool,
     wide: bool,
-    theme: &Theme,
+    window: &mut Window,
+    cx: &mut App,
 ) -> impl IntoElement + use<> {
+    let theme = &cx.theme().clone();
     let metrics = (!item.metrics.is_empty()).then(|| {
         div()
             .grid()
@@ -410,8 +422,18 @@ fn details(
         let group = format!("timeline-commit-{}", item.id);
         let short: String = hash.chars().take(7).collect();
         let state = state.clone();
+        let focus = tab_stop(window, cx, item_key(id, "commit-focus", &item.id));
+        let focus_visible = is_focus_visible(&focus, window, cx);
         div()
             .id(item_key(id, "commit", &item.id))
+            .track_focus(&focus)
+            // `focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white`
+            .children(focus_rings(
+                focus_visible,
+                theme.rounded(),
+                1.,
+                &[Ring::tailwind(1., hex(WHITE))],
+            ))
             .group(group.clone())
             .flex()
             .items_center()
@@ -450,10 +472,10 @@ fn details(
                 });
             })
             .child(
-                icon_svg(IconName::GitCommitHorizontal)
+                Icon::new(IconName::GitCommitHorizontal)
                     .size(px(12.))
-                    .text_color(theme.text_secondary)
-                    .group_hover(group, |style| style.text_color(theme.text_primary)),
+                    .color(theme.text_secondary)
+                    .group_hover_color(group, theme.text_primary),
             )
             .child(short)
             .child(if copied {
@@ -561,7 +583,7 @@ impl RenderOnce for InteractiveTimeline {
                     cx,
                     item_key(&id, "chevron", &item.id),
                     if open { std::f32::consts::PI } else { 0. },
-                    tween(0.2),
+                    Tween::ease_in_out(0.2),
                 );
                 // `AnimatePresence initial={false}`: a step open at first does not unfold.
                 let shown = motion::animate(
@@ -575,7 +597,7 @@ impl RenderOnce for InteractiveTimeline {
                     .as_ref()
                     .is_some_and(|hash| Some(hash) == item.commit_hash.as_ref());
                 let more = (open || shown > 0.001).then(|| {
-                    let content = details(item, &id, &state, copied, wide, &theme);
+                    let content = details(item, &id, &state, copied, wide, window, cx);
                     auto_height(window, cx, item_key(&id, "height", &item.id), shown, content)
                         .opacity(shown.clamp(0., 1.))
                 });
@@ -636,18 +658,24 @@ impl RenderOnce for InteractiveTimeline {
                             .when(self.collapsible, |box_| {
                                 box_.child(
                                     div().p_1().child(
-                                        icon_svg(IconName::ChevronDown)
+                                        Icon::new(IconName::ChevronDown)
                                             .size(px(16.))
-                                            .text_color(theme.text_subtle)
-                                            .group_hover(group.clone(), |style| style.text_color(theme.text_primary))
-                                            .with_transformation(gpui::Transformation::rotate(gpui::radians(turn))),
+                                            .color(theme.text_subtle)
+                                            .group_hover_color(group.clone(), theme.text_primary)
+                                            .rotate(gpui::radians(turn)),
                                     ),
                                 )
                             }),
                     );
 
+                // `role="button" tabIndex={0}`: Enter and Space click it, as its `onKeyDown` does.
+                let card_focus = tab_stop(window, cx, item_key(&id, "card-focus", &item.id));
+                let card_visible = is_focus_visible(&card_focus, window, cx);
+                let node_focus = tab_stop(window, cx, item_key(&id, "node-focus", &item.id));
+                let node_visible = is_focus_visible(&node_focus, window, cx);
                 let card = div()
                     .id(item_key(&id, "card", &item.id))
+                    .track_focus(&card_focus)
                     .flex_1()
                     .min_w_0()
                     .rounded(theme.rounded_xl())
@@ -666,6 +694,14 @@ impl RenderOnce for InteractiveTimeline {
                                 .hover(|style| style.border_color(theme.border_hover).bg(theme.surface_raised))
                         }
                     })
+                    // `focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--indicator-active)]`
+                    .when(card_visible, |card| {
+                        let mut shadows = vec![shadow(0., 0., 0., 2., theme.indicator_active)];
+                        if is_selected {
+                            shadows.extend(theme_shadow_xs());
+                        }
+                        card.shadow(shadows)
+                    })
                     .on_click(select.clone())
                     .child(header)
                     .children(more);
@@ -678,8 +714,9 @@ impl RenderOnce for InteractiveTimeline {
                     .items_start()
                     .gap_4()
                     .child(
-                        status_node(item, is_selected, &id, &theme)
+                        status_node(item, is_selected, node_visible, &id, &theme)
                             .id(item_key(&id, "node", &item.id))
+                            .track_focus(&node_focus)
                             .cursor_pointer()
                             .on_click(select),
                     )

@@ -5,13 +5,11 @@ use std::time::{Duration, Instant};
 
 use gpui::{
     App, Corner, Deferred, DispatchPhase, Div, ElementId, FocusHandle, Hsla, IntoElement, KeyDownEvent, Keystroke,
-    Modifiers, MouseMoveEvent, MouseUpEvent, ParentElement, Pixels, Point, Styled, Svg, Window, anchored, canvas,
-    deferred, div, point, prelude::*, px, svg,
+    Modifiers, MouseMoveEvent, MouseUpEvent, ParentElement, Pixels, Point, Styled, Window, anchored, canvas, deferred,
+    div, point, prelude::*, px,
 };
 
-use crate::assets::PREFIX;
 use crate::focus;
-use crate::icon::IconName;
 use crate::motion::{Easing, Spring, Tween, keyframes};
 use crate::theme::Theme;
 
@@ -273,14 +271,6 @@ pub(crate) fn focus_rings(visible: bool, radius: Pixels, border: f32, rings: &[R
         .iter()
         .map(|ring| focus::outline(radius - px(border), ring.width, ring.offset + border, ring.color))
         .collect()
-}
-
-/// One of Lucide's icons as a bare `svg`, for colors that [`crate::Icon`] cannot take (`group_hover`). Give it a size
-/// and a `text_color`.
-pub(crate) fn icon_svg(name: IconName) -> Svg {
-    svg()
-        .path(format!("{PREFIX}icons/{}.svg", name.file_name()))
-        .flex_none()
 }
 
 /// A transition that gives only `duration`: framer-motion eases it in and out. The same as [`Tween::ease_in_out`].
