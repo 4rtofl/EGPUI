@@ -34,15 +34,10 @@
 //! - `logo` is a function that builds the element ([`Login::logo`]); `logo={null}` is [`Login::without_logo`].
 //! - The glow at the card's top (`blur-2xl` of a gradient) is three blurred boxes of white over each other: GPUI cannot
 //!   blur an element.
-//! - The social buttons' `font-normal` is given to their label, which is drawn beside the logo, as [`Button`] sets its
-//!   own weight. The logos are painted from their SVG paths.
-//! - The buttons do not shrink while pressed (`whileTap` of `scale: 0.97`), and show no `focus-ring`; the buttons take
-//!   no focus from Tab ([`Button`] is so).
+//! - The social buttons' logos are painted from their SVG paths.
 //! - The title's `tracking-tight` and the divider's `tracking-widest` (letter spacing) are left out: GPUI has none.
 //! - Enter in a field submits, and does nothing while loading, as a browser does when the submit button is disabled.
 //! - `className` is left out.
-//!
-//! [`Button`]: crate::Button
 
 use std::rc::Rc;
 
@@ -104,8 +99,18 @@ pub struct Login {
 impl Login {
     /// A card with EasyUI's texts and empty fields.
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let email = cx.new(|cx| TextInput::new(window, cx).placeholder("name@company.com"));
-        let password = cx.new(|cx| TextInput::new(window, cx).placeholder("••••••••").password(true));
+        // Tab goes on to the root's `focus::tab`, which shows the next stop's outline as a key moved the focus.
+        let email = cx.new(|cx| {
+            TextInput::new(window, cx)
+                .placeholder("name@company.com")
+                .tab_navigation(false)
+        });
+        let password = cx.new(|cx| {
+            TextInput::new(window, cx)
+                .placeholder("••••••••")
+                .password(true)
+                .tab_navigation(false)
+        });
         // Typing in a field takes its error away.
         let subscriptions = vec![
             cx.subscribe(&email, |this, _, event: &TextInputEvent, cx| {

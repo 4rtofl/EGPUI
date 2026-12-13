@@ -7,12 +7,13 @@ use std::rc::Rc;
 use std::sync::LazyLock;
 
 use gpui::{
-    AnyElement, App, Div, ElementId, FontWeight, Hsla, IntoElement, ParentElement, SharedString, Stateful, Styled,
-    Window, black, canvas, div, prelude::*, px, relative, rgb,
+    AnyElement, App, Div, ElementId, FocusHandle, FontWeight, Hsla, IntoElement, ParentElement, SharedString, Stateful,
+    Styled, Window, black, canvas, div, prelude::*, px, relative, rgb,
 };
 
 use crate::button::{Button, ButtonSize, ButtonVariant};
 use crate::expandable_search::SM;
+use crate::focus::{focus_ring, is_focus_visible};
 use crate::icon::{Icon, IconName};
 use crate::motion::Tween;
 use crate::motion::{self, Spring};
@@ -185,7 +186,6 @@ pub(crate) fn error_banner(
         .items_center()
         .gap_2()
         .tw_text_xs()
-        .line_height(px(16.))
         .text_color(rgb(ROSE_400))
         .child(Icon::new(IconName::CircleAlert).size(px(16.)).color(rgb(ROSE_400)))
         .child(text);
@@ -209,20 +209,15 @@ pub(crate) fn social_buttons(
             SocialProvider::Github => "github",
             _ => "google",
         };
-        // `className="w-full text-xs font-normal"`: the label is drawn beside the logo, in a weight of its own.
+        // `className="w-full text-xs font-normal"`
         div().flex_1().min_w_0().child(
             Button::new(child_id(id, name))
                 .variant(ButtonVariant::Secondary)
                 .size(ButtonSize::Sm)
                 .full_width(true)
-                .left_icon(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap_1p5()
-                        .child(brand_logo(provider, theme.text_primary))
-                        .child(div().font_weight(FontWeight::NORMAL).child(label)),
-                )
+                .font_weight(FontWeight::NORMAL)
+                .label(label)
+                .left_icon(brand_logo(provider, theme.text_primary))
                 .on_click(move |_, window, cx| {
                     if let Some(on_social) = &on_social {
                         on_social(&provider, window, cx);
@@ -286,7 +281,8 @@ pub(crate) fn submit_button(
         .on_click(move |_, window, cx| on_click(window, cx))
 }
 
-/// A text button in `text-text-secondary hover:text-text-primary transition-colors`, `size` px on lines of `line`.
+/// A `<button>` in `text-text-secondary hover:text-text-primary transition-colors focus-ring rounded`, `size` px on
+/// lines of `line`: a tab stop, clicked by Enter and Space, with the `.focus-ring` outline when a key focused it.
 pub(crate) fn text_button(
     window: &mut Window,
     cx: &mut App,
@@ -297,6 +293,8 @@ pub(crate) fn text_button(
     on_click: Handler,
 ) -> Stateful<Div> {
     let theme = cx.theme().clone();
+    let focus = tab_stop(window, cx, &id);
+    let focus_shown = is_focus_visible(&focus, window, cx);
     let pointer = pressable::pointer(window, cx, &id);
     let hovered = pointer.read(cx).hovered;
     let hover = motion::animate(
@@ -307,13 +305,26 @@ pub(crate) fn text_button(
         Tween::tailwind(0.15),
     );
     pressable::track_pointer(div().id(id), &pointer)
+        .track_focus(&focus)
+        .relative()
         .rounded(theme.rounded())
         .cursor_pointer()
         .text_size(px(size))
         .line_height(px(line))
-        .text_color(vector::mix_srgb(theme.text_secondary, theme.text_primary, hover))
+        .text_color(motion::mix_css(theme.text_secondary, theme.text_primary, hover))
         .on_click(move |_, window, cx| on_click(window, cx))
         .child(text)
+        .when(focus_shown, |button| {
+            button.child(focus_ring(theme.rounded(), theme.accent_ring))
+        })
+}
+
+/// The focus of a `<button>` or `<a href>`: a tab stop kept under `id`.
+pub(crate) fn tab_stop(window: &mut Window, cx: &mut App, id: &ElementId) -> FocusHandle {
+    window
+        .use_keyed_state(child_id(id, "focus"), cx, |_, cx| cx.focus_handle().tab_stop(true))
+        .read(cx)
+        .clone()
 }
 
 /// `mt-6 text-center pt-4 border-t border-border` around the `text-xs` button under the form.
