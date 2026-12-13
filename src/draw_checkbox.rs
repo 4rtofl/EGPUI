@@ -26,8 +26,8 @@ use crate::theme::{ActiveTheme, shadow};
 const SETTLE: Easing = Easing::CubicBezier(0.16, 1., 0.3, 1.);
 /// The checkmark's `pathLength`: `duration: 0.28`, `ease: [0.65, 0, 0.35, 1]`.
 const DRAW: Tween = Tween::new(0.28, Easing::CubicBezier(0.65, 0., 0.35, 1.));
-/// framer-motion's ease for a tween that names a duration and no ease.
-const EASE_IN_OUT: Easing = Easing::EASE_IN_OUT;
+/// framer-motion's ease for a transition that names a duration and no ease.
+const EASE_OUT: Easing = Easing::EASE_OUT;
 
 /// The checkmark's path, `M3.5 8.5 L6.5 11.5 L12.5 5`, in its 16×16 view box.
 const CHECK: [(f32, f32); 3] = [(3.5, 8.5), (6.5, 11.5), (12.5, 5.)];
@@ -262,7 +262,7 @@ impl RenderOnce for DrawCheckbox {
                 gpui::Animation::new(std::time::Duration::from_secs_f32(0.36)),
                 move |layer, delta| {
                     let t = delta * 0.36;
-                    let opacity = EASE_IN_OUT.apply(t / 0.12);
+                    let opacity = EASE_OUT.apply(t / 0.12);
                     let length = DRAW.easing.apply(t / DRAW.duration);
                     let check_scale = keyframes(&[0.6, 1.18, 1.], t / 0.36, SETTLE);
                     layer.child(
