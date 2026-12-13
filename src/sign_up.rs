@@ -31,20 +31,15 @@
 //!
 //! - `logo` and `termsText` are functions that build the element ([`SignUp::logo`], [`SignUp::terms_text`]);
 //!   `logo={null}` is [`SignUp::without_logo`].
-//! - The default terms' two links do nothing when clicked (EasyUI's go to `#terms` and `#privacy` on the page), and,
-//!   as links in a label do, do not toggle the box. They are underlined right below the text: GPUI has no
-//!   `underline-offset`.
+//! - The default terms' two links do nothing when clicked or when Enter is pressed on them (EasyUI's go to `#terms`
+//!   and `#privacy` on the page: GPUI has no page to go to), and, as links in a label do, do not toggle the box. They
+//!   are underlined right below the text: GPUI has no `underline-offset`.
 //! - The glow at the card's top (`blur-2xl` of a gradient) is three blurred boxes of white over each other: GPUI cannot
 //!   blur an element.
-//! - The social buttons' `font-normal` is given to their label, which is drawn beside the logo, as [`Button`] sets its
-//!   own weight. The logos are painted from their SVG paths.
-//! - The buttons do not shrink while pressed (`whileTap` of `scale: 0.97`), and show no `focus-ring`; the buttons take
-//!   no focus from Tab ([`Button`] is so).
+//! - The social buttons' logos are painted from their SVG paths.
 //! - The title's `tracking-tight` and the divider's `tracking-widest` (letter spacing) are left out: GPUI has none.
 //! - Enter in a field submits, and does nothing while loading, as a browser does when the submit button is disabled.
 //! - `className` is left out.
-//!
-//! [`Button`]: crate::Button
 
 use std::rc::Rc;
 
@@ -58,6 +53,7 @@ use crate::auth_card::{
     self, ElementBuilder, Handler, Logo, SocialHandler, card, error_banner, header, is_blank, is_email, js_length,
     secondary_action, social_buttons, submit_button,
 };
+use crate::focus::{focus_visible, is_focus_visible};
 use crate::form::{Checkbox, Input};
 use crate::icon::{Icon, IconName};
 use crate::motion;
@@ -65,8 +61,7 @@ use crate::motion::Tween;
 use crate::overlay::child_id;
 use crate::tailwind::WHITE;
 use crate::text_input::{TextInput, TextInputEvent};
-use crate::theme::{ActiveTheme, Theme};
-use crate::vector::mix_srgb;
+use crate::theme::ActiveTheme;
 use crate::{Form, FormControl, FormItem, FormLabel, FormMessage};
 
 /// What [`SignUp::on_submit`] gets: the fields as they are when submitted.
@@ -153,7 +148,13 @@ impl SignUp {
     /// A card with EasyUI's texts and empty fields.
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let mut field = |placeholder: &'static str, password: bool| {
-            cx.new(|cx| TextInput::new(window, cx).placeholder(placeholder).password(password))
+            // Tab goes on to the root's `focus::tab`, which shows the next stop's outline as a key moved the focus.
+            cx.new(|cx| {
+                TextInput::new(window, cx)
+                    .placeholder(placeholder)
+                    .password(password)
+                    .tab_navigation(false)
+            })
         };
         let name = field("Jane Doe", false);
         let email = field("name@company.com", false);
@@ -347,9 +348,9 @@ fn strength_meter(window: &mut Window, cx: &mut App, id: &ElementId, strength: u
                 if strength >= step { 1. } else { 0. },
                 Tween::tailwind(0.2),
             );
-            div().flex_1().rounded_full().bg(mix_srgb(
+            div().flex_1().rounded_full().bg(motion::mix_css(
                 theme.surface_hover,
-                rgb(STRENGTH_COLORS[step - 1]).into(),
+                rgb(STRENGTH_COLORS[step - 1]),
                 fill,
             ))
         })
@@ -381,17 +382,33 @@ fn strength_meter(window: &mut Window, cx: &mut App, id: &ElementId, strength: u
 
 /// EasyUI's `termsText`: "I agree to the Terms of Service and Privacy Policy", the two names links
 /// (`text-text-primary underline underline-offset-2 hover:text-white`).
-fn default_terms(id: &ElementId, theme: &Theme) -> AnyElement {
-    let link = |name: &'static str, text: &'static str| {
+fn default_terms(window: &mut Window, cx: &mut App, id: &ElementId) -> AnyElement {
+    let theme = cx.theme().clone();
+    let mut link = |name: &'static str, text: &'static str| {
+        // An `<a href>`: a tab stop, with the page's `:focus-visible` outline.
+        let id = child_id(id, name);
+        let focus = auth_card::tab_stop(window, cx, &id);
+        let focus_shown = is_focus_visible(&focus, window, cx);
         div()
-            .id(child_id(id, name))
+            .id(id)
+            .track_focus(&focus)
+            .relative()
             .text_color(theme.text_primary)
             .underline()
             .cursor_pointer()
             .hover(|link| link.text_color(rgb(WHITE)))
-            // A link in a label does not toggle its box.
-            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            // A link in a label does not toggle its box; it takes the focus, which stopping the press keeps from it.
+            .on_mouse_down(MouseButton::Left, {
+                let focus = focus.clone();
+                move |_, window, cx| {
+                    window.focus(&focus);
+                    cx.stop_propagation();
+                }
+            })
             .child(text)
+            .when(focus_shown, |link| {
+                link.child(focus_visible(px(0.), theme.indicator_active))
+            })
     };
     div()
         .flex()
@@ -431,7 +448,7 @@ impl Render for SignUp {
         };
         let terms = match &self.terms_text {
             Some(build) => build(window, cx),
-            None => default_terms(&key("sign-up-terms"), &theme),
+            None => default_terms(window, cx, &key("sign-up-terms")),
         };
         let sign_in = self
             .on_sign_in_click
