@@ -475,9 +475,13 @@ fn keyframes(values: &[f32], t: f32) -> f32 {
     motion::keyframes(values, t, Easing::EASE_IN_OUT)
 }
 
-/// The LED's opacity and scale at `t` of its 0.8s pulse.
+/// The LED's opacity and scale at `t` of its 0.8s pulse. Its transition names no `ease`, so framer-motion eases out:
+/// the scale each step, the opacity the whole run (measured on easyui.site's Dependency Trace ring, which is the same).
 fn led_pulse(t: f32) -> (f32, f32) {
-    (keyframes(&[0.4, 1., 0.4], t), keyframes(&[0.9, 1.1, 0.9], t))
+    (
+        motion::opacity_keyframes(&[0.4, 1., 0.4], t, Easing::EASE_OUT),
+        motion::keyframes(&[0.9, 1.1, 0.9], t, Easing::EASE_OUT),
+    )
 }
 
 /// The serrated edge: teeth up along the paper's top (or down along its bottom), drawn in `color`.
