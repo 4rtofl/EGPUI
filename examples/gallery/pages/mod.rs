@@ -10,6 +10,7 @@ use gpui::{AnyView, App, IntoElement, ParentElement, Styled, Window, div};
 mod animated_tabs;
 mod breadcrumb;
 mod button;
+mod dynamic_island;
 mod floating_action_dock;
 mod glass_navbar;
 mod gooey_menu;
@@ -46,6 +47,11 @@ pub const PAGES: &[Page] = &[
         name: "Button",
         slug: "button",
         build: button::build,
+    },
+    Page {
+        name: "Dynamic Island",
+        slug: "dynamic-island",
+        build: dynamic_island::build,
     },
     Page {
         name: "Floating Action Dock",

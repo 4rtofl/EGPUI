@@ -33,6 +33,7 @@ pub mod theme;
 pub mod animated_tabs;
 pub mod breadcrumb;
 pub mod button;
+pub mod dynamic_island;
 pub mod floating_action_dock;
 pub mod glass_navbar;
 pub mod gooey_menu;
@@ -53,6 +54,9 @@ pub use theme::{ActiveTheme, Appearance, Theme};
 pub use animated_tabs::{AnimatedTabs, AnimatedTabsVariant, TabItem};
 pub use breadcrumb::{Breadcrumb, BreadcrumbItem, BreadcrumbSeparator};
 pub use button::{Button, ButtonSize, ButtonVariant};
+pub use dynamic_island::{
+    DynamicIsland, DynamicIslandMetadataItem, DynamicIslandSocialItem, DynamicIslandSocialPlatform, DynamicIslandState,
+};
 pub use floating_action_dock::{DockItem, FloatingActionDock};
 pub use glass_navbar::{GlassNavbar, GlassNavbarVariant, NavItem};
 pub use gooey_menu::{GooeyMenu, GooeyMenuAlign, GooeyOptionColor};
