@@ -26,13 +26,16 @@ mod assets;
 pub mod icon;
 mod icon_names;
 pub mod motion;
+mod overlay;
 pub mod tailwind;
 pub mod theme;
 
 pub mod button;
+pub mod dialog;
 
 pub use assets::{Assets, init};
 pub use icon::{Icon, IconName};
 pub use theme::{ActiveTheme, Appearance, Theme};
 
 pub use button::{Button, ButtonSize, ButtonVariant};
+pub use dialog::{Dialog, DialogPlacement};
