@@ -149,3 +149,36 @@ pub fn dashboard_live_initial() -> Vec<f64> {
         })
         .collect()
 }
+
+/// `walk`: a random walk of `n` steps from `start`, never below 1.
+pub fn walk(seed: u32, n: usize, start: f64, drift: f64, vol: f64) -> Vec<f64> {
+    let mut r = rng(seed);
+    let mut v = start;
+    (0..n)
+        .map(|_| {
+            v = (v + drift + (r() - 0.5) * vol).max(1.);
+            v
+        })
+        .collect()
+}
+
+/// `DASHBOARD_DAYS`: `Oct 8` to `Oct 21`.
+pub fn dashboard_days() -> Vec<gpui::SharedString> {
+    (0..14).map(|i| format!("Oct {}", i + 8).into()).collect()
+}
+
+pub fn dashboard_revenue() -> Vec<f64> {
+    walk(3, 14, 41000., 700., 3200.)
+}
+
+pub fn dashboard_users() -> Vec<f64> {
+    walk(5, 14, 8200., 120., 380.)
+}
+
+pub fn dashboard_conversion() -> Vec<f64> {
+    walk(8, 14, 3.1, 0.03, 0.22)
+}
+
+pub fn dashboard_churn() -> Vec<f64> {
+    walk(13, 14, 2.6, -0.02, 0.18)
+}

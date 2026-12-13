@@ -36,6 +36,7 @@ pub mod chart;
 pub mod donut_chart;
 pub mod funnel_chart;
 pub mod live_line_chart;
+pub mod stat_card;
 
 pub use assets::{Assets, init};
 pub use icon::{Icon, IconName};
@@ -47,3 +48,4 @@ pub use button::{Button, ButtonSize, ButtonVariant};
 pub use donut_chart::{DonutChart, DonutChartVariant, DonutDatum};
 pub use funnel_chart::{FunnelChart, FunnelStage};
 pub use live_line_chart::{LiveLineChart, LivePush};
+pub use stat_card::{GoodWhen, StatCard, StatGrid};

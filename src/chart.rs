@@ -465,12 +465,12 @@ pub fn pct_text(x: f64) -> String {
 }
 
 /// JavaScript's `Math.round`: halves go up.
-pub(crate) fn js_round(x: f64) -> f64 {
+pub fn js_round(x: f64) -> f64 {
     (x + 0.5).floor()
 }
 
 /// JavaScript's `Number.prototype.toFixed`.
-pub(crate) fn to_fixed(x: f64, digits: usize) -> String {
+pub fn to_fixed(x: f64, digits: usize) -> String {
     let (negative, int, frac) = round_decimal(x, digits);
     let sign = if negative { "-" } else { "" };
     let int = int.trim_start_matches('0');
