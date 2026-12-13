@@ -42,6 +42,14 @@ const CONFETTI_COLORS: [u32; 7] = [0xfafafa, 0x38bdf8, 0x34d399, 0xfbbf24, 0xf47
 /// framer-motion's `ease: [0.4, 0, 0.2, 1]` of the launch.
 const LAUNCH_EASE: Easing = Easing::CubicBezier(0.4, 0., 0.2, 1.);
 
+/// framer-motion's keyframes of `opacity` with one `easing`, at progress `t` (0 to 1). framer-motion runs `opacity`
+/// with the Web Animations API, which eases the whole run once and goes straight between the keyframes (measured
+/// frame by frame on easyui.site); [`motion::keyframes`] eases each step, as framer-motion does for the values it
+/// runs itself (`y`, `scale`, `scaleY`).
+fn opacity_keyframes(values: &[f32], t: f32, easing: Easing) -> f32 {
+    motion::keyframes(values, easing.apply(t.clamp(0., 1.)), Easing::Linear)
+}
+
 type Callback = Rc<dyn Fn(&mut Window, &mut App)>;
 
 /// A rocket that bursts into confetti.
@@ -412,9 +420,10 @@ impl RenderOnce for RocketPartyPopper {
                             launching: true,
                             y: motion::keyframes(&[-2., -170.], t, LAUNCH_EASE),
                             scale: motion::keyframes(&[1., 1.1], t, LAUNCH_EASE),
-                            opacity: motion::keyframes(&[1., 1., 0.8, 0.], t, LAUNCH_EASE),
+                            opacity: opacity_keyframes(&[1., 1., 0.8, 0.], t, LAUNCH_EASE),
                             flame_scale: motion::keyframes(&[1., 1.3, 1.1], flame_t, Easing::EASE_IN_OUT),
-                            flame_opacity: motion::keyframes(&[0.9, 1., 0.], flame_t, Easing::EASE_IN_OUT),
+                            // No `ease`: the Web Animations API's run of framer-motion takes `easeOut`.
+                            flame_opacity: opacity_keyframes(&[0.9, 1., 0.], flame_t, Easing::EASE_OUT),
                         },
                     )
                     .into_any_element()
@@ -683,7 +692,7 @@ fn rocket(theme: &crate::theme::Theme, flight: Flight) -> gpui::Div {
             Animation::new(Duration::from_secs_f32(1.2)).repeat(),
             |room, delta| {
                 let scale_y = motion::keyframes(&[0.8, 1.2, 0.8], delta, Easing::EASE_IN_OUT);
-                let opacity = motion::keyframes(&[0.4, 0.7, 0.4], delta, Easing::EASE_IN_OUT);
+                let opacity = opacity_keyframes(&[0.4, 0.7, 0.4], delta, Easing::EASE_IN_OUT);
                 room.child(
                     canvas(
                         |_, _, _| {},

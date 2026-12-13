@@ -1,3 +1,4 @@
+use egpui::TrackedText;
 use std::time::Duration;
 
 use egpui::{ActiveTheme, CarDirection, CarSize, CarSmokePageTransition, SmokeDensity, TailwindText, tailwind};
@@ -127,13 +128,14 @@ impl Render for CarSmokePageTransitionPage {
             .tw_shadow_md()
             .cursor_pointer()
             .hover(|button| button.opacity(0.9))
-            .child("Launch Transition")
+            // `tracking-tight`: -0.025em of 14px, which the 12px arrow takes in px.
+            .child(TrackedText::new("Launch Transition", -0.025))
             .child(
                 div()
                     .font_family(theme.font_mono.clone())
                     .tw_text_xs()
                     .opacity(0.6)
-                    .child("→"),
+                    .child(TrackedText::px("→", px(-0.35))),
             );
         let launch = focusable(launch, "launch", theme.rounded_xl(), window, cx);
         div()
