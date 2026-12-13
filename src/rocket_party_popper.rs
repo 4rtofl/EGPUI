@@ -23,12 +23,12 @@
 use std::{f32::consts::PI, rc::Rc, time::Duration, time::Instant};
 
 use gpui::{
-    Animation, AnimationExt, AnyView, App, Bounds, ContentMask, Context, ElementId, FontWeight, IntoElement,
-    ParentElement, Pixels, Point, Render, RenderOnce, SharedString, Styled, Window, canvas, div, point, prelude::*, px,
-    radians, rgb,
+    Animation, AnimationExt, App, Bounds, ContentMask, ElementId, FontWeight, IntoElement, ParentElement, Pixels,
+    Point, RenderOnce, SharedString, Styled, Window, canvas, div, point, prelude::*, px, radians, rgb,
 };
 
 use crate::canvas_2d::{FrameClock, Mesh, Rng, Stop, faded, gradient_at, keyframes, rgba};
+use crate::html_title;
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Spring, Tween};
 use crate::tailwind::{AMBER_300, AMBER_400, ORANGE_500};
@@ -302,27 +302,6 @@ fn flame(window: &mut Window, center: Point<Pixels>, (width, height): (f32, f32)
         let mut mesh = Mesh::new();
         mesh.fan(&[corner(-w0, y0), corner(w0, y0), corner(w1, y1), corner(-w1, y1)]);
         mesh.paint(window, faded(color, opacity));
-    }
-}
-
-/// The text of the HTML `title`, shown next to the pointer.
-struct Title(SharedString);
-
-impl Render for Title {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let theme = cx.theme();
-        div()
-            .px_2()
-            .py_1()
-            .rounded(px(4.))
-            .border_1()
-            .border_color(theme.border)
-            .bg(theme.surface_raised)
-            .text_xs()
-            .line_height(px(16.))
-            .text_color(theme.text_primary)
-            .shadow_md()
-            .child(self.0.clone())
     }
 }
 
@@ -617,7 +596,7 @@ impl RenderOnce for RocketPartyPopper {
             .max_w(px(512.))
             .mx_auto()
             .when_some(self.title.clone(), |root, title| {
-                root.tooltip(move |_, cx| -> AnyView { cx.new(|_| Title(title.clone())).into() })
+                root.tooltip(html_title::tooltip(title))
             })
             .child(content)
             .child(confetti)

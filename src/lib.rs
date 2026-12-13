@@ -35,10 +35,13 @@ pub mod dot_field;
 pub mod dot_shader;
 pub mod glyph_matrix;
 pub mod gravity_particle_burst;
+mod html_title;
+pub mod particle_delete;
 pub mod rocket_party_popper;
 pub mod shooting_stars;
 pub mod sparkles_core;
 pub mod speed_warp;
+mod svg_path;
 
 pub use assets::{Assets, init};
 pub use icon::{Icon, IconName};
@@ -49,6 +52,10 @@ pub use dot_field::DotField;
 pub use dot_shader::DotShader;
 pub use glyph_matrix::{GlyphMatrix, GlyphText};
 pub use gravity_particle_burst::GravityParticleBurst;
+pub use particle_delete::{
+    DissolveDirection, ParticleDelete, ParticleDeleteContainer, ParticleDeleteHandle, ParticleDeleteIcon,
+    ParticleDeleteItem, ParticleDeleteOptions,
+};
 pub use rocket_party_popper::RocketPartyPopper;
 pub use shooting_stars::{MeteorShower, ShootingStars, SpaceBackground};
 pub use sparkles_core::{SparkleCursorMode, SparkleDirection, SparkleShape, Sparkles, SparklesCore};

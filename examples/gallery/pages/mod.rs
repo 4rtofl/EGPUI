@@ -13,6 +13,7 @@ mod dot_shader;
 mod effect_controls;
 mod glyph_matrix;
 mod gravity_particle_burst;
+mod particle_delete;
 mod rocket_party_popper;
 mod shooting_stars;
 mod sparkles_core;
@@ -51,6 +52,11 @@ pub const PAGES: &[Page] = &[
         name: "Gravity Particle Burst",
         slug: "gravity-particle-burst",
         build: gravity_particle_burst::build,
+    },
+    Page {
+        name: "Particle Delete",
+        slug: "particle-delete",
+        build: particle_delete::build,
     },
     Page {
         name: "Rocket Party Popper",
