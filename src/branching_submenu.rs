@@ -4,6 +4,9 @@
 //!
 //! - フォーカスとキー操作（↓・↑・→・Enter・Escape）のために、`Entity`（[`Render`]）です。
 //!   `cx.new(BranchingSubmenu::new)` で作ります
+//! - フォーカスのある右の項目が消えると（Escape で閉じたときや、左の項目にマウスを載せたとき）、ブラウザーでは
+//!   フォーカスが外れます。ここでは部品の最後にある、Tab で止まらない要素にフォーカスを移し、キーを無視します。
+//!   次の Tab と Shift+Tab は、ブラウザーと同じく、部品の次の要素と左の最後の項目へ移ります
 //! - 選んだ項目の下地（framer-motion の `layoutId` で項目から項目へ動く）は、左の列の上に 1 枚置き、項目の位置と高さを
 //!   測って `top` と `height` を springMorph で動かしています
 //! - 右の枠の大きさの変化（`layout`）は、中身の高さを測って、枠の高さを springGentle で動かしています。外枠の位置の
@@ -13,13 +16,15 @@
 //! - `prefers-reduced-motion` はありません
 
 use gpui::{
-    App, Bounds, Context, ElementId, FocusHandle, Focusable, FontWeight, Hsla, IntoElement, KeyDownEvent,
-    ParentElement, Pixels, Render, SharedString, Styled, Window, canvas, div, prelude::*, px, rgb, rgba,
+    App, Bounds, ClickEvent, Context, ElementId, FocusHandle, Focusable, FontWeight, Hsla, IntoElement, KeyDownEvent,
+    KeyboardButton, KeyboardClickEvent, ParentElement, Pixels, Render, SharedString, Styled, Window, canvas, div,
+    prelude::*, px, rgb, rgba,
 };
 
+use crate::focus;
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Spring, Transition, Tween};
-use crate::pressable::{self, child_id};
+use crate::pressable::{self, OutlineTransition, child_id};
 use crate::tailwind::TailwindText;
 use crate::tailwind::WHITE;
 use crate::theme::{ActiveTheme, shadow};
@@ -111,11 +116,20 @@ fn default_items() -> Vec<BranchingSubmenuItem> {
 /// # }
 /// ```
 pub struct BranchingSubmenu {
-    focus_handle: FocusHandle,
+    /// Where the focus goes when the submenu's `<button>` that had it leaves: not a tab stop, after the submenu.
+    lost_focus: FocusHandle,
+    /// The `<button>`s of the left column, and of each entry's submenu.
+    entry_focus: Vec<FocusHandle>,
+    child_focus: Vec<Vec<FocusHandle>>,
+    /// The left entry that had the focus last frame, to tell its `onFocus`.
+    focused_entry: Option<usize>,
     items: Vec<BranchingSubmenuItem>,
     active: usize,
     focus_index: usize,
     open: bool,
+    /// EasyUI's `isKeyboardInteracting`: once a key moved the menu, a change of `focus_index` or `open` focuses the
+    /// entry at `focus_index` (EasyUI's `useEffect`).
+    keyboard: bool,
     /// The submenu on screen (it leaves before the next one enters), and how many submenus have entered.
     shown: Option<usize>,
     entered: usize,
@@ -130,12 +144,16 @@ impl BranchingSubmenu {
     pub fn new(cx: &mut Context<Self>) -> Self {
         let items = default_items();
         Self {
-            focus_handle: cx.focus_handle(),
+            lost_focus: cx.focus_handle().tab_stop(false),
+            entry_focus: Vec::new(),
+            child_focus: Vec::new(),
+            focused_entry: None,
             entries: vec![None; items.len()],
             items,
             active: 0,
             focus_index: 0,
             open: true,
+            keyboard: false,
             shown: Some(0),
             entered: 0,
             column: Bounds::default(),
@@ -153,43 +171,87 @@ impl BranchingSubmenu {
         self
     }
 
-    fn choose(&mut self, index: usize, cx: &mut Context<Self>) {
+    /// A focus handle for each `<button>` of the items, kept across frames.
+    fn sync_focus_handles(&mut self, cx: &mut Context<Self>) {
+        self.entry_focus
+            .resize_with(self.items.len(), || cx.focus_handle().tab_stop(true));
+        self.child_focus.resize_with(self.items.len(), Vec::new);
+        for (handles, item) in self.child_focus.iter_mut().zip(&self.items) {
+            handles.resize_with(item.children.len(), || cx.focus_handle().tab_stop(true));
+        }
+    }
+
+    /// An entry's `onMouseEnter` and `onClick`.
+    fn choose(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
         if self.active != index || !self.open {
+            let before = self.focus_state();
             self.active = index;
             self.open = true;
+            self.follow_focus(before, window, cx);
             cx.notify();
         }
     }
 
-    fn key_down(&mut self, event: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
-        let count = self.items.len();
-        if count == 0 {
+    fn focus_state(&self) -> (usize, bool, bool) {
+        (self.focus_index, self.keyboard, self.open)
+    }
+
+    /// EasyUI's `useEffect` on `[focusIndex, isKeyboardInteracting, open]`.
+    fn follow_focus(&self, before: (usize, bool, bool), window: &mut Window, cx: &mut App) {
+        if self.focus_state() == before || !self.keyboard || !self.open {
             return;
         }
+        if let Some(entry) = self.entry_focus.get(self.focus_index) {
+            // A script's focus after a key shows the `:focus-visible` outline.
+            focus::focus_from_key(entry, window, cx);
+        }
+    }
+
+    /// The `onKeyDown` of the `<nav>`, for keys on any `<button>` in it.
+    fn key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        let count = self.items.len();
+        if count == 0 || self.lost_focus.is_focused(window) {
+            return;
+        }
+        let before = self.focus_state();
         match event.keystroke.key.as_str() {
             "escape" => self.open = false,
             "down" => {
+                self.keyboard = true;
                 self.focus_index = (self.focus_index + 1) % count;
                 self.active = self.focus_index;
             }
             "up" => {
+                self.keyboard = true;
                 self.focus_index = (self.focus_index + count - 1) % count;
                 self.active = self.focus_index;
             }
             "right" | "enter" => {
+                self.keyboard = true;
                 self.active = self.focus_index;
                 self.open = true;
             }
             _ => return,
         }
         cx.stop_propagation();
+        self.follow_focus(before, window, cx);
         cx.notify();
+    }
+
+    /// An entry's `onClick`. Enter's click is `preventDefault`ed by the `<nav>`'s `onKeyDown`.
+    fn entry_click(&mut self, index: usize, event: &ClickEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if let ClickEvent::Keyboard(KeyboardClickEvent { button, .. }) = event
+            && *button != KeyboardButton::Space
+        {
+            return;
+        }
+        self.choose(index, window, cx);
     }
 }
 
 impl Focusable for BranchingSubmenu {
     fn focus_handle(&self, _cx: &App) -> FocusHandle {
-        self.focus_handle.clone()
+        self.entry_focus.first().unwrap_or(&self.lost_focus).clone()
     }
 }
 
@@ -202,6 +264,17 @@ impl Render for BranchingSubmenu {
         let id: ElementId = ("branching-submenu", cx.entity_id()).into();
         let theme = cx.theme().clone();
         let active = self.active.min(self.items.len().saturating_sub(1));
+        self.sync_focus_handles(cx);
+        // An entry's `onFocus`, from Tab or a click.
+        let focused_entry = self.entry_focus.iter().position(|handle| handle.is_focused(window));
+        if focused_entry != self.focused_entry {
+            self.focused_entry = focused_entry;
+            if let Some(index) = focused_entry {
+                let before = self.focus_state();
+                self.focus_index = index;
+                self.follow_focus(before, window, cx);
+            }
+        }
 
         // `AnimatePresence mode="wait"`: the submenu on screen leaves before the next one enters.
         let wanted = (self.open && !self.items.is_empty()).then_some(active);
@@ -226,6 +299,17 @@ impl Render for BranchingSubmenu {
             }
         }
         let leaving = self.shown != wanted;
+        // A submenu `<button>` that had the focus has left.
+        let child_lost = self
+            .child_focus
+            .iter()
+            .enumerate()
+            .filter(|(index, _)| Some(*index) != self.shown)
+            .flat_map(|(_, handles)| handles)
+            .any(|handle| handle.is_focused(window));
+        if child_lost {
+            window.focus(&self.lost_focus);
+        }
 
         // The pill under the chosen entry follows it from entry to entry.
         let pill = self.entries.get(active).copied().flatten().map(|entry| {
@@ -267,7 +351,22 @@ impl Render for BranchingSubmenu {
                 cx,
                 child_id(&key, "selected"),
                 if selected { 1. } else { 0. },
-                Tween::tailwind(0.15),
+                Tween::TAILWIND,
+            );
+            let text = motion::mix_css(theme.text_secondary, theme.text_primary, shade);
+            let handle = self.entry_focus[index].clone();
+            // `.focus-ring`, its color moved by `transition-colors` from the text color.
+            let focus_visible = focus::is_focus_visible(&handle, window, cx);
+            let outline = pressable::css_outline(
+                window,
+                cx,
+                child_id(&key, "outline"),
+                focus_visible,
+                theme.rounded_xl(),
+                1.,
+                1.,
+                theme.accent_ring,
+                OutlineTransition::Colors(Tween::TAILWIND, text),
             );
             let nudge = motion::animate(
                 window,
@@ -288,18 +387,17 @@ impl Render for BranchingSubmenu {
                 .px_3p5()
                 .py_2p5()
                 .cursor_pointer()
-                .text_color(motion::mix(theme.text_secondary, theme.text_primary, shade))
+                .text_color(text)
                 .when(selected, |entry| entry.font_weight(FontWeight::MEDIUM))
-                .on_hover(cx.listener(move |this, over: &bool, _, cx| {
+                .track_focus(&handle)
+                .on_hover(cx.listener(move |this, over: &bool, window, cx| {
                     if *over {
-                        this.choose(index, cx);
+                        this.choose(index, window, cx);
                     }
                 }))
-                .on_click(cx.listener(move |this, _, window, cx| {
-                    window.focus(&this.focus_handle);
-                    this.focus_index = index;
-                    this.choose(index, cx);
-                }))
+                .on_click(
+                    cx.listener(move |this, event: &ClickEvent, window, cx| this.entry_click(index, event, window, cx)),
+                )
                 .child(
                     canvas(
                         move |bounds, _, cx| {
@@ -339,6 +437,7 @@ impl Render for BranchingSubmenu {
                         theme.text_subtle
                     }),
                 ))
+                .children(outline)
         });
         let entries: Vec<_> = entries.collect();
 
@@ -363,6 +462,11 @@ impl Render for BranchingSubmenu {
             .children(pill)
             .children(entries);
 
+        let shown_focus = self
+            .shown
+            .and_then(|index| self.child_focus.get(index))
+            .cloned()
+            .unwrap_or_default();
         let submenu = self.shown.and_then(|index| self.items.get(index)).map(|item| {
             let y = motion::lerp(if leaving { -6. } else { 6. }, 0., progress);
             let staggered = self.entered > 0;
@@ -394,10 +498,25 @@ impl Render for BranchingSubmenu {
                     cx,
                     child_id(&key, "hover"),
                     if hovered { 1. } else { 0. },
-                    Tween::tailwind(0.15),
+                    Tween::TAILWIND,
+                );
+                let handle = shown_focus[index].clone();
+                // `.focus-ring`, its color moved by `transition-colors` from the inherited text color.
+                let focus_visible = focus::is_focus_visible(&handle, window, cx);
+                let outline = pressable::css_outline(
+                    window,
+                    cx,
+                    child_id(&key, "outline"),
+                    focus_visible,
+                    theme.rounded_lg(),
+                    1.,
+                    1.,
+                    theme.accent_ring,
+                    OutlineTransition::Colors(Tween::TAILWIND, theme.text_primary),
                 );
                 let row = div()
                     .id(key)
+                    .track_focus(&handle)
                     .relative()
                     .left(px(motion::lerp(-6., 0., enter)))
                     .opacity(enter.clamp(0., 1.))
@@ -407,12 +526,12 @@ impl Render for BranchingSubmenu {
                     .gap_3()
                     .rounded(theme.rounded_lg())
                     .border_1()
-                    .border_color(motion::mix(gpui::transparent_black(), theme.border, hover))
-                    .bg(motion::mix(theme.surface.opacity(0.), theme.surface, hover))
+                    .border_color(motion::mix_css(gpui::transparent_black(), theme.border, hover))
+                    .bg(motion::mix_css(gpui::transparent_black(), theme.surface, hover))
                     .px_3()
                     .py_2()
                     .cursor_pointer()
-                    .child(div().h(px(1.)).w_3().flex_none().bg(motion::mix(
+                    .child(div().h(px(1.)).w_3().flex_none().bg(motion::mix_css(
                         theme.surface_hover,
                         hsla(0x52525b),
                         hover,
@@ -424,16 +543,17 @@ impl Render for BranchingSubmenu {
                                 div()
                                     .tw_text_xs()
                                     .font_weight(FontWeight::MEDIUM)
-                                    .text_color(motion::mix(theme.text_primary, hsla(WHITE), hover))
+                                    .text_color(motion::mix_css(theme.text_primary, hsla(WHITE), hover))
                                     .child(child.label.clone()),
                             )
                             .children(child.description.clone().map(|description| {
                                 div()
                                     .text_size(px(10.))
-                                    .text_color(motion::mix(theme.text_subtle, theme.text_secondary, hover))
+                                    .text_color(motion::mix_css(theme.text_subtle, theme.text_secondary, hover))
                                     .child(description)
                             })),
-                    );
+                    )
+                    .children(outline.map(|outline| pressable::border_box(1.).child(outline)));
                 pressable::track_pointer(row, &pointer)
             });
             let children: Vec<_> = children.collect();
@@ -520,8 +640,8 @@ impl Render for BranchingSubmenu {
             .bg(theme.surface)
             .p_3()
             .shadow(vec![shadow(0., 12., 32., 0., rgba(0x00000059).into())])
-            .track_focus(&self.focus_handle)
             .on_key_down(cx.listener(Self::key_down))
             .child(div().flex().items_start().gap_3().child(column).child(panel))
+            .child(div().track_focus(&self.lost_focus))
     }
 }

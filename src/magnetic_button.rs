@@ -3,7 +3,7 @@
 //! ## EasyUI との違い
 //!
 //! - 引き寄せる動き（`x`・`y`）は、`relative()` の `left`・`top` を動かしています
-//! - 押したときの 0.96 倍は、地・枠・影に掛けて中心を保って大きさを変え、中身の大きさは変えていません
+//! - 押したときの 0.96 倍は、地・枠・影・フォーカスの枠に掛けて中心を保って大きさを変え、中身の大きさは変えていません
 //! - hover の光り（`blur-sm` の掛かった 3 色のグラデーション）は、ぼかさずに、2 色のグラデーションを左右に 2 つ並べて
 //!   描いています
 
@@ -12,9 +12,10 @@ use gpui::{
     Window, div, linear_color_stop, linear_gradient, prelude::*, px, rgb,
 };
 
+use crate::focus;
 use crate::motion::Tween;
 use crate::motion::{self, Spring};
-use crate::pressable::{self, child_id};
+use crate::pressable::{self, OutlineTransition, Pointer, TAP_KEYS, child_id};
 use crate::tailwind::TailwindText;
 use crate::tailwind::WHITE;
 use crate::theme::{ActiveTheme, Theme};
@@ -173,7 +174,14 @@ impl RenderOnce for MagneticButton {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let id = self.id;
         let pointer = pressable::pointer(window, cx, &id);
+        let focus = pressable::focus_handle(window, cx, &id, "focus").tab_stop(true);
+        let key_press = pressable::key_press(window, cx, &id, "key-press", &focus);
         let now = *pointer.read(cx);
+        let now = Pointer {
+            pressed: now.pressed || *key_press.read(cx),
+            ..now
+        };
+        let focus_visible = focus::is_focus_visible(&focus, window, cx);
         let bounds = pressable::bounds(window, cx, &id);
         let pull = window.use_keyed_state(child_id(&id, "pull"), cx, |_, _| Pull::default());
         let target = if now.hovered { *pull.read(cx) } else { Pull::default() };
@@ -192,12 +200,13 @@ impl RenderOnce for MagneticButton {
             cx,
             child_id(&id, "hover"),
             if now.hovered { 1. } else { 0. },
-            Tween::tailwind(0.15),
+            Tween::TAILWIND,
         );
 
         let theme = cx.theme();
         let colors = Colors::of(self.variant, theme);
-        let pick = |(rest, hovered): (Hsla, Hsla)| motion::mix(rest, hovered, hover);
+        let accent_ring = theme.accent_ring;
+        let pick = |(rest, hovered): (Hsla, Hsla)| motion::mix_css(rest, hovered, hover);
         let radius: Pixels = match self.size {
             MagneticButtonSize::Sm => theme.rounded_md(),
             MagneticButtonSize::Md => px(8.),
@@ -205,6 +214,18 @@ impl RenderOnce for MagneticButton {
         };
         let strength = self.strength;
 
+        let text = pick(colors.text);
+        let outline = pressable::css_outline(
+            window,
+            cx,
+            child_id(&id, "outline"),
+            focus_visible,
+            radius,
+            1.,
+            1.,
+            accent_ring,
+            OutlineTransition::Colors(Tween::TAILWIND, text),
+        );
         let mut button = div()
             .id(id)
             .relative()
@@ -215,7 +236,7 @@ impl RenderOnce for MagneticButton {
             .items_center()
             .justify_center()
             .cursor_pointer()
-            .text_color(pick(colors.text))
+            .text_color(text)
             .when(self.variant == MagneticButtonVariant::Primary, |button| {
                 button.font_weight(FontWeight::MEDIUM)
             });
@@ -232,22 +253,24 @@ impl RenderOnce for MagneticButton {
             MagneticButtonSize::Md => button.tw_text_sm().gap_2(),
             MagneticButtonSize::Lg => button.tw_text_base().gap_2p5(),
         };
-        let button = pressable::track_pointer(button, &pointer).on_mouse_move({
-            let bounds = bounds.clone();
-            move |event, _, cx| {
-                let bounds = *bounds.read(cx);
-                let center = bounds.center();
-                let offset = event.position - center;
-                let next = Pull {
-                    x: f32::from(offset.x) * strength,
-                    y: f32::from(offset.y) * strength,
-                };
-                pull.update(cx, |pull, cx| {
-                    *pull = next;
-                    cx.notify();
-                });
-            }
-        });
+        let button = pressable::track_key_press(pressable::track_pointer(button, &pointer), &key_press, TAP_KEYS)
+            .track_focus(&focus)
+            .on_mouse_move({
+                let bounds = bounds.clone();
+                move |event, _, cx| {
+                    let bounds = *bounds.read(cx);
+                    let center = bounds.center();
+                    let offset = event.position - center;
+                    let next = Pull {
+                        x: f32::from(offset.x) * strength,
+                        y: f32::from(offset.y) * strength,
+                    };
+                    pull.update(cx, |pull, cx| {
+                        *pull = next;
+                        cx.notify();
+                    });
+                }
+            });
         let button = match self.on_click {
             Some(on_click) => button.on_click(on_click),
             None => button,
@@ -290,5 +313,7 @@ impl RenderOnce for MagneticButton {
             .child(pressable::measure(&bounds))
             .children(glow)
             .child(div().relative().flex().items_center().gap_2().children(self.children))
+            // `.focus-ring`, its color moved by `transition-colors`.
+            .children(outline.map(|outline| pressable::scaled(scale).child(outline)))
     }
 }

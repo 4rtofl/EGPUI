@@ -11,15 +11,16 @@
 use std::rc::Rc;
 
 use gpui::{
-    App, Bounds, Context, ElementId, FocusHandle, Focusable, FontWeight, Hsla, IntoElement, KeyDownEvent,
-    MouseDownEvent, ParentElement, Pixels, Render, SharedString, Styled, Window, canvas, deferred, div, prelude::*, px,
-    radians, relative, rgb,
+    App, Bounds, ClickEvent, Context, ElementId, FocusHandle, Focusable, FontWeight, Hsla, IntoElement, KeyDownEvent,
+    KeyboardButton, KeyboardClickEvent, MouseDownEvent, ParentElement, Pixels, Render, SharedString, Styled,
+    Subscription, Window, canvas, deferred, div, prelude::*, px, radians, relative, rgb,
 };
 
+use crate::focus;
 use crate::icon::{Icon, IconName};
 use crate::motion::Tween;
 use crate::motion::{self, Spring};
-use crate::pressable::child_id;
+use crate::pressable::{self, OutlineTransition, child_id};
 use crate::tailwind::TailwindText;
 use crate::tailwind::{ROSE_400, ROSE_500};
 use crate::theme::ActiveTheme;
@@ -77,7 +78,14 @@ type ChangeHandler = Rc<dyn Fn(&SharedString, &mut Window, &mut App) + 'static>;
 /// # }
 /// ```
 pub struct SpringSelect {
-    focus_handle: FocusHandle,
+    /// The trigger's `<button>`, a tab stop unless disabled, and the list (`tabIndex={-1}`), which a click on it
+    /// focuses.
+    trigger_focus: FocusHandle,
+    list_focus: FocusHandle,
+    /// Space went down on the open trigger, which leaves it to the browser: the button clicks when it goes up.
+    space_armed: bool,
+    /// EasyUI's `keydown` listener on the `document` while open: Escape closes the list wherever the focus is.
+    escape: Option<Subscription>,
     options: Vec<SpringSelectOption>,
     controlled: Option<SharedString>,
     internal: Option<SharedString>,
@@ -96,7 +104,10 @@ impl SpringSelect {
     /// An empty select showing "Select…".
     pub fn new(cx: &mut Context<Self>) -> Self {
         Self {
-            focus_handle: cx.focus_handle(),
+            trigger_focus: cx.focus_handle(),
+            list_focus: cx.focus_handle(),
+            space_armed: false,
+            escape: None,
             options: Vec::new(),
             controlled: None,
             internal: None,
@@ -175,7 +186,8 @@ impl SpringSelect {
         self.options.iter().position(|option| &option.value == current)
     }
 
-    fn select(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
+    /// EasyUI's `handleSelect`, which focuses the trigger: from a key, it shows its `:focus-visible` outline.
+    fn select(&mut self, index: usize, from_key: bool, window: &mut Window, cx: &mut Context<Self>) {
         let Some(option) = self.options.get(index) else {
             return;
         };
@@ -191,15 +203,22 @@ impl SpringSelect {
         }
         self.open = false;
         self.active_index = Some(index);
-        window.focus(&self.focus_handle);
+        if from_key {
+            focus::focus_from_key(&self.trigger_focus, window, cx);
+        } else {
+            window.focus(&self.trigger_focus);
+        }
         cx.notify();
     }
 
-    fn key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+    /// The trigger's `onKeyDown` (`handleTriggerKey` while closed). The keys it leaves alone click the button as
+    /// in a browser: Enter on its key down, Space on its key up.
+    fn trigger_key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         if self.disabled {
             return;
         }
         let key = event.keystroke.key.as_str();
+        self.space_armed = false;
         if !self.open {
             if matches!(key, "down" | "enter" | "space") {
                 self.open = true;
@@ -212,6 +231,7 @@ impl SpringSelect {
             return;
         }
         match key {
+            // The `document`'s listener also focuses the trigger (see `watch_escape`).
             "escape" => self.open = false,
             "down" | "up" => {
                 let count = self.options.len();
@@ -239,9 +259,51 @@ impl SpringSelect {
                 }
             }
             "enter" => {
-                if let Some(index) = self.active_index {
-                    self.select(index, window, cx);
+                match self.active_index {
+                    Some(index) => self.select(index, true, window, cx),
+                    None => self.toggle(cx),
                 }
+                cx.stop_propagation();
+                return;
+            }
+            "space" => {
+                self.space_armed = !event.is_held;
+                return;
+            }
+            _ => return,
+        }
+        cx.stop_propagation();
+        cx.notify();
+    }
+
+    /// The trigger's `onClick`: from a key, only the release of a Space the trigger left alone.
+    fn trigger_click(&mut self, event: &ClickEvent, _: &mut Window, cx: &mut Context<Self>) {
+        if let ClickEvent::Keyboard(KeyboardClickEvent { button, .. }) = event {
+            let armed = *button == KeyboardButton::Space && self.space_armed;
+            self.space_armed = false;
+            if !armed {
+                return;
+            }
+        }
+        self.toggle(cx);
+    }
+
+    fn toggle(&mut self, cx: &mut Context<Self>) {
+        self.open = !self.open;
+        cx.notify();
+    }
+
+    /// The list's `handleListKey`.
+    fn list_key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        let last = self.options.len().saturating_sub(1);
+        match event.keystroke.key.as_str() {
+            "down" => self.active_index = Some(self.active_index.map_or(0, |index| (index + 1).min(last))),
+            "up" => self.active_index = Some(self.active_index.map_or(0, |index| index.saturating_sub(1))),
+            "enter" => {
+                let Some(index) = self.active_index else {
+                    return;
+                };
+                self.select(index, true, window, cx);
                 cx.stop_propagation();
                 return;
             }
@@ -250,11 +312,32 @@ impl SpringSelect {
         cx.stop_propagation();
         cx.notify();
     }
+
+    /// Listens to the window's keys while the list is open, as EasyUI's `document` listener does: Escape closes the
+    /// list and focuses the trigger.
+    fn watch_escape(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.open {
+            self.escape = None;
+            return;
+        }
+        if self.escape.is_some() {
+            return;
+        }
+        let ours = window.window_handle();
+        self.escape = Some(cx.observe_keystrokes(move |this, event, window, cx| {
+            if event.keystroke.key != "escape" || window.window_handle() != ours || !this.open {
+                return;
+            }
+            this.open = false;
+            focus::focus_from_key(&this.trigger_focus, window, cx);
+            cx.notify();
+        }));
+    }
 }
 
 impl Focusable for SpringSelect {
     fn focus_handle(&self, _cx: &App) -> FocusHandle {
-        self.focus_handle.clone()
+        self.trigger_focus.clone()
     }
 }
 
@@ -264,6 +347,7 @@ impl Render for SpringSelect {
         let theme = cx.theme().clone();
         let current_index = self.current_index();
         let enabled = !self.disabled;
+        self.watch_escape(window, cx);
 
         let rotation = motion::animate(
             window,
@@ -282,17 +366,38 @@ impl Render for SpringSelect {
             cx,
             child_id(&id, "hover"),
             if over { 1. } else { 0. },
-            Tween::tailwind(0.15),
+            Tween::TAILWIND,
         );
         let rose: Hsla = rgb(ROSE_500).into();
         let border = if self.open {
             theme.border_hover
         } else if self.error.is_some() {
-            motion::mix(rose.opacity(0.5), rose.opacity(0.7), hover)
+            motion::mix_css(rose.opacity(0.5), rose.opacity(0.7), hover)
         } else {
-            motion::mix(theme.border, theme.border_hover, hover)
+            motion::mix_css(theme.border, theme.border_hover, hover)
         };
         let shown = current_index.map(|index| self.options[index].label.clone());
+        let text = if shown.is_some() {
+            theme.text_primary
+        } else {
+            theme.text_muted
+        };
+        // `.focus-ring` (which wins over the trigger's `outline-none`), its color moved by `transition-colors`.
+        let trigger_visible = enabled && focus::is_focus_visible(&self.trigger_focus, window, cx);
+        let trigger_outline = pressable::css_outline(
+            window,
+            cx,
+            child_id(&id, "outline"),
+            trigger_visible,
+            theme.rounded_lg(),
+            1.,
+            1.,
+            theme.accent_ring,
+            OutlineTransition::Colors(Tween::TAILWIND, text),
+        );
+        // The list's `focus-visible:ring-2 focus-visible:ring-[var(--indicator-active)]`.
+        let list_ring = focus::is_focus_visible(&self.list_focus, window, cx)
+            .then(|| focus::outline(theme.rounded_lg(), 2., 0., theme.indicator_active));
 
         let trigger = div()
             .id(trigger_id)
@@ -309,11 +414,9 @@ impl Render for SpringSelect {
             .border_1()
             .border_color(border)
             .bg(theme.surface_raised)
-            .text_color(if shown.is_some() {
-                theme.text_primary
-            } else {
-                theme.text_muted
-            })
+            .text_color(text)
+            .track_focus(&self.trigger_focus.clone().tab_stop(enabled))
+            .on_key_down(cx.listener(Self::trigger_key_down))
             .on_hover({
                 let hovered = hovered.clone();
                 move |over: &bool, _, cx| {
@@ -325,13 +428,12 @@ impl Render for SpringSelect {
             })
             .map(|trigger| {
                 if enabled {
-                    trigger.cursor_pointer().on_click(cx.listener(|this, _, window, cx| {
-                        window.focus(&this.focus_handle);
-                        this.open = !this.open;
-                        cx.notify();
-                    }))
+                    trigger.cursor_pointer().on_click(cx.listener(Self::trigger_click))
                 } else {
-                    trigger.opacity(0.3)
+                    // A disabled `<button>` takes no focus from a click.
+                    trigger
+                        .opacity(0.3)
+                        .on_mouse_down(gpui::MouseButton::Left, |_, window, _| window.prevent_default())
                 }
             })
             .child(
@@ -356,7 +458,8 @@ impl Render for SpringSelect {
                             .color(theme.text_secondary)
                             .rotate(radians(rotation.to_radians())),
                     ),
-            );
+            )
+            .children(trigger_outline.map(|outline| pressable::border_box(1.).child(outline)));
 
         let list = presence.map(|progress| {
             let scale = motion::lerp(0.98, 1., progress);
@@ -393,7 +496,7 @@ impl Render for SpringSelect {
                             cx.notify();
                         }
                     }))
-                    .on_click(cx.listener(move |this, _, window, cx| this.select(index, window, cx)))
+                    .on_click(cx.listener(move |this, _, window, cx| this.select(index, false, window, cx)))
                     .child(
                         div()
                             .flex()
@@ -416,6 +519,9 @@ impl Render for SpringSelect {
             let this = cx.entity().downgrade();
             deferred(
                 div()
+                    .id(child_id(&id, "list-box"))
+                    .track_focus(&self.list_focus)
+                    .on_key_down(cx.listener(Self::list_key_down))
                     .absolute()
                     .left_0()
                     .right_0()
@@ -428,7 +534,8 @@ impl Render for SpringSelect {
                             .border_1()
                             .border_color(theme.border)
                             .bg(theme.surface)
-                            .shadow(theme.shadow_elevated.clone()),
+                            .shadow(theme.shadow_elevated.clone())
+                            .children(list_ring.map(|ring| pressable::border_box(1.).child(ring))),
                     )
                     .child(
                         div()
@@ -473,8 +580,6 @@ impl Render for SpringSelect {
             .w_full()
             .flex()
             .flex_col()
-            .track_focus(&self.focus_handle)
-            .on_key_down(cx.listener(Self::key_down))
             .on_mouse_down_out(cx.listener(|this, event: &MouseDownEvent, _, cx| {
                 if this.open && !this.list.contains(&event.position) {
                     this.open = false;
@@ -487,9 +592,8 @@ impl Render for SpringSelect {
                     .id(child_id(&id, "label"))
                     .when(enabled, |text| {
                         text.on_click(cx.listener(|this, _, window, cx| {
-                            window.focus(&this.focus_handle);
-                            this.open = !this.open;
-                            cx.notify();
+                            window.focus(&this.trigger_focus);
+                            this.toggle(cx);
                         }))
                     })
                     .mb_1p5()

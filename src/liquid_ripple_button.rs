@@ -2,8 +2,8 @@
 //!
 //! ## EasyUI との違い
 //!
-//! - hover の 1.02 倍と押したときの 0.97 倍は、地・枠・影・波・波紋に掛けて中心を保って大きさを変え、文字とアイコンの
-//!   大きさは変えていません
+//! - hover の 1.02 倍と押したときの 0.97 倍は、地・枠・影・波・波紋・フォーカスの枠に掛けて中心を保って大きさを変え、
+//!   文字とアイコンの大きさは変えていません
 //! - 水面の光る線の 3 色のグラデーション（透明・`cyan-300/80`・透明）は、2 色のグラデーションを左右に 2 つ並べて
 //!   描いています
 //! - 文字の `drop-shadow-sm` と `tracking-tight` は、GPUI に無いので付けていません
@@ -17,9 +17,10 @@ use gpui::{
     linear_gradient, point, prelude::*, px, radians, relative, rgb, rgba,
 };
 
+use crate::focus;
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Spring, Tween};
-use crate::pressable::{self, child_id};
+use crate::pressable::{self, OutlineTransition, Pointer, TAP_KEYS, child_id};
 use crate::tailwind::TailwindText;
 use crate::tailwind::{CYAN_300, SKY_400, WHITE};
 use crate::theme::{ActiveTheme, shadow};
@@ -117,7 +118,14 @@ impl RenderOnce for LiquidRippleButton {
         let id = self.id;
         let primary = self.variant == LiquidRippleButtonVariant::Primary;
         let pointer = pressable::pointer(window, cx, &id);
+        let focus = pressable::focus_handle(window, cx, &id, "focus").tab_stop(true);
+        let key_press = pressable::key_press(window, cx, &id, "key-press", &focus);
         let now = *pointer.read(cx);
+        let now = Pointer {
+            pressed: now.pressed || *key_press.read(cx),
+            ..now
+        };
+        let focus_visible = focus::is_focus_visible(&focus, window, cx);
         let ground = pressable::bounds(window, cx, &id);
         let ripples = window.use_keyed_state(child_id(&id, "ripples"), cx, |_, _| Vec::<Ripple>::new());
 
@@ -139,17 +147,18 @@ impl RenderOnce for LiquidRippleButton {
         );
 
         let theme = cx.theme();
+        let (radius, accent_ring) = (theme.rounded_xl(), theme.accent_ring);
         let (bg, border, text, shadows) = if primary {
             (
-                motion::mix(hsla(0xfafafa), hsla(WHITE), hover),
+                motion::mix_css(hsla(0xfafafa), hsla(WHITE), hover),
                 None,
                 hsla(0x050505),
                 vec![shadow(0., 2., 10., 0., rgba(0x0000004d).into())],
             )
         } else {
             (
-                motion::mix(theme.surface_raised, theme.bg, hover),
-                Some(motion::mix(hsla(0x3a3a3a), hsla(0x525252), hover)),
+                motion::mix_css(theme.surface_raised, theme.bg, hover),
+                Some(motion::mix_css(hsla(0x3a3a3a), hsla(0x525252), hover)),
                 theme.text_primary,
                 vec![shadow(0., 4., 16., 0., rgba(0x00000066).into())],
             )
@@ -246,7 +255,7 @@ impl RenderOnce for LiquidRippleButton {
             [Some(outer_ring), inner_ring].into_iter().flatten()
         });
 
-        let icon_color = motion::mix(text, hsla(CYAN_300), hover);
+        let icon_color = motion::mix_css(text, hsla(CYAN_300), hover);
         let icon = self.show_icon.then(|| {
             div().opacity(motion::lerp(0.9, 1., hover)).child(
                 Icon::new(IconName::Droplets)
@@ -276,8 +285,23 @@ impl RenderOnce for LiquidRippleButton {
             .font_weight(FontWeight::MEDIUM)
             .text_color(text)
             .cursor_pointer()
-            .on_mouse_down(MouseButton::Left, move |event, _, cx| add_ripple(event.position, cx));
+            .on_mouse_down(MouseButton::Left, {
+                let add_ripple = add_ripple.clone();
+                move |event, _, cx| add_ripple(event.position, cx)
+            })
+            .track_focus(&focus)
+            // framer-motion presses the focused button on Enter with a `pointerdown` of no position (the viewport's
+            // top left), where `onPointerDown` puts a ripple.
+            .on_key_down(move |event, _, cx| {
+                if TAP_KEYS.contains(&event.keystroke.key.as_str())
+                    && !event.keystroke.modifiers.modified()
+                    && !event.is_held
+                {
+                    add_ripple(Point::default(), cx);
+                }
+            });
         let element = pressable::track_pointer(element, &pointer);
+        let element = pressable::track_key_press(element, &key_press, TAP_KEYS);
         let element = match self.on_click {
             Some(on_click) => element.on_click(on_click),
             None => element,
@@ -303,6 +327,21 @@ impl RenderOnce for LiquidRippleButton {
                     .gap_2()
                     .children(icon)
                     .child(div().flex().items_center().children(label)),
+            )
+            // `.focus-ring`, moved by `transition-all duration-300`.
+            .children(
+                pressable::css_outline(
+                    window,
+                    cx,
+                    child_id(&id, "outline"),
+                    focus_visible,
+                    radius,
+                    1.,
+                    1.,
+                    accent_ring,
+                    OutlineTransition::All(Tween::tailwind(0.3), text),
+                )
+                .map(|outline| pressable::scaled(scale).child(outline)),
             )
     }
 }

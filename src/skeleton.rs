@@ -297,7 +297,7 @@ impl RenderOnce for SkeletonReveal {
         let id = self.id;
         let loading = self.loading;
         let state = window.use_keyed_state(child_id(&id, "shown"), cx, |_, _| Shown { loading, switches: 0 });
-        let fade = Tween::new(0.12, Easing::EASE_IN_OUT);
+        let fade = Tween::ease_in_out(0.12);
         let rise = Tween::new(0.3, Easing::CubicBezier(0.32, 0.72, 0., 1.));
         let key = |switches: usize| ElementId::NamedChild(Box::new(child_id(&id, "swap")), switches.to_string().into());
 

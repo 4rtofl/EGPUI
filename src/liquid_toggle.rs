@@ -19,8 +19,9 @@ use gpui::{
     ParentElement, PathBuilder, Pixels, Point, Render, Styled, Window, canvas, div, point, prelude::*, px, rgb,
 };
 
+use crate::focus;
 use crate::motion::{self, Easing, Spring, Tween};
-use crate::pressable::child_id;
+use crate::pressable::{self, OutlineTransition, child_id};
 use crate::theme::ActiveTheme;
 
 type ChangeHandler = Rc<dyn Fn(&bool, &mut Window, &mut App) + 'static>;
@@ -294,6 +295,19 @@ impl Render for LiquidToggle {
             .unwrap_or_else(|| rgb(if dark { 0xfafafa } else { 0x0a0a0a }).into());
         let (width, height) = (self.width, self.height);
         let points = blob_points(width, height, progress, stretch);
+        // `.focus-ring`, its color moved by `transition-colors` from the inherited text color.
+        let focus_visible = !self.disabled && focus::is_focus_visible(&self.focus_handle, window, cx);
+        let outline = pressable::css_outline(
+            window,
+            cx,
+            child_id(&id, "outline"),
+            focus_visible,
+            px(height / 2.),
+            1.,
+            1.,
+            theme.accent_ring,
+            OutlineTransition::Colors(Tween::TAILWIND, theme.text_primary),
+        );
 
         let labels = self.show_labels.then(|| {
             div()
@@ -332,17 +346,25 @@ impl Render for LiquidToggle {
             .border_1()
             .border_color(theme.border)
             .bg(if dark { theme.surface_raised } else { theme.surface })
-            .track_focus(&self.focus_handle)
+            // A `<button>` with `tabIndex={disabled ? -1 : 0}`: a disabled one takes no focus, from Tab or a click.
+            .track_focus(&self.focus_handle.clone().tab_stop(!self.disabled))
             .on_key_down(cx.listener(Self::key_down))
             .map(|toggle| {
                 if self.disabled {
-                    toggle.opacity(0.4)
+                    toggle
+                        .opacity(0.4)
+                        .on_mouse_down(gpui::MouseButton::Left, |_, window, _| window.prevent_default())
                 } else {
-                    toggle.cursor_pointer().on_click(cx.listener(|this, _, window, cx| {
-                        window.focus(&this.focus_handle);
-                        let on = this.is_on();
-                        this.set(!on, window, cx);
-                    }))
+                    toggle
+                        .cursor_pointer()
+                        .on_click(cx.listener(|this, event: &gpui::ClickEvent, window, cx| {
+                            // Space and Enter toggle on their key down, which `preventDefault`s the browser's click.
+                            if event.is_keyboard() {
+                                return;
+                            }
+                            let on = this.is_on();
+                            this.set(!on, window, cx);
+                        }))
                 }
             })
             .children(labels)
@@ -357,6 +379,7 @@ impl Render for LiquidToggle {
                 .w(px(width))
                 .h(px(height)),
             )
+            .children(outline.map(|outline| pressable::border_box(1.).child(outline)))
     }
 }
 

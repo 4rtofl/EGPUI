@@ -6,8 +6,8 @@
 //!   細かく分け、それぞれをその位置の色で塗って描いています
 //! - 下の光り（`blur(12px)` の掛かったグラデーション）は、横に 16 に分けた帯の `BoxShadow` の blur で描いています
 //! - hover の `brightness-110` は、描く色の明るさを 1.1 倍にしています
-//! - 押したときの 0.98 倍（`active:scale`）は、地・縁・光りに掛けて中心を保って大きさを変え、中身の大きさは変えて
-//!   いません
+//! - 押したときの 0.98 倍（`active:scale`）は、地・縁・光り・フォーカスの輪と枠に掛けて中心を保って大きさを変え、
+//!   中身の大きさは変えていません
 //! - `asChild`（子の要素にボタンの見た目を移す）は、GPUI では子の要素の型が決まらないので、ありません
 //! - `prefers-reduced-motion` はありません
 
@@ -16,10 +16,11 @@ use gpui::{
     Pixels, RenderOnce, Rgba, Styled, Window, canvas, div, fill, point, prelude::*, px, relative, rgb,
 };
 
+use crate::focus;
 use crate::motion::{self, Easing, Tween};
-use crate::pressable::{self, child_id};
+use crate::pressable::{self, ACTIVE_KEYS, OutlineTransition, child_id};
 use crate::tailwind::TailwindText;
-use crate::tailwind::{SLATE_100, WHITE};
+use crate::tailwind::{SKY_400, SLATE_100, WHITE};
 use crate::theme::ActiveTheme;
 
 /// The look of a [`RainbowButton`].
@@ -224,23 +225,22 @@ impl RenderOnce for RainbowButton {
         let enabled = !self.disabled;
         let pointer = pressable::pointer(window, cx, &id);
         let now = *pointer.read(cx);
+        // A `<button>`: a tab stop unless disabled, and `:active` while Space is held on it.
+        let focus = pressable::focus_handle(window, cx, &id, "focus").tab_stop(enabled);
+        let key_press = pressable::key_press(window, cx, &id, "key-press", &focus);
+        let active = (now.pressed || *key_press.read(cx)) && enabled;
+        let focus_visible = enabled && focus::is_focus_visible(&focus, window, cx);
         let scale = motion::animate(
             window,
             cx,
             child_id(&id, "scale"),
-            if now.pressed && enabled { 0.98 } else { 1. },
+            if active { 0.98 } else { 1. },
             Tween::tailwind(0.2),
         );
         let hover_target = if now.hovered && enabled { 1. } else { 0. };
         let hover = motion::animate(window, cx, child_id(&id, "hover"), hover_target, Tween::tailwind(0.2));
         // The glow's own `transition: opacity 0.3s ease, filter 0.3s ease`.
-        let glow_hover = motion::animate(
-            window,
-            cx,
-            child_id(&id, "glow"),
-            hover_target,
-            Tween::new(0.3, Easing::CubicBezier(0.25, 0.1, 0.25, 1.)),
-        );
+        let glow_hover = motion::animate(window, cx, child_id(&id, "glow"), hover_target, Tween::css(0.3));
 
         let theme = cx.theme();
         let outline = self.variant == RainbowButtonVariant::Outline;
@@ -262,6 +262,31 @@ impl RenderOnce for RainbowButton {
         let glow = self.glow;
         let seconds = self.speed.max(0.01);
 
+        let text = brighten(text, brightness);
+        // `focus-visible:ring-2 focus-visible:ring-sky-400/50`, and the page's `:focus-visible` outline, which the
+        // button's `outline-none` comes before; `transition-all duration-200` moves both.
+        let ring = pressable::css_ring(
+            window,
+            cx,
+            child_id(&id, "ring"),
+            focus_visible,
+            radius,
+            2.,
+            hsla(SKY_400).opacity(0.5),
+            Some(Tween::tailwind(0.2)),
+        );
+        let indicator_active = cx.theme().indicator_active;
+        let focus_outline = pressable::css_outline(
+            window,
+            cx,
+            child_id(&id, "outline"),
+            focus_visible,
+            radius,
+            2.,
+            2.,
+            indicator_active,
+            OutlineTransition::All(Tween::tailwind(0.2), text),
+        );
         let mut element = div()
             .id(id.clone())
             .relative()
@@ -272,7 +297,7 @@ impl RenderOnce for RainbowButton {
             .whitespace_nowrap()
             .tw_text_sm()
             .font_weight(FontWeight::SEMIBOLD)
-            .text_color(brighten(text, brightness));
+            .text_color(text);
         // The border is drawn by the canvas below; the padding makes room for it.
         let (height, padding) = match self.size {
             RainbowButtonSize::Default => (40., 20.),
@@ -289,6 +314,7 @@ impl RenderOnce for RainbowButton {
         };
         let element = if enabled {
             let element = pressable::track_pointer(element, &pointer).cursor_pointer();
+            let element = pressable::track_key_press(element, &key_press, ACTIVE_KEYS).track_focus(&focus);
             match self.on_click {
                 Some(on_click) => element.on_click(on_click),
                 None => element,
@@ -351,6 +377,9 @@ impl RenderOnce for RainbowButton {
         element
             .child(pressable::scaled(scale).rounded(radius).shadow_sm().child(drawn))
             .child(div().relative().flex().items_center().gap_2().children(self.children))
+            .when(ring.is_some() || focus_outline.is_some(), |element| {
+                element.child(pressable::scaled(scale).children(ring).children(focus_outline))
+            })
     }
 }
 

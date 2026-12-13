@@ -14,9 +14,10 @@ use gpui::{
     SharedString, Styled, Window, div, prelude::*, px, rgb,
 };
 
+use crate::focus;
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Spring, Tween};
-use crate::pressable::{self, child_id};
+use crate::pressable::{self, OutlineTransition, child_id};
 use crate::tailwind::TailwindText;
 use crate::tailwind::*;
 use crate::theme::ActiveTheme;
@@ -324,7 +325,32 @@ impl RenderOnce for Badge {
                 cx,
                 child_id(&key, "hover"),
                 if hovered { 1. } else { 0. },
-                Tween::tailwind(0.15),
+                Tween::TAILWIND,
+            );
+            // A `<button>`: `focus-visible:ring-2 focus-visible:ring-current`, and the page's outline, which wins over
+            // `outline-none`; `transition` moves the ring and the outline's color.
+            let focus = pressable::focus_handle(window, cx, &key, "focus").tab_stop(true);
+            let focus_visible = focus::is_focus_visible(&focus, window, cx);
+            let ring = pressable::css_ring(
+                window,
+                cx,
+                child_id(&key, "ring"),
+                focus_visible,
+                px(8.),
+                2.,
+                text_color,
+                Some(Tween::TAILWIND),
+            );
+            let outline = pressable::css_outline(
+                window,
+                cx,
+                child_id(&key, "outline"),
+                focus_visible,
+                px(8.),
+                2.,
+                2.,
+                theme.indicator_active,
+                OutlineTransition::Colors(Tween::TAILWIND, text_color),
             );
             let tint = if theme.is_dark() {
                 hsla(WHITE).opacity(0.15)
@@ -333,6 +359,7 @@ impl RenderOnce for Badge {
             };
             let button = div()
                 .id(key)
+                .relative()
                 .flex()
                 .flex_none()
                 .items_center()
@@ -342,7 +369,10 @@ impl RenderOnce for Badge {
                 .cursor_pointer()
                 .opacity(motion::lerp(0.6, 1., hover))
                 .bg(tint.opacity(tint.a * hover))
+                .track_focus(&focus)
                 .child(Icon::new(IconName::X).size(px(12.)).color(text_color))
+                .children(ring)
+                .children(outline)
                 .on_click(move |event, window, cx| on_remove(event, window, cx));
             pressable::track_pointer(button, &pointer)
         });

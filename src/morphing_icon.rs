@@ -8,7 +8,7 @@
 use gpui::{App, ElementId, IntoElement, ParentElement, RenderOnce, Styled, Window, div, prelude::*, px, radians};
 
 use crate::icon::Icon;
-use crate::motion::{self, Easing, Tween};
+use crate::motion::{self, Tween};
 use crate::pressable::child_id;
 
 /// Two icons in one place: `from` turns away and shrinks as `to` turns in, when it becomes active.
@@ -72,7 +72,7 @@ fn pose(progress: f32, degrees: f32) -> (f32, f32, f32) {
 
 impl RenderOnce for MorphingIcon {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let transition = Tween::new(self.duration, Easing::CubicBezier(0.4, 0., 0.2, 1.));
+        let transition = Tween::tailwind(self.duration);
         let progress = motion::animate(
             window,
             cx,

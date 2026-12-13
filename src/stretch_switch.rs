@@ -2,7 +2,6 @@
 //!
 //! ## EasyUI との違い
 //!
-//! - ブラウザの `<button>` が持つ、フォーカスして Space・Enter で切り替える操作はありません（[`crate::Button`] と同じ）
 //! - 押している間の横 1.18 倍・縦 0.86 倍は、つまみの中心を保って幅と高さを変えています
 
 use std::rc::Rc;
@@ -12,9 +11,10 @@ use gpui::{
     prelude::*, px, relative,
 };
 
+use crate::focus;
 use crate::motion::Tween;
 use crate::motion::{self, Spring};
-use crate::pressable::{self, child_id};
+use crate::pressable::{self, OutlineTransition, child_id};
 use crate::tailwind::TailwindText;
 use crate::theme::ActiveTheme;
 
@@ -129,6 +129,9 @@ impl RenderOnce for StretchSwitch {
         let switch_id = child_id(&id, "switch");
         let pointer = pressable::pointer(window, cx, &switch_id);
         let pressed = pointer.read(cx).pressed && enabled;
+        // A `<button>`: a tab stop unless disabled; a disabled one takes no focus from a click either.
+        let focus = pressable::focus_handle(window, cx, &id, "focus").tab_stop(enabled);
+        let focus_visible = enabled && focus::is_focus_visible(&focus, window, cx);
         let x = motion::animate(
             window,
             cx,
@@ -143,9 +146,22 @@ impl RenderOnce for StretchSwitch {
             if current { 1. } else { 0. },
             Tween::tailwind(0.2),
         );
+        // `.focus-ring`, its color moved by `transition-colors duration-200` from the inherited text color.
+        let (accent_ring, text) = (cx.theme().accent_ring, cx.theme().text_primary);
+        let outline = pressable::css_outline(
+            window,
+            cx,
+            child_id(&id, "outline"),
+            focus_visible,
+            px(10.),
+            1.,
+            1.,
+            accent_ring,
+            OutlineTransition::Colors(Tween::tailwind(0.2), text),
+        );
 
         let theme = cx.theme();
-        let pick = |off: Hsla, on_color: Hsla| motion::mix(off, on_color, on);
+        let pick = |off: Hsla, on_color: Hsla| motion::mix_css(off, on_color, on);
         let (stretch_x, stretch_y) = if pressed { (1.18, 0.86) } else { (1., 1.) };
 
         let switch = div()
@@ -171,12 +187,18 @@ impl RenderOnce for StretchSwitch {
                             .shadow_xs()
                             .bg(if current { theme.bg } else { theme.text_secondary }),
                     ),
-            );
-        let switch = pressable::track_pointer(switch, &pointer).when(enabled, |switch| {
-            let toggle = toggle.clone();
-            switch
-                .cursor_pointer()
-                .on_click(move |_, window, cx| toggle(window, cx))
+            )
+            .children(outline.map(|outline| pressable::border_box(1.).child(outline)))
+            .track_focus(&focus);
+        let switch = pressable::track_pointer(switch, &pointer).map(|switch| {
+            if enabled {
+                let toggle = toggle.clone();
+                switch
+                    .cursor_pointer()
+                    .on_click(move |_, window, cx| toggle(window, cx))
+            } else {
+                switch.on_mouse_down(gpui::MouseButton::Left, |_, window, _| window.prevent_default())
+            }
         });
 
         let text = (self.label.is_some() || self.description.is_some()).then(|| {

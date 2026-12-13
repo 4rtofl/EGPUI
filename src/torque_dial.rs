@@ -9,7 +9,6 @@
 //! - 手を離したあとの惰性は、EasyUI では画面の 1 フレームごとに 0.92 倍に弱めます。ここでは 60 分の 1 秒ごとに
 //!   弱めています
 //! - 目盛りの弧とつまみの印は `canvas` で描いています。印の小さな影（`shadow-xs`）はありません
-//! - フォーカスしたときの輪（`focus:ring-2`）はありません
 
 use std::rc::Rc;
 use std::time::Duration;
@@ -20,6 +19,7 @@ use gpui::{
     Window, canvas, div, fill, point, prelude::*, px, rgb, size,
 };
 
+use crate::focus;
 use crate::motion::{self, Easing, Spring, Transition, Tween};
 use crate::pressable::{self, child_id};
 use crate::tailwind::TailwindText;
@@ -195,11 +195,10 @@ impl TorqueDial {
         if degrees > 180. { degrees - 360. } else { degrees }
     }
 
-    fn mouse_down(&mut self, event: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+    fn mouse_down(&mut self, event: &MouseDownEvent, _: &mut Window, cx: &mut Context<Self>) {
         if self.disabled {
             return;
         }
-        window.focus(&self.focus_handle);
         self.coasting = None;
         self.dragging = true;
         self.last_angle = self.angle_at(event.position);
@@ -446,6 +445,32 @@ impl Render for TorqueDial {
             )
         });
 
+        // `focus:ring-2 focus:ring-white`, blue (`focus-visible:ring-[var(--indicator-active)]`) after a key moved the
+        // focus here; `focus-visible:outline-none` takes the page's outline away, and `transition-shadow` moves the
+        // ring.
+        // A disabled dial still shows it: `tabIndex={-1}` takes the focus from a click.
+        let focused = self.focus_handle.is_focused(window);
+        // A ring fading out after a blur keeps the color it had.
+        let ring_color = window.use_keyed_state(child_id(&id, "ring-color"), cx, |_, _| gpui::white());
+        if focused {
+            let color = if focus::is_focus_visible(&self.focus_handle, window, cx) {
+                theme.indicator_active
+            } else {
+                gpui::white()
+            };
+            ring_color.update(cx, |ring_color, _| *ring_color = color);
+        }
+        let ring_color = *ring_color.read(cx);
+        let ring = pressable::css_ring(
+            window,
+            cx,
+            child_id(&id, "ring"),
+            focused,
+            px(size / 2.),
+            2.,
+            ring_color,
+            Some(Tween::TAILWIND),
+        );
         let dial = div()
             .id(id)
             .relative()
@@ -455,7 +480,8 @@ impl Render for TorqueDial {
             .flex()
             .items_center()
             .justify_center()
-            .track_focus(&self.focus_handle)
+            // `tabIndex={disabled ? -1 : 0}`: a disabled dial still takes the focus from a click.
+            .track_focus(&self.focus_handle.clone().tab_stop(!self.disabled))
             .on_key_down(cx.listener(Self::key_down))
             .on_scroll_wheel(cx.listener(Self::scroll))
             .map(|dial| {
@@ -465,7 +491,8 @@ impl Render for TorqueDial {
                     dial.cursor_grab()
                         .on_mouse_down(MouseButton::Left, cx.listener(Self::mouse_down))
                         .on_click(cx.listener(|this, event: &gpui::ClickEvent, window, cx| {
-                            if event.click_count() == 2 {
+                            // A `div`: Enter and Space do not click it.
+                            if !event.is_keyboard() && event.click_count() == 2 {
                                 let value = this.clamp((this.max + this.min) / 2.);
                                 this.report(value, window, cx);
                             }
@@ -507,7 +534,8 @@ impl Render for TorqueDial {
                             .border_color(theme.border),
                     ),
             )
-            .children(following);
+            .children(following)
+            .children(ring);
 
         let readout = self.show_value.then(|| {
             div()

@@ -3,19 +3,22 @@
 //! ## EasyUI との違い
 //!
 //! - framer-motion の `scale`（hover の 1.01 と押した 0.975）は、ボタンの中のすべての長さ（カプセルの位置・文字の大きさ・
-//!   アイコン）に掛けて、中心を保って大きさを変えています
+//!   アイコン・フォーカスの枠）に掛けて、中心を保って大きさを変えています
 //! - 電話のアイコンの `scale` と `rotate` は、`canvas` で点を回して描いています
 //! - 文字の `tracking-[-0.045em]`（字の間を詰める）は、GPUI に無いので付けていません
 //! - 根の `box-shadow: inset 0 0 0 3px #111` は、EasyUI でも上に重なる黒い層に隠れて見えないので、描いていません
-//! - フォーカスでカプセルが広がる動き（`onFocus`・`onBlur`）と、`prefers-reduced-motion` はありません
+//! - `prefers-reduced-motion` はありません
 
 use gpui::{
-    App, Bounds, ClickEvent, ElementId, FontWeight, Hsla, IntoElement, ParentElement, PathBuilder, Pixels, Point,
-    RenderOnce, SharedString, Styled, Window, canvas, div, fill, point, prelude::*, px, relative, rgb, size,
+    App, Bounds, ClickEvent, ElementId, FontWeight, Hsla, IntoElement, KeyboardButton, KeyboardClickEvent,
+    ParentElement, PathBuilder, Pixels, Point, RenderOnce, SharedString, Styled, Window, canvas, div, fill, point,
+    prelude::*, px, relative, rgb, size,
 };
 
+use crate::focus;
 use crate::motion::{self, Spring};
-use crate::pressable::child_id;
+use crate::pressable::{self, TAP_KEYS, child_id};
+use crate::theme::ActiveTheme;
 
 const PILL_WIDTH: f32 = 306.;
 const PILL_HEIGHT: f32 = 96.;
@@ -82,11 +85,15 @@ impl BookCallButton {
 }
 
 /// The pointer over the pill, and EasyUI's `hovered`: what the three layers move to. `hovered` also turns on when
-/// the pointer goes down and off when it goes up, as EasyUI's `onPointerDown` and `onPointerUp` do.
+/// the pointer goes down and off when it goes up, as EasyUI's `onPointerDown` and `onPointerUp` do, and with the
+/// focus (`onFocus`, `onBlur`). Enter held on the focused pill presses it as the pointer does: framer-motion sends
+/// a `pointerdown` and a `pointerup` for it.
 #[derive(Clone, Copy, Default)]
 struct State {
     over: bool,
     pressed: bool,
+    key_pressed: bool,
+    focused: bool,
     hovered: bool,
 }
 
@@ -94,13 +101,27 @@ impl RenderOnce for BookCallButton {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let id = self.id;
         let state = window.use_keyed_state(child_id(&id, "state"), cx, |_, _| State::default());
+        // A `<button>` or a link with an `href`: a tab stop either way.
+        let focus = pressable::focus_handle(window, cx, &id, "focus").tab_stop(true);
+        let focused = focus.is_focused(window);
+        if focused != state.read(cx).focused {
+            state.update(cx, |state, _| {
+                state.focused = focused;
+                state.hovered = focused;
+                if !focused {
+                    state.key_pressed = false;
+                }
+            });
+        }
         let now = *state.read(cx);
+        let focus_visible = focus::is_focus_visible(&focus, window, cx);
+        let outline_color = cx.theme().indicator_active;
 
         let scale = motion::animate(
             window,
             cx,
             child_id(&id, "scale"),
-            if now.pressed {
+            if now.pressed || now.key_pressed {
                 0.975
             } else if now.over {
                 1.01
@@ -131,6 +152,12 @@ impl RenderOnce for BookCallButton {
         let down = update(|s| (s.pressed, s.hovered) = (true, true));
         let up = update(|s| (s.pressed, s.hovered) = (false, false));
         let up_out = update(|s| s.pressed = false);
+        let key_down = update(|s| (s.key_pressed, s.hovered) = (true, true));
+        let key_up = update(|s| {
+            if s.key_pressed {
+                (s.key_pressed, s.hovered) = (false, false);
+            }
+        });
         let (href, on_click) = (self.href, self.on_click);
 
         let rest = div()
@@ -186,8 +213,34 @@ impl RenderOnce for BookCallButton {
             .on_mouse_down(gpui::MouseButton::Left, move |_, _, cx| down(cx))
             .on_mouse_up(gpui::MouseButton::Left, move |_, _, cx| up(cx))
             .on_mouse_up_out(gpui::MouseButton::Left, move |_, _, cx| up_out(cx))
+            .track_focus(&focus)
+            .on_key_down(move |event, _, cx| {
+                if TAP_KEYS.contains(&event.keystroke.key.as_str())
+                    && !event.keystroke.modifiers.modified()
+                    && !event.is_held
+                {
+                    key_down(cx);
+                }
+            })
+            .on_key_up(move |event, _, cx| {
+                if TAP_KEYS.contains(&event.keystroke.key.as_str()) {
+                    key_up(cx);
+                }
+            })
             .on_click(move |event, window, cx| match &href {
-                Some(href) => cx.open_url(href),
+                // A link follows Enter; Space only scrolls the page.
+                Some(href) => {
+                    let space = matches!(
+                        event,
+                        ClickEvent::Keyboard(KeyboardClickEvent {
+                            button: KeyboardButton::Space,
+                            ..
+                        })
+                    );
+                    if !space {
+                        cx.open_url(href);
+                    }
+                }
                 None => {
                     if let Some(on_click) = &on_click {
                         on_click(event, window, cx);
@@ -212,6 +265,13 @@ impl RenderOnce for BookCallButton {
                     .child(rest)
                     .child(phone),
             )
+            // The page's `:focus-visible` outline: the pill's `outline-none` comes before it, and its
+            // `focus-visible:ring-*` is a `box-shadow`, which the inline `box-shadow` replaces.
+            .when(focus_visible, |pill| {
+                pill.child(
+                    pressable::scaled(scale).child(focus::focus_visible(px(PILL_HEIGHT / 2. * scale), outline_color)),
+                )
+            })
     }
 }
 
