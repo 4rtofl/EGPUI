@@ -20,6 +20,27 @@ pub(crate) fn indexed_key(id: &ElementId, name: &'static str, index: usize) -> E
     ElementId::NamedChild(Box::new(id.clone()), format!("{name}-{index}").into())
 }
 
+/// A flag of the component kept between frames (hovered, pressed), and the setter to call from its listeners.
+pub(crate) fn flag(window: &mut Window, cx: &mut App, key: ElementId) -> (bool, Flag) {
+    let state = window.use_keyed_state(key, cx, |_, _| false);
+    (*state.read(cx), Flag(state))
+}
+
+/// Sets a [`flag`].
+#[derive(Clone)]
+pub(crate) struct Flag(gpui::Entity<bool>);
+
+impl Flag {
+    pub fn set(&self, value: bool, cx: &mut App) {
+        self.0.update(cx, |flag, cx| {
+            if *flag != value {
+                *flag = value;
+                cx.notify();
+            }
+        });
+    }
+}
+
 /// The bounds an element was laid out at in the previous frame (`None` before its first), and the probe to put in
 /// it as its child: the probe fills it and draws it again whenever its bounds change.
 pub(crate) fn measure(
@@ -252,6 +273,51 @@ pub(crate) fn stroke(window: &mut Window, points: &[P2], closed: bool, width: f3
     if let Ok(path) = path.build() {
         window.paint_path(path, color);
     }
+}
+
+/// Fills shapes made of several outlines; where outlines overlap an odd number of times there is a hole (SVG's
+/// `fill-rule: evenodd`).
+pub(crate) fn fill_even_odd(window: &mut Window, outlines: &[Vec<P2>], background: impl Into<Background>) {
+    let mut path = PathBuilder::fill();
+    for outline in outlines.iter().filter(|outline| outline.len() >= 3) {
+        let points: Vec<Point<Pixels>> = outline.iter().map(|&(x, y)| point(px(x), px(y))).collect();
+        path.add_polygon(&points, true);
+    }
+    if let Ok(path) = path.build() {
+        window.paint_path(path, background);
+    }
+}
+
+/// Strokes a line with round caps and joins (SVG's `stroke-linecap: round` and `stroke-linejoin: round`), for
+/// opaque colors.
+pub(crate) fn stroke_round(window: &mut Window, points: &[P2], width: f32, color: Hsla) {
+    stroke(window, points, false, width, color);
+    for &p in points {
+        fill(window, &ellipse(p, width / 2., width / 2., 0., 16), color);
+    }
+}
+
+/// The points along a cubic Bézier curve from `from` to `to` (SVG's `C`), `from` left out.
+pub(crate) fn cubic(from: P2, c1: P2, c2: P2, to: P2, steps: usize) -> Vec<P2> {
+    (1..=steps)
+        .map(|i| {
+            let t = i as f32 / steps as f32;
+            let u = 1. - t;
+            let (a, b, c, d) = (u * u * u, 3. * u * u * t, 3. * u * t * t, t * t * t);
+            (
+                a * from.0 + b * c1.0 + c * c2.0 + d * to.0,
+                a * from.1 + b * c1.1 + c * c2.1 + d * to.1,
+            )
+        })
+        .collect()
+}
+
+/// `points` (in an SVG's `viewBox` units) scaled by `scale` and moved to `origin`.
+pub(crate) fn place(points: &[P2], origin: P2, scale: f32) -> Vec<P2> {
+    points
+        .iter()
+        .map(|&(x, y)| (origin.0 + x * scale, origin.1 + y * scale))
+        .collect()
 }
 
 /* ------------------------------ Radial gradients ----------------------------- */

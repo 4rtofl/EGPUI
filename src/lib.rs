@@ -31,6 +31,7 @@ pub mod tailwind;
 pub mod theme;
 
 pub mod button;
+pub mod profile_card;
 pub mod reveal_card;
 pub mod spotlight_card;
 
@@ -39,5 +40,6 @@ pub use icon::{Icon, IconName};
 pub use theme::{ActiveTheme, Appearance, Theme};
 
 pub use button::{Button, ButtonSize, ButtonVariant};
+pub use profile_card::ProfileCard;
 pub use reveal_card::RevealCard;
 pub use spotlight_card::SpotlightCard;
