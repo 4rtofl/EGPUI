@@ -464,7 +464,9 @@ impl RenderOnce for ExpandableDataRow {
                         .child(cell(2, "Status"))
                         .child(cell(2, "Revenue"))
                         .child(cell(2, "Date Added"))
-                        .child(cell(1, "Details").text_right()),
+                        // `text-right`: the label is wider than its column, and CSS starts a line that overflows its
+                        // box at the box's start, whatever its alignment, without breaking the word.
+                        .child(cell(1, "Details").whitespace_nowrap()),
                 )
             })
             .child(div().children(rows))
