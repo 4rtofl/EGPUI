@@ -9,11 +9,9 @@ use gpui::{App, Div, ElementId, Pixels, SharedString, Window, canvas, div, prelu
 /// lays the text out at that width, drawing the view again when the width changes. Give the box its width and
 /// `min_w_0`. A text with a width of its own (`w(px(..))`, `max_w`) needs none of this: GPUI's `truncate()` cuts it.
 pub(crate) fn truncated(id: ElementId, text: impl Into<SharedString>, window: &mut Window, cx: &mut App) -> Div {
-    let width = window.use_keyed_state(
-        ElementId::NamedChild(Box::new(id), "width".into()),
-        cx,
-        |_, _| None::<Pixels>,
-    );
+    let width = window.use_keyed_state(ElementId::NamedChild(Box::new(id), "width".into()), cx, |_, _| {
+        None::<Pixels>
+    });
     let known = *width.read(cx);
     let text = text.into();
     div()

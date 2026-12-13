@@ -54,6 +54,7 @@ use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Spring, Tween, transition_color};
 use crate::overlay::{self, SpringValue};
 use crate::pressable::{self, Pointer};
+use crate::scrollbar::{self, Scrollbar};
 use crate::tailwind as tw;
 use crate::text_input::{TextInput, TextInputEvent};
 use crate::theme::{ActiveTheme, Theme, shadow};
@@ -2006,14 +2007,14 @@ impl SchedulePlanner {
         let all_day = self.all_day_strip(days, tasks, colors, theme, window, cx);
         let hours = self.hour_grid(days, tasks, colors, theme, window, cx);
         // Chrome gives the overflowing box easyui.site's 6px scrollbar, past the sticky day headers and the hours.
-        let shown = data::Scrollbar::shown(&self.scroll, true);
-        let entity = cx.entity().downgrade();
+        let shown = Scrollbar::shown(&self.scroll, true);
+        let bar_id = child_id(&self.id, "scrollbar");
         div()
             .relative()
             .flex()
             .flex_col()
             .max_h(px(600.))
-            .when(shown, |grid| grid.pr(px(data::SCROLLBAR)))
+            .when(shown, |grid| grid.pr(px(scrollbar::WIDTH)))
             .child(header)
             .child(
                 div()
@@ -2025,23 +2026,9 @@ impl SchedulePlanner {
                     .child(hours),
             )
             .when(shown, |grid| {
-                grid.child(
-                    div()
-                        .absolute()
-                        .top_0()
-                        .right_0()
-                        .bottom_0()
-                        .w(px(data::SCROLLBAR))
-                        .child(data::Scrollbar::new(
-                            child_id(&self.id, "scrollbar"),
-                            &self.scroll,
-                            true,
-                        )),
-                )
+                grid.child(Scrollbar::new(bar_id.clone(), &self.scroll, true))
             })
-            .child(data::watch_overflow(&self.scroll, true, shown, move |cx| {
-                entity.update(cx, |_, cx| cx.notify()).ok();
-            }))
+            .child(scrollbar::watch_overflow(bar_id, &self.scroll, true, shown, window, cx))
             .into_any_element()
     }
 
@@ -2208,7 +2195,12 @@ impl SchedulePlanner {
             .bg(gradient(look.from, look.to))
             .text_color(look.text)
             .when(task.done, |chip| chip.opacity(0.6).line_through())
-            .child(crate::truncate::truncated(child_id(&id, "title"), task.title.clone(), window, cx))
+            .child(crate::truncate::truncated(
+                child_id(&id, "title"),
+                task.title.clone(),
+                window,
+                cx,
+            ))
             .child(inset_ring(radius, look.ring))
             .when(focused, |chip| {
                 chip.child(crate::focus::focus_visible(radius, theme.indicator_active))
@@ -2430,11 +2422,16 @@ impl SchedulePlanner {
                     .justify_between()
                     .gap(px(6.))
                     .child(
-                        semibold(crate::truncate::truncated(child_id(&id, "title"), task.title.clone(), window, cx))
-                            .flex_1()
-                            .text_size(px(12.))
-                            .line_height(px(15.))
-                            .when(task.done, |title| title.line_through().opacity(0.75)),
+                        semibold(crate::truncate::truncated(
+                            child_id(&id, "title"),
+                            task.title.clone(),
+                            window,
+                            cx,
+                        ))
+                        .flex_1()
+                        .text_size(px(12.))
+                        .line_height(px(15.))
+                        .when(task.done, |title| title.line_through().opacity(0.75)),
                     )
                     .child(toggle),
             )

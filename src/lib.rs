@@ -60,6 +60,7 @@ mod nav_layout;
 mod overlay;
 mod path_icon;
 mod pressable;
+mod scrollbar;
 mod showcase;
 pub mod tailwind;
 pub mod theme;

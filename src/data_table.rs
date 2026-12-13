@@ -93,6 +93,7 @@ use gpui::{
 
 use crate::data::{self, EASE_OUT, NativeSelect, PathIcon, child_id, hex};
 use crate::motion::{self, Spring, Tween, transition_color};
+use crate::scrollbar::{self, Scrollbar};
 use crate::tailwind::{
     EMERALD_400, EMERALD_500, EMERALD_600, NEUTRAL_50, NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500,
     NEUTRAL_600, NEUTRAL_700, NEUTRAL_800, NEUTRAL_900, ROSE_400, ROSE_500, ROSE_600,
@@ -2166,19 +2167,9 @@ impl<T: DataTableRow> Render for DataTable<T> {
             let outline = crate::focus::is_focus_visible(&scroller, window, cx) && self.footer;
             let scroll = self.scroll.0.borrow().base_handle.clone();
             // Chrome gives the overflowing box easyui.site's 6px scrollbar, past the header and the rows.
-            let bar = data::Scrollbar::shown(&scroll, true).then(|| {
-                div()
-                    .absolute()
-                    .top_0()
-                    .right_0()
-                    .bottom_0()
-                    .w(px(data::SCROLLBAR))
-                    .child(
-                        data::Scrollbar::new(child_id(&self.id, "scrollbar"), &scroll, true)
-                            .corner(theme.rounded_2xl()),
-                    )
-            });
-            let inset = if bar.is_some() { data::SCROLLBAR } else { 0. };
+            let bar = Scrollbar::shown(&scroll, true)
+                .then(|| Scrollbar::new(child_id(&self.id, "scrollbar"), &scroll, true).corner(theme.rounded_2xl()));
+            let inset = if bar.is_some() { scrollbar::WIDTH } else { 0. };
             let scroll_seen = scroll.clone();
             let own = scroller.clone();
             let shadow = scrolled.then(|| {
@@ -2235,12 +2226,14 @@ impl<T: DataTableRow> Render for DataTable<T> {
                         )
                         .children(shadow)
                         .children(bar)
-                        .child(data::watch_overflow(&scroll_seen, true, inset > 0., {
-                            let entity = cx.entity().downgrade();
-                            move |cx| {
-                                entity.update(cx, |_, cx| cx.notify()).ok();
-                            }
-                        }))
+                        .child(scrollbar::watch_overflow(
+                            child_id(&self.id, "scrollbar"),
+                            &scroll_seen,
+                            true,
+                            inset > 0.,
+                            window,
+                            cx,
+                        ))
                         // The page's `:focus-visible` outline: the table's `overflow-hidden` cuts all of it but the
                         // bottom edge, which lies over the footer.
                         .when(outline, |scroller| {
