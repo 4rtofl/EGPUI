@@ -15,6 +15,7 @@ mod liquid_toggle;
 mod magnetic_button;
 mod morphing_button;
 mod neon_edge_button;
+mod origin_dropdown;
 mod press_button;
 mod rainbow_button;
 mod split_button;
@@ -71,6 +72,11 @@ pub const PAGES: &[Page] = &[
         name: "Neon Edge Button",
         slug: "neon-edge-button",
         build: neon_edge_button::build,
+    },
+    Page {
+        name: "OriginDropdown",
+        slug: "origin-dropdown",
+        build: origin_dropdown::build,
     },
     Page {
         name: "PressButton",
