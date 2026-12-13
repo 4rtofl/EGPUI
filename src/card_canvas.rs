@@ -114,6 +114,42 @@ pub(crate) trait TextSize: Styled + Sized {
 
 impl<T: Styled> TextSize for T {}
 
+/// framer-motion's spring for `{ type: "spring", duration, bounce }` (its `findSpring`, with no starting velocity
+/// and a mass of 1): the stiffness and damping that settle within `duration` seconds.
+pub(crate) fn spring_for(duration: f32, bounce: f32) -> crate::motion::Spring {
+    const SAFE_MIN: f64 = 0.001;
+    let ratio = (1. - bounce as f64).clamp(0.05, 1.);
+    let duration = (duration as f64).clamp(0.01, 10.);
+    let angular = |frequency: f64, ratio: f64| frequency * (1. - ratio * ratio).sqrt();
+    let envelope = |frequency: f64| {
+        if ratio < 1. {
+            let decay = frequency * ratio;
+            SAFE_MIN - decay / angular(frequency, ratio) * (-decay * duration).exp()
+        } else {
+            -SAFE_MIN + (-frequency * duration).exp() * ((frequency) * duration + 1.)
+        }
+    };
+    let derivative = |frequency: f64| {
+        if ratio < 1. {
+            let delta = frequency * ratio * duration;
+            let e = ratio * ratio * frequency * frequency * duration;
+            let factor = if -envelope(frequency) + SAFE_MIN > 0. { -1. } else { 1. };
+            factor * (-e * (-delta).exp()) / angular(frequency * frequency, ratio)
+        } else {
+            (-frequency * duration).exp() * (-(duration * duration) * frequency)
+        }
+    };
+    let mut frequency = 5. / duration;
+    for _ in 1..12 {
+        frequency -= envelope(frequency) / derivative(frequency);
+    }
+    if !frequency.is_finite() {
+        return crate::motion::Spring::new(100., 10., 1.);
+    }
+    let stiffness = frequency * frequency;
+    crate::motion::Spring::new(stiffness as f32, (ratio * 2. * stiffness.sqrt()) as f32, 1.)
+}
+
 /* ---------------------------------- Colors ---------------------------------- */
 
 /// `#rrggbb`.
@@ -364,6 +400,85 @@ pub(crate) fn place(points: &[P2], origin: P2, scale: f32) -> Vec<P2> {
         .iter()
         .map(|&(x, y)| (origin.0 + x * scale, origin.1 + y * scale))
         .collect()
+}
+
+/// Points along the quadratic Bézier curve from `from` to `to`, without `from`.
+pub(crate) fn quadratic(from: P2, control: P2, to: P2, steps: usize) -> Vec<P2> {
+    (1..=steps)
+        .map(|i| {
+            let t = i as f32 / steps as f32;
+            let (a, b, c) = ((1. - t) * (1. - t), 2. * (1. - t) * t, t * t);
+            (
+                a * from.0 + b * control.0 + c * to.0,
+                a * from.1 + b * control.1 + c * to.1,
+            )
+        })
+        .collect()
+}
+
+/// A CSS `box-shadow` (`offset`, `blur`, `spread`) of any shape, which `shape(inflate)` gives grown by `inflate`:
+/// faint copies from `spread + blur / 2` out to `spread - blur / 2` in, whose overlap builds up to `color`.
+pub(crate) fn soft_shadow(
+    window: &mut Window,
+    shape: impl Fn(f32) -> Vec<P2>,
+    offset: P2,
+    blur: f32,
+    spread: f32,
+    color: Hsla,
+) {
+    let layers = if blur <= 0.5 { 1 } else { 8 };
+    let alpha = 1. - (1. - color.a).powf(1. / layers as f32);
+    for layer in 0..layers {
+        let inflate = if layers == 1 {
+            spread
+        } else {
+            spread + blur / 2. - blur * layer as f32 / (layers - 1) as f32
+        };
+        let points: Vec<P2> = shape(inflate)
+            .into_iter()
+            .map(|(x, y)| (x + offset.0, y + offset.1))
+            .collect();
+        fill(window, &points, Hsla { a: alpha, ..color });
+    }
+}
+
+/// The part of `subject` on the inner side of the line from `a` to `b` (`inner`), or on its outer side: for a
+/// clockwise outline, its inside is on the inner side of each edge.
+fn clip_half(subject: &[P2], a: P2, b: P2, inner: bool) -> Vec<P2> {
+    let side = |p: P2| {
+        let cross = (b.0 - a.0) * (p.1 - a.1) - (b.1 - a.1) * (p.0 - a.0);
+        if inner { cross } else { -cross }
+    };
+    let mut out = Vec::with_capacity(subject.len() + 2);
+    for i in 0..subject.len() {
+        let (p, q) = (subject[i], subject[(i + 1) % subject.len()]);
+        let (sp, sq) = (side(p), side(q));
+        if sp >= 0. {
+            out.push(p);
+        }
+        if (sp >= 0.) != (sq >= 0.) {
+            let t = sp / (sp - sq);
+            out.push((p.0 + (q.0 - p.0) * t, p.1 + (q.1 - p.1) * t));
+        }
+    }
+    out
+}
+
+/// Fills the part of the convex `shape` outside the convex, clockwise `hole`, in pieces that do not overlap, as CSS
+/// paints a `box-shadow` only outside its box.
+pub(crate) fn fill_outside(window: &mut Window, shape: &[P2], hole: &[P2], color: Hsla) {
+    let mut rest = shape.to_vec();
+    for i in 0..hole.len() {
+        if rest.len() < 3 {
+            return;
+        }
+        let (a, b) = (hole[i], hole[(i + 1) % hole.len()]);
+        let outside = clip_half(&rest, a, b, false);
+        if outside.len() >= 3 {
+            fill(window, &outside, color);
+        }
+        rest = clip_half(&rest, a, b, true);
+    }
 }
 
 /* ------------------------------ Radial gradients ----------------------------- */
@@ -839,6 +954,22 @@ mod tests {
 
     // Signs of the rotation matrices decide which way every 3D part turns; CSS's are easy to get backwards.
     #[test]
+    fn duration_springs_settle_in_their_duration() {
+        // At the root findSpring looks for, the swing's envelope is down to 0.001 at the duration.
+        let spring = spring_for(0.8, 0.25);
+        let (frequency, ratio) = (spring.stiffness.sqrt(), 0.75_f32);
+        let decay = frequency * ratio;
+        let envelope = decay / (frequency * (1. - ratio * ratio).sqrt()) * (-decay * 0.8).exp();
+        assert!((envelope - 0.001).abs() < 1e-5, "{envelope}");
+        assert!((spring.damping - ratio * 2. * spring.stiffness.sqrt()).abs() < 1e-3);
+        for (duration, bounce) in [(0.55, 0.12), (0.55, 0.24), (0.5, 0.2)] {
+            let spring = spring_for(duration, bounce);
+            let (end, _) = spring.at(0., 1., 0., duration);
+            assert!((end - 1.).abs() < 0.02, "{duration} {bounce}: {end}");
+        }
+    }
+
+    #[test]
     fn rotations_turn_as_css_does() {
         // rotateY(90deg) turns +x toward the viewer's back (-z), as CSS draws it.
         let p = Transform3::IDENTITY.rotate_y(90.).apply(v3(1., 0., 0.));
@@ -864,6 +995,18 @@ mod tests {
         let back = Face::new(Transform3::IDENTITY.translate(100., 0., 0.).rotate_y(180.), 100., 100.);
         assert!(scene.faces_viewer(&front));
         assert!(!scene.faces_viewer(&back));
+    }
+
+    #[test]
+    fn halves_split_a_shape_along_an_edge() {
+        let square = rounded_rect(0., 0., 10., 10., [0.; 4]);
+        let inner = clip_half(&square, (0., 5.), (10., 5.), true);
+        let outer = clip_half(&square, (0., 5.), (10., 5.), false);
+        // `signed_area` is twice the area.
+        assert!((signed_area(&inner).abs() - 100.).abs() < 1e-3);
+        assert!((signed_area(&outer).abs() - 100.).abs() < 1e-3);
+        // The inner side of a clockwise outline's top edge is below it.
+        assert!(inner.iter().all(|&(_, y)| y >= 5.));
     }
 
     #[test]
