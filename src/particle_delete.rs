@@ -922,7 +922,9 @@ impl RenderOnce for ParticleDelete {
                         }
                         (finished, !list.dissolving.is_empty())
                     });
-                    if busy {
+                    // A notify while painting does not draw the window again: without the frame asked for here, the
+                    // card would keep the dissolved row's room until something else (the pointer) drew it.
+                    if busy || !finished.is_empty() {
                         window.request_animation_frame();
                     }
                     list.update(cx, |list, _| {
@@ -1316,7 +1318,9 @@ impl RenderOnce for ParticleDeleteContainer {
                     dissolve.paint_specks(window);
                     false
                 });
-                if state.read(cx).dissolve.is_some() {
+                // Also on the frame it finishes: a notify while painting does not draw the window again, and
+                // `on_delete` waits for the next frame.
+                if finished || state.read(cx).dissolve.is_some() {
                     window.request_animation_frame();
                 }
                 if finished && let Some(on_delete) = on_delete.clone() {
