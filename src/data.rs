@@ -15,7 +15,7 @@ use gpui::{
 };
 
 use crate::icon::{Icon, IconName};
-use crate::motion::{Easing, Spring, Tween, lerp};
+use crate::motion::{Easing, Spring, Transition, Tween, lerp};
 use crate::pressable::Pointer;
 use crate::theme::{ActiveTheme, Theme};
 use crate::vector::{self, Contour, P};
@@ -690,38 +690,114 @@ pub(crate) fn button(
     press_scale: f32,
     ground: impl FnOnce(Pointer) -> Hsla,
 ) -> (Stateful<Div>, Pointer) {
-    let state = crate::pressable::pointer(window, cx, &id);
-    let pointer = *state.read(cx);
-    let focus = tab_focus(window, cx, child_id(&id, "focus"), enabled);
-    let focused = enabled && focus.is_focused(window);
-    let scale = crate::motion::animate(
-        window,
-        cx,
-        child_id(&id, "press"),
-        if enabled && pointer.pressed { press_scale } else { 1. },
-        css(0.15),
-    );
-    let theme = cx.theme().clone();
-    let element = div()
-        .id(id)
-        .relative()
-        .flex()
-        .flex_none()
-        .items_center()
-        .justify_center()
-        .when(enabled, |element| element.cursor_pointer())
-        .child(
-            crate::pressable::scaled(scale)
-                .rounded(radius * scale)
-                .bg(ground(pointer)),
+    let ring = focus_ring_color(cx.theme());
+    ButtonLook {
+        enabled,
+        radius,
+        press_scale,
+        press: css(0.15).into(),
+        ring: Some(ring),
+        outline: true,
+    }
+    .build(window, cx, id, |pointer| Ground::from(ground(pointer)))
+}
+
+/// What a button's ground is: its background, and the color of its 1px border if it has one.
+#[derive(Clone, Copy)]
+pub(crate) struct Ground {
+    pub bg: Hsla,
+    pub border: Option<Hsla>,
+}
+
+impl From<Hsla> for Ground {
+    fn from(bg: Hsla) -> Self {
+        Self { bg, border: None }
+    }
+}
+
+/// How a `<button>` of the data group behaves and shows its focus.
+#[derive(Clone, Copy)]
+pub(crate) struct ButtonLook {
+    /// Whether Tab reaches it and the pointer shows it can be pressed.
+    pub enabled: bool,
+    pub radius: Pixels,
+    /// The scale its ground shrinks to while pressed (`active:scale-[…]`, `whileTap`); 1 for none.
+    pub press_scale: f32,
+    /// How the ground moves to that scale and back.
+    pub press: Transition,
+    /// Its `focus-visible:ring-2` color, if it has one.
+    pub ring: Option<Hsla>,
+    /// Whether it shows the page's `:focus-visible` outline (`focus-visible:outline-none` takes it away).
+    pub outline: bool,
+}
+
+impl ButtonLook {
+    /// A button of `radius` without a ring of its own, which shrinks to `press_scale` on framer-motion's spring for
+    /// `scale` when pressed (`whileTap={{ scale }}`).
+    pub(crate) fn tap(radius: Pixels, press_scale: f32) -> Self {
+        Self {
+            enabled: true,
+            radius,
+            press_scale,
+            press: crate::overlay::TRANSFORM_SPRING.into(),
+            ring: None,
+            outline: true,
+        }
+    }
+
+    /// The button `id`, with `ground` for the pointer over it. Returns it with that pointer; add its content and
+    /// `on_click`.
+    pub(crate) fn build(
+        self,
+        window: &mut Window,
+        cx: &mut App,
+        id: ElementId,
+        ground: impl FnOnce(Pointer) -> Ground,
+    ) -> (Stateful<Div>, Pointer) {
+        let state = crate::pressable::pointer(window, cx, &id);
+        let pointer = *state.read(cx);
+        let focus = tab_focus(window, cx, child_id(&id, "focus"), self.enabled);
+        let focused = self.enabled && focus.is_focused(window);
+        let scale = crate::motion::animate(
+            window,
+            cx,
+            child_id(&id, "press"),
+            if self.enabled && pointer.pressed {
+                self.press_scale
+            } else {
+                1.
+            },
+            self.press,
+        );
+        let theme = cx.theme().clone();
+        let Ground { bg, border } = ground(pointer);
+        let radius = self.radius;
+        let element = div()
+            .id(id)
+            .relative()
+            .flex()
+            .flex_none()
+            .items_center()
+            .justify_center()
+            .when(self.enabled, |element| element.cursor_pointer())
+            .child(
+                crate::pressable::scaled(scale)
+                    .rounded(radius * scale)
+                    .bg(bg)
+                    .when_some(border, |ground, border| ground.border_1().border_color(border)),
+            )
+            .when(focused, |element| {
+                element
+                    .children(self.ring.map(|ring| crate::focus::outline(radius, 2., 0., ring)))
+                    .when(self.outline, |element| {
+                        element.child(crate::focus::focus_visible(radius, theme.indicator_active))
+                    })
+            });
+        (
+            tab_button(crate::pressable::track_pointer(element, &state), &focus),
+            pointer,
         )
-        .when(focused, |element| {
-            element.children(focus_rings(radius, focus_ring_color(&theme), &theme))
-        });
-    (
-        tab_button(crate::pressable::track_pointer(element, &state), &focus),
-        pointer,
-    )
+    }
 }
 
 /// `0xRRGGBB` as a color.
@@ -750,6 +826,8 @@ pub(crate) struct NativeSelect {
     value: SharedString,
     on_change: Option<ChangeHandler>,
     ring: Option<Hsla>,
+    outline: bool,
+    focus_border: Option<Hsla>,
     style: StyleRefinement,
     children: Vec<AnyElement>,
 }
@@ -767,6 +845,8 @@ impl NativeSelect {
             value: value.into(),
             on_change: None,
             ring: None,
+            outline: true,
+            focus_border: None,
             style: StyleRefinement::default(),
             children: Vec::new(),
         }
@@ -785,6 +865,19 @@ impl NativeSelect {
         self.ring = Some(color);
         self
     }
+
+    /// Whether it shows the page's `:focus-visible` outline while focused (`focus-visible:outline-none` takes it
+    /// away).
+    pub(crate) fn outline(mut self, outline: bool) -> Self {
+        self.outline = outline;
+        self
+    }
+
+    /// Its border's color while focused (`focus:border-…`).
+    pub(crate) fn focus_border(mut self, color: Hsla) -> Self {
+        self.focus_border = Some(color);
+        self
+    }
 }
 
 impl Styled for NativeSelect {
@@ -800,7 +893,7 @@ impl ParentElement for NativeSelect {
 }
 
 impl RenderOnce for NativeSelect {
-    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(mut self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.theme().clone();
         let id = self.id;
         let options = Rc::new(self.options);
@@ -961,8 +1054,11 @@ impl RenderOnce for NativeSelect {
             .items_center()
             .cursor_pointer()
             .whitespace_nowrap();
-        field_box.style().refine(&self.style);
         let focused = focus.is_focused(window);
+        if focused && let Some(color) = self.focus_border {
+            self.style.border_color = Some(color);
+        }
+        field_box.style().refine(&self.style);
         let radius = self.style.corner_radii.top_left.and_then(|radius| match radius {
             gpui::AbsoluteLength::Pixels(radius) => Some(radius),
             _ => None,
@@ -984,7 +1080,9 @@ impl RenderOnce for NativeSelect {
             .when(focused, |field| {
                 field
                     .children(self.ring.map(|ring| crate::focus::outline(radius, 2., 0., ring)))
-                    .child(crate::focus::focus_visible(radius, theme.indicator_active))
+                    .when(self.outline, |field| {
+                        field.child(crate::focus::focus_visible(radius, theme.indicator_active))
+                    })
             })
             .children(list)
     }

@@ -33,6 +33,7 @@ pub mod tailwind;
 pub mod theme;
 mod vector;
 
+pub mod advanced_data_table;
 pub mod alert;
 pub mod avatar_stack;
 pub mod badge;
@@ -103,6 +104,7 @@ pub use assets::{Assets, init};
 pub use icon::{Icon, IconName};
 pub use theme::{ActiveTheme, Appearance, Theme};
 
+pub use advanced_data_table::{AdvancedDataTable, AdvancedDataTableRow, ColumnDef};
 pub use alert::{Alert, AlertDescription, AlertTitle, AlertTone};
 pub use avatar_stack::{AvatarStack, AvatarStackItem, AvatarStackOverlap, AvatarStackSize};
 pub use badge::{Badge, BadgeTone, BadgeVariant};

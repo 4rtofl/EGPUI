@@ -7,6 +7,7 @@
 use egpui::{ActiveTheme, Theme};
 use gpui::{AnyView, App, IntoElement, ParentElement, Styled, Window, div};
 
+mod advanced_data_table;
 mod alert;
 mod avatar_stack;
 mod badge;
@@ -78,6 +79,11 @@ pub struct Page {
 
 /// The pages, in the order of EasyUI's names.
 pub const PAGES: &[Page] = &[
+    Page {
+        name: "Advanced Data Table",
+        slug: "advanced-data-table",
+        build: advanced_data_table::build,
+    },
     Page {
         name: "Alert",
         slug: "alert",
