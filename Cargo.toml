@@ -1,0 +1,16 @@
+[package]
+name = "egpui"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.91"
+description = "EasyUI's components, rebuilt for GPUI"
+license = "MPL-2.0"
+repository = "https://github.com/4rtofl/EGPUI"
+readme = "README.md"
+keywords = ["gpui", "ui", "components", "easyui"]
+categories = ["gui"]
+include = ["src/**", "examples/**", "README.md", "LICENSE", "LICENSE-EASYUI"]
+
+[dependencies]
+# crates.io accepts only dependencies that are on crates.io, so gpui is its release there, not Zed's git.
+gpui = "0.2.2"
