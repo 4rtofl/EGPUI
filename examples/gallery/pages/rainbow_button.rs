@@ -194,6 +194,8 @@ impl Render for RainbowButtonPage {
                                             |_, _, _, _| {},
                                         )
                                         .absolute()
+                                        .top_0()
+                                        .left_0()
                                         .size_full(),
                                     )
                                     .child(div().w_full().h(px(4.)).rounded_full().bg(rgb(0x4a4a4a)))
