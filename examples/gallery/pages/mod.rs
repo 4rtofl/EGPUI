@@ -15,6 +15,7 @@ mod hamburger_menu;
 mod pill_navigation;
 mod slide_pagination;
 mod small_floating_dock;
+mod stepper;
 
 /// A page: EasyUI's name of the component, its slug (easyui.site/components/<slug>), and how to build it.
 pub struct Page {
@@ -64,6 +65,11 @@ pub const PAGES: &[Page] = &[
         name: "Small Floating Dock",
         slug: "small-floating-dock",
         build: small_floating_dock::build,
+    },
+    Page {
+        name: "Stepper",
+        slug: "stepper",
+        build: stepper::build,
     },
 ];
 

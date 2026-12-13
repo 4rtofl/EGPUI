@@ -38,6 +38,7 @@ pub mod hamburger_menu;
 pub mod pill_navigation;
 pub mod slide_pagination;
 pub mod small_floating_dock;
+pub mod stepper;
 
 pub use assets::{Assets, init};
 pub use icon::{Icon, IconName};
@@ -54,3 +55,4 @@ pub use small_floating_dock::{
     SmallFloatingDock, SmallFloatingDockItem, SmallFloatingDockPosition, SmallFloatingDockSize,
     SmallFloatingDockVariant,
 };
+pub use stepper::{Step, StepPanels, Stepper, StepperOrientation};

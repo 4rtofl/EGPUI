@@ -191,8 +191,26 @@ pub(crate) fn presence_wait<K: Clone + PartialEq + 'static>(
     child_key: impl Fn(&K) -> ElementId,
     transition: impl Into<Transition>,
 ) -> Option<(K, f32, bool)> {
+    presence_wait_from(window, cx, key, current, child_key, transition, true)
+}
+
+/// [`presence_wait`] with `AnimatePresence`'s `initial`: when false, the child drawn the first frame is shown at
+/// once.
+pub(crate) fn presence_wait_from<K: Clone + PartialEq + 'static>(
+    window: &mut Window,
+    cx: &mut App,
+    key: &ElementId,
+    current: Option<K>,
+    child_key: impl Fn(&K) -> ElementId,
+    transition: impl Into<Transition>,
+    initial: bool,
+) -> Option<(K, f32, bool)> {
     let transition = transition.into();
-    let state = window.use_keyed_state(self::key(key, "presence"), cx, |_, _| None::<K>);
+    let mut first = false;
+    let state = window.use_keyed_state(self::key(key, "presence"), cx, |_, _| {
+        first = true;
+        None::<K>
+    });
     let mut drawn = None;
     if let Some(leaving) = state.read(cx).clone().filter(|shown| Some(shown) != current.as_ref())
         && let Some(progress) = motion::presence(window, cx, child_key(&leaving), false, transition)
@@ -202,6 +220,9 @@ pub(crate) fn presence_wait<K: Clone + PartialEq + 'static>(
     if drawn.is_none()
         && let Some(current) = current
     {
+        if first && !initial {
+            motion::animate_from(window, cx, child_key(&current), 1., 1., transition);
+        }
         let progress = motion::presence(window, cx, child_key(&current), true, transition).unwrap_or(0.);
         drawn = Some((current, progress, false));
     }
