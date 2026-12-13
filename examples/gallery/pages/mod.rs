@@ -9,6 +9,7 @@ use gpui::{AnyView, App, IntoElement, ParentElement, Styled, Window, div};
 
 mod button;
 mod draw_checkbox;
+mod lock_input;
 
 /// A page: EasyUI's name of the component, its slug (easyui.site/components/<slug>), and how to build it.
 pub struct Page {
@@ -28,6 +29,11 @@ pub const PAGES: &[Page] = &[
         name: "DrawCheckbox",
         slug: "draw-checkbox",
         build: draw_checkbox::build,
+    },
+    Page {
+        name: "LockInput",
+        slug: "lock-input",
+        build: lock_input::build,
     },
 ];
 

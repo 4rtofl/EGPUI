@@ -364,6 +364,12 @@ impl TextInput {
         self.set_value("", cx);
     }
 
+    /// Changes the placeholder's color from the next paint on, without drawing again: for a component that draws
+    /// the field's box, from its own `render` (`input.update(cx, |input, _| input.set_placeholder_color(color))`).
+    pub fn set_placeholder_color(&mut self, color: impl Into<Hsla>) {
+        self.placeholder_color = Some(color.into());
+    }
+
     /// The placeholder.
     pub fn placeholder_text(&self) -> &SharedString {
         &self.placeholder
