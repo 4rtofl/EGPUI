@@ -34,6 +34,7 @@ pub mod bar_chart;
 pub mod button;
 pub mod chart;
 pub mod donut_chart;
+pub mod funnel_chart;
 
 pub use assets::{Assets, init};
 pub use icon::{Icon, IconName};
@@ -43,3 +44,4 @@ pub use activity_heatmap::{ActivityHeatmap, HeatDay, HeatmapMode, WeekStart};
 pub use bar_chart::{BarChart, BarChartVariant, BarDatum, BarSeries};
 pub use button::{Button, ButtonSize, ButtonVariant};
 pub use donut_chart::{DonutChart, DonutChartVariant, DonutDatum};
+pub use funnel_chart::{FunnelChart, FunnelStage};

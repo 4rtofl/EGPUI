@@ -103,3 +103,15 @@ pub fn chart_matrix() -> Vec<Vec<f64>> {
         })
         .collect()
 }
+
+/// `DASHBOARD_FUNNEL`
+pub fn dashboard_funnel() -> Vec<egpui::FunnelStage> {
+    use egpui::FunnelStage;
+    vec![
+        FunnelStage::new("Visited site", 48200.),
+        FunnelStage::new("Signed up", 15840.),
+        FunnelStage::new("Created project", 9120.),
+        FunnelStage::new("Invited a teammate", 4210.),
+        FunnelStage::new("Started paid plan", 1380.),
+    ]
+}
