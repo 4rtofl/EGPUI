@@ -75,6 +75,7 @@
 //! - Dates show as `M/D/YYYY` in UTC (`toLocaleDateString()` uses the browser's locale and time zone), and sort and
 //!   search as EasyUI does. Text sorts as `localeCompare(…, { numeric: true, sensitivity: "base" })` for Latin
 //!   letters, digits, spaces and punctuation; other scripts sort by code point.
+//! - The letter spacing the texts take from easyui.site's `body` (-0.011em) is left out, so they are about 2% longer.
 //! - `useReducedMotion` is not followed: GPUI does not read the system's setting.
 
 use std::cmp::Ordering;
