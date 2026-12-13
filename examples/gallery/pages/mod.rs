@@ -53,6 +53,7 @@ mod payment_status;
 mod peek_card;
 mod press_button;
 mod rainbow_button;
+mod schedule_planner;
 mod scrollvelocitytext;
 mod settle_modal;
 mod sheet;
@@ -309,6 +310,11 @@ pub const PAGES: &[Page] = &[
         name: "Rainbow Button",
         slug: "rainbow-button",
         build: rainbow_button::build,
+    },
+    Page {
+        name: "Schedule Planner",
+        slug: "schedule-planner",
+        build: schedule_planner::build,
     },
     Page {
         name: "Scroll Velocity Text",

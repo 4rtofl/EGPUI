@@ -707,6 +707,7 @@ pub(crate) fn button(
         press: css(0.15).into(),
         ring: Some(ring),
         outline: true,
+        shadow: TwShadow::None,
     }
     .build(window, cx, id, |pointer| Ground::from(ground(pointer)))
 }
@@ -744,6 +745,33 @@ pub(crate) struct ButtonLook {
     pub ring: Option<Hsla>,
     /// Whether it shows the page's `:focus-visible` outline (`focus-visible:outline-none` takes it away).
     pub outline: bool,
+    /// The shadow of its ground.
+    pub shadow: TwShadow,
+}
+
+/// Tailwind v4's `shadow-*` sizes.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum TwShadow {
+    None,
+    Xs,
+    Sm,
+    Xl,
+}
+
+impl TwShadow {
+    pub(crate) fn shadows(self) -> Vec<gpui::BoxShadow> {
+        use crate::theme::shadow;
+        let black = |alpha: f32| gpui::black().opacity(alpha);
+        match self {
+            Self::None => Vec::new(),
+            Self::Xs => vec![shadow(0., 1., 2., 0., black(0.05))],
+            Self::Sm => vec![shadow(0., 1., 3., 0., black(0.1)), shadow(0., 1., 2., -1., black(0.1))],
+            Self::Xl => vec![
+                shadow(0., 20., 25., -5., black(0.1)),
+                shadow(0., 8., 10., -6., black(0.1)),
+            ],
+        }
+    }
 }
 
 impl ButtonLook {
@@ -757,6 +785,7 @@ impl ButtonLook {
             press: crate::overlay::TRANSFORM_SPRING.into(),
             ring: None,
             outline: true,
+            shadow: TwShadow::None,
         }
     }
 
@@ -812,8 +841,16 @@ impl ButtonLook {
                     .rounded(radius * scale)
                     .bg(bg)
                     .when_some(border, |ground, border| ground.border_1().border_color(border))
-                    .when_some(ring, |ground, ring| {
-                        ground.shadow(vec![crate::theme::shadow(0., 0., 0., 1., ring)])
+                    .map(|ground| {
+                        let mut shadows = self.shadow.shadows();
+                        if let Some(ring) = ring {
+                            shadows.insert(0, crate::theme::shadow(0., 0., 0., 1., ring));
+                        }
+                        if shadows.is_empty() {
+                            ground
+                        } else {
+                            ground.shadow(shadows)
+                        }
                     }),
             )
             .when(focused, |element| {
