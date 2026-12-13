@@ -135,9 +135,16 @@ pub fn tab(event: &KeyDownEvent, window: &mut Window, cx: &mut App) -> bool {
 
 /// A line of `width` around a box with corners of `radius`, `offset` outside it: CSS's `outline`, whose corners follow
 /// the box's (square around a square box). Put it last in a parent of the box's size; unlike a `box-shadow` in GPUI,
-/// it leaves the box and the gap uncovered.
+/// it leaves the box and the gap uncovered. For a box with a border, use [`outline_with_border`].
 pub fn outline(radius: Pixels, width: f32, offset: f32, color: Hsla) -> Div {
-    let out = px(-(width + offset));
+    outline_with_border(radius, 0., width, offset, color)
+}
+
+/// [`outline`] for a box with a border `border` wide. GPUI places an absolute child from inside the border (the padding
+/// box) and CSS draws an outline from outside it, so the outline moves out by the border; `radius` is the box's outer
+/// corner.
+pub fn outline_with_border(radius: Pixels, border: f32, width: f32, offset: f32, color: Hsla) -> Div {
+    let out = px(-(width + offset + border));
     let corners = if radius > px(0.) {
         radius + px(width + offset)
     } else {
