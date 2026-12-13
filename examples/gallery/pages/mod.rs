@@ -23,6 +23,7 @@ mod drag_to_confirm;
 mod draw_checkbox;
 mod evil_eye;
 mod expandable_search;
+mod faq;
 mod focus_mode;
 mod form;
 mod glitch_text;
@@ -158,6 +159,11 @@ pub const PAGES: &[Page] = &[
         name: "Expandable Search",
         slug: "expandable-search",
         build: expandable_search::build,
+    },
+    Page {
+        name: "FAQ",
+        slug: "faq",
+        build: faq::build,
     },
     Page {
         name: "Focus Mode",

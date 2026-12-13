@@ -52,6 +52,7 @@ pub mod drag_to_confirm;
 pub mod draw_checkbox;
 pub mod evil_eye;
 pub mod expandable_search;
+pub mod faq;
 mod focus;
 pub mod focus_mode;
 pub mod form;
@@ -122,6 +123,7 @@ pub use drag_to_confirm::{DragConfirmActionType, DragConfirmSize, DragConfirmVar
 pub use draw_checkbox::DrawCheckbox;
 pub use evil_eye::EvilEye;
 pub use expandable_search::ExpandableSearch;
+pub use faq::{FAQ, FAQIconStyle, FAQItem, FAQVariant};
 pub use focus_mode::{FocusMode, FocusModeItem};
 pub use form::{Form, FormControl, FormDescription, FormItem, FormLabel, FormMessage};
 pub use glitch_text::{GlitchIntensity, GlitchText, GlitchTrigger, GlitchVariant};
