@@ -18,6 +18,7 @@ mod neon_edge_button;
 mod press_button;
 mod rainbow_button;
 mod split_button;
+mod spring_select;
 mod stretch_switch;
 mod torque_dial;
 mod typewriter_button;
@@ -85,6 +86,11 @@ pub const PAGES: &[Page] = &[
         name: "Split Button",
         slug: "split-button",
         build: split_button::build,
+    },
+    Page {
+        name: "SpringSelect",
+        slug: "spring-select",
+        build: spring_select::build,
     },
     Page {
         name: "StretchSwitch",
