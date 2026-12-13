@@ -12,6 +12,7 @@ mod breadcrumb;
 mod button;
 mod floating_action_dock;
 mod glass_navbar;
+mod gooey_menu;
 mod hamburger_menu;
 mod pill_navigation;
 mod scroll_progress_nav;
@@ -54,6 +55,11 @@ pub const PAGES: &[Page] = &[
         name: "Glass Navbar",
         slug: "glass-navbar",
         build: glass_navbar::build,
+    },
+    Page {
+        name: "Gooey Menu",
+        slug: "gooey-menu",
+        build: gooey_menu::build,
     },
     Page {
         name: "Hamburger Menu",
