@@ -29,10 +29,12 @@ pub mod motion;
 pub mod tailwind;
 pub mod theme;
 
+pub mod animated_number;
 pub mod button;
 
 pub use assets::{Assets, init};
 pub use icon::{Icon, IconName};
 pub use theme::{ActiveTheme, Appearance, Theme};
 
+pub use animated_number::AnimatedNumber;
 pub use button::{Button, ButtonSize, ButtonVariant};
