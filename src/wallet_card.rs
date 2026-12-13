@@ -326,14 +326,14 @@ impl RenderOnce for WalletCard {
             if pressed { 0.97 } else { 1. },
             Spring::FRAMER_SCALE,
         );
-        let press = motion::animate(
-            window,
-            cx,
-            child_id(&id, "press"),
-            if pressed { 0.98 } else { 1. },
-            Tween::new(0.15, EASE_OUT),
-        );
-        let lift = if pressed { 0. } else { -hovered };
+        // Tailwind's `scale-*` and `translate-*` set CSS's own `scale` and `translate`, which the button's
+        // `transition-[transform,filter,box-shadow]` leaves out: they change at once.
+        let press = if pressed { 0.98 } else { 1. };
+        let lift = if pressed || !(button.hovered && active) {
+            0.
+        } else {
+            -1.
+        };
         let scale = tap * press;
         let size = ground.bounds_or_default(cx).size;
         let (from, to) = (
