@@ -753,6 +753,14 @@ pub(crate) struct Lettering {
     pub line_height: f32,
 }
 
+impl Lettering {
+    /// No `letter-spacing`, at CSS's `line-height: normal` of about 1.25.
+    pub(crate) const PLAIN: Self = Self {
+        spacing: 0.,
+        line_height: 1.25,
+    };
+}
+
 /// The length `text` takes with `lettering`'s spacing, as CSS adds `letter-spacing` after each letter.
 pub(crate) fn lettered_width(window: &mut Window, text: &Text, lettering: Lettering) -> f32 {
     text_width(window, text) + lettering.spacing * text.size * text.text.chars().count() as f32
@@ -1257,7 +1265,8 @@ impl Camera {
 enum Shape {
     Polygon(Vec<P2>, Background),
     Line(Vec<P2>, f32, Hsla, bool),
-    Text(Text, P2),
+    /// A line of text, with its letters spaced out when it has a [`Lettering`].
+    Text(Text, P2, Option<Lettering>),
     /// A picture drawn upright in the box around the points.
     Picture(Arc<RenderImage>, Vec<P2>),
 }
@@ -1407,7 +1416,19 @@ impl Scene3 {
 
     /// Adds a line of text on top of the faces of `group`, centered on the point `at` of `face` and sized as the
     /// face is drawn there (never larger than the face's narrower drawn side allows).
-    pub fn text(&mut self, group: usize, face: &Face, at: (f32, f32), mut text: Text) {
+    pub fn text(&mut self, group: usize, face: &Face, at: (f32, f32), text: Text) {
+        self.lettered_text(group, face, at, text, None);
+    }
+
+    /// [`Scene::text`] with `lettering`'s spacing, which is sized as the text is.
+    pub fn lettered_text(
+        &mut self,
+        group: usize,
+        face: &Face,
+        at: (f32, f32),
+        mut text: Text,
+        lettering: Option<Lettering>,
+    ) {
         let p = face.transform.apply(v3(at.0, at.1, 0.));
         let origin = self.camera.project(p);
         let along = |dx: f32, dy: f32| {
@@ -1416,7 +1437,7 @@ impl Scene3 {
         };
         let scale = along(1., 0.).min(along(0., 1.));
         text.size *= scale;
-        self.groups[group].shapes.push(Shape::Text(text, origin));
+        self.groups[group].shapes.push(Shape::Text(text, origin, lettering));
     }
 
     /// Adds `picture` over the rectangle `(x, y, w, h)` of `face`'s own coordinates on top of the faces of `group`,
@@ -1478,8 +1499,17 @@ fn paint_shapes(window: &mut Window, cx: &mut App, shapes: Vec<Shape>) {
                     stroke(window, &points, false, width, color);
                 }
             }
-            Shape::Text(text, origin) => {
+            Shape::Text(text, origin, None) => {
                 paint_text(window, cx, &text, origin);
+            }
+            Shape::Text(text, origin, Some(lettering)) => {
+                let width = lettered_width(window, &text, lettering);
+                let x = match text.align {
+                    Align::Start => origin.0 + width / 2.,
+                    Align::Center => origin.0,
+                    Align::End => origin.0 - width / 2.,
+                };
+                paint_spaced(window, &text, lettering, (x, origin.1));
             }
             Shape::Picture(picture, corners) => {
                 if let Some([l, t, r, b]) = bounds_of(corners.iter()) {
