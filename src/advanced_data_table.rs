@@ -1269,12 +1269,15 @@ impl<T: AdvancedDataTableRow> AdvancedDataTable<T> {
                 if pointer.hovered { colors.fg } else { colors.muted },
                 Tween::tailwind(0.15),
             );
+            // `ml-auto` as a box that takes the room left on its line: taffy 0.9 drops the line's `gap` when an auto
+            // margin takes that room, and packs the chips together.
             row = row.child(
-                button
-                    .ml_auto()
-                    .text_color(text)
-                    .child(format!("Reset ({active})"))
-                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.clear_filters(cx))),
+                div().flex_grow().flex().justify_end().child(
+                    button
+                        .text_color(text)
+                        .child(format!("Reset ({active})"))
+                        .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.clear_filters(cx))),
+                ),
             );
         }
         Some(row)
