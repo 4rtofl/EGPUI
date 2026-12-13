@@ -47,9 +47,11 @@
 //! - The columns' widths follow the browser's table layout (each column as wide as its widest cell, the room left
 //!   shared in proportion to those widths) from the widths measured in the frame before: the first frame of new
 //!   content can draw with the widths of the content before it.
-//! - The checkboxes and the rows-per-page `<select>` are drawn like the browser's own controls in its light scheme
-//!   (EasyUI sets no `color-scheme`): the checkbox white with a gray edge, filled with `accent-color` (the text color)
-//!   when checked. The `<select>` opens a list of its options below it.
+//! - The checkboxes and the rows-per-page `<select>` are drawn like Chrome's own controls on macOS, in the scheme
+//!   easyui.site sets on its page (`color-scheme: dark` in the dark theme): the checkbox white with a gray edge (dark
+//!   gray with a light gray edge), its edge darker (lighter) under the pointer, filled with `accent-color` (the text
+//!   color) when checked; the `<select>` as wide as its longest option with Chrome's chevron. Other browsers and
+//!   systems draw them otherwise. The `<select>` opens a list of its options below it.
 //! - The column menu draws over everything and is not cut by the table's rounded edge.
 //! - `whileTap={{ scale: 0.96 }}` shrinks a button's ground and edge; its icon and label keep their size.
 //! - `title` tooltips, `aria-*`, `accentColor` (EasyUI sets a CSS variable that nothing reads), `priority` (EasyUI
@@ -1023,7 +1025,7 @@ impl<T: AdvancedDataTableRow> AdvancedDataTable<T> {
                 let check_id = child_id(&id, "check");
                 // A press on the `<label>` focuses its checkbox, as a press on the checkbox does.
                 let check_focus = checkbox_focus(window, cx, &check_id);
-                let check = native_checkbox(check_id, visible, false, 13., colors, toggle, window, cx);
+                let check = native_checkbox(check_id, visible, false, 13., colors, hovered, toggle, window, cx);
                 let row = div()
                     .id(id)
                     .flex()
@@ -1451,6 +1453,7 @@ impl<T: AdvancedDataTableRow> AdvancedDataTable<T> {
             indeterminate,
             16.,
             colors,
+            false,
             toggle,
             window,
             cx,
@@ -1472,6 +1475,7 @@ impl<T: AdvancedDataTableRow> AdvancedDataTable<T> {
             false,
             16.,
             colors,
+            false,
             cx.listener(move |this, _: &ClickEvent, _, cx| {
                 Self::toggle(&mut this.selected, row_id.clone());
                 cx.notify();
@@ -1647,7 +1651,10 @@ impl<T: AdvancedDataTableRow> AdvancedDataTable<T> {
             .bg(colors.raised.opacity(0.2))
             .tw_text_xs()
             .text_color(colors.muted)
-            .child(cell(select_width, ColumnAlign::Left).child(self.select_all_checkbox(page, colors, window, cx)));
+            .child(
+                cell(select_width, ColumnAlign::Left)
+                    .child(line_box(self.select_all_checkbox(page, colors, window, cx))),
+            );
         if let Some(width) = expand_width {
             header = header.child(cell(width, ColumnAlign::Left).px(sizes.pick(6., 8.)));
         }
@@ -1748,7 +1755,9 @@ impl<T: AdvancedDataTableRow> AdvancedDataTable<T> {
                         cx.notify();
                     }
                 }))
-                .child(cell(select_width, ColumnAlign::Left).child(self.row_checkbox(&id, colors, window, cx)));
+                .child(
+                    cell(select_width, ColumnAlign::Left).child(line_box(self.row_checkbox(&id, colors, window, cx))),
+                );
             if let Some(width) = expand_width {
                 tr = tr.child(
                     cell(width, ColumnAlign::Left)
@@ -2031,16 +2040,15 @@ impl<T: AdvancedDataTableRow> AdvancedDataTable<T> {
         .focus_ring(theme.indicator_active)
         .outline(false)
         .focus_border(colors.border)
+        .native_arrow(colors.fg)
         .px_2()
         .py_1()
-        .gap_1()
         .rounded(theme.rounded_md())
         .border_1()
         .border_color(colors.border.opacity(0.6))
         .bg(colors.raised.opacity(0.2))
         .tw_text_xs()
-        .text_color(colors.fg)
-        .child(Icon::new(IconName::ChevronDown).size(px(12.)).color(colors.fg));
+        .text_color(colors.fg);
         let size_picker = div()
             .flex()
             .items_center()
@@ -2270,9 +2278,11 @@ fn hover_color(window: &mut Window, cx: &mut App, id: &ElementId, idle: Hsla, ho
     )
 }
 
-/// A browser's `<input type="checkbox">` in its light scheme, `size` px: white with a gray edge, filled with
-/// `accent-color` (the text color) when checked, a dash when `indeterminate`. A click or Space runs `on_toggle`
-/// (Enter does nothing, as no form holds it); a press focuses it, and Tab shows the page's outline.
+/// Chrome's `<input type="checkbox">`, `size` px, in the page's `color-scheme` (easyui.site sets `dark` on `<html>` in
+/// its dark theme): white with a gray edge (dark gray with a light gray edge), the edge darker (lighter) under the
+/// pointer or over its `<label>` (`label_hovered`), filled with `accent-color` (the text color) when checked, a dash
+/// when `indeterminate`. A click or Space runs `on_toggle` (Enter does nothing, as no form holds it); a press focuses
+/// it, and Tab shows the page's outline.
 #[allow(clippy::too_many_arguments)]
 fn native_checkbox(
     id: ElementId,
@@ -2280,6 +2290,7 @@ fn native_checkbox(
     indeterminate: bool,
     size: f32,
     colors: Colors,
+    label_hovered: bool,
     on_toggle: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
     window: &mut Window,
     cx: &mut App,
@@ -2288,6 +2299,15 @@ fn native_checkbox(
     let on = checked || indeterminate;
     let focus = checkbox_focus(window, cx, &id);
     let focused = crate::focus::is_focus_visible(&focus, window, cx);
+    let pointer = crate::pressable::pointer(window, cx, &id);
+    let hovered = label_hovered || pointer.read(cx).hovered;
+    // Chromium's colors for a checkbox in the light and the dark scheme.
+    let (ground, edge) = match (colors.dark, hovered) {
+        (false, false) => (0xffffff, 0x767676),
+        (false, true) => (0xffffff, 0x4f4f4f),
+        (true, false) => (0x3b3b3b, 0x858585),
+        (true, true) => (0x3b3b3b, 0xacacac),
+    };
     let radius = px(size * 2. / 13.);
     // Chrome draws the check in black or white, whichever stands out on `accent-color`.
     let mark = if colors.fg.l > 0.5 {
@@ -2320,19 +2340,35 @@ fn native_checkbox(
             if on {
                 element.bg(colors.fg)
             } else {
-                element.bg(gpui::white()).border_1().border_color(data::hex(0x767676))
+                element.bg(data::hex(ground)).border_1().border_color(data::hex(edge))
             }
         })
         .children(icon)
         .when(focused, |element| {
-            element.child(crate::focus::focus_visible(radius, theme.indicator_active))
+            // The outline goes round the border, which GPUI's absolute children are placed inside.
+            let border = if on { 0. } else { 1. };
+            element.child(crate::focus::outline_with_border(
+                radius,
+                border,
+                2.,
+                2.,
+                theme.indicator_active,
+            ))
         });
+    let element = crate::pressable::track_pointer(element, &pointer);
     data::tab_button(element, &focus).on_click(move |event, window, cx| {
         if data::clicked_by(event, KeyboardButton::Space) {
             cx.stop_propagation();
             on_toggle(event, window, cx);
         }
     })
+}
+
+/// The line a table cell puts a [`native_checkbox`] on: Chrome sits the checkbox on the text's baseline, so the line is
+/// 20.5px high (the 12px text's 4.5px below the baseline), the checkbox at its top. The header row is that much taller
+/// than its 16px buttons, and the checkbox sits 2px above the middle of a row.
+fn line_box(checkbox: Stateful<Div>) -> Div {
+    div().flex_none().h(px(20.5)).child(checkbox)
 }
 
 /// The focus handle of the [`native_checkbox`] `id`.

@@ -1211,6 +1211,7 @@ pub(crate) struct NativeSelect {
     ring: Option<Hsla>,
     outline: bool,
     focus_border: Option<Hsla>,
+    arrow: Option<Hsla>,
     style: StyleRefinement,
     children: Vec<AnyElement>,
 }
@@ -1230,6 +1231,7 @@ impl NativeSelect {
             ring: None,
             outline: true,
             focus_border: None,
+            arrow: None,
             style: StyleRefinement::default(),
             children: Vec::new(),
         }
@@ -1259,6 +1261,14 @@ impl NativeSelect {
     /// Its border's color while focused (`focus:border-…`).
     pub(crate) fn focus_border(mut self, color: Hsla) -> Self {
         self.focus_border = Some(color);
+        self
+    }
+
+    /// Chrome's own arrow in `color`, as a select without `appearance-none` has it: a chevron 8px wide in the field's
+    /// right padding, the label 3.7px further in and 12.4px kept after it, on a line 1px taller and shorter than
+    /// Geist's `line-height: normal` (measured on easyui.site, macOS Chrome).
+    pub(crate) fn native_arrow(mut self, color: Hsla) -> Self {
+        self.arrow = Some(color);
         self
     }
 }
@@ -1418,6 +1428,60 @@ impl RenderOnce for NativeSelect {
         });
 
         let label = selected.map(|index| options[index].1.clone()).unwrap_or_default();
+        // Chrome makes a select as wide as its longest option.
+        let text = self.style.text.clone().unwrap_or_default();
+        let font_size = text
+            .font_size
+            .map(|size| size.to_pixels(window.rem_size()))
+            .unwrap_or(px(16.));
+        let font = gpui::Font {
+            weight: text.font_weight.unwrap_or_default(),
+            ..gpui::font(text.font_family.clone().unwrap_or_else(|| theme.font_sans.clone()))
+        };
+        let widest = options
+            .iter()
+            .map(|(_, label)| {
+                let run = gpui::TextRun {
+                    len: label.len(),
+                    font: font.clone(),
+                    color: gpui::black(),
+                    background_color: None,
+                    underline: None,
+                    strikethrough: None,
+                };
+                window
+                    .text_system()
+                    .shape_line(label.clone(), font_size, &[run], None)
+                    .width
+            })
+            .fold(px(0.), |widest, width| widest.max(width));
+        let arrow = self.arrow;
+        let label = div()
+            .flex_none()
+            .min_w(widest)
+            .when(arrow.is_some(), |label| {
+                // Geist's `line-height: normal` is 15.5px at 12px.
+                label
+                    .ml(px(3.7))
+                    .mr(px(12.4))
+                    .py(px(1.))
+                    .line_height(font_size * (15.5 / 12.))
+            })
+            .child(label);
+        let arrow = arrow.map(|color| {
+            div()
+                .absolute()
+                .top_0()
+                .bottom_0()
+                .right(px(1.3))
+                .flex()
+                .items_center()
+                .child(
+                    PathIcon::new(8., 8.)
+                        .size(px(8.))
+                        .stroke("M0.75 2.25 4 5.5l3.25-3.25", 1.5, color),
+                )
+        });
         let measure = {
             let state = state.clone();
             canvas(
@@ -1448,6 +1512,11 @@ impl RenderOnce for NativeSelect {
             _ => None,
         });
         let radius = radius.unwrap_or(px(0.));
+        // The rings go round the border, which GPUI's absolute children are placed inside.
+        let border = match self.style.border_widths.left {
+            Some(gpui::AbsoluteLength::Pixels(width)) => f32::from(width),
+            _ => 0.,
+        };
         field_box
             .track_focus(&focus)
             // Its keys open and pick on key down; GPUI's click on key up would toggle it again.
@@ -1460,11 +1529,21 @@ impl RenderOnce for NativeSelect {
             .child(measure)
             .child(label)
             .children(self.children)
+            .children(arrow)
             .when(focused, |field| {
                 field
-                    .children(self.ring.map(|ring| crate::focus::outline(radius, 2., 0., ring)))
+                    .children(
+                        self.ring
+                            .map(|ring| crate::focus::outline_with_border(radius, border, 2., 0., ring)),
+                    )
                     .when(self.outline, |field| {
-                        field.child(crate::focus::focus_visible(radius, theme.indicator_active))
+                        field.child(crate::focus::outline_with_border(
+                            radius,
+                            border,
+                            2.,
+                            2.,
+                            theme.indicator_active,
+                        ))
                     })
             })
             .children(list)
