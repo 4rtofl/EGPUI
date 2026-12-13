@@ -12,6 +12,7 @@ mod draw_checkbox;
 mod expandable_search;
 mod ios_search_bar;
 mod lock_input;
+mod otp_input;
 
 /// A page: EasyUI's name of the component, its slug (easyui.site/components/<slug>), and how to build it.
 pub struct Page {
@@ -46,6 +47,11 @@ pub const PAGES: &[Page] = &[
         name: "LockInput",
         slug: "lock-input",
         build: lock_input::build,
+    },
+    Page {
+        name: "OTP Input",
+        slug: "otp-input",
+        build: otp_input::build,
     },
 ];
 
