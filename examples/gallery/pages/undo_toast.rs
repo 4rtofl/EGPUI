@@ -1,0 +1,89 @@
+use std::time::Duration;
+
+use egpui::TailwindText;
+use egpui::focus::is_focus_visible;
+use egpui::{ActiveTheme, UndoToast};
+use gpui::{AnyView, App, Context, Div, ElementId, FontWeight, Pixels, Stateful, Window, div, prelude::*, px};
+
+/// A `<button>` of the demo: a tab stop, with `index.css`'s `:focus-visible` outline (2px of `indicator_active`, 2px
+/// out). `border` is the button's own border, inside which GPUI places the outline.
+fn demo_button(
+    id: impl Into<ElementId>,
+    radius: Pixels,
+    border: f32,
+    window: &mut Window,
+    cx: &mut App,
+) -> Stateful<Div> {
+    let id = id.into();
+    let focus = window
+        .use_keyed_state(
+            ElementId::NamedChild(Box::new(id.clone()), "focus".into()),
+            cx,
+            |_, cx| cx.focus_handle().tab_stop(true),
+        )
+        .read(cx)
+        .clone();
+    let visible = is_focus_visible(&focus, window, cx);
+    let out = px(4. + border);
+    let color = cx.theme().indicator_active;
+    div().id(id).track_focus(&focus).children(visible.then(|| {
+        div()
+            .absolute()
+            .top(-out)
+            .left(-out)
+            .right(-out)
+            .bottom(-out)
+            .rounded(radius + px(4.))
+            .border_2()
+            .border_color(color)
+    }))
+}
+
+pub fn build(_: &mut Window, cx: &mut App) -> AnyView {
+    cx.new(|_| UndoToastPage { open: false }).into()
+}
+
+struct UndoToastPage {
+    open: bool,
+}
+
+impl Render for UndoToastPage {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = cx.theme().clone();
+        let this = cx.entity();
+        div()
+            .flex()
+            .flex_col()
+            .items_center()
+            .gap_3()
+            .child(
+                demo_button("show-toast", theme.rounded_lg(), 0., window, cx)
+                    .px_4()
+                    .py_2()
+                    .rounded(theme.rounded_lg())
+                    .bg(theme.text_primary)
+                    .text_color(theme.bg)
+                    .tw_text_xs()
+                    .font_weight(FontWeight::MEDIUM)
+                    .cursor_pointer()
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.open = true;
+                        cx.notify();
+                    }))
+                    .child("Show toast"),
+            )
+            .child(
+                UndoToast::new("undo-toast")
+                    .open(self.open)
+                    .title("Project archived")
+                    .description("5 seconds remaining to restore project")
+                    .duration(Duration::from_millis(5000))
+                    .on_dismiss(move |_, cx| {
+                        this.update(cx, |this, cx| {
+                            this.open = false;
+                            cx.notify();
+                        })
+                    }),
+            )
+    }
+}
