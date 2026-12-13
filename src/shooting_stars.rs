@@ -7,8 +7,8 @@
 //! - `<canvas>` の代わりに、`gpui::canvas` の paint で描く。円は角の丸い quad、星形と流れ星の筋は三角形に分けた path にする
 //! - canvas のグラデーションは、色の違う細い帯を並べて描く。放射状のもの（星雲・流れ星の頭の光・火球の光）は同心の輪、
 //!   流れ星の筋は筋に沿って分けた区間にする
-//! - 星と流れ星は、元と同じく 1 フレームに 1 歩進める。GPUI の 1 フレームの長さは画面によって違うので、1/60 秒ごとに 1 歩
-//!   進める。流れ星を出す間隔（`interval`）は、元と同じく時間で数える
+//! - 星と流れ星は、元と同じく描くたびに 1 歩進める（120 Hz の画面では 60 Hz の 2 倍の速さで動く。Chrome の元も同じ）。
+//!   流れ星を出す間隔（`interval`）は、元と同じく時間で数える
 //! - `background` は、CSS の背景（グラデーションも書ける）の代わりに 1 色で受け、色は CSS の文字列の代わりに `Hsla` で受ける
 //! - `speed` と `trail_length` は、範囲を `(最小, 最大)` で受ける。1 つの値にするには同じ値を 2 つ渡す
 //! - 星は、元と同じく props が変わったとき・大きさが変わったときに作り直す（元は親が描き直すたびに作り直す）
@@ -21,7 +21,7 @@ use gpui::{
     Styled, Window, canvas, div, point, prelude::*, px,
 };
 
-use crate::canvas_2d::{self, Ellipse, FrameClock, Gradient, Rng, Stop, faded, gradient_line, radial_gradient, rgba};
+use crate::canvas_2d::{self, Ellipse, Gradient, Rng, Stop, faded, gradient_line, radial_gradient, rgba};
 use crate::motion::{self, Easing, Tween};
 
 /// A night sky crossed by meteors.
@@ -293,7 +293,6 @@ struct Sky {
     last_spawn: Instant,
     made_for: Option<(Config, f32, f32)>,
     bounds: Bounds<Pixels>,
-    clock: FrameClock,
     rng: Rng,
 }
 
@@ -398,7 +397,6 @@ impl Sky {
         self.meteors.clear();
         self.embers.clear();
         self.last_spawn = now;
-        self.clock.reset();
     }
 
     fn step(&mut self, config: &Config, width: f32, height: f32, now: Instant) {
@@ -637,7 +635,6 @@ impl RenderOnce for ShootingStars {
             last_spawn: Instant::now(),
             made_for: None,
             bounds: Bounds::default(),
-            clock: FrameClock::default(),
             rng: Rng::new(),
         });
         let shown = motion::animate_from(
@@ -667,9 +664,7 @@ impl RenderOnce for ShootingStars {
                         sky.made_for = Some(made_for);
                     }
                     if !paused {
-                        for _ in 0..sky.clock.advance(now) {
-                            sky.step(&config, width, height, now);
-                        }
+                        sky.step(&config, width, height, now);
                     }
                     window.with_content_mask(Some(ContentMask { bounds }), |window| {
                         sky.paint(&config, bounds, window)

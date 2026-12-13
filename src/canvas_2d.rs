@@ -9,7 +9,7 @@ use std::{
     f32::consts::PI,
     sync::Arc,
     sync::atomic::{AtomicU64, Ordering},
-    time::{Instant, SystemTime, UNIX_EPOCH},
+    time::{SystemTime, UNIX_EPOCH},
 };
 
 use gpui::{
@@ -52,42 +52,6 @@ impl Rng {
     pub(crate) fn pick<'a, T>(&mut self, items: &'a [T]) -> &'a T {
         let index = ((self.next() * items.len() as f32) as usize).min(items.len() - 1);
         &items[index]
-    }
-}
-
-/// The frames of 60 a second that have passed: the canvas effects advance their simulation once a frame of
-/// `requestAnimationFrame`, so they are stepped at 60 a second whatever the display's rate.
-#[derive(Default)]
-pub(crate) struct FrameClock {
-    last: Option<Instant>,
-    pending: f32,
-}
-
-const FRAME: f32 = 1. / 60.;
-
-impl FrameClock {
-    /// How many frames to step now: 1 the first time, then as many as have passed since the last call.
-    pub(crate) fn advance(&mut self, now: Instant) -> u32 {
-        let Some(last) = self.last.replace(now) else {
-            return 1;
-        };
-        let elapsed = now.saturating_duration_since(last).as_secs_f32();
-        if elapsed > 0.25 {
-            // A browser stops drawing a page that is hidden, and goes on from where it was.
-            self.pending = 0.;
-            return 1;
-        }
-        self.pending += elapsed;
-        // A frame comes due a quarter early, so that a 60 Hz display's jitter steps once each frame.
-        let steps = (self.pending / FRAME + 0.25).floor().max(0.);
-        self.pending -= steps * FRAME;
-        steps as u32
-    }
-
-    /// Starts over: the next call returns 1.
-    pub(crate) fn reset(&mut self) {
-        self.last = None;
-        self.pending = 0.;
     }
 }
 
@@ -510,21 +474,5 @@ mod tests {
         let fading = gradient_at(&stops, 0.75, true);
         assert!((fading.g - 1.).abs() < 1e-5 && (fading.a - 0.5).abs() < 1e-5);
         assert!((gradient_at(&stops, 0.75, false).g - 0.5).abs() < 1e-5);
-    }
-
-    #[test]
-    fn a_60_hz_clock_steps_once_a_frame_and_a_120_hz_one_every_other_frame() {
-        let start = Instant::now();
-        let mut clock = FrameClock::default();
-        assert_eq!(clock.advance(start), 1);
-        let at = |ms: f32| start + std::time::Duration::from_secs_f32(ms / 1000.);
-        let steps: Vec<u32> = (1..=6)
-            .map(|i| clock.advance(at(i as f32 * 16.7 + if i % 2 == 0 { 2. } else { -2. })))
-            .collect();
-        assert_eq!(steps, [1; 6]);
-        let mut clock = FrameClock::default();
-        clock.advance(start);
-        let total: u32 = (1..=120).map(|i| clock.advance(at(i as f32 * 1000. / 120.))).sum();
-        assert!((59..=61).contains(&total), "{total}");
     }
 }

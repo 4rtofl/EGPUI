@@ -5,19 +5,17 @@
 //!
 //! - `<canvas>` の代わりに、`gpui::canvas` の paint で、粒を角の丸い quad で描く。粒は、元と同じく画面の画素（CSS の px に
 //!   devicePixelRatio を掛けた単位）で動かす。重力（1 フレームに 0.16）にだけ倍率を掛けないことも同じにしてある
-//! - 粒は、元と同じく 1 フレームに 1 歩進める。GPUI の 1 フレームの長さは画面によって違うので、1/60 秒ごとに 1 歩進める
+//! - 粒は、元と同じく描くたびに 1 歩進める（120 Hz の画面では 60 Hz の 2 倍の速さで動く。Chrome の元も同じ）
 //! - 粒を出すのは左のボタンを押したとき（元は `pointerdown` なので、どのボタンでも出る）
 //! - 押している間に 0.97 倍に縮む `active:scale-[0.97]` と、hover の色の 150ms の変化（`transition`）は無い
 //! - `prefers-reduced-motion` で粒を出さない働きは無い（GPUI はこの設定を読まない）
-
-use std::time::Instant;
 
 use gpui::{
     AnyElement, App, ContentMask, ElementId, FontWeight, IntoElement, MouseButton, ParentElement, Pixels, Point,
     RenderOnce, SharedString, Styled, Window, canvas, div, point, prelude::*, px, rgb,
 };
 
-use crate::canvas_2d::{self, FrameClock, Rng, rgba};
+use crate::canvas_2d::{self, Rng, rgba};
 use crate::focus::{focus_ring, is_focus_visible};
 use crate::icon::{Icon, IconName};
 use crate::pressable::child_id;
@@ -94,14 +92,10 @@ struct Burst {
     particles: Vec<Particle>,
     /// Where the canvas is in the window.
     origin: Point<Pixels>,
-    clock: FrameClock,
 }
 
 impl Burst {
     fn throw(&mut self, at: Point<Pixels>, count: usize, scale: f32, rng: &mut Rng) {
-        if self.particles.is_empty() {
-            self.clock.reset();
-        }
         let x = f32::from(at.x - self.origin.x) * scale;
         let y = f32::from(at.y - self.origin.y) * scale;
         self.particles.extend((0..count).map(|index| {
@@ -161,9 +155,7 @@ impl RenderOnce for GravityParticleBurst {
                     if burst.particles.is_empty() {
                         return false;
                     }
-                    for _ in 0..burst.clock.advance(Instant::now()) {
-                        burst.step();
-                    }
+                    burst.step();
                     window.with_content_mask(Some(ContentMask { bounds }), |window| {
                         for particle in &burst.particles {
                             let progress = particle.age / particle.life;
