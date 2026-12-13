@@ -4,7 +4,9 @@
 
 use std::collections::HashMap;
 
-use gpui::{App, Bounds, ElementId, Entity, Hsla, IntoElement, Pixels, Styled, Window, canvas, point, px, size};
+use gpui::{
+    App, Bounds, ElementId, Entity, FocusHandle, Hsla, IntoElement, Pixels, Styled, Window, canvas, point, px, size,
+};
 
 use crate::motion::{self, Easing, Transition, Tween};
 
@@ -16,6 +18,14 @@ pub(crate) fn key(id: &ElementId, name: &str) -> ElementId {
 /// A key for the `n`th value of the component `id` named `name`.
 pub(crate) fn key_n(id: &ElementId, name: &str, n: usize) -> ElementId {
     ElementId::NamedChild(Box::new(id.clone()), format!("{name}-{n}").into())
+}
+
+/// The focus handle of the element of `key`, kept while it is drawn.
+pub(crate) fn use_focus(window: &mut Window, cx: &mut App, key: ElementId) -> FocusHandle {
+    window
+        .use_keyed_state(key, cx, |_, cx| cx.focus_handle())
+        .read(cx)
+        .clone()
 }
 
 /// Where elements were drawn in the last frame, by slot.

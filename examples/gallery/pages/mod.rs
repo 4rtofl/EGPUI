@@ -7,6 +7,7 @@
 use egpui::{ActiveTheme, Theme};
 use gpui::{AnyView, App, IntoElement, ParentElement, Styled, Window, div};
 
+mod animated_tabs;
 mod breadcrumb;
 mod button;
 
@@ -19,6 +20,11 @@ pub struct Page {
 
 /// The pages, in the order of EasyUI's names.
 pub const PAGES: &[Page] = &[
+    Page {
+        name: "Animated Tabs",
+        slug: "animated-tabs",
+        build: animated_tabs::build,
+    },
     Page {
         name: "Breadcrumb",
         slug: "breadcrumb",

@@ -30,6 +30,7 @@ mod nav_layout;
 pub mod tailwind;
 pub mod theme;
 
+pub mod animated_tabs;
 pub mod breadcrumb;
 pub mod button;
 
@@ -37,5 +38,6 @@ pub use assets::{Assets, init};
 pub use icon::{Icon, IconName};
 pub use theme::{ActiveTheme, Appearance, Theme};
 
+pub use animated_tabs::{AnimatedTabs, AnimatedTabsVariant, TabItem};
 pub use breadcrumb::{Breadcrumb, BreadcrumbItem, BreadcrumbSeparator};
 pub use button::{Button, ButtonSize, ButtonVariant};
