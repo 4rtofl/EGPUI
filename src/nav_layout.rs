@@ -111,6 +111,8 @@ pub(crate) const TRANSITION_COLORS: Tween = Tween::new(0.15, Easing::CubicBezier
 /// Whether an element is hovered, and its progress from 0 (not) to 1 (hovered) along a transition.
 pub(crate) struct Hover {
     state: Entity<bool>,
+    /// Whether the pointer is over the element.
+    pub(crate) hovered: bool,
     /// From 0 to 1, moving along the transition.
     pub(crate) progress: f32,
 }
@@ -127,7 +129,11 @@ impl Hover {
             if hovered { 1. } else { 0. },
             transition,
         );
-        Self { state, progress }
+        Self {
+            state,
+            hovered,
+            progress,
+        }
     }
 
     /// The hover of the element of `key`, moving as Tailwind's `transition-colors`.
@@ -244,3 +250,6 @@ impl Press {
             .on_mouse_up_out(MouseButton::Left, set(self.state.clone(), false))
     }
 }
+
+/// framer-motion's default transition of `scale` when a motion names none: a spring of stiffness 550 and damping 30.
+pub(crate) const SCALE_SPRING: crate::motion::Spring = crate::motion::Spring::new(550., 30., 1.);

@@ -37,6 +37,7 @@ pub mod floating_action_dock;
 pub mod hamburger_menu;
 pub mod pill_navigation;
 pub mod slide_pagination;
+pub mod small_floating_dock;
 
 pub use assets::{Assets, init};
 pub use icon::{Icon, IconName};
@@ -49,3 +50,7 @@ pub use floating_action_dock::{DockItem, FloatingActionDock};
 pub use hamburger_menu::HamburgerMenu;
 pub use pill_navigation::{PillNavigation, PillNavigationChange, PillNavigationItem, PillSubItem};
 pub use slide_pagination::SlidePagination;
+pub use small_floating_dock::{
+    SmallFloatingDock, SmallFloatingDockItem, SmallFloatingDockPosition, SmallFloatingDockSize,
+    SmallFloatingDockVariant,
+};
