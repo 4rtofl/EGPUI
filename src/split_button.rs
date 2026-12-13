@@ -4,10 +4,13 @@
 //!
 //! - フォーカスとキー操作（menu の上下・Home・End・Enter・Space・Escape・Tab）のために、`Entity`（[`Render`]）です。
 //!   `cx.new(|cx| SplitButton::new("Deploy", cx).options(…))` で作ります
+//! - menu で Tab を押すと、EasyUI では menu が閉じる途中の最初の項目にフォーカスが移り、menu が消えるとフォーカスが
+//!   外れます（次の Tab は Split Button の次の要素へ移ります）。ここでは、すぐに Split Button の次の要素へ移します。
+//!   menu の項目は Tab で止まりません（GPUI は menu を最後に描くので、項目が Tab の並びの最後に入るからです）
 //! - menu の項目のアイコン（EasyUI の `icon` は ReactNode）は、[`IconName`] で受けます
 //! - menu の `scale`（0.96 倍から、右上を中心に）は、menu の地・枠・影に掛け、項目の大きさは変えていません。上下の
 //!   動き（`y`）は `relative()` の `top` を動かしています
-//! - 押したときの 0.98 倍（`active:scale`）は、それぞれのボタンの地に掛け、中身の大きさは変えていません
+//! - 押したときの 0.98 倍（`active:scale`）は、それぞれのボタンの地とフォーカスの輪に掛け、中身の大きさは変えていません
 //! - ボタンの影（`shadow-*`）は、EasyUI でもボタンを包む `overflow-hidden` に切られてほとんど見えないので、描いて
 //!   いません
 //! - `prefers-reduced-motion` はありません
@@ -20,9 +23,10 @@ use gpui::{
     radians, relative, rgb, rgba,
 };
 
+use crate::focus;
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Spring, Tween};
-use crate::pressable::{self, child_id};
+use crate::pressable::{self, ACTIVE_KEYS, CLICK_KEYS, child_id};
 use crate::tailwind::TailwindText;
 use crate::tailwind::WHITE;
 use crate::theme::{ActiveTheme, Theme, shadow};
@@ -126,7 +130,11 @@ enum Placement {
 /// # }
 /// ```
 pub struct SplitButton {
-    focus_handle: FocusHandle,
+    /// The primary action's and the chevron's `<button>`s, tab stops unless disabled, and the menu
+    /// (`tabIndex={-1}`), which takes the focus when it opens.
+    primary_focus: FocusHandle,
+    chevron_focus: FocusHandle,
+    menu_focus: FocusHandle,
     label: SharedString,
     options: Vec<SplitButtonOption>,
     size: SplitButtonSize,
@@ -145,7 +153,9 @@ impl SplitButton {
     /// A primary, medium button whose primary action is labeled `label`, with no options yet.
     pub fn new(label: impl Into<SharedString>, cx: &mut Context<Self>) -> Self {
         Self {
-            focus_handle: cx.focus_handle(),
+            primary_focus: cx.focus_handle(),
+            chevron_focus: cx.focus_handle(),
+            menu_focus: cx.focus_handle(),
             label: label.into(),
             options: Vec::new(),
             size: SplitButtonSize::default(),
@@ -201,7 +211,16 @@ impl SplitButton {
             .collect()
     }
 
-    fn toggle(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    /// Moves the focus to `handle`: from a key, it shows its `:focus-visible` outline, as in a browser.
+    fn focus(handle: &FocusHandle, from_key: bool, window: &mut Window, cx: &mut App) {
+        if from_key {
+            focus::focus_from_key(handle, window, cx);
+        } else {
+            window.focus(handle);
+        }
+    }
+
+    fn toggle(&mut self, from_key: bool, window: &mut Window, cx: &mut Context<Self>) {
         if self.open {
             self.open = false;
         } else {
@@ -216,12 +235,19 @@ impl SplitButton {
                 Placement::Bottom
             };
             self.active_index = self.enabled_indices().first().copied().unwrap_or(0);
-            window.focus(&self.focus_handle);
+            Self::focus(&self.menu_focus, from_key, window, cx);
         }
         cx.notify();
     }
 
-    fn select(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
+    /// EasyUI's `closeMenu`: the focus goes back to the chevron.
+    fn close(&mut self, from_key: bool, window: &mut Window, cx: &mut Context<Self>) {
+        self.open = false;
+        Self::focus(&self.chevron_focus, from_key, window, cx);
+        cx.notify();
+    }
+
+    fn select(&mut self, index: usize, from_key: bool, window: &mut Window, cx: &mut Context<Self>) {
         let Some(option) = self.options.get(index) else {
             return;
         };
@@ -231,21 +257,41 @@ impl SplitButton {
         if let Some(on_select) = option.on_select.clone() {
             on_select(window, cx);
         }
+        self.close(from_key, window, cx);
+    }
+
+    /// Tab on the open menu closes it and goes on from the chevron (see the module's notes); Shift+Tab goes back to
+    /// the chevron, the element before the menu.
+    fn tab_out(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         self.open = false;
+        if event.keystroke.modifiers.shift {
+            focus::focus_from_key(&self.chevron_focus, window, cx);
+            cx.stop_propagation();
+        } else {
+            window.focus(&self.chevron_focus);
+            focus::tab(event, window, cx);
+        }
         cx.notify();
     }
 
-    fn key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.open {
+    /// EasyUI's `handleMenuKeyDown`, on the focused menu.
+    fn menu_key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.open || event.keystroke.modifiers.control || event.keystroke.modifiers.alt {
             return;
         }
         let enabled = self.enabled_indices();
         let key = event.keystroke.key.as_str();
         if enabled.is_empty() {
-            if key == "escape" || key == "tab" {
-                self.open = false;
-                cx.notify();
+            match key {
+                "escape" => self.close(true, window, cx),
+                // `preventDefault`: the focus stays on the menu, which then leaves.
+                "tab" => {
+                    self.open = false;
+                    cx.notify();
+                }
+                _ => return,
             }
+            cx.stop_propagation();
             return;
         }
         let position = enabled.iter().position(|&index| index == self.active_index);
@@ -263,10 +309,19 @@ impl SplitButton {
             "home" => self.active_index = enabled[0],
             "end" => self.active_index = enabled[enabled.len() - 1],
             "enter" | "space" => {
-                self.select(self.active_index, window, cx);
+                self.select(self.active_index, true, window, cx);
+                cx.stop_propagation();
                 return;
             }
-            "escape" | "tab" => self.open = false,
+            "escape" => {
+                self.close(true, window, cx);
+                cx.stop_propagation();
+                return;
+            }
+            "tab" => {
+                self.tab_out(event, window, cx);
+                return;
+            }
             _ => return,
         }
         cx.stop_propagation();
@@ -276,9 +331,13 @@ impl SplitButton {
 
 impl Focusable for SplitButton {
     fn focus_handle(&self, _cx: &App) -> FocusHandle {
-        self.focus_handle.clone()
+        self.primary_focus.clone()
     }
 }
+
+/// Tailwind's `ease-out` and `duration-200` of both buttons' `transition-[background-color,border-color,box-shadow,
+/// transform]` (which `cn` keeps over their `transition-colors`): the hover's colors and `active:scale-[0.98]`.
+const BUTTON_TRANSITION: Tween = Tween::new(0.2, Easing::CubicBezier(0., 0., 0.2, 1.));
 
 /// EasyUI's own snappy spring for this component (not the shared `springSnappy`).
 const SPRING_SNAPPY: Spring = Spring::new(400., 25., 0.5);
@@ -366,29 +425,41 @@ impl Render for SplitButton {
         let menu_transition = if self.open {
             motion::Transition::from(SPRING_SNAPPY)
         } else {
-            Tween::new(0.12, Easing::EASE_IN_OUT).into()
+            Tween::ease_in_out(0.12).into()
         };
         let presence = motion::presence(window, cx, child_id(&id, "menu"), self.open, menu_transition);
 
         let half = |which: Half, window: &mut Window, cx: &mut Context<Self>| -> AnyElement {
             let key = child_id(&id, if which == Half::Primary { "primary" } else { "toggle" });
+            let focus = match which {
+                Half::Primary => self.primary_focus.clone(),
+                Half::Chevron => self.chevron_focus.clone(),
+            }
+            .tab_stop(enabled);
             let pointer = pressable::pointer(window, cx, &key);
             let now = *pointer.read(cx);
+            let active_key = pressable::key_press(window, cx, &key, "active-key", &focus);
+            let click_key = pressable::key_press(window, cx, &key, "click-key", &focus);
+            let active = now.pressed || *active_key.read(cx);
             let scale = motion::animate(
                 window,
                 cx,
                 child_id(&key, "scale"),
-                if now.pressed && enabled { 0.98 } else { 1. },
-                Tween::new(0.2, Easing::EASE_OUT),
+                if active && enabled { 0.98 } else { 1. },
+                BUTTON_TRANSITION,
             );
             let hover = motion::animate(
                 window,
                 cx,
                 child_id(&key, "hover"),
                 if now.hovered && enabled { 1. } else { 0. },
-                Tween::tailwind(0.2),
+                BUTTON_TRANSITION,
             );
-            let pick = |(rest, hovered): (Hsla, Hsla)| motion::mix(rest, hovered, hover);
+            // `.focus-ring`: its color does not move, as `outline-color` is not in the transition. The buttons'
+            // group clips it (`overflow-hidden`): only the side next to the other button shows.
+            let outline = (enabled && focus::is_focus_visible(&focus, window, cx))
+                .then(|| pressable::scaled(scale).child(focus::focus_ring(px(0.), theme.accent_ring)));
+            let pick = |(rest, hovered): (Hsla, Hsla)| motion::mix_css(rest, hovered, hover);
             let edge = if colors.border.is_some() { 1. } else { 0. };
             let (padding_x, padding_y) = match (which, size) {
                 (Half::Primary, SplitButtonSize::Sm) => (14., 6.),
@@ -419,8 +490,11 @@ impl Render for SplitButton {
                 .child(ground);
             button = pressable::track_pointer(button, &pointer);
             if enabled {
-                button = button.cursor_pointer();
+                button = pressable::track_key_press(button, &active_key, ACTIVE_KEYS);
+                button = pressable::track_key_press(button, &click_key, CLICK_KEYS);
+                button = button.cursor_pointer().track_focus(&focus);
             }
+            let button = button.children(outline);
             match which {
                 Half::Primary => {
                     let on_click = self.on_click.clone();
@@ -433,6 +507,10 @@ impl Render for SplitButton {
                     button
                         .when(enabled, |button| {
                             button.on_click(move |event, window, cx| {
+                                // A key that went down on the menu (which moved the focus here) does not click.
+                                if event.is_keyboard() && !*click_key.read(cx) {
+                                    return;
+                                }
                                 if let Some(on_click) = &on_click {
                                     on_click(event, window, cx);
                                 }
@@ -443,7 +521,13 @@ impl Render for SplitButton {
                 }
                 Half::Chevron => button
                     .when(enabled, |button| {
-                        button.on_click(cx.listener(|this, _, window, cx| this.toggle(window, cx)))
+                        button.on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
+                            // A key that went down on the menu (which moved the focus here) does not click.
+                            if event.is_keyboard() && !*click_key.read(cx) {
+                                return;
+                            }
+                            this.toggle(event.is_keyboard(), window, cx)
+                        }))
                     })
                     .child(
                         div().relative().child(
@@ -479,6 +563,8 @@ impl Render for SplitButton {
                 theme.border
             });
 
+        // The menu matches `:where([tabindex]):focus-visible` after a key opened it.
+        let menu_outline = focus::is_focus_visible(&self.menu_focus, window, cx);
         let menu = presence.map(|progress| {
             let entering = self.open;
             let scale = motion::lerp(if entering { 0.96 } else { 0.97 }, 1., progress);
@@ -528,7 +614,7 @@ impl Render for SplitButton {
                                     cx.notify();
                                 }
                             }))
-                            .on_click(cx.listener(move |this, _, window, cx| this.select(index, window, cx)))
+                            .on_click(cx.listener(move |this, _, window, cx| this.select(index, false, window, cx)))
                     })
                     .children(option.icon.map(|icon| Icon::new(icon).size(px(14.)).color(text)))
                     .child(
@@ -541,6 +627,9 @@ impl Render for SplitButton {
             });
             let this = cx.entity().downgrade();
             let placed = div()
+                .id(child_id(&id, "menu-box"))
+                .track_focus(&self.menu_focus)
+                .on_key_down(cx.listener(Self::menu_key_down))
                 .absolute()
                 .right_0()
                 .map(|menu| match self.placement {
@@ -565,7 +654,13 @@ impl Render for SplitButton {
                         .shadow(vec![
                             shadow(0., 12., 30., -10., rgba(0x000000cc).into()),
                             shadow(0., 0., 0., 1., rgba(0xffffff0f).into()),
-                        ]),
+                        ])
+                        .when(menu_outline, |ground| {
+                            ground.child(
+                                pressable::border_box(1.)
+                                    .child(focus::focus_visible(theme.rounded_xl(), theme.indicator_active)),
+                            )
+                        }),
                 )
                 .child(div().relative().flex().flex_col().children(items))
                 .child(
@@ -586,8 +681,6 @@ impl Render for SplitButton {
             .relative()
             .flex()
             .flex_none()
-            .track_focus(&self.focus_handle)
-            .on_key_down(cx.listener(Self::key_down))
             .on_mouse_down_out(cx.listener(|this, event: &gpui::MouseDownEvent, _, cx| {
                 if this.open && !this.menu.contains(&event.position) {
                     this.open = false;
@@ -597,6 +690,7 @@ impl Render for SplitButton {
             .child(
                 div()
                     .flex()
+                    .overflow_hidden()
                     .when(!enabled, |group| group.opacity(0.3))
                     .child(primary)
                     .child(divider)
