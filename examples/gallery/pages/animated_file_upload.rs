@@ -104,7 +104,9 @@ impl AnimatedFileUploadPage {
 impl Render for AnimatedFileUploadPage {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let muted = cx.theme().text_secondary;
-        let narrow = |child: Entity<AnimatedFileUpload>| div().w_full().max_w(px(512.)).child(child);
+        // `w-full max-w-lg` as a width of its own: in a section as wide as its content, `w_full` leaves taffy to
+        // center the section at a width it measured first, right of the middle.
+        let narrow = |child: Entity<AnimatedFileUpload>| div().w(px(512.)).max_w_full().child(child);
         page()
             .child(
                 div()

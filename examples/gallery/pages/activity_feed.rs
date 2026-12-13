@@ -102,20 +102,24 @@ impl ActivityFeedPage {
 impl Render for ActivityFeedPage {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let muted = cx.theme().text_secondary;
-        page().child(div().w_full().child(self.demo.clone())).child(section(
-            "The props the demo leaves out: onEventReplay, enableFilters={false}",
-            cx,
-            div()
-                .w_full()
-                .flex()
-                .flex_col()
-                .gap_2()
-                .child(self.replay.clone())
-                .children(
-                    self.replayed
-                        .clone()
-                        .map(|title| div().tw_text_sm().text_color(muted).child(format!("replayed: {title}"))),
-                ),
-        ))
+        // The section is as wide as the page, as the demo: in a section as wide as its title, taffy lays out the
+        // feed's header line at the wider width it measured first, past the card.
+        page().child(div().w_full().child(self.demo.clone())).child(
+            div().w_full().child(section(
+                "The props the demo leaves out: onEventReplay, enableFilters={false}",
+                cx,
+                div()
+                    .w_full()
+                    .flex()
+                    .flex_col()
+                    .gap_2()
+                    .child(self.replay.clone())
+                    .children(
+                        self.replayed
+                            .clone()
+                            .map(|title| div().tw_text_sm().text_color(muted).child(format!("replayed: {title}"))),
+                    ),
+            )),
+        )
     }
 }
