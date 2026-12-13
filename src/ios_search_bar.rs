@@ -35,22 +35,24 @@
 //!   at least 640px wide.
 //! - `collapsedWidth` and `expandedWidth` are GPUI lengths: px, rems or a fraction of the parent's width. Two of a
 //!   kind are animated between; a px and a fraction change at once.
-//! - The clear button takes no focus: Tab goes from the field past it, and its `focus-visible:ring-1` never shows.
 
 use std::rc::Rc;
 
 use gpui::{
-    AbsoluteLength, App, Context, DefiniteLength, Entity, FocusHandle, Focusable, Hsla, IntoElement, MouseButton,
-    ParentElement, Pixels, Render, SharedString, Styled, Window, div, prelude::*, px, relative, rgb,
+    AbsoluteLength, App, Context, DefiniteLength, Entity, FocusHandle, Focusable, Hsla, IntoElement, ParentElement,
+    Pixels, Render, SharedString, Styled, Window, div, prelude::*, px, relative, rgb,
 };
 
-use crate::expandable_search::SM;
+use crate::focus::{is_focus_visible, outline};
+use crate::form::keep_from_submitting;
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Spring, Tween};
+use crate::tailwind::BREAKPOINT_SM;
 use crate::text_input::{TextInput, TextInputEvent};
 use crate::theme::ActiveTheme;
 
-/// The clear button's `transition: { duration: 0.15 }`, with framer-motion's `easeOut`.
+/// The clear button's `transition: { duration: 0.15 }` for its opacity, which framer-motion hands to the browser
+/// with `easeOut`; its `scale` moves along [`Tween::ease_in_out`].
 const CLEAR: Tween = Tween::new(0.15, Easing::EASE_OUT);
 
 type TextHandler = Rc<dyn Fn(&str, &mut Window, &mut App) + 'static>;
@@ -66,6 +68,8 @@ pub struct IOSSearchBar {
     collapsed_width: DefiniteLength,
     expanded_width: DefiniteLength,
     hovered: bool,
+    /// The clear `<button>`: a tab stop while it shows.
+    clear: FocusHandle,
     clear_hovered: bool,
     on_change: Option<TextHandler>,
     on_submit: Option<TextHandler>,
@@ -89,6 +93,7 @@ impl IOSSearchBar {
             collapsed_width: px(220.).into(),
             expanded_width: px(340.).into(),
             hovered: false,
+            clear: cx.focus_handle().tab_stop(true),
             clear_hovered: false,
             on_change: None,
             on_submit: None,
@@ -299,15 +304,24 @@ impl Render for IOSSearchBar {
             f(self.hovered && !focused),
             Tween::tailwind(0.2),
         );
-        let bg = motion::mix(theme.surface, theme.surface_raised, focus);
-        let border = motion::mix(
-            motion::mix(theme.border, theme.border_hover, hover),
+        let bg = motion::mix_css(theme.surface, theme.surface_raised, focus);
+        let border = motion::mix_css(
+            motion::mix_css(theme.border, theme.border_hover, hover),
             theme.border_hover,
             focus,
         );
         let icon = motion::animate(window, cx, ("ios-search-bar-icon", id), f(focused), Tween::TAILWIND);
-        let search_color = motion::mix(theme.text_subtle, theme.text_primary, icon);
+        let search_color = motion::mix_css(theme.text_subtle, theme.text_primary, icon);
         let clear = motion::presence(window, cx, ("ios-search-bar-clear", id), has_value, CLEAR);
+        let clear_scale = motion::animate_from(
+            window,
+            cx,
+            ("ios-search-bar-clear-scale", id),
+            0.,
+            f(has_value),
+            Tween::ease_in_out(0.15),
+        );
+        let clear_focused = is_focus_visible(&self.clear, window, cx);
         let clear_hover = motion::animate(
             window,
             cx,
@@ -315,10 +329,16 @@ impl Render for IOSSearchBar {
             f(self.clear_hovered),
             Tween::TAILWIND,
         );
-        let sm = window.viewport_size().width >= px(SM);
-        let input = self.input.clone();
+        let sm = window.viewport_size().width >= BREAKPOINT_SM;
 
-        div().relative().flex().items_center().w(width).child(
+        let bar = div().relative().flex().items_center().w(width);
+        // `onSubmit` takes Enter: `preventDefault()` keeps it from submitting a form around the bar.
+        let bar = if self.on_submit.is_some() {
+            keep_from_submitting(bar)
+        } else {
+            bar
+        };
+        bar.child(
             div()
                 .id(("ios-search-bar-box", id))
                 .relative()
@@ -336,21 +356,26 @@ impl Render for IOSSearchBar {
                     this.hovered = *hovered;
                     cx.notify();
                 }))
-                .on_mouse_down(MouseButton::Left, move |_, window, cx| input.read(cx).focus(window))
                 .child(div().mr(px(10.)).child(Icon::new(IconName::Search).color(search_color)))
                 .child(
                     div()
+                        .relative()
                         .flex_1()
                         .min_w_0()
                         .text_size(px(16.))
                         .line_height(px(24.))
                         .text_color(theme.text_primary)
                         .when(self.disabled, |field| field.opacity(0.4).cursor_not_allowed())
-                        .child(self.input.clone()),
+                        .child(self.input.clone())
+                        // `focus-visible:ring-2 focus-visible:ring-[var(--indicator-active)]`, which wins over
+                        // `focus:ring-0`, around the field only.
+                        .when(focused, |field| {
+                            field.child(outline(px(0.), 2., 0., theme.indicator_active))
+                        }),
                 )
                 .when_some(clear, |pill, shown| {
                     // `scale: 0.8 → 1` about the button's center: 20px at rest.
-                    let scale = motion::lerp(0.8, 1., shown);
+                    let scale = motion::lerp(0.8, 1., clear_scale);
                     let side = px(20.) * scale;
                     pill.child(
                         div()
@@ -361,8 +386,10 @@ impl Render for IOSSearchBar {
                             .items_center()
                             .justify_center()
                             .child(
+                                // A `<button>`: a tab stop, clicked by Enter and Space too.
                                 div()
                                     .id(("ios-search-bar-clear-button", id))
+                                    .relative()
                                     .size(side)
                                     .flex()
                                     .items_center()
@@ -370,18 +397,22 @@ impl Render for IOSSearchBar {
                                     .rounded_full()
                                     .cursor_pointer()
                                     .opacity(shown)
-                                    .bg(motion::mix(theme.surface_raised, theme.surface_hover, clear_hover))
+                                    .bg(motion::mix_css(theme.surface_raised, theme.surface_hover, clear_hover))
                                     .on_hover(cx.listener(|this, hovered, _, cx| {
                                         this.clear_hovered = *hovered;
                                         cx.notify();
                                     }))
-                                    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                                    .track_focus(&self.clear)
                                     .on_click(cx.listener(|this, _, window, cx| this.clear(window, cx)))
-                                    .child(Icon::new(IconName::X).size(px(12.) * scale).color(motion::mix(
+                                    .child(Icon::new(IconName::X).size(px(12.) * scale).color(motion::mix_css(
                                         theme.text_subtle,
                                         hex(0xffffff),
                                         clear_hover,
-                                    ))),
+                                    )))
+                                    // `focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white`
+                                    .when(clear_focused, |button| {
+                                        button.child(outline(side / 2., 1., 0., hex(0xffffff)))
+                                    }),
                             ),
                     )
                 })
