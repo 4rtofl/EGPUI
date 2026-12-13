@@ -69,9 +69,10 @@ use gpui::{
 use crate::focus::{self, accepts_click, focus_visible, is_focus_visible, outline};
 use crate::icon::{Icon, IconName};
 use crate::layout;
+use crate::layout::auto_height;
 use crate::motion::Spring;
 use crate::motion::{self, Easing, Tween};
-use crate::overlay::{arc_points, auto_height, overlay};
+use crate::overlay::{arc_points, overlay};
 use crate::path_icon::{PathIcon, round_dot};
 use crate::tailwind::{
     BREAKPOINT_SM, NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500, NEUTRAL_600, NEUTRAL_700,

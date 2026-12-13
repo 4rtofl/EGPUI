@@ -10,7 +10,6 @@ use gpui::{
 };
 
 use crate::focus;
-use crate::layout;
 use crate::motion::{Easing, Spring, keyframes};
 use crate::theme::Theme;
 
@@ -435,29 +434,6 @@ impl SpringValue {
         let moving = self.spring.is_some() && ((value - self.to).abs() > 0.5 || velocity.abs() > 2.);
         (if moving { value } else { self.to }, moving)
     }
-}
-
-/// framer-motion's `height: 0` to `"auto"`: `content` at its own height, inside a box `progress` (0 to 1) as tall. The
-/// height is measured while drawing and kept under `key`.
-pub(crate) fn auto_height(
-    window: &mut Window,
-    cx: &mut App,
-    key: impl Into<ElementId>,
-    progress: f32,
-    content: impl IntoElement,
-) -> Div {
-    let height = window.use_keyed_state(key, cx, |_, _| px(0.));
-    let measured = *height.read(cx);
-    let measure = layout::write_bounds(&height, |height, bounds| layout::set(height, bounds.size.height));
-    div().relative().overflow_hidden().h(measured * progress.max(0.)).child(
-        div()
-            .absolute()
-            .top_0()
-            .left_0()
-            .right_0()
-            .child(measure)
-            .child(content),
-    )
 }
 
 /// Where a repeating animation of `period` seconds is, at `t` (0 to 1) of a GPUI animation of the same period, when it

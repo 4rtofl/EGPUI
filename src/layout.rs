@@ -5,13 +5,15 @@
 //!
 //! - [`on_bounds`] and [`write_bounds`]: an empty element that covers its parent and hands on the parent's bounds.
 //! - [`Measured`]: the bounds of one element; [`Slots`]: those of several, by slot.
+//! - [`auto_height`]: framer-motion's `height: 0` to `"auto"`.
 //! - [`animate_bounds`] and [`glide`]: framer-motion's `layoutId`, an element that moves from where it was drawn to
 //!   where it is drawn now.
 
 use std::collections::HashMap;
 
 use gpui::{
-    App, Bounds, ElementId, Entity, IntoElement, Pixels, Point, ScrollHandle, Styled, Window, canvas, point, px, size,
+    App, Bounds, Div, ElementId, Entity, IntoElement, ParentElement, Pixels, Point, ScrollHandle, Styled, Window,
+    canvas, div, point, px, size,
 };
 
 use crate::motion::{self, Transition};
@@ -62,6 +64,29 @@ pub(crate) fn set<T: PartialEq>(slot: &mut T, value: T) -> bool {
         *slot = value;
         true
     }
+}
+
+/// framer-motion's `height: 0` to `"auto"`: `content` at its own height, inside a box `progress` (0 to 1) as tall. The
+/// height is measured while drawing and kept under `key`.
+pub(crate) fn auto_height(
+    window: &mut Window,
+    cx: &mut App,
+    key: impl Into<ElementId>,
+    progress: f32,
+    content: impl IntoElement,
+) -> Div {
+    let height = window.use_keyed_state(key, cx, |_, _| px(0.));
+    let measured = *height.read(cx);
+    let measure = write_bounds(&height, |height, bounds| set(height, bounds.size.height));
+    div().relative().overflow_hidden().h(measured * progress.max(0.)).child(
+        div()
+            .absolute()
+            .top_0()
+            .left_0()
+            .right_0()
+            .child(measure)
+            .child(content),
+    )
 }
 
 /// The bounds an element was laid out at in the last frame, kept under a key while it is drawn: `None` before its

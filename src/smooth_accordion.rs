@@ -15,8 +15,9 @@ use gpui::{
 
 use crate::focus::is_focus_visible;
 use crate::icon::{Icon, IconName};
+use crate::layout::auto_height;
 use crate::motion::{self, Spring};
-use crate::overlay::{Ring, auto_height, child_id, focus_rings, tab_stop};
+use crate::overlay::{Ring, child_id, focus_rings, tab_stop};
 use crate::tailwind::{BREAKPOINT_SM, TailwindText};
 use crate::theme::ActiveTheme;
 

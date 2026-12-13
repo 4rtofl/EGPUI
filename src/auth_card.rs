@@ -14,9 +14,10 @@ use gpui::{
 use crate::button::{Button, ButtonSize, ButtonVariant};
 use crate::focus::{focus_ring, is_focus_visible};
 use crate::icon::{Icon, IconName};
+use crate::layout::auto_height;
 use crate::motion::Tween;
 use crate::motion::{self, Spring};
-use crate::overlay::{auto_height, child_id};
+use crate::overlay::child_id;
 use crate::pressable::{self};
 use crate::tailwind::TailwindShadow;
 use crate::tailwind::TailwindText;

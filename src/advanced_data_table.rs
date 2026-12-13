@@ -839,7 +839,7 @@ impl<T: AdvancedDataTableRow> AdvancedDataTable<T> {
         let shown = count > 0;
         let bar = motion::presence(window, cx, child_id(&self.id, "bulk"), shown, SPRING).map(|progress| {
             let content = self.bulk_bar(self.bulk_count, colors, sizes, window, cx);
-            grow(window, cx, child_id(&self.id, "bulk-height"), progress, px(0.), content)
+            layout::auto_height(window, cx, child_id(&self.id, "bulk-height"), progress, content)
                 .opacity(progress.clamp(0., 1.))
         });
 
@@ -1542,14 +1542,15 @@ impl<T: AdvancedDataTableRow> AdvancedDataTable<T> {
         cx: &mut App,
     ) -> Div {
         let progress = motion::animate_from(window, cx, child_id(&self.id, format!("drawer-{id}")), 0., 1., SPRING);
-        grow(
+        layout::auto_height(
             window,
             cx,
             child_id(&self.id, format!("drawer-height-{id}")),
             progress,
-            floor,
             content,
         )
+        // `height: 0` cannot take away the padding and border of a `box-sizing: border-box` box.
+        .min_h(floor)
         .opacity(progress.clamp(0., 1.))
     }
 
@@ -2212,35 +2213,6 @@ fn js_display(value: Option<&CellValue>, fallback: &str) -> String {
         None | Some(CellValue::Null) => fallback.to_string(),
         Some(value) => js_string(value),
     }
-}
-
-/// framer-motion's `height: 0` to `"auto"`: `content` at its own height, inside a box `progress` (0 to 1) as tall,
-/// and never shorter than `floor`, the padding and border of a `box-sizing: border-box` box, which `height: 0` cannot
-/// take away. The height is measured while drawing and kept under `key`.
-fn grow(
-    window: &mut Window,
-    cx: &mut App,
-    key: ElementId,
-    progress: f32,
-    floor: Pixels,
-    content: impl IntoElement,
-) -> Div {
-    let height = window.use_keyed_state(key, cx, |_, _| px(0.));
-    let measured = *height.read(cx);
-    let measure = layout::write_bounds(&height, |height, bounds| layout::set(height, bounds.size.height));
-    div()
-        .relative()
-        .overflow_hidden()
-        .h((measured * progress.max(0.)).max(floor))
-        .child(
-            div()
-                .absolute()
-                .top_0()
-                .left_0()
-                .right_0()
-                .child(measure)
-                .child(content),
-        )
 }
 
 /// A color that moves from `idle` to `hover` over 150ms while the pointer is over the element `id`

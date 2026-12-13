@@ -28,8 +28,9 @@ use gpui::{
 
 use crate::focus::is_focus_visible;
 use crate::icon::{Icon, IconName};
+use crate::layout::auto_height;
 use crate::motion::{self, Easing, Spring, Tween};
-use crate::overlay::{Ring, auto_height, child_id, focus_rings, tab_stop};
+use crate::overlay::{Ring, child_id, focus_rings, tab_stop};
 use crate::smooth_accordion::item_key;
 use crate::tailwind::TailwindText;
 use crate::tailwind::{BREAKPOINT_SM, ROSE_300, ROSE_400, ROSE_500, WHITE};

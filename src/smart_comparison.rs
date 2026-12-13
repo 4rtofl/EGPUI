@@ -58,8 +58,8 @@ use gpui::{
 
 use crate::focus::{accepts_click, focus_visible, is_focus_visible, outline_with_border};
 use crate::icon::{Icon, IconName};
+use crate::layout::auto_height;
 use crate::motion::{self, Easing, Spring, Tween};
-use crate::overlay::auto_height;
 use crate::tailwind::{BREAKPOINT_SM, TailwindText};
 use crate::tailwind::{EMERALD_400, EMERALD_500};
 use crate::text_input::{TextInput, TextInputEvent};

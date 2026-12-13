@@ -2188,7 +2188,7 @@ impl AIResponseSources {
                     )
                 })
                 .collect();
-            crate::overlay::auto_height(
+            crate::layout::auto_height(
                 window,
                 cx,
                 child_id(&key, "list-height"),
@@ -2448,7 +2448,7 @@ impl AIResponseToolsSummary {
                         .into_any_element()
                 })
                 .collect();
-            crate::overlay::auto_height(
+            crate::layout::auto_height(
                 window,
                 cx,
                 child_id(&key, "list-height"),

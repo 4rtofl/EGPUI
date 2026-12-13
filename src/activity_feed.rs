@@ -62,10 +62,11 @@ use gpui::{
 use crate::auth_card;
 use crate::focus;
 use crate::icon::{Icon, IconName};
+use crate::layout::auto_height;
 use crate::layout_motion::layout_motion;
 use crate::motion::Tween;
 use crate::motion::{self, Easing, Spring};
-use crate::overlay::{self, auto_height};
+use crate::overlay::{self};
 use crate::pressable::{self};
 use crate::tailwind::TailwindText;
 use crate::tailwind::{AMBER_400, BREAKPOINT_SM, EMERALD_400, EMERALD_500, ROSE_400, SKY_400, WHITE};
