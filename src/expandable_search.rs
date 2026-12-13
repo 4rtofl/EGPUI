@@ -30,6 +30,7 @@
 //!
 //! - Clicking the pill focuses the field after 100ms, as `setTimeout(…, 100)` does; Tailwind's `sm:` (the ⌘K hint
 //!   and `sm:text-sm`) is a window at least 640px wide.
+//! - The clear button takes no focus: Tab goes from the field past it, and its `:focus-visible` outline never shows.
 
 use std::{rc::Rc, time::Duration};
 

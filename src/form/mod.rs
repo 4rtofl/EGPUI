@@ -61,7 +61,7 @@
 //! - [`RadioGroupItem`]'s dot slides from the item checked before (`layoutId`) between the items of one `name` drawn
 //!   in the same parent; [`RadioGroup`] also moves the choice with the arrow keys and makes one Tab stop of its
 //!   items, as a browser does for radios of one name.
-//! - Icons ([`Input::left_icon`]…) take an [`Icon`](crate::Icon), which the field colors `text-subtle`: GPUI's `svg`
+//! - Icons ([`Input::left_icon`]…) take an [`Icon`], which the field colors `text-subtle`: GPUI's `svg`
 //!   does not take its parent's text color.
 
 mod checkbox;

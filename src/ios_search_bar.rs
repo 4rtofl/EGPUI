@@ -35,6 +35,7 @@
 //!   at least 640px wide.
 //! - `collapsedWidth` and `expandedWidth` are GPUI lengths: px, rems or a fraction of the parent's width. Two of a
 //!   kind are animated between; a px and a fraction change at once.
+//! - The clear button takes no focus: Tab goes from the field past it, and its `focus-visible:ring-1` never shows.
 
 use std::rc::Rc;
 
