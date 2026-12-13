@@ -52,3 +52,7 @@ pub(crate) fn focus_visible(radius: Pixels, color: Hsla) -> Div {
     outline(radius, 2., 2., color)
 }
 
+/// The `.focus-ring` outline: 1px of `accent_ring`, 1px out.
+pub(crate) fn focus_ring(radius: Pixels, color: Hsla) -> Div {
+    outline(radius, 1., 1., color)
+}

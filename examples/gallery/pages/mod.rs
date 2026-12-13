@@ -10,6 +10,7 @@ use gpui::{AnyView, App, IntoElement, ParentElement, Styled, Window, div};
 mod button;
 mod draw_checkbox;
 mod expandable_search;
+mod form;
 mod ios_search_bar;
 mod lock_input;
 mod otp_input;
@@ -37,6 +38,11 @@ pub const PAGES: &[Page] = &[
         name: "Expandable Search",
         slug: "expandable-search",
         build: expandable_search::build,
+    },
+    Page {
+        name: "Form",
+        slug: "form",
+        build: form::build,
     },
     Page {
         name: "iOS-style Search Bar",

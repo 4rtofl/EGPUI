@@ -51,7 +51,7 @@ use crate::text_input::{TextInput, TextInputEvent};
 use crate::theme::ActiveTheme;
 
 /// Tailwind's `transition-colors`: 150ms of CSS's `ease` for Tailwind 4.
-const COLORS_150: Tween = Tween::new(0.15, Easing::CubicBezier(0.4, 0., 0.2, 1.));
+pub(crate) const COLORS_150: Tween = Tween::new(0.15, Easing::CubicBezier(0.4, 0., 0.2, 1.));
 /// The clear button's `transition: { duration: 0.15 }`, with framer-motion's `easeOut`.
 const CLEAR: Tween = Tween::new(0.15, Easing::EASE_OUT);
 
