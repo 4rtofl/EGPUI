@@ -264,6 +264,32 @@ pub(crate) fn bitmap(blocks: &[Block], size: (usize, usize), scale: usize, out: 
 
 /// EasyUI's `averageCells`: the average color of each `cell` × `cell` block of a `width` × `height` box that
 /// `image` covers (`object-fit: cover`).
+/// The middle of `image` with the box's `aspect` (width over height), as `object-fit: cover` shows it: GPUI's `img`
+/// rounds the corners of the whole scaled image, which `cover` puts outside the box, so the box would get square
+/// corners.
+fn cover_crop(image: &RenderImage, aspect: f32, cx: &App) -> Option<Arc<RenderImage>> {
+    let bytes = image.as_bytes(0)?;
+    let size = image.size(0);
+    let (iw, ih) = (size.width.0 as usize, size.height.0 as usize);
+    if iw == 0 || ih == 0 || aspect <= 0. {
+        return None;
+    }
+    let (w, h) = if iw as f32 / ih as f32 > aspect {
+        (((ih as f32 * aspect).round() as usize).clamp(1, iw), ih)
+    } else {
+        (iw, ((iw as f32 / aspect).round() as usize).clamp(1, ih))
+    };
+    let (left, top) = ((iw - w) / 2, (ih - h) / 2);
+    let mut out = Vec::new();
+    let pixels = canvas_2d::bmp(&mut out, w, h);
+    // Both hold straight BGRA, row by row from the top.
+    for (y, row) in pixels.chunks_exact_mut(w * 4).enumerate() {
+        let at = ((top + y) * iw + left) * 4;
+        row.copy_from_slice(&bytes[at..at + w * 4]);
+    }
+    canvas_2d::bmp_image(out, cx)
+}
+
 pub(crate) fn average_cells(image: &RenderImage, width: usize, height: usize, cell: usize) -> Vec<[u8; 3]> {
     let (cols, rows) = (width.div_ceil(cell), height.div_ceil(cell));
     let mut out = vec![[0u8; 3]; cols * rows];
@@ -483,6 +509,8 @@ struct Reveal {
     bitmap: Vec<u8>,
     picture: Option<Arc<RenderImage>>,
     picture_scale: usize,
+    /// The image cut to the box's shape, and that shape (width over height).
+    cover: Option<(Arc<RenderImage>, f32)>,
     /// The "Try again" `<button>`: a tab stop while it is shown.
     try_again: FocusHandle,
 }
@@ -551,6 +579,7 @@ impl RenderOnce for AIImageReveal {
             bitmap: Vec::new(),
             picture: None,
             picture_scale: 0,
+            cover: None,
             try_again: cx.focus_handle().tab_stop(true),
         });
         let theme = cx.theme().clone();
@@ -609,15 +638,21 @@ impl RenderOnce for AIImageReveal {
             }
         });
 
+        let mut stale_images = Vec::new();
         if reveal.read(cx).loading
             && let Some(src) = &self.src
             && let Some(result) = load(src, window, cx)
         {
             match result {
-                Ok(image) => reveal.update(cx, |reveal, _| {
+                Ok(image) => reveal.update(cx, |reveal, cx| {
                     reveal.loading = false;
                     reveal.loaded = true;
                     reveal.loads += 1;
+                    let aspect = reveal.size.map_or(1., |(w, h)| w as f32 / h.max(1) as f32);
+                    let cover = cover_crop(&image, aspect, cx).map(|cover| (cover, aspect));
+                    if let Some((stale, _)) = std::mem::replace(&mut reveal.cover, cover) {
+                        stale_images.push(stale);
+                    }
                     let Some(field) = &mut reveal.field else {
                         reveal.phase = Phase::Refine;
                         reveal.refine_at = Some(Instant::now());
@@ -641,6 +676,10 @@ impl RenderOnce for AIImageReveal {
                     }
                 }
             }
+        }
+
+        for stale in stale_images {
+            window.drop_image(stale).ok();
         }
 
         // Refine → done after the image has had its time to resolve.
@@ -715,18 +754,27 @@ impl RenderOnce for AIImageReveal {
                 transition,
             );
             let (width, height) = box_size.map_or((0., 0.), |(w, h)| (w as f32, h as f32));
-            img(self
-                .src
+            let cover = reveal
+                .read(cx)
+                .cover
                 .clone()
-                .unwrap_or_else(|| ImageSource::Render(Arc::new(RenderImage::new(Vec::new())))))
-            .absolute()
-            .left(px(width * (1. - scale) / 2.))
-            .top(px(height * (1. - scale) / 2.))
-            .w(px(width * scale))
-            .h(px(height * scale))
-            .object_fit(ObjectFit::Cover)
-            .rounded(px(RADIUS * scale))
-            .opacity(opacity)
+                .filter(|(_, aspect)| (aspect - width / height.max(1.)).abs() < 0.01);
+            let source = match cover {
+                Some((cover, _)) => ImageSource::Render(cover),
+                None => self
+                    .src
+                    .clone()
+                    .unwrap_or_else(|| ImageSource::Render(Arc::new(RenderImage::new(Vec::new())))),
+            };
+            img(source)
+                .absolute()
+                .left(px(width * (1. - scale) / 2.))
+                .top(px(height * (1. - scale) / 2.))
+                .w(px(width * scale))
+                .h(px(height * scale))
+                .object_fit(ObjectFit::Cover)
+                .rounded(px(RADIUS * scale))
+                .opacity(opacity)
         });
 
         let particles_opacity = motion::animate(
@@ -819,19 +867,10 @@ impl RenderOnce for AIImageReveal {
                 .items_center()
                 .rounded_full()
                 .px_3()
+                // `shadow-sm`. GPUI also draws a shadow under the box, where it darkens the see-through background a little.
                 .shadow(vec![
-                    theme::shadow(
-                        0.,
-                        0.,
-                        0.,
-                        1.,
-                        if dark {
-                            gpui::white().opacity(0.1)
-                        } else {
-                            gpui::black().opacity(0.06)
-                        },
-                    ),
-                    theme::shadow(0., 1., 2., 0., gpui::black().opacity(0.05)),
+                    theme::shadow(0., 1., 3., 0., gpui::black().opacity(0.1)),
+                    theme::shadow(0., 1., 2., -1., gpui::black().opacity(0.1)),
                 ])
                 .bg(if dark {
                     gpui::black().opacity(0.55)
@@ -862,6 +901,17 @@ impl RenderOnce for AIImageReveal {
                         ))
                         .child(div().relative().size_2().rounded_full().bg(rgb(dot))),
                 )
+                // `ring-1`, as a line: a GPUI shadow would also fill the see-through box.
+                .child(outline(
+                    px(16.),
+                    1.,
+                    0.,
+                    if dark {
+                        gpui::white().opacity(0.1)
+                    } else {
+                        gpui::black().opacity(0.06)
+                    },
+                ))
         });
 
         let error = (phase == Phase::Error).then(|| {
