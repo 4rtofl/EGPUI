@@ -44,8 +44,6 @@
 //!   its text. It fades and moves 8px down as it comes in, and fades as it goes.
 //! - The other events move to their new places with the list's changes as framer-motion's `layout` moves them (with
 //!   `springSnappy`): by their position only.
-//! - The list draws no scrollbar: on easyui.site a 6px scrollbar narrows the events while the list scrolls (with an
-//!   event open). GPUI has none.
 //! - The page's `letter-spacing: -0.011em` is left out (GPUI has none): the buttons are 1 to 2px wider.
 //! - `className` and the `<div>`'s other attributes (`...props`, `role="region"`, `aria-label`) are left out.
 
@@ -55,8 +53,8 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use gpui::{
     Animation, AnimationExt, App, ClipboardItem, Context, Div, ElementId, Entity, FocusHandle, FontWeight, Hsla,
-    IntoElement, MouseButton, ParentElement, Radians, Render, SharedString, Stateful, Styled, Subscription, Task,
-    Window, div, prelude::*, px, rgb,
+    IntoElement, MouseButton, ParentElement, Radians, Render, ScrollHandle, SharedString, Stateful, Styled,
+    Subscription, Task, Window, div, prelude::*, px, rgb,
 };
 
 use crate::canvas_2d;
@@ -68,6 +66,7 @@ use crate::motion::Tween;
 use crate::motion::{self, Easing, Spring};
 use crate::overlay::{self};
 use crate::pointer::Pointer;
+use crate::scrollbar::{self, Scrollbar};
 use crate::tailwind::TailwindText;
 use crate::tailwind::{AMBER_400, BREAKPOINT_SM, EMERALD_400, EMERALD_500, ROSE_400, SKY_400, WHITE};
 use crate::text_input::{TextInput, TextInputEvent};
@@ -485,6 +484,8 @@ pub struct ActivityFeed {
     presence_generation: u64,
     /// Counts the changes of the rows, for their layout animation.
     layout_generation: u64,
+    /// The list's scroll, which its scrollbar shows.
+    scroll: ScrollHandle,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -520,6 +521,7 @@ impl ActivityFeed {
             initial: HashSet::new(),
             presence_generation: 0,
             layout_generation: 0,
+            scroll: ScrollHandle::new(),
             _subscriptions: subscriptions,
         }
     }
@@ -1255,15 +1257,29 @@ impl Render for ActivityFeed {
                 .child("No activity events recorded matching filters.")
                 .into_any_element()
         } else {
+            // Chrome gives the overflowing list easyui.site's 6px scrollbar, past its `pr-1`: the events are 6px
+            // narrower while it shows.
+            let shown = Scrollbar::shown(&self.scroll, true);
+            let bar_id = ElementId::from(("activity-feed-scrollbar", entity));
             div()
-                .id(("activity-feed-list", entity))
-                .flex()
-                .flex_col()
-                .gap(px(10.))
-                .max_h(px(if sm { 320. } else { 280. }))
-                .overflow_y_scroll()
-                .pr_1()
-                .children(cards)
+                .relative()
+                .when(shown, |parent| parent.pr(px(scrollbar::WIDTH)))
+                .child(
+                    div()
+                        .id(("activity-feed-list", entity))
+                        .flex()
+                        .flex_col()
+                        .gap(px(10.))
+                        .max_h(px(if sm { 320. } else { 280. }))
+                        .overflow_y_scroll()
+                        .track_scroll(&self.scroll)
+                        .pr_1()
+                        .children(cards),
+                )
+                .when(shown, |parent| {
+                    parent.child(Scrollbar::new(bar_id.clone(), &self.scroll, true))
+                })
+                .child(scrollbar::watch_overflow(bar_id, &self.scroll, true, shown, window, cx))
                 .into_any_element()
         };
 

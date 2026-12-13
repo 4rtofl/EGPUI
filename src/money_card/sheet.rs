@@ -5,8 +5,8 @@ use std::collections::VecDeque;
 use std::time::Instant;
 
 use gpui::{
-    AnyElement, Context, FontWeight, IntoElement, KeyDownEvent, MouseButton, ParentElement, Point, Styled, Window, div,
-    prelude::*, px,
+    AnyElement, Context, FontWeight, IntoElement, KeyDownEvent, MouseButton, ParentElement, Point, ScrollHandle,
+    Styled, Window, div, prelude::*, px,
 };
 
 use crate::focus;
@@ -15,6 +15,7 @@ use crate::motion::{self, Spring, Tween};
 use crate::overlay::{self, child_id};
 use crate::pointer;
 use crate::pressable::{self};
+use crate::scrollbar::{self, Scrollbar};
 use crate::tailwind::{BREAKPOINT_SM, NEUTRAL_100, NEUTRAL_200, NEUTRAL_500, NEUTRAL_900, TailwindShadow};
 use crate::theme::ActiveTheme;
 
@@ -99,6 +100,7 @@ impl MoneyCard {
             Spring::from_duration(0.45, 0.1),
         );
         let drag = window.use_keyed_state(child_id(&key, "drag"), cx, |_, _| Drag::default());
+        let scroll = window.use_keyed_state(child_id(&key, "scroll"), cx, |_, _| ScrollHandle::new());
         if layer.is_none() && panel.is_none() {
             // `onExited`
             if !self.open && self.sheet.is_some() {
@@ -106,6 +108,8 @@ impl MoneyCard {
                 self.transfer = None;
             }
             drag.update(cx, |drag, _| *drag = Drag::default());
+            // The next sheet starts at its top, as EasyUI's mounts again.
+            scroll.update(cx, |scroll, _| *scroll = ScrollHandle::new());
             return None;
         }
         let config = self.sheet.clone()?;
@@ -262,14 +266,37 @@ impl MoneyCard {
             )
         });
 
+        // Chrome gives the overflowing body easyui.site's 6px scrollbar (its content 6px narrower), which the
+        // panel's rounded corner cuts at its bottom right.
+        let scroll = scroll.read(cx).clone();
+        let bar_shown = Scrollbar::shown(&scroll, true);
+        let bar_id = child_id(&key, "scrollbar");
         let body = div()
-            .id(child_id(&key, "body"))
+            .relative()
             .flex_1()
             .min_h_0()
-            .overflow_y_scroll()
-            .px_5()
-            .pb_5()
-            .child(content);
+            .flex()
+            .flex_col()
+            .when(bar_shown, |wrapper| wrapper.pr(px(scrollbar::WIDTH)))
+            .child(
+                div()
+                    .id(child_id(&key, "body"))
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_y_scroll()
+                    .track_scroll(&scroll)
+                    .px_5()
+                    .pb_5()
+                    .child(content),
+            )
+            .when(bar_shown, |wrapper| {
+                wrapper.child(Scrollbar::new(bar_id.clone(), &scroll, true).end_corner(px(if desktop {
+                    28.
+                } else {
+                    0.
+                })))
+            })
+            .child(scrollbar::watch_overflow(bar_id, &scroll, true, bar_shown, window, cx));
 
         let max_height = if desktop {
             (f32::from(viewport.height) * 0.88).min(740.)
