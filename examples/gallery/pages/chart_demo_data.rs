@@ -242,3 +242,86 @@ pub fn traffic_ranges() -> Vec<egpui::TrafficRange> {
         }),
     ]
 }
+
+/* ------------------------------ Earnings data ------------------------------ */
+
+#[allow(clippy::too_many_arguments)]
+fn earnings_period(
+    id: &str,
+    label: &str,
+    comparison: &str,
+    seed: u32,
+    n: usize,
+    base: f64,
+    labels: impl Fn(usize) -> String,
+    prev_factor: f64,
+) -> egpui::EarningsPeriod {
+    let mut r = rng(seed);
+    let trend: Vec<f64> = (0..n)
+        .map(|i| js_round((base * (0.8 + (i as f64 / n as f64) * 0.5) + (r() - 0.5) * base * 0.7) * 100.) / 100.)
+        .collect();
+    let total = js_round(trend.iter().fold(0., |a, b| a + b) * 100.) / 100.;
+    let shares = [
+        ("sponsors", "Sponsors", 0.38, 8.2),
+        ("pro", "Pro licenses", 0.34, 14.6),
+        ("affiliate", "Affiliate", 0.14, -3.1),
+        ("donations", "Donations", 0.09, 5.4),
+        ("courses", "Courses", 0.05, 0.),
+    ];
+    let mut left = total;
+    let sources = shares
+        .iter()
+        .enumerate()
+        .map(|(i, (sid, name, share, change))| {
+            let amount = if i == shares.len() - 1 {
+                js_round(left * 100.) / 100.
+            } else {
+                js_round(total * share * 100.) / 100.
+            };
+            left -= amount;
+            egpui::EarningsSource::new(*sid, *name, amount).change(*change)
+        })
+        .collect();
+    egpui::EarningsPeriod::new(id.to_string(), label.to_string())
+        .comparison(comparison.to_string())
+        .total(total)
+        .previous(total * prev_factor)
+        .trend_labels((0..n).map(|i| labels(i).into()).collect())
+        .trend(trend)
+        .sources(sources)
+}
+
+pub fn earnings_periods() -> Vec<egpui::EarningsPeriod> {
+    vec![
+        earnings_period(
+            "7d",
+            "7D",
+            "vs previous 7 days",
+            11,
+            7,
+            190.,
+            |i| format!("Oct {}", 15 + i),
+            0.93,
+        ),
+        earnings_period(
+            "30d",
+            "30D",
+            "vs previous 30 days",
+            23,
+            30,
+            210.,
+            |i| format!("Oct {}", i + 1),
+            0.88,
+        ),
+        earnings_period(
+            "12m",
+            "12M",
+            "vs previous 12 months",
+            37,
+            12,
+            6100.,
+            |i| MONTHS[i].to_string(),
+            0.71,
+        ),
+    ]
+}

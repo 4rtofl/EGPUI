@@ -12,6 +12,7 @@ mod bar_chart;
 mod button;
 mod chart_demo_data;
 mod donut_chart;
+mod earnings;
 mod funnel_chart;
 mod interactive_area_chart;
 mod live_line_chart;
@@ -47,6 +48,11 @@ pub const PAGES: &[Page] = &[
         name: "Donut Chart",
         slug: "donut-chart",
         build: donut_chart::build,
+    },
+    Page {
+        name: "Earnings",
+        slug: "earnings",
+        build: earnings::build,
     },
     Page {
         name: "Funnel Chart",

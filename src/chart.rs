@@ -453,10 +453,41 @@ pub(crate) fn compact(n: f64, max_fraction: usize) -> String {
 
 /// `Intl.NumberFormat("en-US", { style: "currency", currency: "USD", … })`: `$1,234.56`, `-$1,234.56`.
 pub fn usd(n: f64, min_fraction: usize, max_fraction: usize) -> String {
+    currency(n, "USD", min_fraction, max_fraction)
+}
+
+/// `Intl.NumberFormat("en-US", { style: "currency", currency, … })`: the symbol en-US gives the currency (`€1,234.56`,
+/// `CA$1,234.56`), or its code and a no-break space (`CHF 1,234.56`).
+pub fn currency(n: f64, code: &str, min_fraction: usize, max_fraction: usize) -> String {
+    let symbol = match code {
+        "USD" => "$",
+        "EUR" => "€",
+        "GBP" => "£",
+        "JPY" => "¥",
+        "CNY" => "CN¥",
+        "INR" => "₹",
+        "KRW" => "₩",
+        "CAD" => "CA$",
+        "AUD" => "A$",
+        "HKD" => "HK$",
+        "NZD" => "NZ$",
+        "MXN" => "MX$",
+        "BRL" => "R$",
+        "TWD" => "NT$",
+        "ILS" => "₪",
+        "VND" => "₫",
+        "PHP" => "₱",
+        _ => "",
+    };
+    let prefix = if symbol.is_empty() {
+        format!("{code}\u{a0}")
+    } else {
+        symbol.to_string()
+    };
     let text = format_number(n, min_fraction, max_fraction);
     match text.strip_prefix('-') {
-        Some(rest) => format!("-${rest}"),
-        None => format!("${text}"),
+        Some(rest) => format!("-{prefix}{rest}"),
+        None => format!("{prefix}{text}"),
     }
 }
 
@@ -1746,6 +1777,8 @@ mod tests {
         assert_eq!(compact_format(500.), "500");
         assert_eq!(compact_format(42_300_000.), "42.3M");
         assert_eq!(usd(-12.5, 2, 2), "-$12.50");
+        assert_eq!(currency(1240., "EUR", 2, 2), "€1,240.00");
+        assert_eq!(currency(-3., "CHF", 0, 0), "-CHF\u{a0}3");
         assert_eq!(pct_text(4.25), "4.3%");
         assert_eq!(pct_text(37.5), "38%");
         assert_eq!(to_fixed(0.25, 1), "0.3");
