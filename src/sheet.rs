@@ -377,7 +377,7 @@ impl RenderOnce for Sheet {
                 |_, _, _, _| {},
             )
             .absolute()
-            .size_full()
+            .inset_0()
         };
 
         let panel = panel

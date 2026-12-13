@@ -153,7 +153,7 @@ impl RenderOnce for NeonEdgeButton {
         element
             .child(
                 pressable::scaled(scale)
-                    .child(div().absolute().size_full().with_animation(
+                    .child(div().absolute().inset_0().with_animation(
                         child_id(&id, "beam"),
                         Tween::new(seconds, Easing::Linear).animation().repeat(),
                         |layer, delta| layer.child(beam(delta * TAU)),

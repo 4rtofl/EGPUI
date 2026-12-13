@@ -1171,7 +1171,7 @@ fn orb(id: ElementId, active: bool, accent: Option<Hsla>, window: &mut Window, c
         },
     )
     .absolute()
-    .size_full();
+    .inset_0();
     div()
         .relative()
         .flex_none()
@@ -1851,7 +1851,7 @@ fn md_table(
                     |_, _, _, _| {},
                 )
                 .absolute()
-                .size_full(),
+                .inset_0(),
             );
         div()
             .w(px(widths[column]))
@@ -1905,7 +1905,7 @@ fn md_table(
         |_, _, _, _| {},
     )
     .absolute()
-    .size_full();
+    .inset_0();
     // The ring goes outside the box that scrolls, which would clip it.
     div()
         .relative()

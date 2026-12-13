@@ -436,7 +436,7 @@ impl RenderOnce for PhotoBox {
                         },
                     )
                     .absolute()
-                    .size_full(),
+                    .inset_0(),
                 )
                 // Its style's `boxShadow` takes the place of `focus-visible:ring-2`, so only the page's outline shows.
                 .when(cover_ring, |cover| cover.child(focus_visible(px(14. * k), indicator)))
@@ -479,7 +479,7 @@ impl RenderOnce for PhotoBox {
                 },
             )
             .absolute()
-            .size_full()
+            .inset_0()
         };
         let on_top = selected.or(lifted);
 
@@ -506,7 +506,7 @@ impl RenderOnce for PhotoBox {
             );
             let top = (exp_cy + PRINT_H * s_exp / 2. + 16.) * k;
             stage = stage.child(
-                div().absolute().size_full().opacity(layer.clamp(0., 1.)).child(
+                div().absolute().inset_0().opacity(layer.clamp(0., 1.)).child(
                     div()
                         .absolute()
                         .left_0()

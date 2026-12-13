@@ -369,7 +369,7 @@ impl RenderOnce for Select {
                             |_, _, _, _| {},
                         )
                         .absolute()
-                        .size_full()
+                        .inset_0()
                     }),
             )
             .child(

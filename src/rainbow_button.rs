@@ -327,7 +327,7 @@ impl RenderOnce for RainbowButton {
             element.opacity(0.5)
         };
 
-        let drawn = div().absolute().size_full().with_animation(
+        let drawn = div().absolute().inset_0().with_animation(
             child_id(&id, "flow"),
             Tween::new(seconds, Easing::Linear).animation().repeat(),
             move |layer, cycle| {

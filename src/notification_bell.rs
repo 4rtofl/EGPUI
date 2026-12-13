@@ -354,7 +354,7 @@ impl RenderOnce for NotificationBell {
                 |_, _, _, _| {},
             )
             .absolute()
-            .size_full()
+            .inset_0()
         };
 
         let mut root = div()

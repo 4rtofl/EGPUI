@@ -1683,7 +1683,7 @@ impl<T: DataTableRow> DataTable<T> {
                 |_, _, _, _| {},
             )
             .absolute()
-            .size_full()
+            .inset_0()
         };
         let mut card = div()
             .id(child_id(&self.id, format!("card-{key}")))
@@ -2276,7 +2276,7 @@ impl<T: DataTableRow> Render for DataTable<T> {
                 |_, _, _, _| {},
             )
             .absolute()
-            .size_full()
+            .inset_0()
         };
         div()
             .relative()

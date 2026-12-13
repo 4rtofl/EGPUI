@@ -698,7 +698,7 @@ impl PaymentStatus {
                         |_, _, _, _| {},
                     )
                     .absolute()
-                    .size_full()
+                    .inset_0()
                 };
                 let item_rows = self.items.iter().map(|item| {
                     let quantity = item

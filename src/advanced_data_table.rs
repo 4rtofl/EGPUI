@@ -1574,7 +1574,7 @@ impl<T: AdvancedDataTableRow> AdvancedDataTable<T> {
                     |_, _, _, _| {},
                 )
                 .absolute()
-                .size_full(),
+                .inset_0(),
             )
     }
 
@@ -1833,7 +1833,7 @@ impl<T: AdvancedDataTableRow> AdvancedDataTable<T> {
             |_, _, _, _| {},
         )
         .absolute()
-        .size_full();
+        .inset_0();
         div()
             .id(child_id(&self.id, "table"))
             .relative()
@@ -2252,7 +2252,7 @@ fn grow(
         |_, _, _, _| {},
     )
     .absolute()
-    .size_full();
+    .inset_0();
     div()
         .relative()
         .overflow_hidden()

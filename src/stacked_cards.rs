@@ -508,7 +508,7 @@ fn card_image(card: &StackedCard, index: usize, radii: [f32; 4], window: &mut Wi
             let (top, bottom) = FALLBACKS[index % FALLBACKS.len()];
             div()
                 .absolute()
-                .size_full()
+                .inset_0()
                 .rounded_tl(px(radii[0]))
                 .rounded_tr(px(radii[1]))
                 .rounded_br(px(radii[2]))

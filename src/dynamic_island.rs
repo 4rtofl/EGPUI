@@ -1083,13 +1083,8 @@ impl DynamicIsland {
                     Some(svg) => div()
                         .relative()
                         .size(px(size))
-                        .child(
-                            img(brand_image(svg, rest))
-                                .absolute()
-                                .size_full()
-                                .opacity(1. - progress),
-                        )
-                        .child(img(brand_image(svg, hover)).absolute().size_full().opacity(progress))
+                        .child(img(brand_image(svg, rest)).absolute().inset_0().opacity(1. - progress))
+                        .child(img(brand_image(svg, hover)).absolute().inset_0().opacity(progress))
                         .into_any_element(),
                     None => Icon::new(match item.platform {
                         DynamicIslandSocialPlatform::Email => IconName::Mail,

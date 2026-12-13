@@ -461,7 +461,7 @@ pub(crate) fn auto_height(
         |_, _, _, _| {},
     )
     .absolute()
-    .size_full();
+    .inset_0();
     div().relative().overflow_hidden().h(measured * progress.max(0.)).child(
         div()
             .absolute()

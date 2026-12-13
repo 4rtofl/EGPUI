@@ -808,7 +808,7 @@ pub(crate) fn cover_picture(picture: Arc<RenderImage>, radii: [f32; 4]) -> impl 
         move |bounds, _, window, cx| paint_cover(window, cx, &picture, bounds, radii),
     )
     .absolute()
-    .size_full()
+    .inset_0()
 }
 
 fn paint_cover(window: &mut Window, cx: &App, picture: &Arc<RenderImage>, bounds: Bounds<Pixels>, radii: [f32; 4]) {

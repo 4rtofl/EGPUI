@@ -709,7 +709,7 @@ pub(crate) fn truncated(id: ElementId, text: impl Into<SharedString>, window: &m
                 |_, _, _, _| {},
             )
             .absolute()
-            .size_full(),
+            .inset_0(),
         )
         .child(match known {
             Some(width) => div().w(width).truncate().child(text),

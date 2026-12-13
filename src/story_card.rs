@@ -573,13 +573,7 @@ impl StoryCards {
                     (false, false) => 0.2,
                 };
                 face = face
-                    .child(
-                        div()
-                            .absolute()
-                            .size_full()
-                            .rounded(px(radius))
-                            .bg(hexa(0x000000, tint)),
-                    )
+                    .child(div().absolute().inset_0().rounded(px(radius)).bg(hexa(0x000000, tint)))
                     .child(
                         div()
                             .absolute()
@@ -610,7 +604,7 @@ impl StoryCards {
             face = face.child(
                 div()
                     .absolute()
-                    .size_full()
+                    .inset_0()
                     .rounded(px(radius))
                     .border_1()
                     .border_color(if dark {
@@ -725,7 +719,7 @@ fn story_image(card: &StoryCard, index: usize, radius: f32, window: &mut Window,
             let (top, bottom) = FALLBACKS[index % FALLBACKS.len()];
             div()
                 .absolute()
-                .size_full()
+                .inset_0()
                 .rounded(px(radius))
                 .bg(linear_gradient(
                     180.,

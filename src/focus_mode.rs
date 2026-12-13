@@ -315,7 +315,7 @@ fn measure(state: &Entity<FocusState>, slot: fn(&mut FocusState) -> &mut Pixels)
         |_, _, _, _| {},
     )
     .absolute()
-    .size_full()
+    .inset_0()
 }
 
 fn card_key(id: &ElementId, name: &'static str, item: &SharedString) -> ElementId {

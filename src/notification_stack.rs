@@ -410,7 +410,7 @@ impl RenderOnce for NotificationStack {
                         |_, _, _, _| {},
                     )
                     .absolute()
-                    .size_full()
+                    .inset_0()
                 };
 
                 let dismiss_group = SharedString::from(format!("notification-stack-dismiss-{}", item.id));
@@ -587,7 +587,7 @@ impl RenderOnce for NotificationStack {
                 |_, _, _, _| {},
             )
             .absolute()
-            .size_full()
+            .inset_0()
         };
 
         let empty = (count == 0).then(|| {

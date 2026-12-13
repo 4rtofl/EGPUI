@@ -358,7 +358,7 @@ impl RenderOnce for PeekCard {
                 |_, _, _, _| {},
             )
             .absolute()
-            .size_full()
+            .inset_0()
         };
 
         let toggle = {

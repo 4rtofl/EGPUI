@@ -425,7 +425,7 @@ impl RenderOnce for RadioGroupItem {
                                     |_, _, _, _| {},
                                 )
                                 .absolute()
-                                .size_full()
+                                .inset_0()
                             }),
                     ),
             )

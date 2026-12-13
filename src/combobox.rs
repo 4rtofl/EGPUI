@@ -648,7 +648,7 @@ impl Render for Combobox {
                     |_, _, _, _| {},
                 )
                 .absolute()
-                .size_full(),
+                .inset_0(),
             );
 
         let shown = motion::presence(

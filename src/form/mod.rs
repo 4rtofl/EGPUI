@@ -387,7 +387,7 @@ impl RenderOnce for FormMessage {
                             |_, _, _, _| {},
                         )
                         .absolute()
-                        .size_full()
+                        .inset_0()
                     }),
             )
     }
