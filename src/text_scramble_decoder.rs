@@ -4,6 +4,8 @@
 //!
 //! - 解いている間の文字の光り（`drop-shadow-[0_0_8px_rgba(52,211,153,0.35)]`）は無い（GPUI は文字に影を付けられない）
 //! - `tracking-tight`（字の間を詰める）は無い（GPUI に `letter-spacing` が無い）
+//! - 解き始めて disabled になった再生ボタンからは、browser と同じくフォーカスが外れる。移る先は、ページの代わりに、
+//!   文字とボタンの行（Tab で止まらない）にした（GPUI は描かれた要素にしかキーを送らないので、行が受けて窓へ送る）
 //! - `prefers-reduced-motion` で解く動きを省く動きは無い
 
 use std::sync::LazyLock;
@@ -14,8 +16,10 @@ use gpui::{
     SharedString, StyleRefinement, Styled, Window, div, percentage, prelude::*, px, rgb,
 };
 
+use crate::focus;
 use crate::icon::{Icon, IconName};
-use crate::motion::{self, Easing, Tween};
+use crate::motion::{self, Tween};
+use crate::pressable;
 use crate::tailwind::EMERALD_400;
 use crate::tailwind::TailwindText;
 use crate::theme::ActiveTheme;
@@ -210,13 +214,7 @@ impl RenderOnce for TextScrambleDecoder {
         }
         // `transition-colors duration-150`.
         let tint = window.with_id(self.id.clone(), |window| {
-            motion::animate(
-                window,
-                cx,
-                "tint",
-                if decoding { 1. } else { 0. },
-                Tween::new(0.15, Easing::CubicBezier(0.4, 0., 0.2, 1.)),
-            )
+            motion::animate(window, cx, "tint", if decoding { 1. } else { 0. }, Tween::TAILWIND)
         });
         let emerald = rgb(EMERALD_400);
 
@@ -244,18 +242,58 @@ impl RenderOnce for TextScrambleDecoder {
             return text.into_any_element();
         }
 
-        let hovered = window.with_id(self.id.clone(), |window| {
-            window.use_keyed_state("hovered", cx, |_, _| false)
-        });
-        let is_hovered = *hovered.read(cx) && !decoding;
+        // The `<button>`: a tab stop while it is enabled (it is `disabled` while decoding), clicked by Enter and Space
+        // too (GPUI does that for the focused element).
+        let replay_id = vector::child_id(&self.id, "replay");
+        let focus = window
+            .use_keyed_state(vector::child_id(&replay_id, "focus"), cx, |_, cx| {
+                cx.focus_handle().tab_stop(true)
+            })
+            .read(cx)
+            .clone();
+        // The row's own handle: a browser takes the focus from a button that turns disabled and gives it to the page,
+        // and GPUI sends keys only to an element that is drawn, so the focus goes here instead.
+        let row_focus = window
+            .use_keyed_state(vector::child_id(&self.id, "row-focus"), cx, |_, cx| cx.focus_handle())
+            .read(cx)
+            .clone();
+        let enabled = !decoding;
+        if !enabled && focus.is_focused(window) {
+            let row_focus = row_focus.clone();
+            window.defer(cx, move |window, _| window.focus(&row_focus));
+        }
+        let focus_visible = enabled && focus::is_focus_visible(&focus, window, cx);
+        let pointer = pressable::pointer(window, cx, &replay_id);
+        let over = *pointer.read(cx);
+        // `transition-all`: the hover colors (which a disabled button takes too), `active:scale-[0.95]` and
+        // `disabled:opacity-50` move over 150ms.
+        let hover = motion::animate(
+            window,
+            cx,
+            vector::child_id(&replay_id, "hover"),
+            over.hovered as u8 as f32,
+            Tween::TAILWIND,
+        );
+        let scale = motion::animate(
+            window,
+            cx,
+            vector::child_id(&replay_id, "press"),
+            if enabled && over.pressed { 0.95 } else { 1. },
+            Tween::TAILWIND,
+        );
+        let opacity = motion::animate(
+            window,
+            cx,
+            vector::child_id(&replay_id, "opacity"),
+            if enabled { 1. } else { 0.5 },
+            Tween::TAILWIND,
+        );
         let icon_color = if decoding {
             emerald.into()
-        } else if is_hovered {
-            theme.text_primary
         } else {
-            theme.text_subtle
+            motion::mix_css(theme.text_subtle, theme.text_primary, hover)
         };
-        let icon = Icon::new(IconName::RefreshCw).size(px(14.)).color(icon_color);
+        let icon = Icon::new(IconName::RefreshCw).size(px(14. * scale)).color(icon_color);
         let icon = if decoding {
             icon.with_animation(
                 "spin",
@@ -266,43 +304,59 @@ impl RenderOnce for TextScrambleDecoder {
         } else {
             icon.into_any_element()
         };
+        let radius = theme.rounded_lg();
+        let ground = pressable::scaled(scale)
+            .rounded(radius * scale)
+            .border_1()
+            .border_color(motion::mix_css(theme.border, theme.border_hover, hover))
+            .bg(motion::mix_css(theme.surface, theme.surface_raised, hover));
         let mut button = div()
-            .id(vector::child_id(&self.id, "replay"))
+            .id(replay_id.clone())
+            .relative()
             .flex()
             .flex_none()
             .items_center()
             .justify_center()
             .size_7()
-            .rounded(theme.rounded_lg())
-            .border_1()
-            .border_color(theme.border)
-            .bg(theme.surface)
-            .child(icon);
-        if decoding {
-            button = button.opacity(0.5);
-        } else {
+            .opacity(opacity)
+            .cursor_pointer()
+            .child(ground)
+            .child(div().relative().flex().child(icon));
+        button = pressable::track_pointer(button, &pointer);
+        if enabled {
             let state = state.clone();
-            button = button
-                .cursor_pointer()
-                .hover(|button| button.border_color(theme.border_hover).bg(theme.surface_raised))
-                .on_hover(move |hover, _, cx| {
-                    hovered.update(cx, |hovered, cx| {
-                        *hovered = *hover;
-                        cx.notify();
-                    })
-                })
-                .on_click(move |_, _, cx| {
-                    state.update(cx, |decoder, cx| {
-                        decoder.start();
-                        cx.notify();
-                    });
+            button = button.track_focus(&focus).on_click(move |_, _, cx| {
+                state.update(cx, |decoder, cx| {
+                    decoder.start();
+                    cx.notify();
                 });
+            });
+        }
+        // `.focus-ring:focus-visible`: 1px of `accent_ring`, 1px out. `.focus-ring`'s `outline: none` leaves the
+        // width at `medium` (3px) and the color at `currentcolor`, and `transition-all` moves all three from there.
+        let ring = motion::animate(
+            window,
+            cx,
+            vector::child_id(&replay_id, "ring"),
+            focus_visible as u8 as f32,
+            Tween::TAILWIND,
+        );
+        if focus_visible {
+            let current = motion::mix_css(theme.text_subtle, theme.text_primary, hover);
+            button = button.child(focus::outline(
+                radius,
+                motion::lerp(3., 1., ring),
+                motion::lerp(0., 1., ring),
+                motion::mix_css(current, theme.accent_ring, ring),
+            ));
         }
 
         div()
+            .id(vector::child_id(&self.id, "row"))
             .flex()
             .items_center()
             .gap_2p5()
+            .track_focus(&row_focus)
             .child(text)
             .child(button)
             .into_any_element()
