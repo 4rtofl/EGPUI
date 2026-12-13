@@ -585,6 +585,14 @@ pub fn keyframes(values: &[f32], t: f32, easing: Easing) -> f32 {
     values[step] + (values[step + 1] - values[step]) * easing.apply(t - step as f32)
 }
 
+/// framer-motion's keyframes of `opacity` with one `easing`, at progress `t` (0 to 1). framer-motion runs `opacity`
+/// with the Web Animations API, which eases the whole run once and goes straight between the keyframes (measured frame
+/// by frame on easyui.site); [`keyframes`] eases each step, as framer-motion does for the values it runs itself (`x`,
+/// `y`, `scale`) and as CSS's `@keyframes` (`animate-pulse`) do.
+pub fn opacity_keyframes(values: &[f32], t: f32, easing: Easing) -> f32 {
+    keyframes(values, easing.apply(t.clamp(0., 1.)), Easing::Linear)
+}
+
 /// `a` at `t` = 0 and `b` at `t` = 1, in between on the line between them (and past them when `t` overshoots).
 pub fn lerp(a: f32, b: f32, t: f32) -> f32 {
     a + (b - a) * t
@@ -665,6 +673,11 @@ mod tests {
         assert!((keyframes(&values, 2. / 3., Easing::EASE_IN_OUT) - 10.).abs() < 1e-4);
         assert_eq!(keyframes(&values, 1., Easing::EASE_IN_OUT), 0.);
         assert!((keyframes(&values, 1. / 6., Easing::Linear) + 6.).abs() < 1e-4);
+        // Eased once over the whole run, a keyframe comes when the eased progress reaches it.
+        let pulse = [1., 0.5, 1.];
+        assert!((opacity_keyframes(&pulse, 0.5, Easing::EASE_IN_OUT) - 0.5).abs() < 1e-3);
+        let eased = Easing::EASE_IN_OUT.apply(0.25);
+        assert!((opacity_keyframes(&pulse, 0.25, Easing::EASE_IN_OUT) - (1. - eased)).abs() < 1e-4);
     }
 
     #[test]

@@ -9,7 +9,9 @@
 //! - `filter: blur` と `text-shadow` は、同じ文字を少しずつずらして薄く重ねて代えた
 //! - `mix-blend-mode`（`screen`・`difference`）は無い。色の層はふつうに重ねる
 //! - pulse の `color` の `"inherit"` は、元の文字の色との間を補間する
-//! - `tracking-wider`（scramble）と `as`（HTML の要素の名前）は無い
+//! - `tracking-*` は、`text::TrackedText` で大きさを決め、字を 1 つごとに `tracking` の分ずつずらして描いて代えた。
+//!   `className` の `tracking-*` は [`GlitchText::tracking`] で渡す
+//! - `as`（HTML の要素の名前）は無い
 //! - `prefers-reduced-motion` で止まる動きは無い
 
 use std::time::Instant;
@@ -21,6 +23,7 @@ use gpui::{
 };
 
 use crate::motion::{self, Easing, lerp, mix};
+use crate::text::TrackedText;
 use crate::theme::ActiveTheme;
 use crate::vector::{self, Line};
 
@@ -107,6 +110,7 @@ pub struct GlitchText {
     intensity: GlitchIntensity,
     duration: f32,
     repeat_delay: f32,
+    tracking: f32,
     on_click: Option<ClickHandler>,
     style: StyleRefinement,
 }
@@ -125,9 +129,17 @@ impl GlitchText {
             intensity: GlitchIntensity::default(),
             duration: 0.5,
             repeat_delay: 2.5,
+            tracking: 0.,
             on_click: None,
             style: StyleRefinement::default(),
         }
+    }
+
+    /// The letter spacing in em, as `className`'s `tracking-*` gives it (`tracking-widest` is 0.1). The scramble
+    /// variant spaces its letters 0.05em (`tracking-wider`) whatever this is, as its own `span` sets it.
+    pub fn tracking(mut self, em: f32) -> Self {
+        self.tracking = em;
+        self
     }
 
     /// How it glitches.
@@ -283,7 +295,14 @@ impl Layer {
     }
 }
 
-fn paint_layer(window: &mut Window, area: Bounds<Pixels>, text: &str, font: &Font, font_size: Pixels, layer: Layer) {
+/// Paints `text` for `layer`, `tracking` em apart, centered in `area`.
+fn paint_layer(
+    window: &mut Window,
+    area: Bounds<Pixels>,
+    text: &str,
+    (font, font_size, tracking): (&Font, Pixels, f32),
+    layer: Layer,
+) {
     if layer.opacity <= 0.005 || layer.color.a <= 0. {
         return;
     }
@@ -291,11 +310,13 @@ fn paint_layer(window: &mut Window, area: Bounds<Pixels>, text: &str, font: &Fon
     let (width, height) = vector::size_of(area);
     let (cx, cy) = (x0 + width / 2., y0 + height / 2.);
     let line: Line = vector::shape(window, text, font, font_size * layer.scale);
+    // CSS puts the spacing after each character, the last one too, and the box holds it.
+    let spacing = f32::from(font_size) * layer.scale * tracking;
     // The text centered in its box, scaled about the box's center.
-    let left = cx - line.width / 2.;
+    let left = cx - (line.width + spacing * line.glyphs.len() as f32) / 2.;
     let baseline = line.baseline(cy - height * layer.scale / 2., height * layer.scale);
     let spread = layer.spread;
-    let place = move |dx: f32| move |_: usize, x: f32| cx + (left + x - cx) * spread + dx;
+    let place = move |dx: f32| move |index: usize, x: f32| cx + (left + x + spacing * index as f32 - cx) * spread + dx;
 
     let copies: Vec<(f32, f32, f32)> = if layer.blur > 0.05 {
         let r = layer.blur * 0.7;
@@ -583,6 +604,11 @@ impl RenderOnce for GlitchText {
         };
 
         let font_mono = (variant == GlitchVariant::Scramble).then(|| theme.font_mono.clone());
+        let tracking = if variant == GlitchVariant::Scramble {
+            0.05
+        } else {
+            self.tracking
+        };
         let text: SharedString = shown.clone();
         let drawing = canvas(
             |_, _, _| {},
@@ -596,7 +622,7 @@ impl RenderOnce for GlitchText {
                 let inherit = style.color;
                 for spec in &layers {
                     let layer = spec.resolve(inherit);
-                    paint_layer(window, area, &text, &font, font_size, layer);
+                    paint_layer(window, area, &text, (&font, font_size, tracking), layer);
                 }
             },
         )
@@ -646,7 +672,11 @@ impl RenderOnce for GlitchText {
         }
         element
             // Lays the box out; the canvas draws the visible copies over it.
-            .child(div().text_color(gpui::transparent_black()).child(shown))
+            .child(
+                div()
+                    .text_color(gpui::transparent_black())
+                    .child(TrackedText::new(shown, tracking)),
+            )
             .child(drawing)
     }
 }

@@ -37,6 +37,7 @@ use crate::overlay::{Ring, child_id, focus_rings, overlay};
 use crate::tailwind::TailwindText;
 use crate::tailwind::WHITE;
 use crate::tailwind::{BREAKPOINT_MD, BREAKPOINT_SM, TailwindShadow};
+use crate::text::TrackedText;
 use crate::theme::{ActiveTheme, gaussian_shadow};
 
 /// A greeting of an [`IntroLoader`].
@@ -404,7 +405,8 @@ impl RenderOnce for IntroLoader {
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(theme.text_primary)
                     .whitespace_nowrap()
-                    .child(greeting),
+                    // `tracking-tight`
+                    .child(TrackedText::new(greeting, -0.025)),
             );
 
         let skip = self.allow_skip.then(|| {

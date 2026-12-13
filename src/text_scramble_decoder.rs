@@ -3,7 +3,7 @@
 //! ## EasyUI との違い
 //!
 //! - 解いている間の文字の光り（`drop-shadow-[0_0_8px_rgba(52,211,153,0.35)]`）は無い（GPUI は文字に影を付けられない）
-//! - `tracking-tight`（字の間を詰める）は無い（GPUI に `letter-spacing` が無い）
+//! - `tracking-tight` は、`text::TrackedText` で、字を 1 つごとに 0.025em ずつ詰めて描いて代えた
 //! - 解き始めて disabled になった再生ボタンからは、browser と同じくフォーカスが外れる。移る先は、ページの代わりに、
 //!   文字とボタンの行（Tab で止まらない）にした（GPUI は描かれた要素にしかキーを送らないので、行が受けて窓へ送る）
 //! - `prefers-reduced-motion` で解く動きを省く動きは無い
@@ -24,6 +24,7 @@ use crate::pointer::Pointer;
 use crate::pressable;
 use crate::tailwind::EMERALD_400;
 use crate::tailwind::TailwindText;
+use crate::text::TrackedText;
 use crate::theme::ActiveTheme;
 use crate::vector;
 
@@ -227,7 +228,8 @@ impl RenderOnce for TextScrambleDecoder {
             .font_weight(FontWeight::MEDIUM)
             .whitespace_nowrap()
             .text_color(motion::mix(theme.text_primary, emerald, tint))
-            .child(shown);
+            // `tracking-tight`.
+            .child(TrackedText::new(shown, -0.025));
         text.style().refine(&self.style);
         if trigger == ScrambleTrigger::Hover {
             let state = state.clone();
