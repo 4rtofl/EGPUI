@@ -176,6 +176,12 @@ pub(crate) fn turned_rounded_rect(center: P2, w: f32, h: f32, radius: f32, rotat
         .collect()
 }
 
+/// Whether the edge from `a` to `b` is too short to have a direction: where two arcs of a pill meet, rounding leaves
+/// such an edge, pointing either way, and cutting along it would keep one side of the whole plane.
+fn degenerate(a: P2, b: P2) -> bool {
+    (b.0 - a.0).abs() + (b.1 - a.1).abs() < 1e-3
+}
+
 /// `subject` cut to the inside of `clip`, a convex polygon clockwise on the screen (Sutherland–Hodgman).
 pub(crate) fn clip_convex(subject: &[P2], clip: &[P2]) -> Vec<P2> {
     let mut output = subject.to_vec();
@@ -188,6 +194,9 @@ pub(crate) fn clip_convex(subject: &[P2], clip: &[P2]) -> Vec<P2> {
         }
         let a = clip[i];
         let b = clip[(i + 1) % clip.len()];
+        if degenerate(a, b) {
+            continue;
+        }
         // Clockwise on a y-down screen: inside is to the right of a→b.
         let inside = |p: P2| (b.0 - a.0) * (p.1 - a.1) - (b.1 - a.1) * (p.0 - a.0) >= 0.;
         let cross = |p: P2, q: P2| {
@@ -405,6 +414,9 @@ pub(crate) fn fill_outside(window: &mut Window, shape: &[P2], hole: &[P2], color
             return;
         }
         let (a, b) = (hole[i], hole[(i + 1) % hole.len()]);
+        if degenerate(a, b) {
+            continue;
+        }
         let outside = clip_half(&rest, a, b, false);
         if outside.len() >= 3 {
             fill(window, &outside, color);
@@ -1445,6 +1457,16 @@ mod tests {
         assert!((signed_area(&outer).abs() - 100.).abs() < 1e-3);
         // The inner side of a clockwise outline's top edge is below it.
         assert!(inner.iter().all(|&(_, y)| y >= 5.));
+    }
+
+    #[test]
+    fn clipping_by_a_pill_keeps_what_is_inside() {
+        for rotation in [0., 0.3, -1.2] {
+            let pill = turned_rounded_rect((368., 230.), 520., 240., 120., rotation);
+            let disc = ellipse((368., 230.), 50., 50., 0., 72);
+            let cut = clip_convex(&disc, &pill);
+            assert!((signed_area(&cut) - signed_area(&disc)).abs() < 1e-2, "{rotation}");
+        }
     }
 
     #[test]

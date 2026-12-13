@@ -4,7 +4,8 @@
 //!
 //! - The painted cover (layered radial gradients in pill and ellipse shapes, two of them turned) is a `canvas`
 //!   drawing of the same shapes, each gradient painted as rings of its colors. The "lower darkness" layer is drawn
-//!   opaque instead of at 90% opacity (its colors are within a few levels of black).
+//!   opaque instead of at 90% opacity: the faint edge of the lower blue region that shows through it in EasyUI is not
+//!   drawn, as rings laid over each other cannot leave a tenth of what is under them.
 //! - The Follow button's `whileTap` and `hover:scale-[1.025]` grow and shrink its drawn ground and text about its
 //!   center, as a `scale` would; `hover:brightness-[1.02]` lightens its color by 2%.
 //! - The X logo, the verified badge, the link glyph and the avatar mark are drawn on `canvas`es from their SVG
