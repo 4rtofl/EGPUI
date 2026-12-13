@@ -23,7 +23,7 @@ pub(crate) fn truncated(text: impl Into<SharedString>) -> Div {
 
 /// A line of text as wide as the line, or as its box when the box is narrower, where it ends in "…". Put it in a box
 /// that hides what overflows it (GPUI's `truncate()`, or [`truncated`]) in place of the text. The line takes the text
-/// style of its box.
+/// style of its box. For a line with letter spacing, use [`TrackedText::truncate`](crate::text::TrackedText::truncate).
 pub(crate) struct TruncatedText {
     text: SharedString,
 }
