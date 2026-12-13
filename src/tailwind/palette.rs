@@ -1,5 +1,4 @@
-//! Tailwind CSS 4's palette (`tailwindcss/theme.css`, 4.3.5), for the colors EasyUI's components use by name
-//! (`rose-500`, `emerald-400`…), as `0xRRGGBB` for [`gpui::rgb`].
+//! Tailwind CSS 4's palette (`tailwindcss/theme.css`, 4.3.5), as `0xRRGGBB` for [`gpui::rgb`].
 //!
 //! Tailwind CSS 4's palette is in oklch: these are its values clipped to sRGB, as a browser shows them on an sRGB
 //! display. Generated; not edited by hand.

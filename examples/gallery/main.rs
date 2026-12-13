@@ -6,7 +6,7 @@ mod pages;
 use egpui::{ActiveTheme, Appearance, Button, ButtonSize, ButtonVariant, Theme};
 use gpui::{
     AnyView, App, Application, Bounds, Context, FontWeight, SharedString, Window, WindowBounds, WindowOptions, div,
-    prelude::*, px, size,
+    prelude::*, px, relative, size,
 };
 
 struct Gallery {
@@ -46,6 +46,7 @@ impl Render for Gallery {
             .bg(theme.bg)
             .text_color(theme.text_primary)
             .font_family(theme.font_sans.clone())
+            .line_height(relative(1.5))
             .child(
                 div()
                     .id("pages")

@@ -12,6 +12,17 @@
 //! });
 //! ```
 //!
+//! The components inherit their font and line height as text in a browser does. EasyUI sets Geist on the page and
+//! Tailwind sets a line height of 1.5 on `html`; give the window's root element the same:
+//!
+//! ```no_run
+//! use egpui::ActiveTheme;
+//! use gpui::{Styled, relative};
+//! # fn root(cx: &gpui::App) -> gpui::Div {
+//! gpui::div().font_family(cx.theme().font_sans.clone()).line_height(relative(1.5))
+//! # }
+//! ```
+//!
 //! The components read their colors from the [`Theme`] set as GPUI's global, and fall back to EasyUI's dark palette
 //! when none is set. To use the light palette, or colors of your own:
 //!
