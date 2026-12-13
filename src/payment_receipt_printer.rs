@@ -22,9 +22,10 @@ use gpui::{
     linear_gradient, percentage, point, prelude::*, px, relative, rgb, size,
 };
 
+use crate::focus::{focus_ring, is_focus_visible};
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Spring, Tween};
-use crate::showcase::{child_id, pointer, tracked_mono};
+use crate::showcase::{child_id, pointer, tab_stop, tracked_mono};
 use crate::tailwind::TailwindText;
 use crate::tailwind::{AMBER_400, EMERALD_400, EMERALD_500, EMERALD_600};
 use crate::theme::{ActiveTheme, Theme, shadow};
@@ -462,16 +463,9 @@ fn after(
     })
 }
 
-/// framer-motion's keyframes at `t` of their run, spaced evenly and eased in and out between each two.
-pub fn keyframes(values: &[f32], t: f32) -> f32 {
-    let segments = (values.len() - 1) as f32;
-    let at = (t.clamp(0., 1.) * segments).min(segments - 1e-6);
-    let index = at.floor() as usize;
-    motion::lerp(
-        values[index],
-        values[index + 1],
-        Easing::EASE_IN_OUT.apply(at - index as f32),
-    )
+/// framer-motion's keyframes at `t` of their run, with only a duration: eased in and out between each two.
+fn keyframes(values: &[f32], t: f32) -> f32 {
+    motion::keyframes(values, t, Easing::EASE_IN_OUT)
 }
 
 /// The LED's opacity and scale at `t` of its 0.8s pulse.
@@ -1136,7 +1130,8 @@ impl RenderOnce for PaymentReceiptPrinter {
     }
 }
 
-/// A button under the printer: its colors move with the pointer over 150ms, and it fades when `disabled`.
+/// A button under the printer: its colors move with the pointer over 150ms, and it fades when `disabled`, leaving the
+/// tab order.
 #[allow(clippy::too_many_arguments)]
 fn action_button(
     window: &mut Window,
@@ -1149,19 +1144,21 @@ fn action_button(
     on_click: impl Fn(&gpui::ClickEvent, &mut Window, &mut App) + 'static,
 ) -> impl IntoElement {
     let pointer = pointer(window, cx, child_id(&key, "pointer"));
+    let focus = tab_stop(window, cx, child_id(&key, "focus"));
+    let focus_shown = !disabled && is_focus_visible(&focus, window, cx);
     let hovered = motion::animate(
         window,
         cx,
         child_id(&key, "hover"),
         if pointer.hovered && !disabled { 1. } else { 0. },
-        Tween::tailwind(0.15),
+        Tween::TAILWIND,
     );
     let opacity = motion::animate(
         window,
         cx,
         child_id(&key, "disabled"),
         if disabled { 0.4 } else { 1. },
-        Tween::tailwind(0.15),
+        Tween::TAILWIND,
     );
     let button = div()
         .id(key)
@@ -1172,22 +1169,26 @@ fn action_button(
         .px_3()
         .py_1p5()
         .rounded(theme.rounded_lg())
-        .bg(motion::mix(theme.surface, theme.surface_raised, hovered))
+        .bg(motion::mix_css(theme.surface, theme.surface_raised, hovered))
         .border_1()
-        .border_color(motion::mix(theme.border, theme.border_hover, hovered))
+        .border_color(motion::mix_css(theme.border, theme.border_hover, hovered))
         .tw_text_xs()
         .font_weight(FontWeight::MEDIUM)
-        .text_color(motion::mix(theme.text_secondary, theme.text_primary, hovered))
+        .text_color(motion::mix_css(theme.text_secondary, theme.text_primary, hovered))
         .opacity(opacity)
         .map(|button| {
             if disabled {
                 button.cursor_not_allowed()
             } else {
-                button.cursor_pointer().on_click(on_click)
+                button.cursor_pointer().track_focus(&focus).on_click(on_click)
             }
         })
         .child(icon)
-        .child(label);
+        .child(label)
+        // `focus-ring`
+        .when(focus_shown, |button| {
+            button.child(focus_ring(theme.rounded_lg(), theme.accent_ring))
+        });
     pointer.track(button)
 }
 
@@ -1434,17 +1435,7 @@ fn receipt(printer: &PaymentReceiptPrinter, theme: &Theme, ink: Hsla, logo: AnyE
 
 #[cfg(test)]
 mod tests {
-    use super::{ReceiptAmount, keyframes};
-
-    #[test]
-    fn runs_through_keyframes_evenly() {
-        let values = [0., -0.6, 0.6, -0.4, 0.4, 0.];
-        assert_eq!(keyframes(&values, 0.), 0.);
-        assert!((keyframes(&values, 0.2) + 0.6).abs() < 1e-4);
-        assert!((keyframes(&values, 0.4) - 0.6).abs() < 1e-4);
-        assert!(keyframes(&values, 1.).abs() < 1e-4);
-        assert!((keyframes(&[0.4, 1., 0.4], 0.25) - 0.7).abs() < 1e-4);
-    }
+    use super::ReceiptAmount;
 
     #[test]
     fn formats_numeric_amounts_with_two_decimals() {
