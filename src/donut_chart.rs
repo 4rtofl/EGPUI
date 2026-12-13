@@ -4,19 +4,20 @@
 //!
 //! - The SVG arcs are drawn on GPUI's `canvas` as filled outlines of the same round-ended strokes.
 //! - The centre value's `tracking-[-0.03em]` is left out: GPUI 0.2.2 has no letter spacing.
-//! - `role="img"`, `ariaLabel`, the legend's `aria-pressed` and its focus handlers are left out: GPUI 0.2.2 has no
-//!   accessibility tree, and Tab does not reach the legend. `className` is left out too.
+//! - `role="img"`, `ariaLabel` and the legend's `aria-pressed` are left out: GPUI 0.2.2 has no accessibility tree.
+//!   `className` is left out too.
 //! - The chart is drawn from its second frame, once its width is known: React measures it before the first paint.
 //! - `prefers-reduced-motion` is not read: turn the motion off with [`DonutChart::animated`].
 
 use std::{f32::consts::PI, rc::Rc, time::Instant};
 
 use gpui::{
-    App, CursorStyle, ElementId, FontWeight, Hsla, IntoElement, ParentElement, RenderOnce, SharedString, Styled,
-    Window, canvas, div, prelude::*, px, relative,
+    App, CursorStyle, ElementId, FocusHandle, FontWeight, Hsla, IntoElement, ParentElement, RenderOnce, SharedString,
+    Styled, Window, canvas, div, prelude::*, px, relative,
 };
 
 use crate::chart::{self, Dot, EASE_OUT, P, chart_color, key, key_at, muted, polar, round_arc, strong, tabular};
+use crate::focus;
 use crate::motion::Spring;
 use crate::motion::{self, Transition, Tween};
 use crate::tailwind::{NEUTRAL_50, NEUTRAL_900};
@@ -225,6 +226,8 @@ struct DonutState {
     /// Each slice's first angles: it sweeps in on its entrance tween until they change.
     intro: Vec<Option<(f32, f32)>>,
     readout: Readout,
+    /// The legend row that had the focus at the last frame.
+    focused_row: Option<usize>,
 }
 
 struct Segment {
@@ -271,6 +274,7 @@ impl RenderOnce for DonutChart {
             active: None,
             over: None,
             intro: Vec::new(),
+            focused_row: None,
             readout: Readout {
                 shown: None,
                 phase: Phase::Still,
@@ -543,6 +547,31 @@ impl RenderOnce for DonutChart {
             .size_full()
         };
 
+        // The legend's rows are `<button>`s with `focus` of `chart-primitives`, which show their slice while they have
+        // the focus (`onFocus={() => setActive(i)}`, `onBlur={() => setActive(null)}`).
+        let row_focus: Vec<FocusHandle> = (0..if self.show_legend { segs.len() } else { 0 })
+            .map(|i| {
+                window
+                    .use_keyed_state(key_at(&id, "legend-focus", i), cx, |_, cx| {
+                        cx.focus_handle().tab_stop(true)
+                    })
+                    .read(cx)
+                    .clone()
+            })
+            .collect();
+        let focused_row = row_focus.iter().position(|focus| focus.is_focused(window));
+        state.update(cx, |s, cx| {
+            if s.focused_row != focused_row {
+                if s.focused_row.is_some() {
+                    s.active = None;
+                }
+                if focused_row.is_some() {
+                    s.active = focused_row;
+                }
+                s.focused_row = focused_row;
+                cx.notify();
+            }
+        });
         let legend = self.show_legend.then(|| {
             let count = segs.len();
             div()
@@ -568,8 +597,11 @@ impl RenderOnce for DonutChart {
                     if seg.off {
                         label = label.line_through();
                     }
+                    let focus_visible = focus::is_focus_visible(&row_focus[i], window, cx);
                     div()
                         .id(key_at(&id, "legend", i))
+                        .relative()
+                        .track_focus(&row_focus[i])
                         .flex()
                         .h_10()
                         .w_full()
@@ -600,6 +632,13 @@ impl RenderOnce for DonutChart {
                                     format!("{}%", chart::js_round(seg.f * 100.))
                                 }),
                         )
+                        .children(chart::focus_outlines(
+                            focus_visible,
+                            theme.rounded_xl(),
+                            Some(chart::button_ring(&theme)),
+                            1.,
+                            &theme,
+                        ))
                         .on_hover(move |hovered, _, cx| {
                             hover_state.update(cx, |s, cx| {
                                 s.active = hovered.then_some(i);

@@ -20,8 +20,7 @@
 //!   expose the line caps. The range buttons' inset ring is a border drawn over the button.
 //! - The row of range buttons does not scroll sideways.
 //! - `aria-*`, `role`, the help text, the live announcements, the table for screen readers, `ariaLabel` and
-//!   `className` are left out: GPUI 0.2.2 has no accessibility tree. The plot's keys (arrows, Home, End, Escape) work
-//!   once it has been clicked; Tab does not reach it, and no focus ring is drawn.
+//!   `className` are left out: GPUI 0.2.2 has no accessibility tree.
 
 mod data;
 mod scale;
@@ -29,10 +28,10 @@ mod scale;
 use std::rc::Rc;
 
 use gpui::{
-    App, BorderStyle, BoxShadow, ContentMask, Corners, CursorStyle, DispatchPhase, ElementId, FocusHandle, FontWeight,
-    Hitbox, HitboxBehavior, Hsla, IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
-    ParentElement, PathBuilder, Pixels, Point, RenderOnce, Rgba, ScrollWheelEvent, SharedString, Styled, Window,
-    canvas, div, point, prelude::*, px, quad, relative, size,
+    App, BorderStyle, BoxShadow, ClickEvent, ContentMask, Corners, CursorStyle, DispatchPhase, ElementId, FocusHandle,
+    FontWeight, Hitbox, HitboxBehavior, Hsla, IntoElement, KeyDownEvent, KeyboardButton, KeyboardClickEvent,
+    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement, PathBuilder, Pixels, Point, RenderOnce,
+    Rgba, ScrollWheelEvent, SharedString, Styled, Window, canvas, div, point, prelude::*, px, quad, relative, size,
 };
 
 use data::Prepared;
@@ -42,6 +41,7 @@ pub use data::{
 use scale::{PriceScale, RIGHT_OFFSET, TIME_LABEL_WIDTH, TimeScale, weight};
 
 use crate::chart::{self, Anchor, Baseline, TextStyle, key, key_at, tabular};
+use crate::focus;
 use crate::motion::Tween;
 use crate::motion::{self, Easing};
 use crate::theme::{ActiveTheme, shadow};
@@ -282,6 +282,7 @@ struct Palette {
     text: Hsla,
     muted: Hsla,
     border: Hsla,
+    border_strong: Hsla,
     grid: Hsla,
     crosshair: Hsla,
     label: Hsla,
@@ -309,6 +310,7 @@ fn palette(dark: bool, bullish: Option<Hsla>, bearish: Option<Hsla>) -> Palette 
             text: hex(0xf2f2f3),
             muted: hex(0x8a8a92),
             border: chart::white(0.08),
+            border_strong: chart::white(0.28),
             grid: chart::white(0.055),
             crosshair: hex(0xf2f2f3).opacity(0.32),
             label: hex(0x3f3f46),
@@ -331,6 +333,7 @@ fn palette(dark: bool, bullish: Option<Hsla>, bearish: Option<Hsla>) -> Palette 
             text: ink,
             muted: hex(0x71717a),
             border: ink.opacity(0.08),
+            border_strong: ink.opacity(0.24),
             grid: ink.opacity(0.055),
             crosshair: ink.opacity(0.3),
             label: hex(0x3f3f46),
@@ -389,6 +392,7 @@ struct ChartState {
     drag: Option<Drag>,
     reset_hover: bool,
     focus: FocusHandle,
+    had_focus: bool,
 }
 
 fn apply_timeframe(scale: &mut TimeScale, timeframes: &[CandlestickTimeframe], label: &str) {
@@ -585,6 +589,7 @@ impl RenderOnce for CandlestickChart {
             drag: None,
             reset_hover: false,
             focus: cx.focus_handle(),
+            had_focus: false,
         });
         let size_state = chart::measured(window, cx, key(&id, "size"));
         let measured = size_state.read(cx).is_measured();
@@ -594,6 +599,17 @@ impl RenderOnce for CandlestickChart {
         let can_show = !self.loading && self.error.is_none() && n > 0;
         let on_cross = self.on_crosshair_move.clone();
 
+        // `onBlur={clearKeyboardCrosshair}`
+        let lost_focus = state.update(cx, |s, cx| {
+            let lost = chart::blurred(&mut s.had_focus, &s.focus, window);
+            if lost && s.cross.take().is_some() {
+                cx.notify();
+            }
+            lost
+        });
+        if let (true, Some(handler)) = (lost_focus, on_cross.clone()) {
+            window.defer(cx, move |window, cx| handler(&None, window, cx));
+        }
         // `canShowPlot` turning false clears the readout.
         if !can_show && state.read(cx).cross.is_some() {
             state.update(cx, |s, _| s.cross = None);
@@ -828,6 +844,13 @@ impl RenderOnce for CandlestickChart {
         let ring = |color: Hsla| vec![shadow(0., 0., 0., 1., color)];
         let timeframe = state.read(cx).timeframe.clone();
         let reset_hover = state.read(cx).reset_hover;
+        // `focus-visible:ring-2 focus-visible:ring-[var(--cc-border-strong)]`
+        let button_ring = chart::Ring::Outside(2., pal.border_strong);
+        let reset_focus = window
+            .use_keyed_state(key(&id, "reset-focus"), cx, |_, cx| cx.focus_handle().tab_stop(true))
+            .read(cx)
+            .clone();
+        let reset_visible = focus::is_focus_visible(&reset_focus, window, cx);
         let frame_buttons = self.timeframes.iter().enumerate().map(|(i, frame)| {
             let active = frame.label == timeframe;
             let t = motion::animate(
@@ -839,8 +862,16 @@ impl RenderOnce for CandlestickChart {
             );
             let (click_state, label, frames) = (state.clone(), frame.label.clone(), timeframes.clone());
             let hover_ground = pal.hover;
+            let frame_focus = window
+                .use_keyed_state(key_at(&id, "frame-focus", i), cx, |_, cx| {
+                    cx.focus_handle().tab_stop(true)
+                })
+                .read(cx)
+                .clone();
+            let frame_visible = focus::is_focus_visible(&frame_focus, window, cx);
             tabular(div())
                 .id(key_at(&id, "frame-button", i))
+                .track_focus(&frame_focus)
                 .relative()
                 .flex()
                 .flex_none()
@@ -851,7 +882,7 @@ impl RenderOnce for CandlestickChart {
                 .text_size(px(10.5))
                 .font_weight(FontWeight::MEDIUM)
                 .bg(pal.raised.opacity(pal.raised.a * t))
-                .text_color(motion::mix(pal.muted, pal.text, t))
+                .text_color(motion::mix_css(pal.muted, pal.text, t))
                 .hover(move |style| style.bg(hover_ground))
                 .child(
                     div()
@@ -862,6 +893,13 @@ impl RenderOnce for CandlestickChart {
                         .border_color(pal.border.opacity(pal.border.a * t)),
                 )
                 .child(frame.label.clone())
+                .children(chart::focus_outlines(
+                    frame_visible,
+                    theme.rounded_md(),
+                    Some(button_ring),
+                    1.,
+                    &theme,
+                ))
                 .on_click(move |_, _, cx| {
                     click_state.update(cx, |s, cx| {
                         s.timeframe = label.clone();
@@ -875,6 +913,8 @@ impl RenderOnce for CandlestickChart {
         let (reset_state, reset_hover_state, reset_frames) = (state.clone(), state.clone(), timeframes.clone());
         let reset = div()
             .id(key(&id, "reset"))
+            .track_focus(&reset_focus)
+            .relative()
             .flex()
             .size_7()
             .items_center()
@@ -886,6 +926,13 @@ impl RenderOnce for CandlestickChart {
                 gpui::transparent_black()
             })
             .child(glyph(Glyph::Reset, 14., if reset_hover { pal.text } else { pal.muted }))
+            .children(chart::focus_outlines(
+                reset_visible,
+                theme.rounded_md(),
+                Some(button_ring),
+                1.,
+                &theme,
+            ))
             .on_hover(move |hovered, _, cx| {
                 reset_hover_state.update(cx, |s, cx| {
                     s.reset_hover = *hovered;
@@ -1203,7 +1250,6 @@ impl RenderOnce for CandlestickChart {
             let paint_state = state.clone();
             let bars = bars.clone();
             let on_cross = on_cross.clone();
-            let focus = state.read(cx).focus.clone();
             let axis_text = TextStyle::new(cx, 10., pal.muted);
             let label_text = TextStyle::new(cx, 10., chart::hex(0xffffff));
             let (grid_color, crosshair_color, label_bg, muted) = (pal.grid, pal.crosshair, pal.label, pal.muted);
@@ -1398,7 +1444,6 @@ impl RenderOnce for CandlestickChart {
                         if !in_pane && !in_time && !down_hit.price.is_hovered(window) {
                             return;
                         }
-                        window.focus(&focus);
                         let (x, _) = local(event.position);
                         down_state.update(cx, |s, cx| {
                             let restore = s.default_spacing;
@@ -1540,8 +1585,15 @@ impl RenderOnce for CandlestickChart {
         let error = (!self.loading).then(|| self.error.clone()).flatten().map(|message| {
             let retry = self.on_retry.clone().map(|handler| {
                 let hover_ground = pal.hover;
+                let retry_focus = window
+                    .use_keyed_state(key(&id, "retry-focus"), cx, |_, cx| cx.focus_handle().tab_stop(true))
+                    .read(cx)
+                    .clone();
+                let retry_visible = focus::is_focus_visible(&retry_focus, window, cx);
                 div()
                     .id(key(&id, "retry"))
+                    .track_focus(&retry_focus)
+                    .relative()
                     .mt_1p5()
                     .flex()
                     .h_7()
@@ -1553,10 +1605,18 @@ impl RenderOnce for CandlestickChart {
                     .text_size(px(10.5))
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(pal.text)
-                    .shadow(ring(pal.border))
+                    // `ring-1`, which `focus-visible:ring-2` takes the place of.
+                    .when(!retry_visible, |el| el.shadow(ring(pal.border)))
                     .hover(move |style| style.bg(hover_ground))
                     .child(glyph(Glyph::Refresh, 14., pal.text))
                     .child("Try again")
+                    .children(chart::focus_outlines(
+                        retry_visible,
+                        theme.rounded_md(),
+                        Some(button_ring),
+                        1.,
+                        &theme,
+                    ))
                     .on_click(move |_, window, cx| handler(window, cx))
             });
             notice(Glyph::Alert, "Chart unavailable", message).children(retry)
@@ -1570,16 +1630,19 @@ impl RenderOnce for CandlestickChart {
             )
         });
 
-        let (key_state, out_state) = (state.clone(), state.clone());
-        let (key_bars, out_cross, key_cross) = (bars.clone(), on_cross.clone(), on_cross.clone());
+        let key_state = state.clone();
+        let (key_bars, key_cross) = (bars.clone(), on_cross.clone());
         let focus = state.read(cx).focus.clone();
+        let key_focus = focus.clone();
+        let plot_visible = focus::is_focus_visible(&focus, window, cx);
         let plot = div()
             .id(key(&id, "plot"))
             .relative()
             .h(px(height))
             .border_t_1()
             .border_color(pal.border)
-            .track_focus(&focus)
+            // `tabIndex={canShowPlot ? 0 : -1}`: a click focuses it either way.
+            .track_focus(&focus.clone().tab_stop(can_show))
             .child(
                 div()
                     .absolute()
@@ -1592,6 +1655,7 @@ impl RenderOnce for CandlestickChart {
             .children(error)
             .children(empty)
             .on_key_down(move |event: &KeyDownEvent, window, cx| {
+                chart::key_pressed(event, &key_focus, window, cx);
                 if !can_show {
                     return;
                 }
@@ -1631,23 +1695,20 @@ impl RenderOnce for CandlestickChart {
                     cx.notify();
                 });
                 if let (Some(bar), Some(handler)) = (report, &key_cross) {
+                    cx.stop_propagation();
                     handler(&bar, window, cx);
                 }
             })
-            .on_mouse_down_out(move |_, window, cx| {
-                let cleared = out_state.update(cx, |s, cx| {
-                    let had = s.cross.take().is_some();
-                    if had {
-                        cx.notify();
-                    }
-                    had
-                });
-                if let (true, Some(handler)) = (cleared, &out_cross) {
-                    handler(&None, window, cx);
-                }
-            });
+            // `focus-visible:ring-inset` is painted under lightweight-charts' canvas, whose ground is the surface, so
+            // only the page's outline shows (on easyui.site too). The section clips its sides.
+            .children(chart::focus_outlines(plot_visible, px(0.), None, 1., &theme));
 
         let text_color = pal.text;
+        let link_focus = window
+            .use_keyed_state(key(&id, "link-focus"), cx, |_, cx| cx.focus_handle().tab_stop(true))
+            .read(cx)
+            .clone();
+        let link_visible = focus::is_focus_visible(&link_focus, window, cx);
         let footer = div()
             .flex()
             .flex_wrap()
@@ -1674,12 +1735,26 @@ impl RenderOnce for CandlestickChart {
                     .child("Double-click to reset"),
             )
             .child(
+                // An `<a href>`: a tab stop, opened by Enter (Space does not follow a link).
                 tabular(div())
                     .id(key(&id, "attribution"))
+                    .track_focus(&link_focus)
+                    .relative()
                     .cursor_pointer()
                     .hover(move |style| style.text_color(text_color))
                     .child("Charts by TradingView")
-                    .on_click(|_, _, cx| cx.open_url("https://www.tradingview.com/")),
+                    .children(chart::focus_outlines(link_visible, px(0.), None, 1., &theme))
+                    .on_click(|event, _, cx| {
+                        if !matches!(
+                            event,
+                            ClickEvent::Keyboard(KeyboardClickEvent {
+                                button: KeyboardButton::Space,
+                                ..
+                            })
+                        ) {
+                            cx.open_url("https://www.tradingview.com/");
+                        }
+                    }),
             );
 
         div()

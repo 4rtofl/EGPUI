@@ -15,7 +15,7 @@
 //! - The cross-fade between a value and its mask fades the opacity only: GPUI 0.2.2 has no `filter: blur`.
 //! - A card's `inset` top highlight is a 1px top border on the card's corners.
 //! - `role`, `aria-*`, the live region and `className`/`style` are left out: GPUI 0.2.2 has no accessibility tree.
-//!   Tab does not reach the eye button, and no focus ring is drawn.
+//! - The eye button shrinks (`active:scale-[0.92]`) while the mouse presses it; Space held on it does not shrink it.
 //! - There is no `locale`: amounts are written as `en-US` writes them.
 //! - `prefers-reduced-motion` is not read.
 
@@ -28,6 +28,7 @@ use gpui::{
 };
 
 use crate::chart::{self, EASE_OUT, P, key, tabular};
+use crate::focus;
 use crate::motion::Spring;
 use crate::motion::{self, Easing, Transition, Tween};
 use crate::theme::{ActiveTheme, shadow};
@@ -552,8 +553,16 @@ impl RenderOnce for WalletBalance {
                     }
                 })
             };
+            // A `<button>` with `focus-visible:ring-2 focus-visible:ring-[#a4d37e]/70`, scaled with the stage.
+            let eye_focus = window
+                .use_keyed_state(key(&id, "eye-focus"), cx, |_, cx| cx.focus_handle().tab_stop(true))
+                .read(cx)
+                .clone();
+            let eye_visible = focus::is_focus_visible(&eye_focus, window, cx);
+            let eye_ring = chart::Ring::Outside(2., chart::hex(0xa4d37e).opacity(0.7));
             let button = div()
                 .id(key(&id, "eye-button"))
+                .track_focus(&eye_focus)
                 .absolute()
                 .left(px((STAGE_W / 2. - 28.) * s))
                 .top(px(306. * s))
@@ -570,6 +579,7 @@ impl RenderOnce for WalletBalance {
                     .w(px(31. * s))
                     .h(px(22. * s)),
                 )
+                .children(chart::focus_outlines(eye_visible, px(9999.), Some(eye_ring), s, &theme))
                 .on_mouse_down(MouseButton::Left, move |_, _, cx| set_pressed(&down_state, true, cx))
                 .on_mouse_up(MouseButton::Left, move |_, _, cx| set_pressed(&up_state, false, cx))
                 .on_mouse_up_out(MouseButton::Left, move |_, _, cx| set_pressed(&out_state, false, cx))

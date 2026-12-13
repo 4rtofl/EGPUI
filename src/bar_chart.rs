@@ -6,8 +6,6 @@
 //!   curves), and the axis labels are text painted at the same places.
 //! - The table for screen readers, `role="img"`, `ariaLabel` and the legend's `aria-pressed` are left out: GPUI 0.2.2
 //!   has no accessibility tree. `className` is left out too.
-//! - The keyboard (arrows, Home, End, Escape) works once the chart has been clicked; Tab does not reach it, and no
-//!   focus ring is drawn. A press outside the chart clears the selection, which covers the original's `onBlur`.
 //! - The bars change from their entrance tween to springs at 1.2s, or when the last bar has grown in if that is
 //!   later.
 //! - `prefers-reduced-motion` is not read: turn the motion off with [`BarChart::animated`].
@@ -23,6 +21,7 @@ use crate::chart::{
     self, Anchor, Baseline, Dot, EASE_OUT, TextStyle, Tooltip, chart_color, chart_spring, key, key_at, muted, strong,
     tabular,
 };
+use crate::focus;
 use crate::motion::Spring;
 use crate::motion::{self, Transition, Tween};
 use crate::tailwind::NEUTRAL_400;
@@ -195,6 +194,7 @@ struct BarState {
     active: Option<usize>,
     mounted: Instant,
     focus: FocusHandle,
+    had_focus: bool,
 }
 
 /// A bar's shape: `barPath`'s rectangle with a rounded top, as the numbers its path is made of.
@@ -244,7 +244,16 @@ impl RenderOnce for BarChart {
             hidden: Vec::new(),
             active: None,
             mounted: Instant::now(),
-            focus: cx.focus_handle(),
+            // `tabIndex={0}`
+            focus: cx.focus_handle().tab_stop(true),
+            had_focus: false,
+        });
+        // `onBlur={() => setActive(null)}`
+        state.update(cx, |s, cx| {
+            if chart::blurred(&mut s.had_focus, &s.focus, window) {
+                s.active = None;
+                cx.notify();
+            }
         });
         let size = chart::measured(window, cx, key(&id, "size"));
         let n = self.data.len();
@@ -510,12 +519,8 @@ impl RenderOnce for BarChart {
                         });
                     });
                     let down_state = state.clone();
-                    chart::on_pointer_down(window, &hitbox, bounds, move |local, _, window, cx| {
+                    chart::on_pointer_down(window, &hitbox, bounds, move |local, _, _, cx| {
                         let next = local.map(|(x, _)| pick(x));
-                        if next.is_some() {
-                            let focus = down_state.read(cx).focus.clone();
-                            window.focus(&focus);
-                        }
                         down_state.update(cx, |s, cx| {
                             if s.active != next {
                                 s.active = next;
@@ -547,8 +552,18 @@ impl RenderOnce for BarChart {
                     );
                     let series_key = series.key.clone();
                     let state = state.clone();
+                    // A `<button>` with `focus` of `chart-primitives`.
+                    let chip_focus = window
+                        .use_keyed_state(key_at(&id, "legend-focus", i), cx, |_, cx| {
+                            cx.focus_handle().tab_stop(true)
+                        })
+                        .read(cx)
+                        .clone();
+                    let chip_visible = focus::is_focus_visible(&chip_focus, window, cx);
                     let mut chip = div()
                         .id(key_at(&id, "legend", i))
+                        .relative()
+                        .track_focus(&chip_focus)
                         .flex()
                         .h_8()
                         .items_center()
@@ -570,7 +585,14 @@ impl RenderOnce for BarChart {
                     } else {
                         chip.child(div().line_through().child(series.label.clone()))
                     };
-                    chip.on_click(move |_, _, cx| {
+                    chip.children(chart::focus_outlines(
+                        chip_visible,
+                        px(9999.),
+                        Some(chart::button_ring(&theme)),
+                        1.,
+                        &theme,
+                    ))
+                    .on_click(move |_, _, cx| {
                         state.update(cx, |s, cx| {
                             if let Some(index) = s.hidden.iter().position(|k| *k == series_key) {
                                 s.hidden.remove(index);
@@ -584,6 +606,8 @@ impl RenderOnce for BarChart {
         });
 
         let key_state = state.clone();
+        let key_focus = focus.clone();
+        let plot_visible = focus::is_focus_visible(&focus, window, cx);
         div()
             .w_full()
             .line_height(relative(1.5))
@@ -593,7 +617,8 @@ impl RenderOnce for BarChart {
                     .relative()
                     .h(px(height))
                     .track_focus(&focus)
-                    .on_key_down(move |event: &KeyDownEvent, _, cx| {
+                    .on_key_down(move |event: &KeyDownEvent, window, cx| {
+                        chart::key_pressed(event, &key_focus, window, cx);
                         let last = n - 1;
                         let next = |a: Option<usize>| -> Option<Option<usize>> {
                             match event.keystroke.key.as_str() {
@@ -605,16 +630,26 @@ impl RenderOnce for BarChart {
                                 _ => None,
                             }
                         };
-                        key_state.update(cx, |s, cx| {
-                            if let Some(active) = next(s.active) {
-                                s.active = active;
-                                cx.notify();
-                            }
+                        let handled = key_state.update(cx, |s, cx| {
+                            let active = next(s.active)?;
+                            s.active = active;
+                            cx.notify();
+                            Some(())
                         });
+                        if handled.is_some() {
+                            cx.stop_propagation();
+                        }
                     })
                     .child(chart::measure(&size))
                     .child(plot)
-                    .child(tooltip),
+                    .child(tooltip)
+                    .children(chart::focus_outlines(
+                        plot_visible,
+                        theme.rounded_lg(),
+                        Some(chart::plot_ring(&theme)),
+                        1.,
+                        &theme,
+                    )),
             )
             .children(legend)
             .into_any_element()

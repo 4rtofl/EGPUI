@@ -9,8 +9,6 @@
 //!   day is today in UTC, where EasyUI takes the local date.
 //! - `role="img"`, `ariaLabel`, the live region for screen readers and `className` are left out: GPUI 0.2.2 has no
 //!   accessibility tree.
-//! - The keyboard (arrows, Escape) works once the heatmap has been clicked; Tab does not reach it, and no focus ring
-//!   is drawn. A press outside the heatmap clears the selection, which covers the original's `onBlur`.
 //! - `prefers-reduced-motion` is not read: turn the motion off with [`ActivityHeatmap::animated`].
 
 use std::{collections::HashMap, rc::Rc};
@@ -21,6 +19,7 @@ use gpui::{
 };
 
 use crate::chart::{self, Anchor, Baseline, EASE_OUT, TextStyle, Tooltip, key, muted, strong, tabular};
+use crate::focus;
 use crate::motion;
 use crate::motion::Tween;
 use crate::tailwind::{NEUTRAL_900, WHITE};
@@ -331,6 +330,7 @@ fn month_labels(first: i64, cols: usize) -> Vec<(usize, String)> {
 struct HeatState {
     active: Option<(usize, usize)>,
     focus: FocusHandle,
+    had_focus: bool,
 }
 
 struct Geometry {
@@ -388,7 +388,16 @@ impl RenderOnce for ActivityHeatmap {
         let id = self.id.clone();
         let state = window.use_keyed_state(key(&id, "state"), cx, |_, cx| HeatState {
             active: None,
-            focus: cx.focus_handle(),
+            // `tabIndex={0}`
+            focus: cx.focus_handle().tab_stop(true),
+            had_focus: false,
+        });
+        // `onBlur={() => setActive(null)}`
+        state.update(cx, |s, cx| {
+            if chart::blurred(&mut s.had_focus, &s.focus, window) {
+                s.active = None;
+                cx.notify();
+            }
         });
         let size_state = chart::measured(window, cx, key(&id, "size"));
         let measured = size_state.read(cx).is_measured();
@@ -701,12 +710,8 @@ impl RenderOnce for ActivityHeatmap {
                     let down_state = state.clone();
                     let down_model = model.clone();
                     let down_geo = Geometry { lw, gap, cw, ch, cols };
-                    chart::on_pointer_down(window, &hitbox, bounds, move |p, _, window, cx| {
+                    chart::on_pointer_down(window, &hitbox, bounds, move |p, _, _, cx| {
                         let next = p.and_then(|p| down_geo.locate(&down_model, p));
-                        if p.is_some() {
-                            let focus = down_state.read(cx).focus.clone();
-                            window.focus(&focus);
-                        }
                         down_state.update(cx, |s, cx| {
                             if s.active != next {
                                 s.active = next;
@@ -764,6 +769,8 @@ impl RenderOnce for ActivityHeatmap {
             .child("More");
 
         let focus = state.read(cx).focus.clone();
+        let focus_visible = focus::is_focus_visible(&focus, window, cx);
+        let key_focus = focus.clone();
         let key_state = state.clone();
         let key_model = model.clone();
         div()
@@ -778,7 +785,8 @@ impl RenderOnce for ActivityHeatmap {
                     .relative()
                     .h(px(svg_h))
                     .track_focus(&focus)
-                    .on_key_down(move |event: &KeyDownEvent, _, cx| {
+                    .on_key_down(move |event: &KeyDownEvent, window, cx| {
+                        chart::key_pressed(event, &key_focus, window, cx);
                         let (dc, dr): (i64, i64) = match event.keystroke.key.as_str() {
                             "right" => (1, 0),
                             "left" => (-1, 0),
@@ -793,6 +801,7 @@ impl RenderOnce for ActivityHeatmap {
                             }
                             _ => return,
                         };
+                        cx.stop_propagation();
                         key_state.update(cx, |s, cx| {
                             let from = s.active.unwrap_or((cols - 1, 0));
                             let next = (
@@ -808,7 +817,14 @@ impl RenderOnce for ActivityHeatmap {
                         });
                     })
                     .child(plot)
-                    .child(tooltip),
+                    .child(tooltip)
+                    .children(chart::focus_outlines(
+                        focus_visible,
+                        theme.rounded_md(),
+                        Some(chart::plot_ring(&theme)),
+                        1.,
+                        &theme,
+                    )),
             )
             .child(legend)
     }

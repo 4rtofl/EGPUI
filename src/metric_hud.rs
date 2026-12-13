@@ -7,7 +7,6 @@
 //!   space and stretched the same way, and the dots are ellipses.
 //! - `role="region"`, `aria-label`, `aria-pressed`, `title` and the HTML attributes passed through (`...props`) are
 //!   left out: GPUI 0.2.2 has no accessibility tree. `className` is left out too.
-//! - Tab does not reach the buttons.
 
 use std::{f32::consts::PI, time::Duration};
 
@@ -18,9 +17,11 @@ use gpui::{
 };
 
 use crate::chart::{self, P, PillStyle, PillSwitch, key, key_at};
+use crate::focus;
 use crate::icon::{Icon, IconName};
 use crate::motion::Tween;
 use crate::motion::{self, Easing, Spring};
+use crate::tailwind::TailwindText;
 use crate::tailwind::{AMBER_400, EMERALD_400, EMERALD_500, ROSE_400, ROSE_500, WHITE};
 use crate::theme::{ActiveTheme, Theme, shadow};
 
@@ -336,6 +337,9 @@ fn range_style(theme: &Theme) -> PillStyle {
         track_border: Some(theme.border),
         spring: Spring::SNAPPY,
         color_transition: Tween::tailwind(0.15),
+        // No `outline-none`: only the page's outline.
+        ring: None,
+        roving: false,
     }
 }
 
@@ -463,8 +467,7 @@ impl RenderOnce for MetricHUD {
                                         .gap_2()
                                         .child(
                                             div()
-                                                .text_size(px(14.))
-                                                .line_height(px(20.))
+                                                .tw_text_sm()
                                                 .font_weight(FontWeight::SEMIBOLD)
                                                 .text_color(theme.text_primary)
                                                 .child("System Telemetry HUD"),
@@ -510,8 +513,8 @@ impl RenderOnce for MetricHUD {
                     Tween::tailwind(0.15),
                 );
                 let blue = chart::hex(BLUE);
-                let border = motion::mix(theme.border, blue.opacity(0.6), t);
-                let ground = motion::mix(theme.surface, theme.surface_raised, t);
+                let border = motion::mix_css(theme.border, blue.opacity(0.6), t);
+                let ground = motion::mix_css(theme.surface, theme.surface_raised, t);
                 let (delta_ground, delta_text, delta_border) = delta_colors(&m.delta);
                 let trend_icon = match m.delta.trend {
                     MetricTrend::Up => IconName::TrendingUp,
@@ -525,6 +528,21 @@ impl RenderOnce for MetricHUD {
                 let copy_id = m.id.clone();
                 let copy_text = format!("{} {}", m.value, m.unit.clone().unwrap_or_default());
                 let is_copied = copied.as_ref() == Some(&m.id);
+                // `<button>`s: the label with `focus-ring rounded`, the copy button with the page's outline.
+                let label_focus = window
+                    .use_keyed_state(key_at(&id, "label-focus", i), cx, |_, cx| {
+                        cx.focus_handle().tab_stop(true)
+                    })
+                    .read(cx)
+                    .clone();
+                let copy_focus = window
+                    .use_keyed_state(key_at(&id, "copy-focus", i), cx, |_, cx| {
+                        cx.focus_handle().tab_stop(true)
+                    })
+                    .read(cx)
+                    .clone();
+                let label_visible = focus::is_focus_visible(&label_focus, window, cx);
+                let copy_visible = focus::is_focus_visible(&copy_focus, window, cx);
                 let copy_color = if copy_hover == Some(i) {
                     chart::hex(WHITE)
                 } else {
@@ -557,25 +575,36 @@ impl RenderOnce for MetricHUD {
                         .gap_2()
                         .mb_1p5()
                         .child(
+                            // The label clips its text (`truncate`), so its outline is drawn next to it.
                             div()
-                                .id(key_at(&id, "metric-label", i))
+                                .relative()
                                 .min_w_0()
-                                .truncate()
-                                .text_size(px(11.))
-                                .font_weight(FontWeight::MEDIUM)
-                                .text_color(theme.text_secondary)
-                                .cursor_pointer()
-                                .child(m.label.clone())
-                                .on_click(move |_, _, cx| {
-                                    select_state.update(cx, |s, cx| {
-                                        s.metric = Some(select_id.clone());
-                                        cx.notify();
-                                    })
+                                .child(
+                                    div()
+                                        .id(key_at(&id, "metric-label", i))
+                                        .track_focus(&label_focus)
+                                        .truncate()
+                                        .text_size(px(11.))
+                                        .font_weight(FontWeight::MEDIUM)
+                                        .text_color(theme.text_secondary)
+                                        .cursor_pointer()
+                                        .child(m.label.clone())
+                                        .on_click(move |_, _, cx| {
+                                            select_state.update(cx, |s, cx| {
+                                                s.metric = Some(select_id.clone());
+                                                cx.notify();
+                                            })
+                                        }),
+                                )
+                                .when(label_visible, |el| {
+                                    el.child(focus::focus_ring(theme.rounded(), theme.accent_ring))
                                 }),
                         )
                         .child(
                             div()
                                 .id(key_at(&id, "copy", i))
+                                .relative()
+                                .track_focus(&copy_focus)
                                 .p_0p5()
                                 .cursor_pointer()
                                 .child(if is_copied {
@@ -589,6 +618,7 @@ impl RenderOnce for MetricHUD {
                                         cx.notify();
                                     })
                                 })
+                                .children(chart::focus_outlines(copy_visible, px(0.), None, 1., &theme))
                                 .on_click(move |_, _, cx| {
                                     cx.write_to_clipboard(ClipboardItem::new_string(copy_text.clone()));
                                     copy_state.update(cx, |s, cx| {
@@ -620,8 +650,7 @@ impl RenderOnce for MetricHUD {
                                 .gap_1()
                                 .child(
                                     div()
-                                        .text_size(px(20.))
-                                        .line_height(px(28.))
+                                        .tw_text_xl()
                                         .font_weight(FontWeight::BOLD)
                                         .font_family(theme.font_mono.clone())
                                         .text_color(theme.text_primary)
@@ -763,8 +792,7 @@ impl RenderOnce for MetricHUD {
                         .items_center()
                         .justify_between()
                         .mb_2()
-                        .text_size(px(12.))
-                        .line_height(px(16.))
+                        .tw_text_xs()
                         .child(
                             div()
                                 .flex()

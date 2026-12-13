@@ -29,6 +29,7 @@ use crate::chart::{
     self, Anchor, Baseline, Frame, TextStyle, TimestampedPoint, Tooltip, card_ground, chart_color, key, muted,
     pct_text, tabular,
 };
+use crate::focus;
 use crate::motion::Tween;
 use crate::motion::{self, Easing};
 use crate::tailwind::{
@@ -386,6 +387,12 @@ impl RenderOnce for LiveLineChart {
             };
             let value_color = chart::pick(&theme, NEUTRAL_900, NEUTRAL_50);
             let toggle = state.clone();
+            // A `<button>` with `focus` of `chart-primitives`.
+            let pause_focus = window
+                .use_keyed_state(key(&id, "pause-focus"), cx, |_, cx| cx.focus_handle().tab_stop(true))
+                .read(cx)
+                .clone();
+            let pause_visible = focus::is_focus_visible(&pause_focus, window, cx);
             // animate-ping: the ring grows to twice its size and fades over the first 3/4 of each second.
             let ping = (!paused).then(|| {
                 let p = (clock % 1.).min(0.75) / 0.75;
@@ -446,6 +453,8 @@ impl RenderOnce for LiveLineChart {
                 .child(
                     div()
                         .id(key(&id, "pause"))
+                        .relative()
+                        .track_focus(&pause_focus)
                         .flex()
                         .h_8()
                         .items_center()
@@ -473,6 +482,13 @@ impl RenderOnce for LiveLineChart {
                             })),
                         ))
                         .child(if paused { "Paused" } else { "Live" })
+                        .children(chart::focus_outlines(
+                            pause_visible,
+                            px(9999.),
+                            Some(chart::button_ring(&theme)),
+                            1.,
+                            &theme,
+                        ))
                         .on_click(move |_, _, cx| {
                             toggle.update(cx, |s, cx| {
                                 s.manual_pause = !manual;

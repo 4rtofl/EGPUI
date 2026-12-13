@@ -1,19 +1,20 @@
 use egpui::chart::SegmentedControl;
 use egpui::tailwind::{
-    EMERALD_400, EMERALD_500, NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_500, NEUTRAL_600, NEUTRAL_800,
-    NEUTRAL_900, WHITE,
+    EMERALD_400, EMERALD_500, NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500, NEUTRAL_600,
+    NEUTRAL_800, NEUTRAL_900, WHITE,
 };
 use egpui::theme::{ActiveTheme, shadow};
 use egpui::{CandlestickChart, CandlestickChartTheme};
-use gpui::{AnyView, App, Context, Hsla, Window, div, prelude::*, px, rgb, rgba};
+use gpui::{AnyView, App, Context, Div, FocusHandle, Hsla, Window, div, prelude::*, px, rgb, rgba};
 
 pub fn build(_: &mut Window, cx: &mut App) -> AnyView {
-    cx.new(|_| CandlestickPage {
+    cx.new(|cx| CandlestickPage {
         preview: Preview::Live,
         theme: CandlestickChartTheme::Auto,
         width: Width::Desktop,
         show_grid: true,
         show_volume: true,
+        chips: [cx.focus_handle().tab_stop(true), cx.focus_handle().tab_stop(true)],
     })
     .into()
 }
@@ -38,10 +39,26 @@ struct CandlestickPage {
     width: Width,
     show_grid: bool,
     show_volume: bool,
+    /// The toggle chips' focus: they are `<button>`s.
+    chips: [FocusHandle; 2],
 }
 
 fn color(hex: u32) -> Hsla {
     rgb(hex).into()
+}
+
+/// A line of `width` around a box with corners of `radius`, `offset` outside it: CSS's `outline` and `ring`.
+fn outline(radius: f32, width: f32, offset: f32, color: Hsla) -> Div {
+    let out = px(-(width + offset));
+    div()
+        .absolute()
+        .top(out)
+        .left(out)
+        .right(out)
+        .bottom(out)
+        .rounded(px(radius + width + offset))
+        .border(px(width))
+        .border_color(color)
 }
 
 /// The demo's `ToggleChip`.
@@ -49,13 +66,19 @@ fn toggle_chip(
     id: &'static str,
     label: &'static str,
     pressed: bool,
+    focus: &FocusHandle,
+    window: &Window,
     cx: &mut Context<CandlestickPage>,
     on_click: impl Fn(&mut CandlestickPage) + 'static,
 ) -> impl IntoElement {
-    let dark = cx.theme().is_dark();
+    let theme = cx.theme().clone();
+    let dark = theme.is_dark();
     let pick = |light: u32, dark_color: u32| color(if dark { dark_color } else { light });
+    let focus_visible = egpui::focus::is_focus_visible(focus, window, cx);
     let mut chip = div()
         .id(id)
+        .track_focus(focus)
+        .relative()
         .flex()
         .h_8()
         .items_center()
@@ -85,16 +108,32 @@ fn toggle_chip(
         let hover_text = pick(NEUTRAL_800, NEUTRAL_200);
         chip = chip
             .text_color(color(NEUTRAL_500))
-            .shadow(vec![shadow(0., 0., 0., 1., ring)])
             .hover(move |style| style.bg(hover_ground).text_color(hover_text));
+        // `ring-1`, which `focus-visible:ring-2` takes the place of.
+        if !focus_visible {
+            chip = chip.shadow(vec![shadow(0., 0., 0., 1., ring)]);
+        }
+    }
+    if focus_visible {
+        // `focus-visible:ring-2 focus-visible:ring-neutral-400/70 dark:focus-visible:ring-white/40`, and the page's
+        // outline: 2px of `indicator_active`, 2px out.
+        let ring: Hsla = if dark {
+            rgba(0xffffff66).into()
+        } else {
+            color(NEUTRAL_400).opacity(0.7)
+        };
+        chip = chip
+            .child(outline(9999., 2., 0., ring))
+            .child(outline(9999., 2., 2., theme.indicator_active));
     }
     chip
 }
 
 impl Render for CandlestickPage {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let dark = cx.theme().is_dark();
         let mobile = self.width == Width::Mobile;
+        let [grid_focus, volume_focus] = self.chips.clone();
         let mut chart = CandlestickChart::new("candles")
             .theme(self.theme)
             .height(if mobile { 300. } else { 360. })
@@ -206,12 +245,24 @@ impl Render for CandlestickPage {
                             .flex_wrap()
                             .items_center()
                             .gap_1p5()
-                            .child(toggle_chip("candle-grid", "Grid", self.show_grid, cx, |this| {
-                                this.show_grid = !this.show_grid
-                            }))
-                            .child(toggle_chip("candle-volume", "Volume", self.show_volume, cx, |this| {
-                                this.show_volume = !this.show_volume
-                            })),
+                            .child(toggle_chip(
+                                "candle-grid",
+                                "Grid",
+                                self.show_grid,
+                                &grid_focus,
+                                window,
+                                cx,
+                                |this| this.show_grid = !this.show_grid,
+                            ))
+                            .child(toggle_chip(
+                                "candle-volume",
+                                "Volume",
+                                self.show_volume,
+                                &volume_focus,
+                                window,
+                                cx,
+                                |this| this.show_volume = !this.show_volume,
+                            )),
                     ),
             )
     }
