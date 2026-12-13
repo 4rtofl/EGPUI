@@ -7,8 +7,9 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use gpui::{
-    App, Background, Bounds, Corners, ElementId, Font, FontWeight, Hsla, IntoElement, PathBuilder, Pixels, Point,
-    RenderImage, Rgba, SharedString, Styled, TextRun, Window, canvas, point, px,
+    App, Background, Bounds, Corners, ElementId, Font, FontWeight, Hsla, ImageCacheError, ImageId, ImageSource,
+    ImgResourceLoader, IntoElement, PathBuilder, Pixels, Point, RenderImage, Rgba, SharedString, Styled, TextRun,
+    Window, canvas, point, px,
 };
 
 /// A key for a piece of state of the component `id`.
@@ -771,6 +772,94 @@ pub(crate) fn truncate_lettered(window: &mut Window, mut text: Text, lettering: 
         }
     }
     text
+}
+
+/// The picture at `source` (a web address or a path of the app's assets), as `img` loads it: `None` while it loads.
+pub(crate) fn load_picture(
+    source: &SharedString,
+    window: &mut Window,
+    cx: &mut App,
+) -> Option<Result<Arc<RenderImage>, ImageCacheError>> {
+    match ImageSource::from(source.clone()) {
+        ImageSource::Resource(resource) => window.use_asset::<ImgResourceLoader>(&resource, cx),
+        _ => None,
+    }
+}
+
+thread_local! {
+    static COVERS: RefCell<HashMap<ImageId, Arc<RenderImage>>> = RefCell::new(HashMap::new());
+}
+
+/// `picture` filling its box as CSS's `object-fit: cover` does, with the box's corners rounded to `radii` (top-left,
+/// top-right, bottom-right, bottom-left). GPUI's `img` rounds the corners of the whole scaled picture, which reach
+/// past the box, so the part the box shows is cut out as a picture of its own and painted at the box's bounds.
+///
+/// One cut is kept per picture: one picture shown in boxes of two shapes would be cut again each frame.
+pub(crate) fn cover_picture(picture: Arc<RenderImage>, radii: [f32; 4]) -> impl IntoElement {
+    canvas(
+        |_, _, _| {},
+        move |bounds, _, window, cx| {
+            let (w, h) = (f32::from(bounds.size.width), f32::from(bounds.size.height));
+            if w <= 0. || h <= 0. {
+                return;
+            }
+            let Some(cut) = cover_cut(&picture, w / h, window, cx) else {
+                return;
+            };
+            let corners = Corners {
+                top_left: px(radii[0]),
+                top_right: px(radii[1]),
+                bottom_right: px(radii[2]),
+                bottom_left: px(radii[3]),
+            };
+            window.paint_image(bounds, corners, cut, 0, false).ok();
+        },
+    )
+    .absolute()
+    .size_full()
+}
+
+/// The centred part of `picture` with the shape `aspect` (width / height). A cut whose shape is within 1% of it is
+/// kept, so that a box scaled about its centre, whose laid-out shape wavers by a fraction of a pixel, keeps its cut.
+fn cover_cut(picture: &Arc<RenderImage>, aspect: f32, window: &mut Window, cx: &App) -> Option<Arc<RenderImage>> {
+    let size = picture.size(0);
+    let (pw, ph) = (u32::from(size.width), u32::from(size.height));
+    if pw == 0 || ph == 0 {
+        return None;
+    }
+    let (cw, ch) = if pw as f32 / ph as f32 > aspect {
+        (((ph as f32 * aspect).round() as u32).clamp(1, pw), ph)
+    } else {
+        (pw, ((pw as f32 / aspect).round() as u32).clamp(1, ph))
+    };
+    if (cw, ch) == (pw, ph) {
+        return Some(picture.clone());
+    }
+    COVERS.with(|covers| {
+        let mut covers = covers.borrow_mut();
+        if let Some(cut) = covers.get(&picture.id) {
+            let kept = cut.size(0);
+            let kept = u32::from(kept.width) as f32 / u32::from(kept.height) as f32;
+            if (kept / aspect - 1.).abs() < 0.01 {
+                return Some(cut.clone());
+            }
+        }
+        let bytes = picture.as_bytes(0)?;
+        let (x0, y0) = ((pw - cw) / 2, (ph - ch) / 2);
+        // A BMP's pixels are in the order GPUI keeps an image's (BGRA), so the rows are copied as they are.
+        let mut file = Vec::new();
+        let pixels = crate::canvas_2d::bmp(&mut file, cw as usize, ch as usize);
+        let row_bytes = (cw * 4) as usize;
+        for (y, row) in (y0..y0 + ch).zip(pixels.chunks_exact_mut(row_bytes)) {
+            let from = ((y * pw + x0) * 4) as usize;
+            row.copy_from_slice(bytes.get(from..from + row_bytes)?);
+        }
+        let cut = crate::canvas_2d::bmp_image(file, cx)?;
+        if let Some(old) = covers.insert(picture.id, cut.clone()) {
+            window.drop_image(old).ok();
+        }
+        Some(cut)
+    })
 }
 
 thread_local! {
