@@ -15,8 +15,11 @@
 //! - 行が動くときの `layout="position"` は、行の高さと間から行の場所を計算し、前の場所からばねで動かす
 //! - アイコンは元と同じ path を、線の端と角を丸くして描く（lucide のアイコンではないので `Icon` を使わない）
 //! - 行の上に重ねたポインターの横に出る説明（HTML の `title`）は、GPUI の tooltip で出す
-//! - カードの内側の影（`inset 0 1px 0`）、読み上げ用の文（`sr-only`・`aria-live`）、押している間の `active:scale-[0.92]`、
-//!   hover の色の変化の時間（`transition`）と、下線の位置（`underline-offset-4`）は無い
+//! - カードの内側の影（`inset 0 1px 0`）は、GPUI に内側の影が無いので、カードの上の縁に沿った 1px の線にする
+//! - 行とアイコンの箱の `ring-1` は、要素の外に 1px の枠を重ねて描く。GPUI の影は要素の下にも描かれ、半透明の地を
+//!   明るくするため
+//! - 読み上げ用の文（`sr-only`・`aria-live`）、押している間の `active:scale-[0.92]`、hover の色の変化の時間
+//!   （`transition`）と、下線の位置（`underline-offset-4`）は無い
 //! - 元の `useParticleDelete`・`particleDelete()`・`restoreParticleDelete()` の働きは `ParticleDeleteContainer` で使う。
 //!   中身を作る関数に [`ParticleDeleteHandle`] を渡すので、そこから消し始める
 //! - `prefers-reduced-motion` で、粒の代わりに 160ms で薄くする働きは無い
