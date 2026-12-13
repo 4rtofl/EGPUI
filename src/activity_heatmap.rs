@@ -324,10 +324,8 @@ fn month_labels(first: i64, cols: usize) -> Vec<(usize, String)> {
         let (_, month, _) = chart::civil_from_days(first + c as i64 * 7);
         if prev != Some(month) {
             let text = chart::MONTHS[month as usize - 1].to_string();
-            if prev.is_some() && c as i64 - last_c >= 3 && c + 2 <= cols {
-                out.push((c, text));
-                last_c = c as i64;
-            } else if prev.is_none() && cols > 6 {
+            let spaced = prev.is_some() && c as i64 - last_c >= 3 && c + 2 <= cols;
+            if spaced || (prev.is_none() && cols > 6) {
                 out.push((c, text));
                 last_c = c as i64;
             }
@@ -380,11 +378,14 @@ struct PaintedCell {
     color: Hsla,
 }
 
+/// A crosshair band: x, y, width, height and opacity.
+type Band = (f32, f32, f32, f32, f32);
+
 struct Scene {
     cells: Vec<PaintedCell>,
     top_labels: Vec<(f32, String)>,
     row_names: Vec<(f32, String)>,
-    bands: Option<[(f32, f32, f32, f32, f32); 2]>,
+    bands: Option<[Band; 2]>,
     ring: (f32, f32, f32, f32, f32, f32),
 }
 

@@ -205,7 +205,7 @@ impl RenderOnce for StatCard {
         let active = state.read(cx).active.filter(|a| *a < n);
         let pts = spark_points(&self.trend, width);
         let rounded = rounded_delta(&self);
-        let good = (rounded != 0.).then(|| match self.good_when {
+        let good = (rounded != 0.).then_some(match self.good_when {
             GoodWhen::Down => rounded < 0.,
             _ => rounded > 0.,
         });

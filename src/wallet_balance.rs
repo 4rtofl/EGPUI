@@ -463,7 +463,7 @@ impl RenderOnce for WalletBalance {
                         .rounded(px(18. * f))
                         .bg(account.background)
                         .shadow(vec![
-                            shadow(0., -1. * f, 0., 0., chart::black(0.04)),
+                            shadow(0., -f, 0., 0., chart::black(0.04)),
                             shadow(0., 6. * f, 14. * f, 0., chart::black(0.1)),
                         ])
                         .child(div().absolute().inset_0().bg(linear_gradient(

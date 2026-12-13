@@ -1181,27 +1181,18 @@ pub(crate) fn no_data() -> AnyElement {
 #[derive(IntoElement)]
 pub struct Dot {
     color: Hsla,
-    size: Pixels,
 }
 
 impl Dot {
     /// A swatch of `color`.
     pub fn new(color: impl Into<Hsla>) -> Self {
-        Self {
-            color: color.into(),
-            size: px(8.),
-        }
-    }
-
-    pub(crate) fn size(mut self, size: Pixels) -> Self {
-        self.size = size;
-        self
+        Self { color: color.into() }
     }
 }
 
 impl RenderOnce for Dot {
     fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
-        div().flex_none().size(self.size).rounded_full().bg(self.color)
+        div().flex_none().size_2().rounded_full().bg(self.color)
     }
 }
 

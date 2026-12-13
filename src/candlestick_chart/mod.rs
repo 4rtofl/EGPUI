@@ -780,7 +780,7 @@ impl RenderOnce for CandlestickChart {
                 previous_close: (self.show_previous_close && n > 1).then(|| snap(prices.y(bars[n - 2].close))),
                 price_line: Some((snap(last_y), line_color)),
                 price_labels: marks.iter().map(|m| prices.y(*m)).zip(labels).collect(),
-                last_label: in_pane(last_y).then(|| (last_y, last_text, line_color)),
+                last_label: in_pane(last_y).then_some((last_y, last_text, line_color)),
                 time_labels,
                 cross,
             }

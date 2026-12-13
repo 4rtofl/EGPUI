@@ -326,6 +326,9 @@ struct TrafficState {
     focus: FocusHandle,
 }
 
+/// A column as drawn this frame: its x, its entrance progress, and its segments' y, height and color.
+type PaintedColumn = (f32, f32, Vec<(f32, f32, Hsla)>);
+
 impl RenderOnce for TrafficCard {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.theme().clone();
@@ -411,7 +414,7 @@ impl RenderOnce for TrafficCard {
             f32::INFINITY
         };
         let slab = card_ground(&theme);
-        let painted: Vec<(f32, f32, Vec<(f32, f32, Hsla)>)> = cols
+        let painted: Vec<PaintedColumn> = cols
             .iter()
             .enumerate()
             .map(|(i, column)| {

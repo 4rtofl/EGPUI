@@ -13,7 +13,7 @@ use std::{f32::consts::PI, rc::Rc, time::Instant};
 
 use gpui::{
     App, CursorStyle, ElementId, FontWeight, Hsla, IntoElement, ParentElement, RenderOnce, SharedString, Styled,
-    Window, canvas, div, point, prelude::*, px, relative,
+    Window, canvas, div, prelude::*, px, relative,
 };
 
 use crate::chart::{
@@ -463,7 +463,7 @@ impl RenderOnce for DonutChart {
             let arcs = Rc::new(arcs);
             canvas(
                 move |bounds, window, _| window.insert_hitbox(bounds, gpui::HitboxBehavior::Normal),
-                move |bounds, hitbox, window, cx| {
+                move |bounds, hitbox, window, _| {
                     if !measured {
                         return;
                     }
