@@ -21,9 +21,13 @@ struct Gallery {
 }
 
 impl Gallery {
-    fn new(selected: usize, window: &mut Window, cx: &mut App) -> Self {
+    fn new(selected: usize, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let focus = cx.focus_handle();
         window.focus(&focus);
+        // A browser's page keeps the focus on its body when the focused element goes away (a button that hides
+        // itself, a `blur()` on Escape), so that Tab goes on from there.
+        cx.on_focus_lost(window, |gallery: &mut Self, window, _| window.focus(&gallery.focus))
+            .detach();
         Self {
             selected,
             views: vec![None; pages::PAGES.len()],

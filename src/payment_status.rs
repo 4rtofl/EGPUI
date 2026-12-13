@@ -32,6 +32,7 @@ use crate::overlay::{Ring, arc_points, child_id, focus_rings};
 use crate::tailwind::TailwindShadow;
 use crate::tailwind::TailwindText;
 use crate::tailwind::{BREAKPOINT_SM, EMERALD_400, EMERALD_500, ROSE_400, ROSE_500, SKY_400, WHITE};
+use crate::text::TrackedText;
 use crate::theme::{ActiveTheme, Theme, shadow};
 
 /// Where a payment stands.
@@ -721,7 +722,8 @@ impl PaymentStatus {
                             .text_size(px(10.))
                             .font_family(theme.font_mono.clone())
                             .text_color(theme.text_subtle)
-                            .child("ITEMIZED BREAKDOWN"),
+                            // `uppercase tracking-wider`
+                            .child(TrackedText::new("ITEMIZED BREAKDOWN", 0.05)),
                     )
                     .child(div().flex().flex_col().gap_1p5().children(item_rows))
                     .child(
@@ -916,7 +918,8 @@ impl RenderOnce for PaymentStatus {
                         .line_height(px(28.))
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(theme.text_primary)
-                        .child(title),
+                        // `tracking-tight`
+                        .child(TrackedText::new(title, -0.025).wrap()),
                 )
                 .child(
                     div()

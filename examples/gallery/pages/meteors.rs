@@ -4,7 +4,7 @@ use egpui::TailwindShadow;
 use egpui::TailwindText;
 pub(super) use egpui::focus::outline;
 use egpui::{
-    ActiveTheme, Meteors, focus,
+    ActiveTheme, Meteors, TrackedText, focus,
     motion::{self, Easing, Tween},
 };
 use gpui::{
@@ -397,7 +397,8 @@ impl Render for MeteorsPage {
                             .font_family(theme.font_mono.clone())
                             .tw_text_xs()
                             .text_color(hex(0xa3a3a3))
-                            .child("METEORS STREAM"),
+                            // `uppercase tracking-wider`.
+                            .child(TrackedText::new("METEORS STREAM", 0.05)),
                     )
                     .child(ping),
             )
@@ -410,7 +411,8 @@ impl Render for MeteorsPage {
                             .tw_text_2xl()
                             .font_weight(FontWeight::BOLD)
                             .text_color(theme.text_primary)
-                            .child("Meteor Stream Engine"),
+                            // `tracking-tight`.
+                            .child(TrackedText::new("Meteor Stream Engine", -0.025)),
                     )
                     .child(div().mt_2().tw_text_sm().text_color(hex(0xa3a3a3)).child(
                         "Hardware-accelerated CSS keyframe streaks streaming seamlessly across cards and hero containers.",
@@ -434,7 +436,8 @@ impl Render for MeteorsPage {
                             .font_family(theme.font_mono.clone())
                             .tw_text_xs()
                             .text_color(hex(0x737373))
-                            .child("CARD MICRO-MOTION"),
+                            // `uppercase tracking-wider`.
+                            .child(TrackedText::new("CARD MICRO-MOTION", 0.05)),
                     )
                     .child(
                         div()

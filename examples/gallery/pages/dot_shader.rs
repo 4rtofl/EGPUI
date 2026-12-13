@@ -1,7 +1,8 @@
+use egpui::TrackedText;
 use egpui::{ActiveTheme, DotShader};
 use gpui::{AnyView, App, Context, FontWeight, Hsla, SharedString, Window, div, prelude::*, px, rgb, rgba};
 
-use super::effect_controls::{Slider, focusable_with_border, muted, round_corners, swatch, toolbar};
+use super::effect_controls::{Slider, focusable_with_border, muted, page_ground, round_corners, swatch, toolbar};
 use egpui::TailwindShadow;
 use egpui::TailwindText;
 
@@ -153,14 +154,16 @@ impl Render for DotShaderPage {
                                             .text_size(px(11.))
                                             .line_height(px(16.5))
                                             .text_color(rgb(0xa3a3a3))
-                                            .child("POINT PRIMITIVE DOT MATRIX"),
+                                            // `uppercase tracking-wider`
+                                            .child(TrackedText::new("POINT PRIMITIVE DOT MATRIX", 0.05)),
                                     )
                                     .child(
                                         div()
                                             .tw_text_4xl()
                                             .font_weight(FontWeight::BOLD)
                                             .text_color(theme.text_primary)
-                                            .child("Interactive Dot Shader"),
+                                            // `tracking-tight`
+                                            .child(TrackedText::new("Interactive Dot Shader", -0.025)),
                                     )
                                     .child(
                                         div()
@@ -176,7 +179,11 @@ impl Render for DotShaderPage {
                                     ),
                             ),
                     )
-                    .child(round_corners(theme.rounded_2xl(), theme.bg, rgb(0x363636).into())),
+                    .child(round_corners(
+                        theme.rounded_2xl(),
+                        page_ground(cx),
+                        rgb(0x363636).into(),
+                    )),
             )
     }
 }

@@ -6,8 +6,8 @@
 //!   窓の端では、元のように半分はみ出さずに端で止まる
 //! - 動いている間の拡大（`scale: 1.15`）は、枠の大きさと既定の中の点の大きさを変えて代えた。`children` の文字や
 //!   アイコンは大きくならない
-//! - 窓からポインターが出たとき（`mouseleave`）と、窓が前面でなくなったとき（`blur`）に隠す。GPUI の macOS では、
-//!   ポインターが窓を出たことは窓が前面にある間だけ分かる
+//! - 窓からポインターが出たとき（`mouseleave`）と、窓が前面でなくなったとき（`blur`）に隠し、次にポインターが動くとまた
+//!   出す。GPUI の macOS では、ポインターが窓を出たことは窓が前面にある間だけ分かる
 //! - `prefers-reduced-motion` でばねを省く動きは無い
 
 use std::time::{Duration, Instant};
@@ -128,6 +128,8 @@ struct Pointer {
     target: (f32, f32),
     visible: bool,
     moved: Option<Instant>,
+    /// Whether the window was active when it was last drawn, to see it lose the focus (`blur`).
+    active: bool,
 }
 
 const MOVING: Duration = Duration::from_millis(120);
@@ -137,17 +139,24 @@ impl RenderOnce for CursorFollower {
         let theme = cx.theme().clone();
         let id = self.id.clone();
         let pointer = window.with_id(id.clone(), |window| {
-            window.use_keyed_state("pointer", cx, |_, _| Pointer {
+            window.use_keyed_state("pointer", cx, |window, _| Pointer {
                 target: (-100., -100.),
                 visible: false,
                 moved: None,
+                active: window.is_window_active(),
             })
         });
-        let (target, visible, moved) = {
-            let pointer = pointer.read(cx);
+        // `blur` hides it once; the next move shows it again, as browsers send moves to a window in the background.
+        let active = window.is_window_active();
+        let hide_on_leave = self.hide_on_leave;
+        let (target, visible, moved) = pointer.update(cx, |pointer, _| {
+            if pointer.active && !active && hide_on_leave {
+                pointer.visible = false;
+                pointer.moved = None;
+            }
+            pointer.active = active;
             (pointer.target, pointer.visible, pointer.moved)
-        };
-        let visible = visible && (window.is_window_active() || !self.hide_on_leave);
+        });
         let moving = self.scale_on_move && moved.is_some_and(|moved| moved.elapsed() < MOVING);
         if moving {
             // Draw again once the pointer has rested for 120ms.
@@ -177,7 +186,7 @@ impl RenderOnce for CursorFollower {
         });
 
         let (offset_x, offset_y) = (self.offset_x, self.offset_y);
-        let (scale_on_move, hide_on_leave) = (self.scale_on_move, self.hide_on_leave);
+        let scale_on_move = self.scale_on_move;
         let listener = {
             let pointer = pointer.clone();
             canvas(

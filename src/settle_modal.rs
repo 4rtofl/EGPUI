@@ -110,7 +110,8 @@ impl SettleModal {
         self
     }
 
-    /// The heading.
+    /// The heading. EasyUI's is `tracking-tight`, which GPUI cannot pass down to the children: give the text as
+    /// [`TrackedText::new(title, -0.025).wrap()`](crate::text::TrackedText).
     pub fn title(mut self, title: impl IntoElement) -> Self {
         self.title = Some(title.into_any_element());
         self

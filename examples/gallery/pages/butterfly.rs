@@ -1,5 +1,5 @@
 use egpui::TailwindText;
-use egpui::{ActiveTheme, Butterfly, ButterflyBehavior, ButterflyVariant, Theme};
+use egpui::{ActiveTheme, Butterfly, ButterflyBehavior, ButterflyVariant, Theme, TrackedText};
 use gpui::{AnyView, App, Div, Window, div, prelude::*};
 
 pub fn build(_: &mut Window, cx: &mut App) -> AnyView {
@@ -8,13 +8,15 @@ pub fn build(_: &mut Window, cx: &mut App) -> AnyView {
 
 struct ButterflyPage;
 
+/// `text-center font-mono text-xs tracking-tight`, a paragraph as wide as its box.
 fn caption(text: &'static str, theme: &Theme) -> Div {
     div()
+        .w_full()
         .text_center()
         .font_family(theme.font_mono.clone())
         .tw_text_xs()
         .text_color(theme.text_secondary)
-        .child(text)
+        .child(TrackedText::new(text, -0.025).wrap())
 }
 
 impl Render for ButterflyPage {
