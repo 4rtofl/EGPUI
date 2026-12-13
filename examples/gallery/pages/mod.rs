@@ -7,7 +7,9 @@
 use egpui::{ActiveTheme, Theme};
 use gpui::{AnyView, App, IntoElement, ParentElement, Styled, Window, div};
 
+mod bar_chart;
 mod button;
+mod chart_demo_data;
 
 /// A page: EasyUI's name of the component, its slug (easyui.site/components/<slug>), and how to build it.
 pub struct Page {
@@ -17,11 +19,18 @@ pub struct Page {
 }
 
 /// The pages, in the order of EasyUI's names.
-pub const PAGES: &[Page] = &[Page {
-    name: "Button",
-    slug: "button",
-    build: button::build,
-}];
+pub const PAGES: &[Page] = &[
+    Page {
+        name: "Bar Chart",
+        slug: "bar-chart",
+        build: bar_chart::build,
+    },
+    Page {
+        name: "Button",
+        slug: "button",
+        build: button::build,
+    },
+];
 
 /// A titled part of a page.
 pub fn section(title: &'static str, cx: &App, content: impl IntoElement) -> impl IntoElement {
