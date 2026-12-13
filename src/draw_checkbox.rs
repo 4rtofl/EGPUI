@@ -8,9 +8,9 @@
 //! - The checkmark is drawn with `canvas`: its two strokes are cut to the drawn `pathLength`, with round caps and
 //!   joins from round quads (GPUI's path strokes have square ends).
 //! - The indeterminate bar's `scaleX` from its left edge is its width.
-//! - The hidden `<input type="checkbox">` is a focus handle: Tab focuses the box, Space toggles it, and the focus ring
-//!   (`peer-focus-visible:ring-2`) shows while it has the focus. A click toggles it without taking the focus, as a
-//!   click shows no `:focus-visible` ring.
+//! - The hidden `<input type="checkbox">` is a focus handle: Tab focuses the box (and moves on), Space toggles it,
+//!   and the focus ring (`peer-focus-visible:ring-2`) shows while it has the focus. A click toggles it without taking
+//!   the focus, as a click shows no `:focus-visible` ring.
 
 use std::time::Instant;
 
@@ -19,6 +19,7 @@ use gpui::{
     Pixels, Point, RenderOnce, SharedString, Styled, Window, canvas, div, fill, point, prelude::*, px, size,
 };
 
+use crate::focus;
 use crate::motion::{self, Easing, Spring, Tween};
 use crate::theme::{ActiveTheme, shadow};
 
@@ -318,6 +319,8 @@ impl RenderOnce for DrawCheckbox {
                         if event.keystroke.key == "space" && !event.keystroke.modifiers.modified() {
                             key_toggle(window, cx);
                             cx.stop_propagation();
+                        } else {
+                            focus::tab(event, window, cx);
                         }
                     })
                     .relative()

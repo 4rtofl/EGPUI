@@ -38,7 +38,7 @@ use gpui::{
     Window, div, prelude::*, px, rgb,
 };
 
-use crate::focus_outline::outline;
+use crate::focus::outline;
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Spring, Tween};
 use crate::text_input::{TextInput, TextInputEvent};

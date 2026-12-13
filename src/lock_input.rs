@@ -44,7 +44,7 @@ use gpui::{
     div, prelude::*, px, relative, rgb,
 };
 
-use crate::focus_outline::focus_visible;
+use crate::focus::focus_visible;
 use crate::icon::Icon;
 use crate::motion::{self, Easing, Spring, Tween};
 use crate::tailwind::{ROSE_400, ROSE_500};

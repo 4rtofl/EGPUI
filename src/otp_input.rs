@@ -42,7 +42,7 @@ use gpui::{
     SharedString, Styled, Subscription, TextAlign, Window, div, prelude::*, px, rgb,
 };
 
-use crate::focus_outline::focus_visible;
+use crate::focus::focus_visible;
 use crate::tailwind::{GRAY_200, WHITE};
 use crate::text_input::{TextInput, TextInputEvent};
 use crate::theme::ActiveTheme;
