@@ -8,24 +8,23 @@
 //! - The cards' `scale` (from `useScroll` and `useTransform`, about their top center) draws the card at that size:
 //!   its width, its text, its spacing and its corners scaled, centered on the place of the full-size card. The scroll
 //!   progress it follows is the last frame's.
-//! - An image that does not load (the gallery's GPUI app has no HTTP client, so a web address never does) shows a
-//!   dark two-color gradient instead. The image's `hover:scale-105` is not drawn: GPUI clips to rectangles, and a
-//!   scaled image would show outside the card's round corners.
+//! - An image that does not load shows a dark two-color gradient instead. GPUI's `img` rounds the corners of the whole
+//!   picture `object-fit: cover` scales, which reach past the card, so the part the card shows is cut out of the
+//!   picture and painted with the card's corners. The image's `hover:scale-105` is not drawn.
 //! - `tracking-tight` is not drawn. The breakpoints (`sm`, `md`, `lg`) follow the window's width, as CSS's follow the
 //!   viewport's.
 
 use gpui::{
-    AnyElement, App, Bounds, BoxShadow, ClickEvent, ElementId, Entity, FontWeight, GlobalElementId, Hsla, ImageSource,
-    InspectorElementId, IntoElement, KeyboardButton, LayoutId, MouseButton, ObjectFit, ParentElement, Pixels,
-    Refineable, RenderOnce, SharedString, Style, Styled, StyledImage, Window, canvas, div, img, linear_color_stop,
-    linear_gradient, point, prelude::*, px, relative,
+    AnyElement, App, Bounds, ClickEvent, ElementId, Entity, FontWeight, GlobalElementId, Hsla, InspectorElementId,
+    IntoElement, KeyboardButton, LayoutId, MouseButton, ParentElement, Pixels, Refineable, RenderOnce, SharedString,
+    Style, Styled, Window, canvas, div, linear_color_stop, linear_gradient, point, prelude::*, px, relative,
 };
 
-use crate::card_canvas::{P2, flag, hex, hexa, key, place, stroke_round};
+use crate::card_canvas::{self, P2, flag, hex, hexa, key, place, stroke_round};
 use crate::focus::{is_focus_visible, outline};
 use crate::motion::{self, Tween};
 use crate::tailwind::{TailwindText, ZINC_200, ZINC_300, ZINC_400, ZINC_600, ZINC_800, ZINC_900, ZINC_950};
-use crate::theme::ActiveTheme;
+use crate::theme::{ActiveTheme, shadow};
 
 /// One card in [`StackedCards`] (`StackedCard`).
 #[derive(Clone, Debug)]
@@ -363,6 +362,8 @@ impl CardLook<'_> {
                 } else {
                     [inner, inner, 0., 0.]
                 },
+                window,
+                cx,
             ));
         if two_columns {
             picture = picture.h_full();
@@ -393,19 +394,9 @@ impl CardLook<'_> {
         };
 
         let shadow = if dark {
-            BoxShadow {
-                color: hexa(0x000000, 0.5),
-                offset: point(px(0.), px(20. * s)),
-                blur_radius: px(50. * s),
-                spread_radius: px(0.),
-            }
+            shadow(0., 20. * s, 50. * s, 0., hexa(0x000000, 0.5))
         } else {
-            BoxShadow {
-                color: hexa(0x000000, 0.1),
-                offset: point(px(0.), px(12. * s)),
-                blur_radius: px(36. * s),
-                spread_radius: px(0.),
-            }
+            shadow(0., 12. * s, 36. * s, 0., hexa(0x000000, 0.1))
         };
         div()
             .relative()
@@ -501,38 +492,33 @@ impl CardLook<'_> {
 
 /// The card's image, with the card's inner corners at `radii` (top-left, top-right, bottom-right, bottom-left), or a
 /// gradient when it does not load.
-fn card_image(card: &StackedCard, index: usize, radii: [f32; 4]) -> impl IntoElement + use<> {
+fn card_image(card: &StackedCard, index: usize, radii: [f32; 4], window: &mut Window, cx: &mut App) -> AnyElement {
     const FALLBACKS: [(u32, u32); 4] = [
         (0x3b4252, 0x1c1f26),
         (0x4a3f35, 0x1f1a16),
         (0x2f4a3a, 0x141f19),
         (0x2a3550, 0x11151f),
     ];
-    let (top, bottom) = FALLBACKS[index % FALLBACKS.len()];
-    let corners = move |element: gpui::Div| {
-        element
-            .rounded_tl(px(radii[0]))
-            .rounded_tr(px(radii[1]))
-            .rounded_br(px(radii[2]))
-            .rounded_bl(px(radii[3]))
-    };
-    img(ImageSource::from(card.image.clone()))
-        .absolute()
-        .size_full()
-        .rounded_tl(px(radii[0]))
-        .rounded_tr(px(radii[1]))
-        .rounded_br(px(radii[2]))
-        .rounded_bl(px(radii[3]))
-        .object_fit(ObjectFit::Cover)
-        .with_fallback(move || {
-            corners(div().size_full())
+    match card_canvas::load_picture(&card.image, window, cx) {
+        Some(Ok(picture)) => card_canvas::cover_picture(picture, radii).into_any_element(),
+        Some(Err(_)) => {
+            let (top, bottom) = FALLBACKS[index % FALLBACKS.len()];
+            div()
+                .absolute()
+                .size_full()
+                .rounded_tl(px(radii[0]))
+                .rounded_tr(px(radii[1]))
+                .rounded_br(px(radii[2]))
+                .rounded_bl(px(radii[3]))
                 .bg(linear_gradient(
                     180.,
                     linear_color_stop(hex(top), 0.),
                     linear_color_stop(hex(bottom), 1.),
                 ))
                 .into_any_element()
-        })
+        }
+        None => div().into_any_element(),
+    }
 }
 
 /// EasyUI's arrow (`M5 12H19M13 6L19 12L13 18`), `size` px square.

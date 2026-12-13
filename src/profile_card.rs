@@ -4,7 +4,8 @@
 //!
 //! - The painted cover (layered radial gradients in pill and ellipse shapes, two of them turned) is a `canvas`
 //!   drawing of the same shapes, each gradient painted as rings of its colors. The "lower darkness" layer is drawn
-//!   opaque instead of at 90% opacity (its colors are within a few levels of black).
+//!   opaque instead of at 90% opacity: the faint edge of the lower blue region that shows through it in EasyUI is not
+//!   drawn, as rings laid over each other cannot leave a tenth of what is under them.
 //! - The Follow button's `whileTap` and `hover:scale-[1.025]` grow and shrink its drawn ground and text about its
 //!   center, as a `scale` would; `hover:brightness-[1.02]` lightens its color by 2%.
 //! - The X logo, the verified badge, the link glyph and the avatar mark are drawn on `canvas`es from their SVG
@@ -15,9 +16,8 @@
 use std::rc::Rc;
 
 use gpui::{
-    App, BoxShadow, ClickEvent, ElementId, FocusHandle, FontWeight, Hsla, IntoElement, KeyDownEvent, KeyUpEvent,
-    KeyboardButton, MouseButton, ParentElement, RenderOnce, SharedString, Styled, Window, canvas, div, point,
-    prelude::*, px, relative,
+    App, ClickEvent, ElementId, FocusHandle, FontWeight, Hsla, IntoElement, KeyDownEvent, KeyUpEvent, KeyboardButton,
+    MouseButton, ParentElement, RenderOnce, SharedString, Styled, Window, canvas, div, prelude::*, px, relative,
 };
 
 use crate::card_canvas::{
@@ -26,6 +26,7 @@ use crate::card_canvas::{
 };
 use crate::focus::{is_focus_visible, outline};
 use crate::motion::{self, Easing, Spring, Tween};
+use crate::theme::shadow;
 
 type ActionHandler = Rc<dyn Fn(&mut Window, &mut App) + 'static>;
 
@@ -429,12 +430,7 @@ impl RenderOnce for ProfileCard {
             .rounded(px(RADIUS))
             .bg(hex(0x000000))
             .text_color(hex(0xffffff))
-            .shadow(vec![BoxShadow {
-                color: gpui::hsla(0., 0., 0., 0.14),
-                offset: point(px(0.), px(18.)),
-                blur_radius: px(45.),
-                spread_radius: px(0.),
-            }])
+            .shadow(vec![shadow(0., 18., 45., 0., gpui::hsla(0., 0., 0., 0.14))])
             .child(cover)
             .child(details)
     }

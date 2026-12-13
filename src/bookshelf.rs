@@ -3,11 +3,14 @@
 //! ## Differences from EasyUI
 //!
 //! - The books are CSS 3D in EasyUI. Here every book is drawn on one `canvas` over the shelf, its faces put through
-//!   the same transforms and its slot's perspective, and painted so that a face lying wholly behind another's plane
-//!   goes first. The book that is hovered or open is painted last, as its `z-index` lifts it.
-//! - GPUI cannot turn text. The spine's title (`writing-mode: vertical-rl`) is its letters stacked upright, cut
-//!   short with three dots; text on a turned cover keeps its place but stays level, at the size of the cover's
-//!   narrower drawn side. `tracking` is not drawn. `ui-serif` is Georgia.
+//!   the same transforms, and painted so that a face lying wholly behind another's plane goes first. They are drawn
+//!   without perspective, as browsers draw EasyUI's: its slot's `perspective` does not reach the book, whose
+//!   containing block is the slot's positioned child. The book that is hovered or open is painted last, as its `z-index` lifts it.
+//! - GPUI cannot turn text. The spine's title (`writing-mode: vertical-rl`) is a picture of the turned line that
+//!   resvg draws, in the box around where the spine shows it: a book turned out of the screen's plane squeezes the
+//!   title instead of slanting it. Text on a turned cover keeps its place but stays level, at the size of the cover's
+//!   narrower drawn side; the authors' names are drawn with their `tracking`, the rest without. `ui-serif` is Georgia; resvg finds only the system's
+//!   fonts, so a Sans or Mono spine's title is in the system's sans or mono, not Geist or JetBrains Mono.
 //! - `coverImage` is not offered: GPUI cannot turn an image. Covers are EasyUI's generated ones.
 //! - A dimmed book's faces are each drawn at 38%, not as one layer at 38%.
 //! - The details' `blur(4px)` in and out is not drawn, and the buttons' `active:scale-[0.97]` is their text drawn
@@ -18,14 +21,15 @@
 use std::{rc::Rc, time::Duration};
 
 use gpui::{
-    AnyElement, App, Bounds, BoxShadow, ElementId, Entity, FocusHandle, FontWeight, Hsla, IntoElement, KeyDownEvent,
-    MouseButton, ParentElement, Pixels, RenderOnce, Rgba, ScrollHandle, SharedString, Styled, Subscription, Window,
-    canvas, div, point, prelude::*, px, relative,
+    AnyElement, App, Bounds, ElementId, Entity, FocusHandle, FontWeight, Hsla, IntoElement, KeyDownEvent, MouseButton,
+    ParentElement, Pixels, RenderOnce, Rgba, ScrollHandle, SharedString, Styled, Subscription, Window, canvas, div,
+    point, prelude::*, px, relative,
 };
 
 use crate::card_canvas::{
-    Align, Camera, Face, P2, Scene3, Text, Transform3, clip_convex, ellipse, fill_outside, gradient_strips, hex, hexa,
-    indexed_key, key, measure, repeating_bands, rounded_rect, text_width, truncate,
+    Align, Camera, Face, Lettering, P2, Scene3, Text, Transform3, clip_convex, ellipse, fill_outside, gradient_strips,
+    hex, hexa, indexed_key, key, lettered_width, measure, repeating_bands, rounded_rect, text_picture,
+    truncate_lettered,
 };
 use crate::focus::{focus_from_key, focus_visible, is_focus_visible, outline};
 use crate::motion::{self, Easing, Spring, Transition, Tween};
@@ -33,7 +37,7 @@ use crate::tailwind::{
     AMBER_400, NEUTRAL_50, NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500, NEUTRAL_600, NEUTRAL_700,
     NEUTRAL_800, NEUTRAL_900,
 };
-use crate::theme::ActiveTheme;
+use crate::theme::{ActiveTheme, gaussian_shadow, shadow};
 
 /// The typeface on a book's cover and spine (`type`).
 #[non_exhaustive]
@@ -335,7 +339,7 @@ fn pose_transitions(pose: Pose, closing: bool) -> (Transition, Transition) {
 }
 
 /// Lines of `text` that fit in `max` px, broken between words.
-fn wrap(window: &mut Window, text: &Text, max: f32) -> Vec<SharedString> {
+fn wrap(window: &mut Window, text: &Text, lettering: Lettering, max: f32) -> Vec<SharedString> {
     let mut lines = Vec::new();
     let mut line = String::new();
     for word in text.text.split_whitespace() {
@@ -344,12 +348,13 @@ fn wrap(window: &mut Window, text: &Text, max: f32) -> Vec<SharedString> {
         } else {
             format!("{line} {word}")
         };
-        let fits = text_width(
+        let fits = lettered_width(
             window,
             &Text {
                 text: candidate.clone().into(),
                 ..text.clone()
             },
+            lettering,
         ) <= max;
         if fits || line.is_empty() {
             line = candidate;
@@ -670,12 +675,14 @@ impl RenderOnce for Bookshelf {
                 .w(px(shadow_w))
                 .h(px(shadow_h))
                 .rounded_full()
-                .shadow(vec![BoxShadow {
-                    color: hexa(0x000000, if dark { 0.7 } else { 0.45 } * shadow_o),
-                    offset: point(px(0.), px(0.)),
-                    blur_radius: px(12.),
-                    spread_radius: px(-shadow_h / 4.),
-                }]);
+                // `bg-black/45 blur-[6px]`: the blurred ellipse is the shadow of a box of its size, blurred by 6px.
+                .shadow(vec![gaussian_shadow(
+                    0.,
+                    0.,
+                    6.,
+                    0.,
+                    hexa(0x000000, if dark { 0.7 } else { 0.45 } * shadow_o),
+                )]);
 
             let probe_entity = slot_bounds[i].clone();
             let probe = canvas(
@@ -816,12 +823,13 @@ impl RenderOnce for Bookshelf {
                 gpui::linear_color_stop(hex(if dark { NEUTRAL_700 } else { NEUTRAL_200 }), 0.),
                 gpui::linear_color_stop(hex(if dark { NEUTRAL_800 } else { NEUTRAL_300 }), 1.),
             ))
-            .shadow(vec![BoxShadow {
-                color: hexa(0x000000, if dark { 0.6 } else { 0.25 }),
-                offset: point(px(0.), px(10.)),
-                blur_radius: px(20.),
-                spread_radius: px(-8.),
-            }])
+            .shadow(vec![shadow(
+                0.,
+                10.,
+                20.,
+                -8.,
+                hexa(0x000000, if dark { 0.6 } else { 0.25 }),
+            )])
             .child(
                 div()
                     .absolute()
@@ -1240,10 +1248,12 @@ fn paint_book(window: &mut Window, cx: &mut App, slot: Bounds<Pixels>, geo: &Geo
     let book = &draw.book;
     let (w, h, t) = (geo.w, draw.height, draw.thickness);
     let (slot_w, slot_h) = (f32::from(slot.size.width), f32::from(slot.size.height));
+    // EasyUI gives the slot `perspective: 900 + W * 3`, but the book's containing block is the slot's positioned
+    // child, which has none, so browsers draw the book without perspective: the eye is far enough that none shows.
     let camera = Camera {
         offset: (f32::from(slot.origin.x), f32::from(slot.origin.y)),
         origin: (slot_w / 2., slot_h / 2.),
-        distance: 900. + geo.w * 3.,
+        distance: 1e5,
     };
     let [x, y, z, turn] = draw.pose;
     let root = Transform3::IDENTITY
@@ -1310,50 +1320,30 @@ fn paint_book(window: &mut Window, cx: &mut App, slot: Bounds<Pixels>, geo: &Geo
             &ellipse(dot_center, dot / 2., dot / 2., 0., 20),
             fade(with_alpha(ink, 0.5)),
         );
+        // `max-h-[66%] text-ellipsis whitespace-nowrap font-semibold tracking-tight` in `writing-mode: vertical-rl`,
+        // on the page's `line-height` of 1.5.
+        let lettering = Lettering {
+            spacing: -0.025,
+            line_height: 1.5,
+        };
         let size = geo.fs((t * 0.36).clamp(10.5, 14.));
-        let letter = |c: char| Text {
-            text: c.to_string().into(),
+        let title = Text {
+            text: book.title.clone(),
             family: family.clone(),
             weight: FontWeight::SEMIBOLD,
             size,
             color: fade(ink),
             align: Align::Center,
         };
-        let step = |c: char| if c == ' ' { size * 0.45 } else { size * 0.92 };
-        let letters: Vec<char> = book.title.chars().collect();
         let max = h * 0.66;
-        let full: f32 = letters.iter().map(|&c| step(c)).sum();
-        let (shown, cut) = if full <= max {
-            (letters.len(), false)
-        } else {
-            let room = max - size * 0.8;
-            let mut used = 0.;
-            let mut n = 0;
-            while n < letters.len() && used + step(letters[n]) <= room {
-                used += step(letters[n]);
-                n += 1;
-            }
-            (n, true)
-        };
-        let length: f32 = letters[..shown].iter().map(|&c| step(c)).sum::<f32>() + if cut { size * 0.8 } else { 0. };
+        let title = truncate_lettered(window, title, lettering, max);
+        let length = lettered_width(window, &title, lettering).min(max);
+        // `justify-between`: the bar at the top, the dot at the bottom, the title halfway between.
         let free = (h - 2. * pad) - (2. + length + dot);
-        let mut at = pad + 2. + free / 2.;
-        for &c in &letters[..shown] {
-            if c != ' ' {
-                scene.text(group, &spine, (t / 2., at + step(c) / 2.), letter(c));
-            }
-            at += step(c);
-        }
-        if cut {
-            for k in 0..3 {
-                let center = (t / 2., at + size * (0.15 + 0.25 * k as f32));
-                scene.decal_local(
-                    group,
-                    &spine,
-                    &ellipse(center, size * 0.06, size * 0.06, 0., 8),
-                    fade(ink),
-                );
-            }
+        let at = pad + 2. + free / 2.;
+        // `writing-mode: vertical-rl`: the line runs down, its letters turned a quarter clockwise.
+        if let Some((picture, (pw, ph))) = text_picture(&title, lettering, length, 90., 3., cx) {
+            scene.picture_local(group, &spine, ((t - pw) / 2., at, pw, ph), picture);
         }
     }
 
@@ -1423,8 +1413,21 @@ fn paint_book(window: &mut Window, cx: &mut App, slot: Bounds<Pixels>, geo: &Geo
                 color: with_alpha(paper_ink, 0.6 * o),
                 align: Align::Start,
             };
-            let author = truncate(window, author, inner);
-            scene.text(group, &page, (pad, pad + author_size * 0.75), author);
+            // `letter-spacing: 0.22em`, wrapped as the page's width allows.
+            let author_lettering = Lettering {
+                spacing: 0.22,
+                line_height: 1.5,
+            };
+            let author_lines = wrap(window, &author, author_lettering, inner);
+            for (n, line) in author_lines.iter().enumerate() {
+                let at = (pad, pad + (n as f32 + 0.5) * author_size * 1.5);
+                let line = Text {
+                    text: line.clone(),
+                    ..author.clone()
+                };
+                scene.lettered_text(group, &page, at, line, Some(author_lettering));
+            }
+            let author_h = author_lines.len() as f32 * author_size * 1.5;
             let title = Text {
                 text: book.title.clone(),
                 family: family.clone(),
@@ -1433,11 +1436,11 @@ fn paint_book(window: &mut Window, cx: &mut App, slot: Bounds<Pixels>, geo: &Geo
                 color: with_alpha(paper_ink, o),
                 align: Align::Start,
             };
-            let lines = wrap(window, &title, inner);
+            let lines = wrap(window, &title, Lettering::PLAIN, inner);
             let middle = lines.len() as f32 * title_size * 1.1 + 8. + 1.;
             let year_h = year_size * 1.5;
-            let free = page.h - 2. * pad - author_size * 1.5 - middle - year_h;
-            let top = pad + author_size * 1.5 + free.max(0.) / 2.;
+            let free = page.h - 2. * pad - author_h - middle - year_h;
+            let top = pad + author_h + free.max(0.) / 2.;
             for (n, line) in lines.into_iter().enumerate() {
                 let at = (pad, top + (n as f32 + 0.5) * title_size * 1.1);
                 scene.text(
@@ -1550,7 +1553,10 @@ fn paint_book(window: &mut Window, cx: &mut App, slot: Bounds<Pixels>, geo: &Geo
             align: Align::Start,
         };
         let line_h = title.size * 1.08;
-        for (n, line) in wrap(window, &title, w - left - right).into_iter().enumerate() {
+        for (n, line) in wrap(window, &title, Lettering::PLAIN, w - left - right)
+            .into_iter()
+            .enumerate()
+        {
             let at = (left, top + (n as f32 + 0.5) * line_h);
             scene.text(
                 group,
@@ -1571,10 +1577,22 @@ fn paint_book(window: &mut Window, cx: &mut App, slot: Bounds<Pixels>, geo: &Geo
             color: fade(with_alpha(ink, 0.78)),
             align: Align::Start,
         };
-        let author = truncate(window, author, w - left - right);
-        let author_y = h - bottom - author_size * 0.75;
-        scene.text(group, &outside, (left, author_y), author);
-        let rule_y = h - bottom - author_size * 1.5 - 8. - 1.;
+        // `letter-spacing: 0.2em`, wrapped as the cover's width allows, the last line at the bottom.
+        let author_lettering = Lettering {
+            spacing: 0.2,
+            line_height: 1.5,
+        };
+        let author_lines = wrap(window, &author, author_lettering, w - left - right);
+        let author_h = author_lines.len() as f32 * author_size * 1.5;
+        for (n, line) in author_lines.iter().enumerate() {
+            let at = (left, h - bottom - author_h + (n as f32 + 0.5) * author_size * 1.5);
+            let line = Text {
+                text: line.clone(),
+                ..author.clone()
+            };
+            scene.lettered_text(group, &outside, at, line, Some(author_lettering));
+        }
+        let rule_y = h - bottom - author_h - 8. - 1.;
         scene.decal_local(
             group,
             &outside,
@@ -1595,9 +1613,10 @@ fn paint_book(window: &mut Window, cx: &mut App, slot: Bounds<Pixels>, geo: &Geo
     if let Some(group) = scene.group(&inside, false) {
         let paper = hex(0xf4eedf);
         let outline = rounded_rect(0., 0., w, h, inside.radii);
-        scene.decal_local(group, &inside, &outline, fade(motion::mix_css(paper, book.color, 0.09)));
-        for band in repeating_bands(w, h, inside.radii, 135., 0., 3.) {
-            scene.decal_local(group, &inside, &band, fade(motion::mix_css(paper, book.color, 0.16)));
+        // `16% 0 3px, 9% 3px 6px`.
+        scene.decal_local(group, &inside, &outline, fade(motion::mix_css(paper, book.color, 0.16)));
+        for band in repeating_bands(w, h, inside.radii, 135., 3., 6.) {
+            scene.decal_local(group, &inside, &band, fade(motion::mix_css(paper, book.color, 0.09)));
         }
         // `inset -10px 0 14px -10px rgba(0,0,0,0.25)` along the right edge.
         for n in 0..5 {
