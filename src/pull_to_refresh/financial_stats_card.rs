@@ -9,10 +9,10 @@ use gpui::{
     linear_color_stop, linear_gradient, point, prelude::*, px, relative, rgb, rgba, size,
 };
 
-use crate::focus::{focus_ring, focus_visible, is_focus_visible};
+use crate::focus::{focus_ring, focus_visible, is_focus_visible, keyed_focus};
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Spring, Tween};
-use crate::showcase::{child_id, pointer, tab_stop, tracked_text};
+use crate::showcase::{child_id, pointer, tracked_text};
 use crate::tailwind::TailwindShadow;
 use crate::tailwind::TailwindText;
 use crate::tailwind::{
@@ -704,7 +704,7 @@ impl RenderOnce for FinancialStatsCard {
             .map(|range| {
                 let key = child_id(&id, format!("tab-{range}"));
                 let pointer = pointer(window, cx, child_id(&key, "pointer"));
-                let focus = tab_stop(window, cx, child_id(&key, "focus"));
+                let focus = keyed_focus(window, cx, child_id(&key, "focus"), true);
                 let focus_shown = is_focus_visible(&focus, window, cx);
                 let is_selected = *range == active;
                 let (rest, hover, chosen) = if dark {
@@ -955,7 +955,7 @@ fn action_button(
     let dark = theme.is_dark();
     let hex = |value: u32| Hsla::from(rgb(value));
     let pointer = pointer(window, cx, child_id(&key, "pointer"));
-    let focus = tab_stop(window, cx, child_id(&key, "focus"));
+    let focus = keyed_focus(window, cx, child_id(&key, "focus"), true);
     let focus_shown = is_focus_visible(&focus, window, cx);
     let hovered = motion::animate(
         window,

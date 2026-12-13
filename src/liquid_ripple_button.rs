@@ -20,7 +20,7 @@ use gpui::{
     radians, relative, rgb, rgba,
 };
 
-use crate::focus;
+use crate::focus::{self, keyed_focus};
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Spring, Tween};
 use crate::pressable::{self, OutlineTransition, Pointer, TAP_KEYS, child_id};
@@ -121,7 +121,7 @@ impl RenderOnce for LiquidRippleButton {
         let id = self.id;
         let primary = self.variant == LiquidRippleButtonVariant::Primary;
         let pointer = pressable::pointer(window, cx, &id);
-        let focus = pressable::focus_handle(window, cx, &id, "focus").tab_stop(true);
+        let focus = keyed_focus(window, cx, child_id(&id, "focus"), true);
         let key_press = pressable::key_press(window, cx, &id, "key-press", &focus);
         let now = *pointer.read(cx);
         let now = Pointer {

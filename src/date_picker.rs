@@ -19,7 +19,7 @@ use gpui::{
 use crate::Calendar;
 use crate::calendar::{CalendarDate, CalendarMode, CalendarOptions, DateRange, calendar_options, format_medium};
 use crate::card_canvas::{flag, hex, hexa, key, measure};
-use crate::focus::{focus_from_key, is_focus_visible, outline_with_border};
+use crate::focus::{focus_from_key, is_focus_visible, keyed_focus, outline_with_border};
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Spring, Tween};
 use crate::tailwind::{
@@ -332,15 +332,8 @@ fn render_shell(
         closes: 0,
     });
     // The root's handle tells whether the focus is inside the picker; the trigger's `<button>` is the tab stop.
-    let focus = window
-        .use_keyed_state(key(&id, "focus"), cx, |_, cx| cx.focus_handle())
-        .read(cx)
-        .clone();
-    let trigger_focus = window
-        .use_keyed_state(key(&id, "trigger-focus"), cx, |_, cx| cx.focus_handle())
-        .read(cx)
-        .clone()
-        .tab_stop(!props.disabled);
+    let focus = keyed_focus(window, cx, key(&id, "focus"), false);
+    let trigger_focus = keyed_focus(window, cx, key(&id, "trigger-focus"), !props.disabled);
     let trigger_ring = !props.disabled && is_focus_visible(&trigger_focus, window, cx);
     let (open, top) = {
         let state = state.read(cx);

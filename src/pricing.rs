@@ -20,10 +20,10 @@ use gpui::{
     rgb,
 };
 
-use crate::focus::{is_focus_visible, outline_with_border};
+use crate::focus::{is_focus_visible, keyed_focus, outline_with_border};
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Spring, Transition, Tween};
-use crate::showcase::{child_id, pointer, tab_stop, tracked_text};
+use crate::showcase::{child_id, pointer, tracked_text};
 use crate::tailwind::TailwindText;
 use crate::tailwind::WHITE;
 use crate::theme::{ActiveTheme, Theme, shadow};
@@ -374,7 +374,7 @@ fn card(
     );
     // `focus-within:ring-2 ring-[var(--indicator-active)]/40 ring-offset-2 ring-offset-bg`, which the card's
     // `transition-[…,box-shadow] duration-300 ease-out` fades in and out: the card's only focusable is its button.
-    let cta_focus = tab_stop(window, cx, child_id(&key, "cta-focus"));
+    let cta_focus = keyed_focus(window, cx, child_id(&key, "cta-focus"), true);
     let ring = motion::animate(
         window,
         cx,

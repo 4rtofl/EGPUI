@@ -56,9 +56,8 @@ use gpui::{
     Styled, StyledText, Task, WeakEntity, Window, div, prelude::*, px, rgb,
 };
 
-use crate::auth_card;
 use crate::expandable_search::SM;
-use crate::focus;
+use crate::focus::{self, keyed_focus};
 use crate::icon::{Icon, IconName};
 use crate::layout_motion::layout_motion;
 use crate::motion::{self, Easing, Spring, Tween};
@@ -676,7 +675,7 @@ fn hover(window: &mut Window, cx: &mut App, id: &ElementId) -> (Entity<pressable
 fn file_button(window: &mut Window, cx: &mut App, id: ElementId, icon: IconName, hover_color: Hsla) -> Stateful<Div> {
     let theme = cx.theme().clone();
     let (pointer, hovered) = hover(window, cx, &id);
-    let focus = auth_card::tab_stop(window, cx, &id);
+    let focus = keyed_focus(window, cx, child_id(&id, "focus"), true);
     let focus_shown = focus::is_focus_visible(&focus, window, cx);
     pressable::track_pointer(div().id(id), &pointer)
         .track_focus(&focus)
@@ -1110,7 +1109,7 @@ impl AnimatedFileUpload {
                 let id = child_id(key, "clear");
                 let (pointer, hovered) = hover(window, cx, &id);
                 // `focus-ring rounded`
-                let focus = auth_card::tab_stop(window, cx, &id);
+                let focus = keyed_focus(window, cx, child_id(&id, "focus"), true);
                 let focus_shown = focus::is_focus_visible(&focus, window, cx);
                 pressable::track_pointer(div().id(id), &pointer)
                     .track_focus(&focus)

@@ -28,7 +28,7 @@ use crate::card_canvas::{
     key, lettered_line, measure, paint_linear_gradient, paint_turned, quadratic, rounded_rect, soft_shadow, stroke,
     stroke_round,
 };
-use crate::focus::{focus_from_key, focus_visible, is_focus_visible};
+use crate::focus::{focus_from_key, focus_visible, is_focus_visible, keyed_focus};
 use crate::motion::Spring;
 use crate::motion::{self, Easing, Transition, Tween};
 use crate::theme::{ActiveTheme, shadow};
@@ -221,22 +221,13 @@ impl RenderOnce for PhotoBox {
             .unwrap_or_else(|| format!("Photo Box · {count} prints").into());
         let state = window.use_keyed_state(key(&id, "state"), cx, |_, _| PhotoState::default());
         // The prints' `<button>`s, the cover's, and the layer over an opened print (`tabIndex={-1}`).
-        let handle = |name, window: &mut Window, cx: &mut App| -> FocusHandle {
-            window
-                .use_keyed_state(key(&id, name), cx, |_, cx| cx.focus_handle())
-                .read(cx)
-                .clone()
-        };
+        let handle =
+            |name, window: &mut Window, cx: &mut App| -> FocusHandle { keyed_focus(window, cx, key(&id, name), false) };
         let cover_focus = handle("cover-focus", window, cx).tab_stop(true);
         let layer_focus = handle("layer-focus", window, cx);
         let print_focus: Rc<Vec<FocusHandle>> = Rc::new(
             (0..count)
-                .map(|i| {
-                    window
-                        .use_keyed_state(indexed_key(&id, "print-focus", i), cx, |_, cx| cx.focus_handle())
-                        .read(cx)
-                        .clone()
-                })
+                .map(|i| keyed_focus(window, cx, indexed_key(&id, "print-focus", i), false))
                 .collect(),
         );
         let (bounds, probe) = measure(window, cx, key(&id, "wrap"));

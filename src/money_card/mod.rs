@@ -74,7 +74,7 @@ use gpui::{
     linear_color_stop, linear_gradient, point, prelude::*, px, rgb,
 };
 
-use crate::focus;
+use crate::focus::{self, keyed_focus};
 use crate::icon::IconName;
 use crate::motion::{self, Easing, Spring, Tween};
 use crate::overlay::child_id;
@@ -650,7 +650,7 @@ pub(super) fn focus_marks(radius: f32, ring: Option<Hsla>, offset: bool, cx: &Ap
 
 /// The focus of the `<button>` `id`: a tab stop, and whether a key moved the focus to it.
 pub(super) fn button_focus(window: &mut Window, cx: &mut App, id: &ElementId) -> (FocusHandle, bool) {
-    let focus = crate::auth_card::tab_stop(window, cx, id);
+    let focus = keyed_focus(window, cx, child_id(id, "focus"), true);
     let shown = focus::is_focus_visible(&focus, window, cx);
     (focus, shown)
 }

@@ -13,10 +13,10 @@ use gpui::{
     Window, div, prelude::*, px, relative, rgb,
 };
 
-use crate::focus::is_focus_visible;
+use crate::focus::{is_focus_visible, keyed_focus};
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Spring};
-use crate::overlay::{Ring, auto_height, child_id, focus_rings, tab_stop};
+use crate::overlay::{Ring, auto_height, child_id, focus_rings};
 use crate::tailwind::TailwindText;
 use crate::theme::ActiveTheme;
 
@@ -167,7 +167,7 @@ impl RenderOnce for SmoothAccordion {
                         });
                     }
                 };
-                let focus = tab_stop(window, cx, item_key(&id, "trigger-focus", &item.id));
+                let focus = keyed_focus(window, cx, item_key(&id, "trigger-focus", &item.id), true);
                 let focus_visible = is_focus_visible(&focus, window, cx);
                 div()
                     .when(index > 0, |section| section.border_t_1().border_color(rgb(0x1f1f1f)))

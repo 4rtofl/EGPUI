@@ -19,12 +19,10 @@ use gpui::{
     Window, div, prelude::*, px, rgb,
 };
 
-use crate::focus::{self, focus_ring};
+use crate::focus::{self, focus_ring, keyed_focus};
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Spring, Tween};
-use crate::nav_layout::{
-    Hover, animate_bounds, key, key_n, measure, presence_wait, use_focus, use_measured, use_tab_stop,
-};
+use crate::nav_layout::{Hover, animate_bounds, key, key_n, measure, presence_wait, use_measured};
 use crate::tailwind::TailwindShadow;
 use crate::tailwind::TailwindText;
 use crate::theme::ActiveTheme;
@@ -255,7 +253,7 @@ impl RenderOnce for PillNavigation {
         });
         let measured = use_measured(window, cx, key(&id, "bounds"));
         // The `tabIndex={0}` root, which takes the arrow keys and Escape from the items too.
-        let focus = use_tab_stop(window, cx, key(&id, "focus"));
+        let focus = keyed_focus(window, cx, key(&id, "focus"), true);
         let focus_visible = focus::is_focus_visible(&focus, window, cx);
         let on_change = self.on_change;
 
@@ -318,7 +316,7 @@ impl RenderOnce for PillNavigation {
             );
             let color = motion::mix_css(hover.mix(theme.text_secondary, theme.text_primary), ink, activeness);
             // `tabIndex={active ? 0 : -1}`
-            let item_focus = use_focus(window, cx, key_n(&id, "item-focus", index)).tab_stop(is_active);
+            let item_focus = keyed_focus(window, cx, key_n(&id, "item-focus", index), is_active);
             let item_visible = focus::is_focus_visible(&item_focus, window, cx);
             let turn = motion::animate(
                 window,
@@ -443,7 +441,7 @@ impl RenderOnce for PillNavigation {
                 };
                 let child_id = child.id.clone();
                 let (state, notify) = (state.clone(), notify.clone());
-                let sub_focus = use_tab_stop(window, cx, key(&id, &format!("sub-focus-{item_id}-{index}")));
+                let sub_focus = keyed_focus(window, cx, key(&id, &format!("sub-focus-{item_id}-{index}")), true);
                 let sub_visible = focus::is_focus_visible(&sub_focus, window, cx);
                 row = row.child(
                     div()

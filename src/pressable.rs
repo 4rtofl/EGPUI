@@ -221,15 +221,6 @@ pub(crate) fn paint_ring(
     }
 }
 
-/// The focus handle of the element `name` of the component `id`, kept between frames. Give it to `track_focus` with
-/// `tab_stop(true)` to make the element a tab stop.
-pub(crate) fn focus_handle(window: &mut Window, cx: &mut App, id: &ElementId, name: &'static str) -> FocusHandle {
-    window
-        .use_keyed_state(child_id(id, name), cx, |_, cx| cx.focus_handle())
-        .read(cx)
-        .clone()
-}
-
 /// framer-motion presses a focused element while Enter is held (`whileTap`, `onTapStart`), as the pointer does.
 pub(crate) const TAP_KEYS: &[&str] = &["enter"];
 /// A browser makes a focused `<button>` `:active` while Space is held (`active:scale-*`).

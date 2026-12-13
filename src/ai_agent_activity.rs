@@ -22,7 +22,7 @@ use gpui::{
 };
 
 use crate::card_canvas::{flag, hex, hexa, indexed_key, key, measure};
-use crate::focus::{focus_visible, is_focus_visible, outline_with_border};
+use crate::focus::{focus_visible, is_focus_visible, keyed_focus, outline_with_border};
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Spring, Tween};
 use crate::tailwind::{EMERALD_400, EMERALD_500, EMERALD_600, ROSE_500, TailwindText};
@@ -558,10 +558,7 @@ fn render_header(
             if hovered { 1. } else { 0. },
             Tween::TAILWIND,
         );
-        let focus = window
-            .use_keyed_state(indexed_key(id, name, 0), cx, |_, cx| cx.focus_handle().tab_stop(true))
-            .read(cx)
-            .clone();
+        let focus = keyed_focus(window, cx, indexed_key(id, name, 0), true);
         let ring = is_focus_visible(&focus, window, cx);
         div()
             .id(key(id, name))
@@ -684,10 +681,7 @@ fn render_item(
         SPRING,
     );
     // `role="button"` with `tabIndex={0}` when it has details: a tab stop with the page's `:focus-visible` outline.
-    let focus = window
-        .use_keyed_state(item_key("focus"), cx, |_, cx| cx.focus_handle().tab_stop(true))
-        .read(cx)
-        .clone();
+    let focus = keyed_focus(window, cx, item_key("focus"), true);
     let ring = has_details && is_focus_visible(&focus, window, cx);
 
     let running = activity.status == ActivityStatus::Running;

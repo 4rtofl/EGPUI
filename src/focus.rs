@@ -12,8 +12,8 @@
 //! GPUI binds Tab to nothing and has no `:focus-visible`: give the window's root element [`root`].
 
 use gpui::{
-    App, ClickEvent, Div, FocusHandle, Global, Hsla, InteractiveElement, KeyDownEvent, KeyboardButton, Modifiers,
-    MouseButton, Pixels, ScrollHandle, Styled, WeakFocusHandle, Window, div, point, px,
+    App, ClickEvent, Div, ElementId, FocusHandle, Global, Hsla, InteractiveElement, KeyDownEvent, KeyboardButton,
+    Modifiers, MouseButton, Pixels, ScrollHandle, Styled, WeakFocusHandle, Window, div, point, px,
 };
 
 /// What a browser's page gives the focus, on the window's root element, which tracks `focus` (a handle of its own,
@@ -96,6 +96,16 @@ impl Global for KeyboardFocus {}
 pub fn focus_from_key(handle: &FocusHandle, window: &mut Window, cx: &mut App) {
     window.focus(handle);
     cx.set_global(KeyboardFocus(Some(handle.downgrade())));
+}
+
+/// The focus handle of the element of `key`, kept while it is drawn: a tab stop (a `<button>`, an `<a href>`, an element
+/// with `tabIndex={0}`) when `tab_stop` is true; a disabled button is not one. Give it to the element's `track_focus`.
+pub(crate) fn keyed_focus(window: &mut Window, cx: &mut App, key: impl Into<ElementId>, tab_stop: bool) -> FocusHandle {
+    window
+        .use_keyed_state(key, cx, |_, cx| cx.focus_handle())
+        .read(cx)
+        .clone()
+        .tab_stop(tab_stop)
 }
 
 /// Whether `handle` has the focus and a key moved it there: CSS's `:focus-visible` for a button. A text field matches

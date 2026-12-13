@@ -50,6 +50,7 @@ use gpui::{
 };
 
 use crate::data::{self, ButtonLook, Ground, TwShadow, child_id, hex, tabular_nums};
+use crate::focus::keyed_focus;
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Spring, Tween, transition_color};
 use crate::overlay::{self, SpringValue};
@@ -1538,7 +1539,7 @@ fn plain_button(window: &mut Window, cx: &mut App, id: &ElementId) -> (Stateful<
 
 /// The focus handle of the [`plain_button`] `id`.
 fn button_focus(window: &mut Window, cx: &mut App, id: &ElementId) -> FocusHandle {
-    data::tab_focus(window, cx, child_id(id, "focus"), true)
+    keyed_focus(window, cx, child_id(id, "focus"), true)
 }
 
 fn hovered(window: &mut Window, cx: &mut App, id: &ElementId) -> bool {

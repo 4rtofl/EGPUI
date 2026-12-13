@@ -23,11 +23,11 @@ use gpui::{
     relative, rgb,
 };
 
-use crate::focus::is_focus_visible;
+use crate::focus::{is_focus_visible, keyed_focus};
 use crate::icon::{Icon, IconName};
 use crate::motion::Tween;
 use crate::motion::{self, Spring};
-use crate::overlay::{Ring, SpringValue, child_id, focus_rings, tab_stop, track_pointer};
+use crate::overlay::{Ring, SpringValue, child_id, focus_rings, track_pointer};
 use crate::tailwind::TailwindText;
 use crate::theme::{ActiveTheme, Theme, shadow};
 
@@ -414,7 +414,7 @@ impl RenderOnce for NotificationStack {
                 };
 
                 let dismiss_group = SharedString::from(format!("notification-stack-dismiss-{}", item.id));
-                let dismiss_focus = tab_stop(window, cx, card_key.clone().pipe("dismiss-focus"));
+                let dismiss_focus = keyed_focus(window, cx, card_key.clone().pipe("dismiss-focus"), true);
                 let dismiss = {
                     let state = state.clone();
                     let item_id = item.id.clone();
@@ -613,7 +613,7 @@ impl RenderOnce for NotificationStack {
             .iter()
             .map(|item| {
                 let card_key = ElementId::NamedChild(Box::new(child_id(&id, "card")), item.id.clone());
-                let focus = tab_stop(window, cx, card_key.clone().pipe("dismiss-focus"));
+                let focus = keyed_focus(window, cx, card_key.clone().pipe("dismiss-focus"), true);
                 let state = state.clone();
                 let item_id = item.id.clone();
                 div()
@@ -630,8 +630,8 @@ impl RenderOnce for NotificationStack {
             })
             .collect();
 
-        let simulate_focus = tab_stop(window, cx, child_id(&id, "simulate-focus"));
-        let expand_focus = tab_stop(window, cx, child_id(&id, "expand-focus"));
+        let simulate_focus = keyed_focus(window, cx, child_id(&id, "simulate-focus"), true);
+        let expand_focus = keyed_focus(window, cx, child_id(&id, "expand-focus"), true);
         let header = header(
             &id,
             &state,

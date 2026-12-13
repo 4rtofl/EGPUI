@@ -30,7 +30,7 @@ use crate::chart::{
     self, Anchor, Baseline, Frame, TextStyle, TimestampedPoint, Tooltip, card_ground, chart_color, key, muted,
     pct_text, tabular,
 };
-use crate::focus;
+use crate::focus::{self, keyed_focus};
 use crate::motion::Tween;
 use crate::motion::{self, Easing};
 use crate::tailwind::{
@@ -390,10 +390,7 @@ impl RenderOnce for LiveLineChart {
             let readout_margins = chart::baseline_margins([chart::baseline(32., 32.), chart::baseline(13., 13.)]);
             let toggle = state.clone();
             // A `<button>` with `focus` of `chart-primitives`.
-            let pause_focus = window
-                .use_keyed_state(key(&id, "pause-focus"), cx, |_, cx| cx.focus_handle().tab_stop(true))
-                .read(cx)
-                .clone();
+            let pause_focus = keyed_focus(window, cx, key(&id, "pause-focus"), true);
             let pause_visible = focus::is_focus_visible(&pause_focus, window, cx);
             // animate-ping: the ring grows to twice its size and fades over the first 3/4 of each second.
             let ping = (!paused).then(|| {

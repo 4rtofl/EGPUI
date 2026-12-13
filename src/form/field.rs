@@ -5,7 +5,7 @@ use gpui::{
     div, prelude::*, px, rgb,
 };
 
-use crate::focus::outline;
+use crate::focus::{keyed_focus, outline};
 use crate::icon::{Icon, IconName};
 use crate::motion;
 use crate::motion::Tween;
@@ -167,11 +167,7 @@ impl RenderOnce for Input {
             let toggle_hovered = toggle_hovered.clone();
             // A `tabIndex={-1}` button: Tab passes it by, and a click focuses it, without its `focus-ring` outline
             // (a click shows no `:focus-visible`). Focused, Enter and Space click it.
-            let focus = window
-                .use_keyed_state(("form-input-toggle-focus", id), cx, |_, cx| cx.focus_handle())
-                .read(cx)
-                .clone()
-                .tab_stop(false);
+            let focus = keyed_focus(window, cx, ("form-input-toggle-focus", id), false);
             div()
                 .id(("form-input-toggle", id))
                 .track_focus(&focus)

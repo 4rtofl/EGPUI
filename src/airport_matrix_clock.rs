@@ -26,10 +26,10 @@ use gpui::{
     Pixels, RenderOnce, Styled, Task, Window, anchored, canvas, deferred, div, fill, point, prelude::*, px, rgb, size,
 };
 
-use crate::focus::{focus_visible, is_focus_visible, outline_with_border};
+use crate::focus::{focus_visible, is_focus_visible, keyed_focus, outline_with_border};
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Spring, Transition, Tween};
-use crate::showcase::{child_id, tab_stop, tracked_mono};
+use crate::showcase::{child_id, tracked_mono};
 use crate::tailwind::TailwindShadow;
 use crate::tailwind::TailwindText;
 use crate::theme::{ActiveTheme, Theme};
@@ -754,7 +754,7 @@ impl RenderOnce for AirportMatrixClock {
                     let selected = selected.clone();
                     // Out of the tab order while `disabled`.
                     let disabled = row_count <= 1;
-                    let focus = tab_stop(window, cx, child_id(&row_key, "remove-focus"));
+                    let focus = keyed_focus(window, cx, child_id(&row_key, "remove-focus"), true);
                     let focus_shown = !disabled && is_focus_visible(&focus, window, cx);
                     let (hover_bg, hover_text) = (palette.remove_hover_bg, palette.remove_hover_text);
                     div()
@@ -1082,7 +1082,7 @@ fn controls(
     let mut city_field = div().min_w_0().flex_basis(px(0.)).child(city_select);
     city_field.style().flex_grow = Some(1.1);
     // Out of the tab order while `disabled`.
-    let add_focus = tab_stop(window, cx, child_id(id, "add-focus"));
+    let add_focus = keyed_focus(window, cx, child_id(id, "add-focus"), true);
     let add_focus_shown = can_add && is_focus_visible(&add_focus, window, cx);
 
     div()
@@ -1156,7 +1156,7 @@ fn select(
     theme: &Theme,
     palette: &Palette,
 ) -> gpui::Div {
-    let focus = tab_stop(window, cx, child_id(&id, "focus"));
+    let focus = keyed_focus(window, cx, child_id(&id, "focus"), true);
     let focus_shown = is_focus_visible(&focus, window, cx);
     let chosen = options.iter().position(|(_, chosen)| *chosen).unwrap_or(0);
     let count = options.len();

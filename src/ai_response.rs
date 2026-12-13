@@ -56,6 +56,7 @@ use gpui::{
 };
 
 use crate::data::{self, ButtonLook, Ground, PathIcon, child_id};
+use crate::focus::keyed_focus;
 use crate::motion::{self, Easing, Spring, Tween, transition_color};
 use crate::tailwind::{
     AMBER_400, EMERALD_500, NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500, NEUTRAL_600, NEUTRAL_700,
@@ -1446,7 +1447,7 @@ impl Flow<'_> {
             },
             Tween::tailwind(0.15),
         );
-        let focus = data::tab_focus(window, cx, child_id(&id, "focus"), true);
+        let focus = keyed_focus(window, cx, child_id(&id, "focus"), true);
         let focused = crate::focus::is_focus_visible(&focus, window, cx);
         let external = is_external(&href);
         let look = Look {
@@ -1963,7 +1964,7 @@ fn code_figure(
         .child(div().relative().child(if copied { "Copied" } else { "Copy" }))
         .on_click(move |_, _, cx| copy(&state, text.clone(), cx));
     // `<pre tabIndex={0}>`: a tab stop that ← and → scroll while it has the focus.
-    let focus = data::tab_focus(window, cx, child_id(&id, "pre-focus"), true);
+    let focus = keyed_focus(window, cx, child_id(&id, "pre-focus"), true);
     let focused = crate::focus::is_focus_visible(&focus, window, cx);
     let scroll = window
         .use_keyed_state(child_id(&id, "pre-scroll"), cx, |_, _| ScrollHandle::new())

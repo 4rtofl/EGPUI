@@ -14,7 +14,7 @@ use gpui::{
     SharedString, Styled, Window, div, prelude::*, px, radians, rgb,
 };
 
-use crate::focus;
+use crate::focus::{self, keyed_focus};
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Spring, Tween};
 use crate::pressable::{self, OutlineTransition, TAP_KEYS, child_id};
@@ -246,7 +246,7 @@ impl RenderOnce for MorphingButton {
         // A `<button>`: a tab stop unless disabled. A browser takes the focus away from a button that turns disabled;
         // GPUI would then send the keys to no element, so the button keeps the focus (Tab goes on from it) but is
         // `away`: no outline and no keys, until the focus leaves it.
-        let focus = pressable::focus_handle(window, cx, &id, "focus").tab_stop(!blocked);
+        let focus = keyed_focus(window, cx, child_id(&id, "focus"), !blocked);
         let focused = focus.is_focused(window);
         let away = window.use_keyed_state(child_id(&id, "away"), cx, |_, _| false);
         if *away.read(cx) != (focused && (blocked || *away.read(cx))) {

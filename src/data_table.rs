@@ -92,6 +92,7 @@ use gpui::{
 };
 
 use crate::data::{self, EASE_OUT, NativeSelect, PathIcon, child_id, hex};
+use crate::focus::keyed_focus;
 use crate::motion::{self, Spring, Tween, transition_color};
 use crate::scrollbar::{self, Scrollbar};
 use crate::tailwind::{
@@ -1095,7 +1096,7 @@ impl<T: DataTableRow> DataTable<T> {
         cx: &mut App,
     ) -> Stateful<Div> {
         let theme = cx.theme().clone();
-        let focus = data::tab_focus(window, cx, child_id(&self.id, format!("focus-{key}")), true);
+        let focus = keyed_focus(window, cx, child_id(&self.id, format!("focus-{key}")), true);
         let focused = crate::focus::is_focus_visible(&focus, window, cx);
         let on_key = click.clone();
         let own = focus.clone();
@@ -2163,7 +2164,7 @@ impl<T: DataTableRow> Render for DataTable<T> {
             let header = self.header(colors, window, cx);
             // The scrolling box that holds the header and the rows is a tab stop (`tabIndex={0}`), and the keys scroll
             // it while it or a button in it has the focus.
-            let scroller = data::tab_focus(window, cx, child_id(&self.id, "scroller"), true);
+            let scroller = keyed_focus(window, cx, child_id(&self.id, "scroller"), true);
             let outline = crate::focus::is_focus_visible(&scroller, window, cx) && self.footer;
             let scroll = self.scroll.0.borrow().base_handle.clone();
             // Chrome gives the overflowing box easyui.site's 6px scrollbar, past the header and the rows.
@@ -2350,7 +2351,7 @@ fn checkbox(
         Tween::new(0.18, EASE_OUT),
     );
     let mark = colors.pick(gpui::white(), hex(NEUTRAL_900));
-    let focus = data::tab_focus(window, cx, child_id(&id, "focus"), true);
+    let focus = keyed_focus(window, cx, child_id(&id, "focus"), true);
     let focused = crate::focus::is_focus_visible(&focus, window, cx);
     let radius = px(6.);
     let keyboard = on_toggle.clone();

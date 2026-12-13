@@ -25,13 +25,12 @@ use gpui::{
     Styled, Window, div, prelude::*, px, rgb,
 };
 
-use crate::focus::{self, focus_ring};
+use crate::focus::{self, focus_ring, keyed_focus};
 use crate::icon::{Icon, IconName};
 use crate::motion::Tween;
 use crate::motion::{self, Spring};
 use crate::nav_layout::{
     Hover, animate_bounds, key, key_n, measure, measure_in, on_top, on_window_key, sticky_offset, use_measured,
-    use_tab_stop,
 };
 use crate::tailwind::TailwindShadow;
 use crate::tailwind::TailwindText;
@@ -359,7 +358,7 @@ impl RenderOnce for GlassNavbar {
                 let hover = Hover::colors(window, cx, key(&id, "cta"));
                 let on_navigate = on_navigate.clone();
                 // An `<a href>`: a tab stop, with `focus-ring`.
-                let focus = use_tab_stop(window, cx, key(&id, "cta-focus"));
+                let focus = keyed_focus(window, cx, key(&id, "cta-focus"), true);
                 let focus_visible = focus::is_focus_visible(&focus, window, cx);
                 Some(
                     div()
@@ -426,7 +425,7 @@ impl RenderOnce for GlassNavbar {
                 .into_any_element()
         });
         let brand_href = self.brand_href.clone();
-        let brand_focus = use_tab_stop(window, cx, key(&id, "brand-focus"));
+        let brand_focus = keyed_focus(window, cx, key(&id, "brand-focus"), true);
         let brand_visible = focus::is_focus_visible(&brand_focus, window, cx);
         let brand = div()
             .id(key(&id, "brand"))
@@ -512,7 +511,7 @@ impl RenderOnce for GlassNavbar {
                     theme.text_primary,
                     activeness,
                 );
-                let focus = use_tab_stop(window, cx, key_n(&id, "link-focus", index));
+                let focus = keyed_focus(window, cx, key_n(&id, "link-focus", index), true);
                 let focus_visible = focus::is_focus_visible(&focus, window, cx);
                 let on_hover = hover.listener();
                 let (state, select, item_for_click) = (state.clone(), select.clone(), item.clone());
@@ -571,7 +570,7 @@ impl RenderOnce for GlassNavbar {
                 Spring::SNAPPY,
             );
             let state_for_toggle = state.clone();
-            let focus = use_tab_stop(window, cx, key(&id, "toggle-focus"));
+            let focus = keyed_focus(window, cx, key(&id, "toggle-focus"), true);
             let focus_visible = focus::is_focus_visible(&focus, window, cx);
             nav = nav.child(
                 div()
@@ -637,7 +636,7 @@ impl RenderOnce for GlassNavbar {
                         hover.mix(theme.text_subtle, theme.text_primary)
                     };
                     let (select, item_for_click) = (select.clone(), item.clone());
-                    let focus = use_tab_stop(window, cx, key_n(&id, "menu-link-focus", index));
+                    let focus = keyed_focus(window, cx, key_n(&id, "menu-link-focus", index), true);
                     let focus_visible = focus::is_focus_visible(&focus, window, cx);
                     entries = entries.child(
                         div()

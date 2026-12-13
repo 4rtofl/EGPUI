@@ -73,6 +73,7 @@ use gpui::{
 
 use crate::data::{self, ButtonLook, Ground, NativeSelect, PathIcon, child_id};
 use crate::data_table::CellValue;
+use crate::focus::keyed_focus;
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Spring, Tween, transition_color};
 use crate::tailwind::ROSE_500;
@@ -790,7 +791,7 @@ impl<T: AdvancedDataTableRow> AdvancedDataTable<T> {
             }));
         let picker = self.picker_open.then(|| self.column_picker(colors, &theme, window, cx));
         // The menu's checkboxes follow the button in EasyUI's DOM; GPUI puts what the menu draws last.
-        let picker_focus = data::tab_focus(window, cx, child_id(&child_id(&self.id, "columns"), "focus"), true);
+        let picker_focus = keyed_focus(window, cx, child_id(&child_id(&self.id, "columns"), "focus"), true);
         let picker_stops: Vec<FocusHandle> = if self.picker_open {
             self.columns
                 .iter()
@@ -885,7 +886,7 @@ impl<T: AdvancedDataTableRow> AdvancedDataTable<T> {
                 colors.muted
             };
             // A `<button>` with no focus classes: the page's outline, square, after Tab.
-            let focus = data::tab_focus(window, cx, child_id(&self.id, "search-clear-focus"), true);
+            let focus = keyed_focus(window, cx, child_id(&self.id, "search-clear-focus"), true);
             let focused = crate::focus::is_focus_visible(&focus, window, cx);
             let button = div()
                 .id(child_id(&self.id, "search-clear"))
@@ -2375,7 +2376,7 @@ fn line_box(checkbox: Stateful<Div>) -> Div {
 
 /// The focus handle of the [`native_checkbox`] `id`.
 fn checkbox_focus(window: &mut Window, cx: &mut App, id: &ElementId) -> FocusHandle {
-    data::tab_focus(window, cx, child_id(id, "focus"), true)
+    keyed_focus(window, cx, child_id(id, "focus"), true)
 }
 
 #[cfg(test)]

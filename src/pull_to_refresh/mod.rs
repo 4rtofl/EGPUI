@@ -35,10 +35,10 @@ use gpui::{
     Result, SharedString, Styled, Task, Window, canvas, div, percentage, point, prelude::*, px, rems, rgb, size,
 };
 
-use crate::focus::{focus_visible, is_focus_visible};
+use crate::focus::{focus_visible, is_focus_visible, keyed_focus};
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Spring, Transition, Tween};
-use crate::showcase::{RemScaled, child_id, tab_stop};
+use crate::showcase::{RemScaled, child_id};
 use crate::tailwind::TailwindText;
 use crate::tailwind::{NEUTRAL_200, NEUTRAL_400, NEUTRAL_600, NEUTRAL_800, WHITE};
 use crate::theme::{ActiveTheme, shadow};
@@ -635,7 +635,7 @@ impl RenderOnce for PullToRefresh {
         let focus_shown = is_focus_visible(&focus, window, cx);
         // The `sr-only` button: `disabled` while disabled or refreshing.
         let refresh_button = (!disabled && status != PullStatus::Refreshing).then(|| {
-            let refresh_focus = tab_stop(window, cx, child_id(&id, "refresh-focus"));
+            let refresh_focus = keyed_focus(window, cx, child_id(&id, "refresh-focus"), true);
             let (state, settings) = (state.clone(), settings.clone());
             div()
                 .id(child_id(&id, "refresh-button"))

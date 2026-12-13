@@ -25,10 +25,10 @@ use gpui::{
     div, prelude::*, px, rgb,
 };
 
-use crate::focus::is_focus_visible;
+use crate::focus::{is_focus_visible, keyed_focus};
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Spring, Tween};
-use crate::overlay::{Ring, child_id, focus_rings, modal_focus, modal_keys, overlay, tab_stop};
+use crate::overlay::{Ring, child_id, focus_rings, modal_focus, modal_keys, overlay};
 use crate::tailwind::TailwindText;
 use crate::tailwind::{
     NEUTRAL_100, NEUTRAL_200, NEUTRAL_400, NEUTRAL_500, NEUTRAL_600, NEUTRAL_800, NEUTRAL_900, NEUTRAL_950, WHITE,
@@ -325,7 +325,7 @@ impl RenderOnce for Sheet {
         let close_button = self.show_close.then(|| {
             let close = close.clone();
             let group = "sheet-close";
-            let focus = tab_stop(window, cx, child_id(&id, "close-focus"));
+            let focus = keyed_focus(window, cx, child_id(&id, "close-focus"), true);
             // `outline-none` leaves the page's outline; `focus-visible:ring-2` draws a ring inside it.
             let rings = [
                 Ring::page(&theme),

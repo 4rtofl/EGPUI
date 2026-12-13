@@ -31,7 +31,7 @@ use crate::card_canvas::{
     hex, hexa, indexed_key, key, lettered_width, measure, repeating_bands, rounded_rect, text_picture,
     truncate_lettered,
 };
-use crate::focus::{focus_from_key, focus_visible, is_focus_visible, outline};
+use crate::focus::{focus_from_key, focus_visible, is_focus_visible, keyed_focus, outline};
 use crate::motion::{self, Easing, Spring, Transition, Tween};
 use crate::tailwind::{
     AMBER_400, NEUTRAL_50, NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500, NEUTRAL_600, NEUTRAL_700,
@@ -426,12 +426,7 @@ impl RenderOnce for Bookshelf {
             .read(cx)
             .clone();
         let handles: Vec<FocusHandle> = (0..count)
-            .map(|i| {
-                window
-                    .use_keyed_state(indexed_key(&id, "focus", i), cx, |_, cx| cx.focus_handle())
-                    .read(cx)
-                    .clone()
-            })
+            .map(|i| keyed_focus(window, cx, indexed_key(&id, "focus", i), false))
             .collect();
         let slot_bounds: Vec<Entity<Option<Bounds<Pixels>>>> = (0..count)
             .map(|i| window.use_keyed_state(indexed_key(&id, "slot", i), cx, |_, _| None))
@@ -964,14 +959,12 @@ impl Bookshelf {
             };
             // The `<button>`s under an open book, each a tab stop.
             let pill_focus = ["read", "close"].map(|name| {
-                let focus = window
-                    .use_keyed_state(
-                        ElementId::Name(format!("{id}-panel-{panel}-{name}").into()),
-                        cx,
-                        |_, cx| cx.focus_handle().tab_stop(true),
-                    )
-                    .read(cx)
-                    .clone();
+                let focus = keyed_focus(
+                    window,
+                    cx,
+                    ElementId::Name(format!("{id}-panel-{panel}-{name}").into()),
+                    true,
+                );
                 let ring = is_focus_visible(&focus, window, cx);
                 (focus, ring)
             });

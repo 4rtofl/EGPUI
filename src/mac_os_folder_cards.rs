@@ -19,7 +19,7 @@ use crate::card_canvas::{
     self, Align, Camera, Face, P2, Scene3, Text, Transform3, fill, fill_even_odd, flag, hex, key, paint_icon,
     paint_text, rounded_rect, text_width, truncate,
 };
-use crate::focus::{focus_ring, is_focus_visible, outline_with_border};
+use crate::focus::{focus_ring, is_focus_visible, keyed_focus, outline_with_border};
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Spring, Transition, Tween};
 use crate::tailwind::TailwindText;
@@ -284,10 +284,7 @@ impl MacOSFolderCards {
         let (pressed, press) = flag(window, cx, key(&id, "press"));
         let peeked = self.is_peeked.unwrap_or(hovered);
         // `tabIndex={0}` and `role="button"`, with the `.focus-ring` outline.
-        let focus = window
-            .use_keyed_state(key(&id, "focus"), cx, |_, cx| cx.focus_handle().tab_stop(true))
-            .read(cx)
-            .clone();
+        let focus = keyed_focus(window, cx, key(&id, "focus"), true);
         let ring = is_focus_visible(&focus, window, cx);
 
         let scale = motion::animate(
@@ -438,10 +435,7 @@ impl MacOSFolderCards {
         );
         let count = self.items.len();
         // A `<button>` with the `.focus-ring` outline.
-        let focus = window
-            .use_keyed_state(key(&id, "close-focus"), cx, |_, cx| cx.focus_handle().tab_stop(true))
-            .read(cx)
-            .clone();
+        let focus = keyed_focus(window, cx, key(&id, "close-focus"), true);
         let ring = is_focus_visible(&focus, window, cx);
 
         let close = div()

@@ -14,6 +14,7 @@ use gpui::{
     point, prelude::*, px, relative,
 };
 
+use crate::focus::keyed_focus;
 use crate::icon::{Icon, IconName};
 use crate::motion::{Easing, Spring, Transition, Tween};
 use crate::pressable::Pointer;
@@ -543,15 +544,6 @@ impl RenderOnce for PathIcon {
 // ---------------------------------------------------------------------------------------------------------------
 // Focus
 
-/// A focus handle kept under `key`, a tab stop while `enabled`.
-pub(crate) fn tab_focus(window: &mut Window, cx: &mut App, key: impl Into<ElementId>, enabled: bool) -> FocusHandle {
-    window
-        .use_keyed_state(key, cx, |_, cx| cx.focus_handle())
-        .read(cx)
-        .clone()
-        .tab_stop(enabled)
-}
-
 /// Makes `element` a `<button>` that has `focus`: Tab reaches it while `focus` is a tab stop (the window's root moves
 /// the focus), a press focuses it as in Chrome, and Enter and Space click it (GPUI's own click, on their key up) only
 /// when the key went down on it ([`crate::focus::accepts_click`]).
@@ -721,7 +713,7 @@ impl ButtonLook {
     ) -> (Stateful<Div>, Pointer, f32) {
         let state = crate::pressable::pointer(window, cx, &id);
         let pointer = *state.read(cx);
-        let focus = tab_focus(window, cx, child_id(&id, "focus"), self.enabled);
+        let focus = keyed_focus(window, cx, child_id(&id, "focus"), self.enabled);
         let focused = self.enabled && crate::focus::is_focus_visible(&focus, window, cx);
         let scale = crate::motion::animate(
             window,
@@ -896,7 +888,7 @@ impl RenderOnce for NativeSelect {
             highlight: 0,
             field: Bounds::default(),
         });
-        let focus = tab_focus(window, cx, child_id(&id, "focus"), true);
+        let focus = keyed_focus(window, cx, child_id(&id, "focus"), true);
         if !focus.is_focused(window) && state.read(cx).open {
             state.update(cx, |state, _| state.open = false);
         }

@@ -17,13 +17,13 @@
 use std::time::{Duration, Instant};
 
 use gpui::{
-    AnyElement, App, ElementId, FocusHandle, FontWeight, Hsla, IntoElement, KeyDownEvent, KeyUpEvent, KeyboardButton,
-    MouseButton, ParentElement, RenderOnce, ScrollWheelEvent, SharedString, Styled, Subscription, Task, Window, canvas,
-    div, linear_color_stop, linear_gradient, prelude::*, px, relative,
+    AnyElement, App, ElementId, FontWeight, Hsla, IntoElement, KeyDownEvent, KeyUpEvent, KeyboardButton, MouseButton,
+    ParentElement, RenderOnce, ScrollWheelEvent, SharedString, Styled, Subscription, Task, Window, canvas, div,
+    linear_color_stop, linear_gradient, prelude::*, px, relative,
 };
 
 use crate::card_canvas::{self, P2, flag, hex, hexa, key, measure, place, stroke_round};
-use crate::focus::{clicked_by, is_focus_visible, outline, outline_with_border};
+use crate::focus::{clicked_by, is_focus_visible, keyed_focus, outline, outline_with_border};
 use crate::motion::{self, Spring, Transition, Tween};
 use crate::tailwind::{
     TailwindText, ZINC_50, ZINC_200, ZINC_300, ZINC_400, ZINC_600, ZINC_700, ZINC_800, ZINC_900, ZINC_950,
@@ -291,17 +291,6 @@ trait SizeAt: TailwindText {
 }
 
 impl<T: TailwindText> SizeAt for T {}
-
-/// A tab stop's focus handle, kept under `key`, and whether it matches `:focus-visible`.
-fn tab_stop(window: &mut Window, cx: &mut App, key: ElementId, tab_stop: bool) -> (FocusHandle, bool) {
-    let focus = window
-        .use_keyed_state(key, cx, |_, cx| cx.focus_handle())
-        .read(cx)
-        .clone()
-        .tab_stop(tab_stop);
-    let ring = is_focus_visible(&focus, window, cx);
-    (focus, ring)
-}
 
 fn update(state: &gpui::Entity<StoryState>, cx: &mut App, change: impl FnOnce(&mut StoryState)) {
     state.update(cx, |state, cx| {
@@ -615,7 +604,8 @@ impl StoryCards {
             );
 
             // `tabIndex={isHidden ? -1 : 0}` and `role="button"`, with `focus-visible:ring-2` of the indicator color.
-            let (card_focus, card_ring) = tab_stop(window, cx, slot_key("focus"), !hidden);
+            let card_focus = keyed_focus(window, cx, slot_key("focus"), !hidden);
+            let card_ring = is_focus_visible(&card_focus, window, cx);
             let ring = div()
                 .absolute()
                 .top(grow)
@@ -776,7 +766,8 @@ fn story_content(
         let href = href.clone();
         let release = press.clone();
         // An `<a href>`: a tab stop with the page's `:focus-visible` outline.
-        let (focus, ring) = tab_stop(window, cx, key(link_key, "focus"), true);
+        let focus = keyed_focus(window, cx, key(link_key, "focus"), true);
+        let ring = is_focus_visible(&focus, window, cx);
         let indicator = cx.theme().indicator_active;
         let mut link = div()
             .id(key(link_key, "link"))
@@ -864,7 +855,8 @@ fn render_summary(
         let large = screen != Screen::Mobile;
         let href = href.clone();
         // An `<a href>`: a tab stop with the page's `:focus-visible` outline.
-        let (focus, ring) = tab_stop(window, cx, key(&link_id, "focus"), true);
+        let focus = keyed_focus(window, cx, key(&link_id, "focus"), true);
+        let ring = is_focus_visible(&focus, window, cx);
         let indicator = cx.theme().indicator_active;
         let link = div()
             .id(link_id)
@@ -937,7 +929,8 @@ fn nav_button(
     let (pressed, press) = flag(window, cx, button_key("nav-press"));
     // A `<button>`: `focus:ring-2 focus:ring-zinc-400 focus:ring-offset-2` whenever it has the focus, the ring in
     // the indicator color (`focus-visible:ring-[var(--indicator-active)]`) when a key moved the focus to it.
-    let (focus, focus_visible) = tab_stop(window, cx, button_key("nav-focus"), true);
+    let focus = keyed_focus(window, cx, button_key("nav-focus"), true);
+    let focus_visible = is_focus_visible(&focus, window, cx);
     let focused = focus.is_focused(window);
     let ring_color = if focus_visible {
         cx.theme().indicator_active

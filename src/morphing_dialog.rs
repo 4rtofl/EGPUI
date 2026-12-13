@@ -17,11 +17,11 @@ use gpui::{
 };
 
 use crate::dialog::Dialog;
-use crate::focus::is_focus_visible;
+use crate::focus::{is_focus_visible, keyed_focus};
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Transition};
 use crate::motion::{Spring, Tween};
-use crate::overlay::{Ring, child_id, focus_rings, tab_stop};
+use crate::overlay::{Ring, child_id, focus_rings};
 use crate::tailwind::TailwindText;
 use crate::theme::{ActiveTheme, shadow};
 
@@ -160,7 +160,7 @@ impl RenderOnce for MorphingDialog {
             let (body_opacity, body_y) = enter("body", 8., 0.15);
 
             let close_group: SharedString = "morphing-dialog-close".into();
-            let close_focus = tab_stop(window, cx, child_id(&id, "close-focus"));
+            let close_focus = keyed_focus(window, cx, child_id(&id, "close-focus"), true);
             let close_focus_visible = is_focus_visible(&close_focus, window, cx);
             let header = div()
                 .flex()

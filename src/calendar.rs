@@ -19,7 +19,7 @@ use gpui::{
 };
 
 use crate::card_canvas::{flag, hex, hexa, indexed_key, key};
-use crate::focus::{focus_visible, is_focus_visible, outline};
+use crate::focus::{focus_visible, is_focus_visible, keyed_focus, outline};
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Spring, Tween};
 use crate::tailwind::{
@@ -564,10 +564,7 @@ impl RenderOnce for Calendar {
                 first_view: Some(view),
             }
         });
-        let focus_handle = window
-            .use_keyed_state(key(&id, "focus"), cx, |_, cx| cx.focus_handle().tab_stop(true))
-            .read(cx)
-            .clone();
+        let focus_handle = keyed_focus(window, cx, key(&id, "focus"), true);
         let snapshot = state.read(cx).clone();
         let core = Rc::new(CalendarCore {
             options: self.options.clone(),
@@ -1026,11 +1023,7 @@ fn nav_button(
     let inset = relative(-(scale - 1.) / 2.);
     // A `<button>`, a tab stop unless disabled, with `focus-visible:ring-2` and the page's outline, which
     // `active:scale-95` scales with it.
-    let focus = window
-        .use_keyed_state(indexed_key(id, "nav-focus", index), cx, |_, cx| cx.focus_handle())
-        .read(cx)
-        .clone()
-        .tab_stop(enabled);
+    let focus = keyed_focus(window, cx, indexed_key(id, "nav-focus", index), enabled);
     let ring = (enabled && is_focus_visible(&focus, window, cx)).then(|| {
         let color = if dark { hex(NEUTRAL_600) } else { hexa(NEUTRAL_400, 0.6) };
         let radius = px(LG * scale);

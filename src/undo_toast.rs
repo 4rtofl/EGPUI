@@ -16,10 +16,10 @@ use gpui::{
     StyleRefinement, Styled, Window, div, prelude::*, px, relative, rgb, rgba,
 };
 
-use crate::focus::is_focus_visible;
+use crate::focus::{is_focus_visible, keyed_focus};
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Spring};
-use crate::overlay::{Countdown, EdgeAlign, Ring, child_id, edge_layer, focus_rings, tab_stop};
+use crate::overlay::{Countdown, EdgeAlign, Ring, child_id, edge_layer, focus_rings};
 use crate::tailwind::TailwindText;
 use crate::tailwind::{AMBER_400, EMERALD_400, ROSE_400, SKY_400};
 use crate::theme::{ActiveTheme, Theme, shadow};
@@ -323,7 +323,7 @@ impl RenderOnce for UndoToast {
         let undo = (!restored).then(|| {
             let state = state.clone();
             let on_undo = self.on_undo.clone();
-            let focus = tab_stop(window, cx, child_id(&id, "undo-focus"));
+            let focus = keyed_focus(window, cx, child_id(&id, "undo-focus"), true);
             let focus_visible = is_focus_visible(&focus, window, cx);
             div()
                 .id(child_id(&id, "undo"))
@@ -367,7 +367,7 @@ impl RenderOnce for UndoToast {
         });
 
         let close_group = "undo-toast-close";
-        let close_focus = tab_stop(window, cx, child_id(&id, "close-focus"));
+        let close_focus = keyed_focus(window, cx, child_id(&id, "close-focus"), true);
         let close = div()
             .id(child_id(&id, "close"))
             .track_focus(&close_focus)

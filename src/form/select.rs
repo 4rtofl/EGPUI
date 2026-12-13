@@ -9,7 +9,7 @@ use gpui::{
 
 use super::field::{look, rings};
 use super::submit;
-use crate::focus;
+use crate::focus::{self, keyed_focus};
 use crate::icon::{Icon, IconName};
 use crate::tailwind::TailwindShadow;
 use crate::tailwind::TailwindText;
@@ -144,11 +144,7 @@ impl RenderOnce for Select {
             hovered: false,
             field: Bounds::default(),
         });
-        let focus: FocusHandle = window
-            .use_keyed_state((id.clone(), "focus"), cx, |_, cx| cx.focus_handle())
-            .read(cx)
-            .clone()
-            .tab_stop(!self.disabled);
+        let focus: FocusHandle = keyed_focus(window, cx, (id.clone(), "focus"), !self.disabled);
         let focused = focus.is_focused(window);
         // The list closes as the field loses the focus.
         if !focused && state.read(cx).open {

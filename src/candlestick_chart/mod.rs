@@ -43,7 +43,7 @@ pub use data::{
 use scale::{PriceScale, RIGHT_OFFSET, TIME_LABEL_WIDTH, TimeScale, weight};
 
 use crate::chart::{self, Anchor, Baseline, TextStyle, key, key_at, tabular};
-use crate::focus;
+use crate::focus::{self, keyed_focus};
 use crate::motion::Tween;
 use crate::motion::{self, Easing};
 use crate::theme::{ActiveTheme, shadow};
@@ -860,10 +860,7 @@ impl RenderOnce for CandlestickChart {
         let reset_hover = state.read(cx).reset_hover;
         // `focus-visible:ring-2 focus-visible:ring-[var(--cc-border-strong)]`
         let button_ring = chart::Ring::Outside(2., pal.border_strong);
-        let reset_focus = window
-            .use_keyed_state(key(&id, "reset-focus"), cx, |_, cx| cx.focus_handle().tab_stop(true))
-            .read(cx)
-            .clone();
+        let reset_focus = keyed_focus(window, cx, key(&id, "reset-focus"), true);
         let reset_visible = focus::is_focus_visible(&reset_focus, window, cx);
         let frame_buttons = self.timeframes.iter().enumerate().map(|(i, frame)| {
             let active = frame.label == timeframe;
@@ -1611,10 +1608,7 @@ impl RenderOnce for CandlestickChart {
         let error = (!self.loading).then(|| self.error.clone()).flatten().map(|message| {
             let retry = self.on_retry.clone().map(|handler| {
                 let hover_ground = pal.hover;
-                let retry_focus = window
-                    .use_keyed_state(key(&id, "retry-focus"), cx, |_, cx| cx.focus_handle().tab_stop(true))
-                    .read(cx)
-                    .clone();
+                let retry_focus = keyed_focus(window, cx, key(&id, "retry-focus"), true);
                 let retry_visible = focus::is_focus_visible(&retry_focus, window, cx);
                 div()
                     .id(key(&id, "retry"))
@@ -1730,10 +1724,7 @@ impl RenderOnce for CandlestickChart {
             .children(chart::focus_outlines(plot_visible, px(0.), None, 1., &theme));
 
         let text_color = pal.text;
-        let link_focus = window
-            .use_keyed_state(key(&id, "link-focus"), cx, |_, cx| cx.focus_handle().tab_stop(true))
-            .read(cx)
-            .clone();
+        let link_focus = keyed_focus(window, cx, key(&id, "link-focus"), true);
         let link_visible = focus::is_focus_visible(&link_focus, window, cx);
         let footer = div()
             .flex()

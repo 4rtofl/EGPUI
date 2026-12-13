@@ -24,11 +24,11 @@ use gpui::{
     prelude::*, px, relative, rgb, rgba,
 };
 
-use crate::focus::{is_focus_visible, popover_tab};
+use crate::focus::{is_focus_visible, keyed_focus, popover_tab};
 use crate::icon::{Icon, IconName};
 use crate::motion::Tween;
 use crate::motion::{self, Easing, Spring};
-use crate::overlay::{Ring, child_id, focus_rings, popover, pulse, tab_stop};
+use crate::overlay::{Ring, child_id, focus_rings, popover, pulse};
 use crate::tailwind::TailwindText;
 use crate::tailwind::{ROSE_400, ROSE_500, WHITE};
 use crate::theme::{ActiveTheme, Theme, shadow};
@@ -267,7 +267,7 @@ impl RenderOnce for NotificationBell {
                 })
         });
 
-        let button_focus = tab_stop(window, cx, child_id(&id, "button-focus"));
+        let button_focus = keyed_focus(window, cx, child_id(&id, "button-focus"), true);
         let button = {
             let set_open = set_open.clone();
             div()
@@ -414,7 +414,7 @@ impl NotificationBell {
             .then_some(())
             .and(self.on_mark_all_as_read.clone())
             .map(|handler| {
-                let focus = tab_stop(window, cx, child_id(id, "read-all-focus"));
+                let focus = keyed_focus(window, cx, child_id(id, "read-all-focus"), true);
                 stops.push(focus.clone());
                 let (button, group) = header_button("read-all", &focus, window, cx, theme);
                 button
@@ -428,7 +428,7 @@ impl NotificationBell {
                     .child("Read all")
             });
         let close = {
-            let focus = tab_stop(window, cx, child_id(id, "close-focus"));
+            let focus = keyed_focus(window, cx, child_id(id, "close-focus"), true);
             stops.push(focus.clone());
             let (button, group) = header_button("close", &focus, window, cx, theme);
             let set_open = set_open.clone();
@@ -508,10 +508,11 @@ impl NotificationBell {
                     let handler = self.on_mark_as_read.clone();
                     let item_id = item.id.clone();
                     let group: SharedString = format!("notification-bell-mark-{}", item.id).into();
-                    let focus = tab_stop(
+                    let focus = keyed_focus(
                         window,
                         cx,
                         ElementId::NamedChild(Box::new(key.clone()), "mark-focus".into()),
+                        true,
                     );
                     stops.push(focus.clone());
                     div()

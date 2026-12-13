@@ -16,10 +16,10 @@ use gpui::{
     RenderOnce, SharedString, Styled, Window, anchored, deferred, div, point, prelude::*, px, rems, rgb,
 };
 
-use crate::focus::{focus_visible, is_focus_visible, outline_with_border};
+use crate::focus::{focus_visible, is_focus_visible, keyed_focus, outline_with_border};
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Spring, Transition, Tween};
-use crate::showcase::{RemScaled, child_id, pointer, tab_stop};
+use crate::showcase::{RemScaled, child_id, pointer};
 use crate::tailwind::TailwindText;
 use crate::tailwind::{ROSE_400, ROSE_500, WHITE};
 use crate::theme::{ActiveTheme, Theme, shadow};
@@ -253,7 +253,7 @@ impl RenderOnce for SelectionBasket {
             .zip(self.total_count.filter(|total| *total > 0))
             .map(|(on_select_all, total)| {
                 let link = pointer(window, cx, child_id(&id, "all"));
-                let focus = tab_stop(window, cx, child_id(&id, "all-focus"));
+                let focus = keyed_focus(window, cx, child_id(&id, "all-focus"), true);
                 let focus_shown = is_focus_visible(&focus, window, cx);
                 let hover = motion::animate(
                     window,
@@ -326,7 +326,7 @@ impl RenderOnce for SelectionBasket {
             .map(|action| {
                 let key = child_id(&id, action.id.clone());
                 let button = pointer(window, cx, child_id(&key, "pointer"));
-                let focus = tab_stop(window, cx, child_id(&key, "focus"));
+                let focus = keyed_focus(window, cx, child_id(&key, "focus"), true);
                 let focus_shown = is_focus_visible(&focus, window, cx);
                 let hover = motion::animate(
                     window,
@@ -391,7 +391,7 @@ impl RenderOnce for SelectionBasket {
 
         let clear = self.on_clear_selection.clone().map(|on_clear| {
             let button = pointer(window, cx, child_id(&id, "clear"));
-            let focus = tab_stop(window, cx, child_id(&id, "clear-focus"));
+            let focus = keyed_focus(window, cx, child_id(&id, "clear-focus"), true);
             let focus_shown = is_focus_visible(&focus, window, cx);
             let hover = motion::animate(
                 window,

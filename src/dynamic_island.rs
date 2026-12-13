@@ -29,12 +29,10 @@ use gpui::{
     Styled, Window, canvas, div, img, prelude::*, px, rgb, white,
 };
 
-use crate::focus::{self, focus_ring};
+use crate::focus::{self, focus_ring, keyed_focus};
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Spring, Tween};
-use crate::nav_layout::{
-    Hover, Measured, animate_bounds, key, key_n, measure, on_window_key, use_measured, use_tab_stop,
-};
+use crate::nav_layout::{Hover, Measured, animate_bounds, key, key_n, measure, on_window_key, use_measured};
 use crate::tailwind::TailwindShadow;
 use crate::tailwind::TailwindText;
 use crate::tailwind::{
@@ -436,7 +434,12 @@ fn round_control(
     let color = hover.mix(rest, colors.button_hover);
     let progress = hover.progress;
     // `focus-ring`: a 1px `--accent-ring` outline, 1px out.
-    let focus = use_tab_stop(window, cx, ElementId::NamedChild(Box::new(id.clone()), "focus".into()));
+    let focus = keyed_focus(
+        window,
+        cx,
+        ElementId::NamedChild(Box::new(id.clone()), "focus".into()),
+        true,
+    );
     let focus_visible = focus::is_focus_visible(&focus, window, cx);
     let accent_ring = cx.theme().accent_ring;
     div()
@@ -975,7 +978,7 @@ impl DynamicIsland {
             let hover = Hover::colors(window, cx, key(&button_id, "hover"));
             let color = hover.mix(rest, colors.button_hover);
             // `focus-ring` on a `rounded` button.
-            let focus = use_tab_stop(window, cx, key(&button_id, "focus"));
+            let focus = keyed_focus(window, cx, key(&button_id, "focus"), true);
             let focus_visible = focus::is_focus_visible(&focus, window, cx);
             (
                 color,

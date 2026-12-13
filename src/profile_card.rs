@@ -24,7 +24,7 @@ use crate::card_canvas::{
     self, P2, Radial, cubic, ellipse, fill, fill_even_odd, flag, hex, hexa, key, place, rounded_rect, stroke_round,
     turned_rounded_rect,
 };
-use crate::focus::{is_focus_visible, outline};
+use crate::focus::{is_focus_visible, keyed_focus, outline};
 use crate::motion::{self, Easing, Spring, Tween};
 use crate::theme::shadow;
 
@@ -167,10 +167,7 @@ impl RenderOnce for ProfileCard {
         // The `<button>`s and the `<a>`, each a tab stop with its `focus-visible:ring-*` (and
         // `focus-visible:outline-none`, which takes the page's outline away).
         let handle = |name, window: &mut Window, cx: &mut App| -> (FocusHandle, bool) {
-            let focus = window
-                .use_keyed_state(key(&id, name), cx, |_, cx| cx.focus_handle().tab_stop(true))
-                .read(cx)
-                .clone();
+            let focus = keyed_focus(window, cx, key(&id, name), true);
             let ring = is_focus_visible(&focus, window, cx);
             (focus, ring)
         };

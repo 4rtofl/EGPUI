@@ -27,12 +27,10 @@ use gpui::{
     Window, canvas, div, point, prelude::*, px, rgb,
 };
 
-use crate::focus;
+use crate::focus::{self, keyed_focus};
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Spring, Tween};
-use crate::nav_layout::{
-    Hover, Measured, fixed, glide, key, key_n, measure, on_window_key, ring, use_measured, use_tab_stop,
-};
+use crate::nav_layout::{Hover, Measured, fixed, glide, key, key_n, measure, on_window_key, ring, use_measured};
 use crate::tailwind::TailwindShadow;
 use crate::tailwind::TailwindText;
 use crate::tailwind::{
@@ -828,7 +826,7 @@ fn panel(id: &ElementId, content: &Content, props: PanelProps, window: &mut Wind
         let color = hover.mix(colors.muted, colors.primary);
         let on_hover = hover.listener();
         let (state, measured) = (state.clone(), measured.clone());
-        let focus = use_tab_stop(window, cx, key(id, "toggle-focus"));
+        let focus = keyed_focus(window, cx, key(id, "toggle-focus"), true);
         let focus_visible = focus::is_focus_visible(&focus, window, cx);
         let toggle = div()
             .id(key(id, "toggle"))
@@ -971,7 +969,7 @@ fn render_item(
     );
     let color = motion::mix_css(hover.mix(colors.muted, colors.primary), colors.primary, activeness);
     // A `<button>`: a tab stop. `onFocus` moves the hover background and the tooltip to it, as `onMouseEnter` does.
-    let focus = use_tab_stop(window, cx, key_n(id, "item-focus", slot));
+    let focus = keyed_focus(window, cx, key_n(id, "item-focus", slot), true);
     let focus_visible = focus::is_focus_visible(&focus, window, cx);
     let focused = focus.is_focused(window);
     let was_focused = state.read(cx).focused == Some(slot);
@@ -1149,7 +1147,7 @@ fn render_item(
                     Tween::TAILWIND,
                 );
                 let color = motion::mix_css(hover.mix(colors.muted, colors.primary), colors.primary, activeness);
-                let focus = use_tab_stop(window, cx, key_n(id, "child-focus", child_slot));
+                let focus = keyed_focus(window, cx, key_n(id, "child-focus", child_slot), true);
                 let focus_visible = focus::is_focus_visible(&focus, window, cx);
                 let dot = active.then(|| {
                     let offset = glide(window, cx, &key(id, "dot"), child_slot, measured, SPRING);
@@ -1278,7 +1276,7 @@ impl RenderOnce for SidebarTrigger {
         let color = hover.mix(muted, primary);
         let on_click = self.on_click.clone();
         // A `<button>` with no focus class: `index.css`'s outline.
-        let focus = use_tab_stop(window, cx, key(&self.id, "focus"));
+        let focus = keyed_focus(window, cx, key(&self.id, "focus"), true);
         let focus_visible = focus::is_focus_visible(&focus, window, cx);
         let mut button = div()
             .id(self.id.clone())

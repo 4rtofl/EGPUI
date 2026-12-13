@@ -16,10 +16,10 @@ use gpui::{
     Window, div, prelude::*, px, rgb,
 };
 
-use crate::focus;
+use crate::focus::{self, keyed_focus};
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Spring};
-use crate::nav_layout::{Hover, Press, key, key_n, measure, use_measured, use_tab_stop};
+use crate::nav_layout::{Hover, Press, key, key_n, measure, use_measured};
 use crate::tailwind::TailwindShadow;
 use crate::theme::ActiveTheme;
 
@@ -159,7 +159,7 @@ impl RenderOnce for FloatingActionDock {
             let hover = Hover::colors(window, cx, key_n(&id, "hover", index));
             let press = Press::new(window, cx, key_n(&id, "press", index));
             // A `<button>`: a tab stop.
-            let focus = use_tab_stop(window, cx, key_n(&id, "focus", index));
+            let focus = keyed_focus(window, cx, key_n(&id, "focus", index), true);
             let focus_visible = focus::is_focus_visible(&focus, window, cx);
             let scale = motion::animate(
                 window,

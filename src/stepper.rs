@@ -15,11 +15,9 @@ use gpui::{
     Styled, Window, canvas, div, point, prelude::*, px, relative, rgb,
 };
 
-use crate::focus;
+use crate::focus::{self, keyed_focus};
 use crate::motion::{self, Easing, Spring, Tween};
-use crate::nav_layout::{
-    animate_bounds, capsule, key, key_n, measure, presence_wait_from, ring, use_measured, use_tab_stop,
-};
+use crate::nav_layout::{animate_bounds, capsule, key, key_n, measure, presence_wait_from, ring, use_measured};
 use crate::tailwind::TailwindText;
 use crate::tailwind::{
     NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500, NEUTRAL_600, NEUTRAL_700, NEUTRAL_800,
@@ -315,7 +313,7 @@ impl RenderOnce for Stepper {
             let clickable = self.on_step_change.is_some() && state == StepState::Complete;
             // A done step is a `<button>`, a tab stop, with `outline-none focus-visible:ring-2
             // focus-visible:ring-neutral-400/50 dark:focus-visible:ring-neutral-600/60` and `index.css`'s outline.
-            let focus = use_tab_stop(window, cx, key_n(&id, "row-focus", index));
+            let focus = keyed_focus(window, cx, key_n(&id, "row-focus", index), true);
             let focus_visible = clickable && focus::is_focus_visible(&focus, window, cx);
             let row = div()
                 .id(key_n(&id, "row", index))

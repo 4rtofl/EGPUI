@@ -54,7 +54,7 @@ use crate::auth_card::{
     self, ElementBuilder, Handler, Logo, SocialHandler, card, error_banner, header, is_blank, is_email, js_length,
     secondary_action, social_buttons, submit_button,
 };
-use crate::focus::{focus_visible, is_focus_visible};
+use crate::focus::{focus_visible, is_focus_visible, keyed_focus};
 use crate::form::{Checkbox, Input};
 use crate::icon::{Icon, IconName};
 use crate::motion;
@@ -388,7 +388,7 @@ fn default_terms(window: &mut Window, cx: &mut App, id: &ElementId) -> AnyElemen
     let mut link = |name: &'static str, text: &'static str| {
         // An `<a href>`: a tab stop, with the page's `:focus-visible` outline.
         let id = child_id(id, name);
-        let focus = auth_card::tab_stop(window, cx, &id);
+        let focus = keyed_focus(window, cx, child_id(&id, "focus"), true);
         let focus_shown = is_focus_visible(&focus, window, cx);
         div()
             .id(id)

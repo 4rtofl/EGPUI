@@ -16,7 +16,7 @@ use gpui::{
     SharedString, StyleRefinement, Styled, Window, div, percentage, prelude::*, px, rgb,
 };
 
-use crate::focus;
+use crate::focus::{self, keyed_focus};
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Tween};
 use crate::pressable;
@@ -253,10 +253,7 @@ impl RenderOnce for TextScrambleDecoder {
             .clone();
         // The row's own handle: a browser takes the focus from a button that turns disabled and gives it to the page,
         // and GPUI sends keys only to an element that is drawn, so the focus goes here instead.
-        let row_focus = window
-            .use_keyed_state(vector::child_id(&self.id, "row-focus"), cx, |_, cx| cx.focus_handle())
-            .read(cx)
-            .clone();
+        let row_focus = keyed_focus(window, cx, vector::child_id(&self.id, "row-focus"), false);
         let enabled = !decoding;
         if !enabled && focus.is_focused(window) {
             let row_focus = row_focus.clone();

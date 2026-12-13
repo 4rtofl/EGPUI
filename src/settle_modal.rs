@@ -17,10 +17,10 @@ use gpui::{
 };
 
 use crate::dialog::Dialog;
-use crate::focus::is_focus_visible;
+use crate::focus::{is_focus_visible, keyed_focus};
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Tween};
-use crate::overlay::{Ring, child_id, focus_rings, tab_stop};
+use crate::overlay::{Ring, child_id, focus_rings};
 use crate::tailwind::TailwindText;
 use crate::theme::ActiveTheme;
 
@@ -198,7 +198,7 @@ impl RenderOnce for SettleModal {
         let close_group = "settle-modal-close";
         let close_button = (!self.hide_close_button).then(|| {
             let close = close.clone();
-            let focus = tab_stop(window, cx, child_id(id, "close-focus"));
+            let focus = keyed_focus(window, cx, child_id(id, "close-focus"), true);
             let focus_visible = is_focus_visible(&focus, window, cx);
             div()
                 .id(child_id(id, "close"))

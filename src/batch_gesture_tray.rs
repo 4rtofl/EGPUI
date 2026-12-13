@@ -18,11 +18,11 @@ use gpui::{
     rgb, size,
 };
 
-use crate::focus::{focus_visible, is_focus_visible, outline_with_border};
+use crate::focus::{focus_visible, is_focus_visible, keyed_focus, outline_with_border};
 use crate::icon::{Icon, IconName};
 use crate::motion::Tween;
 use crate::motion::{self, Spring};
-use crate::showcase::{child_id, pointer, scale_box, tab_stop};
+use crate::showcase::{child_id, pointer, scale_box};
 use crate::tailwind::TailwindShadow;
 use crate::tailwind::TailwindText;
 use crate::tailwind::{ROSE_400, ROSE_500, WHITE};
@@ -323,7 +323,7 @@ fn item_row(
     let key = child_id(id, item.id.clone());
     let pointer = pointer(window, cx, child_id(&key, "pointer"));
     // `role="checkbox" tabIndex={0}`, toggled by Enter and Space in its `onKeyDown`.
-    let focus = tab_stop(window, cx, child_id(&key, "focus"));
+    let focus = keyed_focus(window, cx, child_id(&key, "focus"), true);
     let scale = pointer.scale(window, cx, child_id(&key, "scale"), 1.005, 0.995, Spring::SNAPPY);
     // `focus-visible:ring-2 ring-text-primary`, over the selected `ring-1 ring-text-primary/10`; `transition-all`
     // moves it.
@@ -505,7 +505,7 @@ fn tray(
             let key = child_id(id, format!("action-{}", action.id));
             let pointer = pointer(window, cx, child_id(&key, "pointer"));
             // `disabled` while an action runs: out of the tab order then.
-            let focus = tab_stop(window, cx, child_id(&key, "focus"));
+            let focus = keyed_focus(window, cx, child_id(&key, "focus"), true);
             let focus_shown = !busy && is_focus_visible(&focus, window, cx);
             let scale = if busy {
                 1.
@@ -641,7 +641,7 @@ fn tray(
         move |window: &mut Window, cx: &mut App| set_selection(Vec::new(), window, cx)
     };
     let (muted, primary) = (theme.text_muted, theme.text_primary);
-    let select_all_focus = tab_stop(window, cx, child_id(id, "select-all-focus"));
+    let select_all_focus = keyed_focus(window, cx, child_id(id, "select-all-focus"), true);
     let select_all_focus_shown = is_focus_visible(&select_all_focus, window, cx);
 
     let scale = motion::lerp(0.96, 1., progress);
@@ -735,7 +735,7 @@ fn dismiss(
     clear: impl Fn(&mut Window, &mut App) + 'static,
 ) -> impl IntoElement {
     let pointer = pointer(window, cx, child_id(&id, "pointer"));
-    let focus = tab_stop(window, cx, child_id(&id, "focus"));
+    let focus = keyed_focus(window, cx, child_id(&id, "focus"), true);
     let focus_shown = is_focus_visible(&focus, window, cx);
     let button = div()
         .id(id)

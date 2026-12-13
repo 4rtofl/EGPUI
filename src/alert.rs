@@ -13,7 +13,7 @@ use gpui::{
     prelude::*, px, rgb,
 };
 
-use crate::focus;
+use crate::focus::{self, keyed_focus};
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Tween};
 use crate::pressable::{self, ACTIVE_KEYS, OutlineTransition, child_id};
@@ -202,7 +202,7 @@ impl RenderOnce for Alert {
             let pointer = pressable::pointer(window, cx, &key);
             let now = *pointer.read(cx);
             // A `<button>`: Space holds `:active`.
-            let focus = pressable::focus_handle(window, cx, &key, "focus").tab_stop(true);
+            let focus = keyed_focus(window, cx, child_id(&key, "focus"), true);
             let key_press = pressable::key_press(window, cx, &key, "key-press", &focus);
             let pressed = now.pressed || *key_press.read(cx);
             let hover = motion::animate(

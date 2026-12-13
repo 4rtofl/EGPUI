@@ -30,10 +30,10 @@ use gpui::{
     linear_color_stop, linear_gradient, point, prelude::*, px, relative, rgb, rgba, size,
 };
 
-use crate::focus::{is_focus_visible, outline_with_border};
+use crate::focus::{is_focus_visible, keyed_focus, outline_with_border};
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Spring, Transition, Tween};
-use crate::showcase::{child_id, gradient_at, pointer, scale_box, tab_stop, tracked_text};
+use crate::showcase::{child_id, gradient_at, pointer, scale_box, tracked_text};
 use crate::tailwind::TailwindShadow;
 use crate::tailwind::{
     NEUTRAL_100, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500, NEUTRAL_600, NEUTRAL_700, NEUTRAL_950, WHITE,
@@ -1226,7 +1226,7 @@ impl RenderOnce for NotFound {
                 .children(self.children)
         } else {
             let home = pointer(window, cx, child_id(&id, "home"));
-            let home_focus = tab_stop(window, cx, child_id(&id, "home-focus"));
+            let home_focus = keyed_focus(window, cx, child_id(&id, "home-focus"), true);
             let home_focus_shown = is_focus_visible(&home_focus, window, cx);
             let home_hover = motion::animate(
                 window,
@@ -1276,7 +1276,7 @@ impl RenderOnce for NotFound {
             let back = back_visible.then(|| {
                 let dark = theme.is_dark();
                 let back = pointer(window, cx, child_id(&id, "back"));
-                let back_focus = tab_stop(window, cx, child_id(&id, "back-focus"));
+                let back_focus = keyed_focus(window, cx, child_id(&id, "back-focus"), true);
                 let back_focus_shown = is_focus_visible(&back_focus, window, cx);
                 let hover = motion::animate(
                     window,
@@ -1355,7 +1355,7 @@ impl RenderOnce for NotFound {
                 .map(|(index, suggestion)| {
                     let key = child_id(&id, format!("suggestion-{index}"));
                     let card = pointer(window, cx, child_id(&key, "pointer"));
-                    let focus = tab_stop(window, cx, child_id(&key, "focus"));
+                    let focus = keyed_focus(window, cx, child_id(&key, "focus"), true);
                     let focus_shown = is_focus_visible(&focus, window, cx);
                     let hover = motion::animate(
                         window,

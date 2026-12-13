@@ -15,7 +15,7 @@ use gpui::{
     size,
 };
 
-use crate::focus;
+use crate::focus::{self, keyed_focus};
 use crate::motion::{self, Spring};
 use crate::pressable::{self, TAP_KEYS, child_id};
 use crate::theme::ActiveTheme;
@@ -102,7 +102,7 @@ impl RenderOnce for BookCallButton {
         let id = self.id;
         let state = window.use_keyed_state(child_id(&id, "state"), cx, |_, _| State::default());
         // A `<button>` or a link with an `href`: a tab stop either way.
-        let focus = pressable::focus_handle(window, cx, &id, "focus").tab_stop(true);
+        let focus = keyed_focus(window, cx, child_id(&id, "focus"), true);
         let focused = focus.is_focused(window);
         if focused != state.read(cx).focused {
             state.update(cx, |state, _| {

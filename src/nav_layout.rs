@@ -26,23 +26,6 @@ pub(crate) fn key_n(id: &ElementId, name: &str, n: usize) -> ElementId {
     ElementId::NamedChild(Box::new(id.clone()), format!("{name}-{n}").into())
 }
 
-/// The focus handle of the element of `key`, kept while it is drawn.
-pub(crate) fn use_focus(window: &mut Window, cx: &mut App, key: ElementId) -> FocusHandle {
-    window
-        .use_keyed_state(key, cx, |_, cx| cx.focus_handle())
-        .read(cx)
-        .clone()
-}
-
-/// The focus handle of a tab stop (a `<button>`, an `<a href>`) of `key`, kept while it is drawn. Give it to the
-/// element's `track_focus`, unless the element is disabled.
-pub(crate) fn use_tab_stop(window: &mut Window, cx: &mut App, key: ElementId) -> FocusHandle {
-    window
-        .use_keyed_state(key, cx, |_, cx| cx.focus_handle().tab_stop(true))
-        .read(cx)
-        .clone()
-}
-
 /// Focuses `handle` from the handler of `click`: `:focus-visible` when a key made the click, not a mouse.
 pub(crate) fn focus_after_click(handle: &FocusHandle, click: &ClickEvent, window: &mut Window, cx: &mut App) {
     if click.is_keyboard() {

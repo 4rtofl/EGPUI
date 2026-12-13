@@ -29,9 +29,9 @@ use gpui::{
     canvas, div, img, point, prelude::*, px, relative, rgb,
 };
 
-use crate::focus;
+use crate::focus::{self, keyed_focus};
 use crate::motion::{self, Easing, Spring, Transition, Tween};
-use crate::nav_layout::{Hover, Measured, key, key_n, measure, ring, use_focus, use_measured, use_tab_stop};
+use crate::nav_layout::{Hover, Measured, key, key_n, measure, ring, use_measured};
 use crate::tailwind::TailwindText;
 use crate::tailwind::{
     NEUTRAL_50, NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500, NEUTRAL_600, NEUTRAL_700, NEUTRAL_800,
@@ -168,10 +168,11 @@ impl RenderOnce for MenuLink {
         let desc_size = if sm { 13. } else { 12. };
         // An `<a href>`: a tab stop, `focus-visible:bg-neutral-100` and `index.css`'s outline, which `outline-none`
         // keeps. Enter follows it; Space does not.
-        let focus = use_tab_stop(
+        let focus = keyed_focus(
             window,
             cx,
             ElementId::NamedChild(Box::new(self.id.clone()), "focus".into()),
+            true,
         );
         let focus_visible = focus::is_focus_visible(&focus, window, cx);
         let focus_bg = motion::animate(
@@ -577,9 +578,9 @@ impl RenderOnce for MorphingMegaMenu {
         });
         let measured = use_measured(window, cx, key(&id, "bounds"));
         // The menu's handle tells whether the focus is inside it (`onBlur`); a content's, where its tab stops start.
-        let root_focus = use_focus(window, cx, key(&id, "root-focus"));
+        let root_focus = keyed_focus(window, cx, key(&id, "root-focus"), false);
         let content_focus: Vec<FocusHandle> = (0..items.len())
-            .map(|i| use_focus(window, cx, key_n(&id, "content-focus", i)))
+            .map(|i| keyed_focus(window, cx, key_n(&id, "content-focus", i), false))
             .collect();
         let (open, index, morph, arrow, arrow_epoch) = {
             let state = state.read(cx);
@@ -598,7 +599,7 @@ impl RenderOnce for MorphingMegaMenu {
         for (i, item) in items.iter().enumerate() {
             // A `<button>`: `outline-none focus-visible:ring-2 focus-visible:ring-neutral-400`, and `index.css`'s
             // outline, which `outline-none` keeps.
-            let focus = use_tab_stop(window, cx, key_n(&id, "trigger-focus", i));
+            let focus = keyed_focus(window, cx, key_n(&id, "trigger-focus", i), true);
             let focus_visible = focus::is_focus_visible(&focus, window, cx);
             focus_handles.push(focus.clone());
             let active = open && index == i;

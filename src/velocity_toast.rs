@@ -15,10 +15,10 @@ use gpui::{
     Styled, Window, div, prelude::*, px, relative, rgb,
 };
 
-use crate::focus::is_focus_visible;
+use crate::focus::{is_focus_visible, keyed_focus};
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Spring};
-use crate::overlay::{Countdown, EdgeAlign, Ring, child_id, edge_layer, focus_rings, tab_stop};
+use crate::overlay::{Countdown, EdgeAlign, Ring, child_id, edge_layer, focus_rings};
 use crate::tailwind::TailwindText;
 use crate::tailwind::{AMBER_400, EMERALD_400, ROSE_400, SKY_400};
 use crate::theme::{ActiveTheme, Theme};
@@ -273,7 +273,7 @@ impl RenderOnce for VelocityToast {
         };
 
         let close_group = "velocity-toast-close";
-        let close_focus = tab_stop(window, cx, child_id(&id, "close-focus"));
+        let close_focus = keyed_focus(window, cx, child_id(&id, "close-focus"), true);
         let close = div()
             .id(child_id(&id, "close"))
             .track_focus(&close_focus)

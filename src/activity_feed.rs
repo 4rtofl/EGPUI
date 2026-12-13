@@ -59,9 +59,8 @@ use gpui::{
     Window, div, prelude::*, px, rgb,
 };
 
-use crate::auth_card;
 use crate::expandable_search::SM;
-use crate::focus;
+use crate::focus::{self, keyed_focus};
 use crate::icon::{Icon, IconName};
 use crate::layout_motion::layout_motion;
 use crate::motion::Tween;
@@ -658,7 +657,7 @@ impl ActivityFeed {
 
 /// The focus of the `<button>` `id`: a tab stop, and whether it shows the page's `:focus-visible` outline.
 fn button_focus(window: &mut Window, cx: &mut App, id: &ElementId) -> (FocusHandle, bool) {
-    let focus = auth_card::tab_stop(window, cx, id);
+    let focus = keyed_focus(window, cx, pressable::child_id(id, "focus"), true);
     let shown = focus::is_focus_visible(&focus, window, cx);
     (focus, shown)
 }

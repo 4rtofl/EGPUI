@@ -16,11 +16,11 @@ use gpui::{
     Pixels, RenderOnce, SharedString, Styled, Task, Window, canvas, div, prelude::*, px, relative, rgb,
 };
 
-use crate::focus::{focus_ring, is_focus_visible, outline_with_border};
+use crate::focus::{focus_ring, is_focus_visible, keyed_focus, outline_with_border};
 use crate::icon::{Icon, IconName};
 use crate::motion::Tween;
 use crate::motion::{self, Spring};
-use crate::showcase::{child_id, pointer, pulse_opacity, tab_stop, tracked_mono};
+use crate::showcase::{child_id, pointer, pulse_opacity, tracked_mono};
 use crate::tailwind::TailwindText;
 use crate::tailwind::{AMBER_400, AMBER_500, EMERALD_400, EMERALD_500, NEUTRAL_500, ROSE_400, ROSE_500, WHITE};
 use crate::theme::{ActiveTheme, Theme};
@@ -359,7 +359,7 @@ impl RenderOnce for ExpandableDataRow {
                         })
                     }
                 };
-                let header_focus = tab_stop(window, cx, child_id(&key, "toggle-focus"));
+                let header_focus = keyed_focus(window, cx, child_id(&key, "toggle-focus"), true);
                 let header_focus_shown = is_focus_visible(&header_focus, window, cx);
                 let header = div()
                     .id(child_id(&key, "toggle"))
@@ -850,7 +850,7 @@ fn details(
         |name: &'static str, label: &'static str, icon: IconName, icon_color: Hsla, run: ButtonAction| {
             let button_key = child_id(key, name);
             let pointer = pointer(window, cx, child_id(&button_key, "pointer"));
-            let focus = tab_stop(window, cx, child_id(&button_key, "focus"));
+            let focus = keyed_focus(window, cx, child_id(&button_key, "focus"), true);
             let focus_shown = is_focus_visible(&focus, window, cx);
             // `transition-colors`
             let hovered = motion::animate(

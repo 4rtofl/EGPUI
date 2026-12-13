@@ -11,7 +11,7 @@ use gpui::{
     prelude::*, px, relative,
 };
 
-use crate::focus;
+use crate::focus::{self, keyed_focus};
 use crate::motion::Tween;
 use crate::motion::{self, Spring};
 use crate::pressable::{self, OutlineTransition, child_id};
@@ -131,7 +131,7 @@ impl RenderOnce for StretchSwitch {
         let pointer = pressable::pointer(window, cx, &switch_id);
         let pressed = pointer.read(cx).pressed && enabled;
         // A `<button>`: a tab stop unless disabled; a disabled one takes no focus from a click either.
-        let focus = pressable::focus_handle(window, cx, &id, "focus").tab_stop(enabled);
+        let focus = keyed_focus(window, cx, child_id(&id, "focus"), enabled);
         let focus_visible = enabled && focus::is_focus_visible(&focus, window, cx);
         let x = motion::animate(
             window,

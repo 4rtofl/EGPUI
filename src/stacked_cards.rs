@@ -21,7 +21,7 @@ use gpui::{
 };
 
 use crate::card_canvas::{self, P2, flag, hex, hexa, key, place, stroke_round};
-use crate::focus::{is_focus_visible, outline};
+use crate::focus::{is_focus_visible, keyed_focus, outline};
 use crate::motion::{self, Tween};
 use crate::tailwind::{TailwindText, ZINC_200, ZINC_300, ZINC_400, ZINC_600, ZINC_800, ZINC_900, ZINC_950};
 use crate::theme::{ActiveTheme, shadow};
@@ -451,10 +451,7 @@ impl CardLook<'_> {
         let href = href.clone();
         let release = press.clone();
         // An `<a href>`: a tab stop with the page's `:focus-visible` outline, scaled with the card.
-        let focus = window
-            .use_keyed_state(key(&link_key, "focus"), cx, |_, cx| cx.focus_handle().tab_stop(true))
-            .read(cx)
-            .clone();
+        let focus = keyed_focus(window, cx, key(&link_key, "focus"), true);
         let ring = is_focus_visible(&focus, window, cx);
         let indicator = cx.theme().indicator_active;
         div()
