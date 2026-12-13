@@ -16,11 +16,14 @@ use crate::tailwind::{
     NEUTRAL_600, NEUTRAL_900, RED_600,
 };
 use crate::text_input::{TextInput, TextInputEvent};
-use crate::vector::mix_srgb;
+use crate::theme::ActiveTheme;
 
 use super::art::{BACK, COPY, check_mark, face, ico, ico_scaled, spinner, tx_icon};
 use super::format::{self, cents, js_length, press, show_raw};
-use super::{EASE_OUT, MoneyCard, SheetConfig, TransferRequest, hex, pressed_scale, tabular};
+use super::{
+    EASE_OUT, FULL, MoneyCard, SheetConfig, TransferRequest, blue_ring, button_focus, focus_marks, hex, pressed_scale,
+    tabular,
+};
 use crate::motion::Spring;
 
 /// The state of `TransferSheet`.
@@ -37,11 +40,13 @@ pub(super) struct Transfer {
 
 impl Transfer {
     pub(super) fn new(contact_id: Option<SharedString>, window: &mut Window, cx: &mut Context<MoneyCard>) -> Self {
+        // Tab goes on to the sheet's, which keeps the focus in the sheet and shows the next stop's outline.
         let note = cx.new(|cx| {
             TextInput::new(window, cx)
                 .placeholder("Add a note")
                 .max_length(40)
                 .placeholder_color(hex(NEUTRAL_400))
+                .tab_navigation(false)
         });
         let subscription = cx.subscribe_in(&note, window, |this, _, event: &TextInputEvent, window, cx| {
             let waiting = this
@@ -155,6 +160,7 @@ impl MoneyCard {
     }
 
     /// `TransferSheet`'s `onKeyDown`: digits, `.` and `,` type the amount, Backspace deletes, Enter submits.
+    /// Enter on a button presses the button (GPUI clicks it), and in the note field submits through its event.
     pub(super) fn transfer_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let Some(transfer) = self.transfer.as_mut() else {
             return;
@@ -176,10 +182,6 @@ impl MoneyCard {
                 transfer.raw = press(&transfer.raw, "⌫");
                 cx.stop_propagation();
                 cx.notify();
-            }
-            "enter" => {
-                cx.stop_propagation();
-                self.submit(window, cx);
             }
             _ => {
                 let Some(typed) = keystroke.key_char.as_deref() else {
@@ -206,7 +208,8 @@ impl MoneyCard {
         }
     }
 
-    /// A rounded button that shrinks to `scale` as it is pressed.
+    /// A rounded `<button>` that shrinks to `scale` as it is pressed: a tab stop unless `disabled`. Gives it, its
+    /// scale, and whether a key moved the focus to it.
     fn pill(
         &self,
         window: &mut Window,
@@ -214,9 +217,16 @@ impl MoneyCard {
         id: ElementId,
         scale: f32,
         seconds: f32,
-    ) -> (gpui::Stateful<gpui::Div>, f32) {
+        disabled: bool,
+    ) -> (gpui::Stateful<gpui::Div>, f32, bool) {
         let (pointer, value, _) = pressed_scale(window, cx, &id, scale, Tween::tailwind(seconds));
-        (pressable::track_pointer(div().id(id), &pointer).relative(), value)
+        let (focus, focus_shown) = button_focus(window, cx, &id);
+        let button = pressable::track_pointer(div().id(id), &pointer).relative();
+        if disabled {
+            (button, value, false)
+        } else {
+            (button.track_focus(&focus), value, focus_shown)
+        }
     }
 
     pub(super) fn transfer_view(
@@ -272,7 +282,7 @@ impl MoneyCard {
                 if on { 1. } else { 0. },
                 Tween::tailwind(0.2),
             );
-            let (button, scale) = self.pill(window, cx, id, 0.95, 0.15);
+            let (button, scale, focus_shown) = self.pill(window, cx, id, 0.95, 0.15, false);
             let person_id = person.id.clone();
             let size = 52. * scale;
             people.push(
@@ -323,7 +333,10 @@ impl MoneyCard {
                             .when(on, |name| name.font_weight(FontWeight::MEDIUM))
                             .text_color(hex(if on { NEUTRAL_900 } else { NEUTRAL_500 }))
                             .child(person.name.clone()),
-                    ),
+                    )
+                    .when(focus_shown, |button| {
+                        button.children(focus_marks(25.2, Some(blue_ring()), false, cx))
+                    }),
             );
         }
 
@@ -370,6 +383,8 @@ impl MoneyCard {
                 .cursor_text()
                 .on_mouse_down(MouseButton::Left, move |_, window, cx| focus.read(cx).focus(window))
                 .child(div().flex_1().min_w_0().child(note.clone()))
+                // `focus:ring-2 focus:ring-blue-500/50` (`transition-shadow`), and the page's outline, which a field
+                // shows whenever it has the focus.
                 .when(note_ring > 0., |field| {
                     field.child(crate::focus::outline(
                         px(25.2),
@@ -377,6 +392,9 @@ impl MoneyCard {
                         0.,
                         hex(BLUE_500).opacity(0.5 * note_ring),
                     ))
+                })
+                .when(focused, |field| {
+                    field.child(crate::focus::focus_visible(px(25.2), cx.theme().indicator_active))
                 })
         };
 
@@ -389,7 +407,7 @@ impl MoneyCard {
                 let id = ElementId::NamedChild(Box::new(child_id(&base, "key")), key.into());
                 let pointer = pressable::pointer(window, cx, &id);
                 let pressed = pointer.read(cx).pressed;
-                let (button, scale) = self.pill(window, cx, id, 0.95, 0.1);
+                let (button, scale, focus_shown) = self.pill(window, cx, id, 0.95, 0.1, false);
                 let active = motion::animate(
                     window,
                     cx,
@@ -420,12 +438,15 @@ impl MoneyCard {
                         .justify_center()
                         .cursor_pointer()
                         .on_click(cx.listener(move |this, _, _, cx| this.press_key(key, cx)))
-                        .child(pressable::scaled(scale).rounded(px(25.2)).bg(mix_srgb(
+                        .child(pressable::scaled(scale).rounded(px(25.2)).bg(motion::mix_css(
                             hex(NEUTRAL_100),
                             hex(NEUTRAL_200),
                             active,
                         )))
-                        .child(label),
+                        .child(label)
+                        .when(focus_shown, |button| {
+                            button.children(focus_marks(25.2, Some(blue_ring()), false, cx))
+                        }),
                 );
             }
             rows.push(div().flex().gap_2().children(buttons));
@@ -459,14 +480,16 @@ impl MoneyCard {
             if enabled { 1. } else { 0. },
             Tween::tailwind(0.15),
         );
-        let (submit, scale) = self.pill(
+        // `disabled={!valid || status === "pending"}`: out of the tab order then.
+        let (submit, scale, submit_focus_shown) = self.pill(
             window,
             cx,
             child_id(&base, "submit"),
             if enabled { 0.98 } else { 1. },
             0.15,
+            !enabled,
         );
-        let text = mix_srgb(hex(NEUTRAL_400), gpui::white(), colors);
+        let text = motion::mix_css(hex(NEUTRAL_400), gpui::white(), colors);
         let submit = submit
             .h(px(56.))
             .w_full()
@@ -479,11 +502,11 @@ impl MoneyCard {
                     .cursor_pointer()
                     .on_click(cx.listener(|this, _, window, cx| this.submit(window, cx)))
             })
-            .child(
-                pressable::scaled(scale)
-                    .rounded_full()
-                    .bg(mix_srgb(hex(NEUTRAL_200), hex(NEUTRAL_900), colors)),
-            )
+            .child(pressable::scaled(scale).rounded_full().bg(motion::mix_css(
+                hex(NEUTRAL_200),
+                hex(NEUTRAL_900),
+                colors,
+            )))
             .when(pending, |submit| {
                 submit.child(div().relative().child(spinner(child_id(&base, "spinner"), text)))
             })
@@ -498,7 +521,10 @@ impl MoneyCard {
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(text)
                     .child(label),
-            );
+            )
+            .when(submit_focus_shown, |submit| {
+                submit.children(focus_marks(FULL, Some(blue_ring()), true, cx))
+            });
 
         let copy = (!send)
             .then(|| self.payment_link.clone())
@@ -506,6 +532,8 @@ impl MoneyCard {
             .map(|_| self.copy_link_button("request", false, window, cx));
 
         div()
+            // The keys type the amount while the focus is on the view's buttons, as EasyUI's `onKeyDown` there.
+            .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| this.transfer_key(event, window, cx)))
             .flex()
             .flex_col()
             .gap(px(14.))
@@ -584,7 +612,7 @@ impl MoneyCard {
             Transition::from(Tween::new(0.4, EASE_OUT)).delay(0.15),
         );
         let scale = motion::lerp(0.6, 1., pop);
-        let (done, press) = self.pill(window, cx, child_id(base, "done"), 0.98, 0.15);
+        let (done, press, done_focus_shown) = self.pill(window, cx, child_id(base, "done"), 0.98, 0.15, false);
         let text = if send {
             format!("{} to {name}", self.money.full(amount))
         } else {
@@ -644,7 +672,10 @@ impl MoneyCard {
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(gpui::white())
                             .child("Done"),
-                    ),
+                    )
+                    .when(done_focus_shown, |done| {
+                        done.children(focus_marks(FULL, Some(blue_ring()), true, cx))
+                    }),
             )
             .into_any_element()
     }
@@ -742,14 +773,18 @@ impl MoneyCard {
             if hidden { 1. } else { 0. },
             Tween::tailwind(0.2),
         );
+        // `role="switch"` on a `<button>`: Enter and Space flip it.
+        let switch_id = child_id(&base, "switch");
+        let (switch_focus, switch_focus_shown) = button_focus(window, cx, &switch_id);
         let switch = div()
-            .id(child_id(&base, "switch"))
+            .id(switch_id)
+            .track_focus(&switch_focus)
             .relative()
             .flex_none()
             .h_8()
             .w(px(52.))
             .rounded_full()
-            .bg(mix_srgb(hex(NEUTRAL_200), hex(NEUTRAL_900), track))
+            .bg(motion::mix_css(hex(NEUTRAL_200), hex(NEUTRAL_900), track))
             .cursor_pointer()
             .on_click(cx.listener(|this, _, _, cx| {
                 this.hidden = !this.hidden;
@@ -767,7 +802,10 @@ impl MoneyCard {
                         crate::theme::shadow(0., 1., 3., 0., gpui::black().opacity(0.1)),
                         crate::theme::shadow(0., 1., 2., -1., gpui::black().opacity(0.1)),
                     ]),
-            );
+            )
+            .when(switch_focus_shown, |switch| {
+                switch.children(focus_marks(FULL, Some(blue_ring()), true, cx))
+            });
         let title = |text: &'static str| {
             div()
                 .text_size(px(15.))
@@ -828,6 +866,7 @@ impl MoneyCard {
     ) -> AnyElement {
         let id = ElementId::NamedChild(Box::new(self.key(cx, "copy-link")), which.into());
         let (pointer, scale, hovered) = pressed_scale(window, cx, &id, 0.97, Tween::tailwind(0.15));
+        let (focus, focus_shown) = button_focus(window, cx, &id);
         let hover = motion::animate(
             window,
             cx,
@@ -842,6 +881,7 @@ impl MoneyCard {
             .when(pull_left, |row| row.ml(px(-16.)))
             .child(
                 pressable::track_pointer(div().id(id), &pointer)
+                    .track_focus(&focus)
                     .relative()
                     .h_11()
                     .flex()
@@ -869,7 +909,10 @@ impl MoneyCard {
                             .font_weight(FontWeight::MEDIUM)
                             .text_color(hex(NEUTRAL_600))
                             .child(if copied { "Link copied".into() } else { link }),
-                    ),
+                    )
+                    .when(focus_shown, |button| {
+                        button.children(focus_marks(FULL, Some(blue_ring()), false, cx))
+                    }),
             )
             .into_any_element()
     }

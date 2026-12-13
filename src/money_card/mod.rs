@@ -66,16 +66,17 @@ use std::rc::Rc;
 use std::time::{Duration, SystemTime};
 
 use gpui::{
-    AlignSelf, AnyElement, App, BoxShadow, Context, ElementId, Entity, FontFeatures, FontWeight, Hsla, IntoElement,
-    ParentElement, Render, SharedString, Styled, Subscription, Task, Window, canvas, deferred, div, linear_color_stop,
-    linear_gradient, point, prelude::*, px, rgb,
+    AlignSelf, AnyElement, App, BoxShadow, Context, ElementId, Entity, FocusHandle, FontFeatures, FontWeight, Hsla,
+    IntoElement, ParentElement, Render, SharedString, Styled, Subscription, Task, Window, canvas, deferred, div,
+    linear_color_stop, linear_gradient, point, prelude::*, px, rgb,
 };
 
+use crate::focus;
 use crate::icon::IconName;
 use crate::motion::{self, Easing, Spring, Tween};
 use crate::overlay::child_id;
 use crate::pressable::{self};
-use crate::tailwind::{EMERALD_600, NEUTRAL_400, NEUTRAL_800, NEUTRAL_900, WHITE};
+use crate::tailwind::{BLUE_500, EMERALD_600, NEUTRAL_400, NEUTRAL_800, NEUTRAL_900, WHITE};
 use crate::theme::{ActiveTheme, shadow};
 use crate::vector::{self, Affine, Radial};
 
@@ -315,6 +316,8 @@ pub struct MoneyCard {
     money: Money,
     sheet: Option<SheetConfig>,
     open: bool,
+    /// Whether a key opened the sheet: its focus then shows the page's outline, as a browser's does.
+    opened_from_key: bool,
     hidden: bool,
     info: bool,
     transfer: Option<Transfer>,
@@ -362,6 +365,7 @@ impl MoneyCard {
             money: Money::new("en-US", "USD"),
             sheet: None,
             open: false,
+            opened_from_key: false,
             hidden: false,
             info: false,
             transfer: None,
@@ -469,6 +473,10 @@ impl MoneyCard {
         } else if !transfer {
             self.transfer = None;
         }
+        self.opened_from_key = !self.open
+            && window
+                .focused(cx)
+                .is_some_and(|focused| focus::is_focus_visible(&focused, window, cx));
         self.sheet = Some(config);
         self.open = true;
         self.info = false;
@@ -568,6 +576,38 @@ fn circle_button(
         .child(light_surface(pressable::scaled(scale).rounded_full()))
 }
 
+/// `ring-blue-500/60`: the ring of most of the card's buttons while a key focused them.
+fn blue_ring() -> Hsla {
+    hex(BLUE_500).opacity(0.6)
+}
+
+/// What a button with corners of `radius` shows when a key moved the focus to it: its `focus-visible:ring-2` of
+/// `ring` (none when the button's inline `boxShadow` takes its place), with `ring-offset-2` of white when `offset`,
+/// and the page's `:focus-visible` outline (2px of `indicator_active`, 2px out), which `outline-none` leaves.
+pub(super) fn focus_marks(radius: f32, ring: Option<Hsla>, offset: bool, cx: &App) -> Vec<gpui::Div> {
+    let radius = px(radius);
+    let mut marks = Vec::new();
+    if let Some(ring) = ring {
+        let gap = if offset { 2. } else { 0. };
+        if offset {
+            marks.push(focus::outline(radius, 2., 0., gpui::white()));
+        }
+        marks.push(focus::outline(radius, 2., gap, ring));
+    }
+    marks.push(focus::focus_visible(radius, cx.theme().indicator_active));
+    marks
+}
+
+/// The focus of the `<button>` `id`: a tab stop, and whether a key moved the focus to it.
+pub(super) fn button_focus(window: &mut Window, cx: &mut App, id: &ElementId) -> (FocusHandle, bool) {
+    let focus = crate::auth_card::tab_stop(window, cx, id);
+    let shown = focus::is_focus_visible(&focus, window, cx);
+    (focus, shown)
+}
+
+/// A radius for `rounded-full`.
+const FULL: f32 = 9999.;
+
 /// `lightSurface`: the white buttons' ground and shadows (its `inset` highlight left out).
 fn light_surface(element: gpui::Div) -> gpui::Div {
     element
@@ -650,7 +690,9 @@ impl MoneyCard {
 
         let info_id = self.key(cx, "info");
         let (pointer, scale, hovered) = pressed_scale(window, cx, &info_id, 0.94, Tween::tailwind(0.15));
+        let (focus, focus_shown) = button_focus(window, cx, &info_id);
         let info_button = pressable::track_pointer(div().id(info_id.clone()), &pointer)
+            .track_focus(&focus)
             .relative()
             .size_9()
             .flex()
@@ -665,7 +707,14 @@ impl MoneyCard {
                 pressable::scaled(scale)
                     .rounded_full()
                     .bg(white.opacity(if hovered { 0.3 } else { 0.2 }))
-                    .child(crate::focus::outline(px(18. * scale), 1., 0., white.opacity(0.3))),
+                    // `ring-1 ring-white/30`, and `focus-visible:ring-2 focus-visible:ring-white` in its place.
+                    .map(|ground| {
+                        if focus_shown {
+                            ground.child(focus::outline(px(18. * scale), 2., 0., white))
+                        } else {
+                            ground.child(focus::outline(px(18. * scale), 1., 0., white.opacity(0.3)))
+                        }
+                    }),
             )
             .child(
                 div()
@@ -675,7 +724,10 @@ impl MoneyCard {
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(white)
                     .child("i"),
-            );
+            )
+            .when(focus_shown, |button| {
+                button.children(focus_marks(FULL, None, false, cx))
+            });
         let info_bounds = pressable::bounds(window, cx, &child_id(&info_id, "wrap"));
         let popover = self.info_popover(&info_bounds, window, cx);
 
@@ -862,10 +914,13 @@ impl MoneyCard {
                 if hovered { -3. } else { 0. },
                 Tween::new(0.2, CSS_EASE_OUT),
             );
-            let ring = motion::mix(contact.tint, gpui::white(), 0.55);
+            // `color-mix(in srgb, tint 45%, white)`
+            let ring = motion::mix_css(contact.tint, gpui::white(), 0.55);
+            let (focus, focus_shown) = button_focus(window, cx, &id);
             let contact_id = contact.id.clone();
             buttons.push(
                 pressable::track_pointer(div().id(id), &pointer)
+                    .track_focus(&focus)
                     .relative()
                     .top(px(lift))
                     .flex_none()
@@ -890,7 +945,11 @@ impl MoneyCard {
                             .overflow_hidden()
                             .text_size(px(av * 0.56 * scale))
                             .child(face(&contact.avatar, av * scale, window, cx)),
-                    ),
+                    )
+                    // The inline `boxShadow` takes the place of `focus-visible:ring-2`.
+                    .when(focus_shown, |button| {
+                        button.children(focus_marks(FULL, None, false, cx))
+                    }),
             );
         }
         div()
@@ -1041,6 +1100,7 @@ impl MoneyCard {
         });
 
         let view_all_id = child_id(&base, "view-all");
+        let (view_all_focus, view_all_shown) = button_focus(window, cx, &view_all_id);
         let head = cq.clamp(12., 3.4, 15.);
         div()
             .mt(px(cq.of(3.4)))
@@ -1063,6 +1123,8 @@ impl MoneyCard {
                     .child(
                         div()
                             .id(view_all_id)
+                            .track_focus(&view_all_focus)
+                            .relative()
                             .m(px(-8.))
                             .p_2()
                             .rounded(px(14.))
@@ -1073,7 +1135,10 @@ impl MoneyCard {
                                 Some(handler) => handler(window, cx),
                                 None => this.show(SheetConfig::Activity, window, cx),
                             }))
-                            .child("View all"),
+                            .child("View all")
+                            .when(view_all_shown, |button| {
+                                button.children(focus_marks(14., Some(blue_ring()), false, cx))
+                            }),
                     ),
             )
             .child(
@@ -1093,24 +1158,37 @@ impl MoneyCard {
         let font = cq.clamp(15., 4.6, 21.);
         let press = Tween::new(0.15, CSS_EASE_OUT);
 
+        // The buttons' inline `boxShadow`s take the place of their `focus-visible:ring-2`.
         let settings_id = self.key(cx, "settings");
         let (pointer, scale, _) = pressed_scale(window, cx, &settings_id, 0.96, press);
+        let (focus, focus_shown) = button_focus(window, cx, &settings_id);
         let settings = circle_button(settings_id, &pointer, height, scale)
+            .track_focus(&focus)
             .on_click(cx.listener(|this, _, window, cx| this.show(SheetConfig::Settings, window, cx)))
-            .child(div().relative().child(hex_icon(hex(NEUTRAL_800), scale)));
+            .child(div().relative().child(hex_icon(hex(NEUTRAL_800), scale)))
+            .when(focus_shown, |button| {
+                button.children(focus_marks(FULL, None, false, cx))
+            });
         let activity_id = self.key(cx, "activity");
         let (pointer, scale, _) = pressed_scale(window, cx, &activity_id, 0.96, press);
+        let (focus, focus_shown) = button_focus(window, cx, &activity_id);
         let activity = circle_button(activity_id, &pointer, height, scale)
+            .track_focus(&focus)
             .on_click(cx.listener(|this, _, window, cx| this.show(SheetConfig::Activity, window, cx)))
             .child(
                 div()
                     .relative()
                     .child(ico_scaled(SWAP, px(22.), 1.8, hex(NEUTRAL_800), scale)),
-            );
+            )
+            .when(focus_shown, |button| {
+                button.children(focus_marks(FULL, None, false, cx))
+            });
 
         let receive_id = self.key(cx, "receive");
         let (pointer, scale, _) = pressed_scale(window, cx, &receive_id, 0.97, press);
+        let (focus, focus_shown) = button_focus(window, cx, &receive_id);
         let receive = pressable::track_pointer(div().id(receive_id), &pointer)
+            .track_focus(&focus)
             .relative()
             .min_w_0()
             .flex_grow()
@@ -1137,14 +1215,19 @@ impl MoneyCard {
                 div()
                     .relative()
                     .child(art::ico(DOWN, px(font * 1.1 * scale), 2., hex(NEUTRAL_900))),
-            );
+            )
+            .when(focus_shown, |button| {
+                button.children(focus_marks(FULL, None, false, cx))
+            });
         // `flex-[1.15]`
         let mut receive = receive;
         receive.style().flex_grow = Some(1.15);
 
         let send_id = self.key(cx, "send");
         let (pointer, scale, _) = pressed_scale(window, cx, &send_id, 0.97, press);
+        let (focus, focus_shown) = button_focus(window, cx, &send_id);
         let send = pressable::track_pointer(div().id(send_id), &pointer)
+            .track_focus(&focus)
             .relative()
             .min_w_0()
             .flex_1()
@@ -1190,7 +1273,10 @@ impl MoneyCard {
                 div()
                     .relative()
                     .child(art::ico(UP, px(font * 1.1 * scale), 2., gpui::white())),
-            );
+            )
+            .when(focus_shown, |button| {
+                button.children(focus_marks(FULL, None, false, cx))
+            });
 
         div()
             .mt(px(cq.of(3.4)))

@@ -44,8 +44,6 @@
 //!   its text. It fades and moves 8px down as it comes in, and fades as it goes.
 //! - The other events move to their new places with the list's changes as framer-motion's `layout` moves them (with
 //!   `springSnappy`): by their position only.
-//! - The search field's placeholder is `#6B6B6B` and its ring (`focus-visible:ring-1 ring-white`) shows while it has
-//!   the focus. The buttons take no focus from Tab, and show no ring.
 //! - `className` and the `<div>`'s other attributes (`...props`, `role="region"`, `aria-label`) are left out.
 
 use std::collections::HashSet;
@@ -53,11 +51,12 @@ use std::rc::Rc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use gpui::{
-    Animation, AnimationExt, App, ClipboardItem, Context, Div, ElementId, Entity, FontWeight, Hsla, IntoElement,
-    MouseButton, ParentElement, Radians, Render, SharedString, Stateful, Styled, Subscription, Task, Window, div,
-    prelude::*, px, rgb,
+    Animation, AnimationExt, App, ClipboardItem, Context, Div, ElementId, Entity, FocusHandle, FontWeight, Hsla,
+    IntoElement, MouseButton, ParentElement, Radians, Render, SharedString, Stateful, Styled, Subscription, Task,
+    Window, div, prelude::*, px, rgb,
 };
 
+use crate::auth_card;
 use crate::expandable_search::SM;
 use crate::focus;
 use crate::icon::{Icon, IconName};
@@ -70,7 +69,7 @@ use crate::tailwind::TailwindText;
 use crate::tailwind::{AMBER_400, EMERALD_400, EMERALD_500, ROSE_400, SKY_400, WHITE};
 use crate::text_input::{TextInput, TextInputEvent};
 use crate::theme::ActiveTheme;
-use crate::vector::{self, mix_srgb};
+use crate::vector;
 
 /// What an event is about: its icon, and the filter it falls under.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -497,10 +496,12 @@ pub struct ActivityFeed {
 impl ActivityFeed {
     /// A feed with no events.
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+        // Tab goes on to the root's `focus::tab`, which shows the next stop's outline as a key moved the focus.
         let search = cx.new(|cx| {
             TextInput::new(window, cx)
                 .placeholder("Search audit trace...")
                 .placeholder_color(rgb(0x6b6b6b))
+                .tab_navigation(false)
         });
         let subscriptions = vec![cx.subscribe(&search, |_, _, event: &TextInputEvent, cx| {
             if *event == TextInputEvent::Change {
@@ -652,6 +653,13 @@ impl ActivityFeed {
     }
 }
 
+/// The focus of the `<button>` `id`: a tab stop, and whether it shows the page's `:focus-visible` outline.
+fn button_focus(window: &mut Window, cx: &mut App, id: &ElementId) -> (FocusHandle, bool) {
+    let focus = auth_card::tab_stop(window, cx, id);
+    let shown = focus::is_focus_visible(&focus, window, cx);
+    (focus, shown)
+}
+
 /// How far the pointer over the element `id` has turned it to its hover look: 0 to 1, along `transition`, or at once.
 fn hover(
     window: &mut Window,
@@ -723,7 +731,6 @@ impl ActivityFeed {
                     .border_1()
                     .border_color(theme.border)
                     .tw_text_xs()
-                    .line_height(px(16.))
                     .text_color(theme.text_primary)
                     .cursor_text()
                     .on_mouse_down(MouseButton::Left, move |_, window, cx| input.read(cx).focus(window))
@@ -749,6 +756,7 @@ impl ActivityFeed {
         let id = ElementId::from(("activity-feed-live", cx.entity_id().as_u64() as usize));
         let streaming = self.live.is_some();
         let (pointer, hovered) = hover(window, cx, &id, Some(Tween::tailwind(0.15)));
+        let (focus, focus_shown) = button_focus(window, cx, &id);
         let on = motion::animate(
             window,
             cx,
@@ -757,7 +765,11 @@ impl ActivityFeed {
             Tween::tailwind(0.15),
         );
         let emerald = hsla(EMERALD_500);
-        let text = mix_srgb(mix_srgb(theme.text_subtle, hsla(WHITE), hovered), hsla(EMERALD_400), on);
+        let text = motion::mix_css(
+            motion::mix_css(theme.text_subtle, hsla(WHITE), hovered),
+            hsla(EMERALD_400),
+            on,
+        );
         let icon = if streaming {
             // `animate-pulse`: to half opacity and back every 2 seconds.
             div()
@@ -783,6 +795,8 @@ impl ActivityFeed {
                 .into_any_element()
         };
         pressable::track_pointer(div().id(id), &pointer)
+            .track_focus(&focus)
+            .relative()
             .flex()
             .flex_none()
             .items_center()
@@ -792,11 +806,10 @@ impl ActivityFeed {
             .py(px(6.))
             .rounded(theme.rounded_lg())
             .tw_text_xs()
-            .line_height(px(16.))
             .font_family(theme.font_mono.clone())
             .border_1()
-            .border_color(mix_srgb(theme.border, emerald.opacity(0.3), on))
-            .bg(mix_srgb(theme.surface_raised, emerald.opacity(0.1), on))
+            .border_color(motion::mix_css(theme.border, emerald.opacity(0.3), on))
+            .bg(motion::mix_css(theme.surface_raised, emerald.opacity(0.1), on))
             .text_color(text)
             .cursor_pointer()
             .on_click(cx.listener(|this, _, _, cx| this.toggle_live(cx)))
@@ -805,6 +818,9 @@ impl ActivityFeed {
                 "Live Stream Active"
             } else {
                 "Start Live Stream"
+            })
+            .when(focus_shown, |button| {
+                button.child(focus::focus_visible(theme.rounded_lg(), theme.indicator_active))
             })
     }
 
@@ -827,6 +843,7 @@ impl ActivityFeed {
                 );
                 let selected = self.selected == category;
                 let (pointer, hovered) = hover(window, cx, &id, Some(Tween::tailwind(0.15)));
+                let (focus, focus_shown) = button_focus(window, cx, &id);
                 let on = motion::animate(
                     window,
                     cx,
@@ -835,6 +852,8 @@ impl ActivityFeed {
                     Tween::tailwind(0.15),
                 );
                 pressable::track_pointer(div().id(id), &pointer)
+                    .track_focus(&focus)
+                    .relative()
                     .flex()
                     .flex_none()
                     .items_center()
@@ -842,19 +861,18 @@ impl ActivityFeed {
                     .px_3()
                     .py_1()
                     .tw_text_xs()
-                    .line_height(px(16.))
                     .rounded(theme.rounded_lg())
                     .font_weight(FontWeight::MEDIUM)
                     .whitespace_nowrap()
                     .border_1()
                     .border_color(theme.border)
-                    .bg(mix_srgb(
-                        mix_srgb(theme.surface, theme.surface_raised, hovered),
+                    .bg(motion::mix_css(
+                        motion::mix_css(theme.surface, theme.surface_raised, hovered),
                         theme.surface_raised,
                         on,
                     ))
-                    .text_color(mix_srgb(
-                        mix_srgb(theme.text_subtle, theme.text_secondary, hovered),
+                    .text_color(motion::mix_css(
+                        motion::mix_css(theme.text_subtle, theme.text_secondary, hovered),
                         hsla(WHITE),
                         on,
                     ))
@@ -872,6 +890,9 @@ impl ActivityFeed {
                             .opacity(0.6)
                             .child(format!("({})", count(category))),
                     )
+                    .when(focus_shown, |button| {
+                        button.child(focus::focus_visible(theme.rounded_lg(), theme.indicator_active))
+                    })
             })
             .collect();
         div()
@@ -895,14 +916,20 @@ impl ActivityFeed {
     ) -> Stateful<Div> {
         let theme = cx.theme().clone();
         let (pointer, hovered) = hover(window, cx, &id, Some(Tween::tailwind(0.15)));
-        let color = mix_srgb(theme.text_subtle, hsla(WHITE), hovered);
+        let (focus, focus_shown) = button_focus(window, cx, &id);
+        let color = motion::mix_css(theme.text_subtle, hsla(WHITE), hovered);
         pressable::track_pointer(div().id(id), &pointer)
+            .track_focus(&focus)
+            .relative()
             .flex()
             .p(px(padding))
             .rounded(theme.rounded_lg())
-            .bg(mix_srgb(theme.surface.opacity(0.), theme.surface, hovered))
+            .bg(motion::mix_css(theme.surface.opacity(0.), theme.surface, hovered))
             .cursor_pointer()
             .child(icon(color))
+            .when(focus_shown, |button| {
+                button.child(focus::focus_visible(theme.rounded_lg(), theme.indicator_active))
+            })
     }
 
     fn card(
@@ -919,9 +946,12 @@ impl ActivityFeed {
         let trace = event.trace_id.clone().map(|trace| {
             let id = overlay::child_id(key, "trace");
             let (pointer, hovered) = hover(window, cx, &id, Some(Tween::tailwind(0.15)));
+            let (focus, focus_shown) = button_focus(window, cx, &id);
             let copied = self.copied.as_ref() == Some(&trace);
             let copy = trace.clone();
             pressable::track_pointer(div().id(id), &pointer)
+                .track_focus(&focus)
+                .relative()
                 .flex()
                 .items_center()
                 .gap_1()
@@ -930,11 +960,11 @@ impl ActivityFeed {
                 .rounded(theme.rounded())
                 .border_1()
                 .border_color(theme.border)
-                .bg(mix_srgb(theme.surface, hsla(0x171717), hovered))
+                .bg(motion::mix_css(theme.surface, hsla(0x171717), hovered))
                 .text_size(px(10.))
                 .line_height(px(15.))
                 .font_family(theme.font_mono.clone())
-                .text_color(mix_srgb(theme.text_secondary, hsla(WHITE), hovered))
+                .text_color(motion::mix_css(theme.text_secondary, hsla(WHITE), hovered))
                 .cursor_pointer()
                 .on_click(cx.listener(move |this, _, _, cx| this.copy(copy.clone(), cx)))
                 .child(trace)
@@ -942,6 +972,9 @@ impl ActivityFeed {
                     Icon::new(IconName::Check).size(px(12.)).color(rgb(WHITE))
                 } else {
                     Icon::new(IconName::Copy).size(px(12.)).color(theme.text_subtle)
+                })
+                .when(focus_shown, |button| {
+                    button.child(focus::focus_visible(theme.rounded(), theme.indicator_active))
                 })
         });
         let replay = self.on_event_replay.clone().map(|handler| {
@@ -956,7 +989,7 @@ impl ActivityFeed {
             cx,
             overlay::child_id(key, "chevron"),
             if open { 180. } else { 0. },
-            overlay::tween(0.15),
+            Tween::ease_in_out(0.15),
         );
         let toggle = event.payload.as_ref().map(|_| {
             let id = event.id.clone();
@@ -980,7 +1013,8 @@ impl ActivityFeed {
             let copy_id = overlay::child_id(key, "copy-json");
             // No `transition-colors`: the color changes at once.
             let (pointer, hovered) = hover(window, cx, &copy_id, None);
-            let color = mix_srgb(theme.text_secondary, hsla(WHITE), hovered);
+            let (focus, focus_shown) = button_focus(window, cx, &copy_id);
+            let color = motion::mix_css(theme.text_secondary, hsla(WHITE), hovered);
             let copy = json.clone();
             let content = div().mt_3().pt_3().border_t_1().border_color(theme.border).child(
                 div()
@@ -999,6 +1033,8 @@ impl ActivityFeed {
                             .child("PAYLOAD SNAPSHOT (JSON)")
                             .child(
                                 pressable::track_pointer(div().id(copy_id), &pointer)
+                                    .track_focus(&focus)
+                                    .relative()
                                     .flex()
                                     .items_center()
                                     .gap_1()
@@ -1006,7 +1042,10 @@ impl ActivityFeed {
                                     .cursor_pointer()
                                     .on_click(cx.listener(move |this, _, _, cx| this.copy(copy.clone(), cx)))
                                     .child(Icon::new(IconName::Copy).size(px(12.)).color(color))
-                                    .child("Copy JSON"),
+                                    .child("Copy JSON")
+                                    .when(focus_shown, |button| {
+                                        button.child(focus::focus_visible(px(0.), theme.indicator_active))
+                                    }),
                             ),
                     )
                     .child(
@@ -1053,7 +1092,7 @@ impl ActivityFeed {
             .p(px(14.))
             .rounded(theme.rounded_xl())
             .border_1()
-            .border_color(mix_srgb(theme.border, theme.border_hover, card_hovered))
+            .border_color(motion::mix_css(theme.border, theme.border_hover, card_hovered))
             .bg(theme.surface_raised)
             .child(
                 div()
@@ -1098,7 +1137,6 @@ impl ActivityFeed {
                                                     .min_w_0()
                                                     .truncate()
                                                     .tw_text_xs()
-                                                    .line_height(px(16.))
                                                     .font_weight(FontWeight::SEMIBOLD)
                                                     .text_color(rgb(WHITE))
                                                     .child(event.title.clone()),
@@ -1195,7 +1233,6 @@ impl Render for ActivityFeed {
                 .py_12()
                 .text_center()
                 .tw_text_xs()
-                .line_height(px(16.))
                 .text_color(theme.text_subtle)
                 .rounded(theme.rounded_xl())
                 .border_1()
