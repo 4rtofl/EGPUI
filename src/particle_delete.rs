@@ -15,8 +15,8 @@
 //! - 行が動くときの `layout="position"` は、行の高さと間から行の場所を計算し、前の場所からばねで動かす
 //! - アイコンは元と同じ path を、線の端と角を丸くして描く（lucide のアイコンではないので `Icon` を使わない）
 //! - 行の上に重ねたポインターの横に出る説明（HTML の `title`）は、GPUI の tooltip で出す
-//! - 見出しの `tracking-[0.01em]` は `text::TrackedText` で付ける。行の題の `tracking-[-0.01em]` は無い（題は「…」で
-//!   切る `truncate::TruncatedText` で描き、これには字の間を変える働きが無いため）
+//! - 見出しの `tracking-[0.01em]` と、行の題の `truncate tracking-[-0.01em]` は、`text::TrackedText` で付ける（題は
+//!   `TrackedText::truncate` で「…」を付けて切る）
 //! - カードの内側の影（`inset 0 1px 0`）は、GPUI に内側の影が無いので、カードの上の縁に沿った 1px の線にする
 //! - 行とアイコンの箱の `ring-1` は、要素の外に 1px の枠を重ねて描く。GPUI の影は要素の下にも描かれ、半透明の地を
 //!   明るくするため
@@ -1066,12 +1066,12 @@ fn row(
                 .flex_1()
                 .child(
                     div()
-                        .truncate()
                         .text_size(px(13.))
                         .line_height(px(16.25))
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(rgb(NEUTRAL_100))
-                        .child(TruncatedText::new(item.title.clone())),
+                        // `truncate tracking-[-0.01em]`
+                        .child(TrackedText::new(item.title.clone(), -0.01).truncate()),
                 )
                 .child(
                     div()
