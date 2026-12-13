@@ -342,6 +342,8 @@ impl RenderOnce for DrawCheckbox {
                             .items_center()
                             .justify_center()
                             .when(!self.disabled, |square| square.cursor_pointer())
+                            // The box would take the focus on mouse down (and show the ring) as it tracks it.
+                            .on_mouse_down(gpui::MouseButton::Left, |_, window, _| window.prevent_default())
                             .on_click(move |_, window, cx| box_toggle(window, cx))
                             .children(check)
                             .children(bar),
