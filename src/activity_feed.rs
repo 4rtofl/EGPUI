@@ -44,6 +44,9 @@
 //!   its text. It fades and moves 8px down as it comes in, and fades as it goes.
 //! - The other events move to their new places with the list's changes as framer-motion's `layout` moves them (with
 //!   `springSnappy`): by their position only.
+//! - The list draws no scrollbar: on easyui.site a 6px scrollbar narrows the events while the list scrolls (with an
+//!   event open). GPUI has none.
+//! - The page's `letter-spacing: -0.011em` is left out (GPUI has none): the buttons are 1 to 2px wider.
 //! - `className` and the `<div>`'s other attributes (`...props`, `role="region"`, `aria-label`) are left out.
 
 use std::collections::HashSet;

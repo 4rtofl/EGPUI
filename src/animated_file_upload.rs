@@ -36,8 +36,9 @@
 //!   disk, and its type (`File.type`) is told from its extension, as browsers do (`.ts` is `video/mp2t`).
 //! - `onFilesSelected` gets the paths, and `uploadHandler` returns a [`Task`] whose error is the message
 //!   (`err.message`; an empty one shows `'Upload failed'`) and reports its progress through an [`UploadProgress`].
-//! - The drop zone's `scale` (1.01 while files are over it) scales its ground and border, and the icon's box's
-//!   (1.08) its ground, border and icon, about their centers: GPUI cannot scale an element. A file's `scale` as it
+//! - The drop zone's `scale` (1.01 while files are over it) scales its ground and border, its icon's box and its text
+//!   (their sizes), and the icon's box's (1.08) its ground, border and icon, about their centers: GPUI cannot scale an
+//!   element. A file's `scale` as it
 //!   comes in (0.98) and goes (0.95) is left out: it fades and moves only.
 //! - The files move to their new places as framer-motion's `layout` moves them (with `springGentle`): by their
 //!   position only.
