@@ -8,6 +8,7 @@ use egpui::{ActiveTheme, Theme};
 use gpui::{AnyView, App, IntoElement, ParentElement, Styled, Window, div};
 
 mod ai_agent_activity;
+mod bookshelf;
 mod button;
 mod calendar;
 mod date_picker;
@@ -33,6 +34,11 @@ pub const PAGES: &[Page] = &[
         name: "AI Agent Activity",
         slug: "ai-agent-activity",
         build: ai_agent_activity::build,
+    },
+    Page {
+        name: "Bookshelf",
+        slug: "bookshelf",
+        build: bookshelf::build,
     },
     Page {
         name: "Button",

@@ -30,8 +30,8 @@ use gpui::{
 };
 
 use crate::card_canvas::{
-    Align, Camera, Face, P2, Scene3, Text, Transform3, V3, clip_convex, cubic, ellipse, gradient_at, hex, hexa, key,
-    measure, mix_srgb, rounded_rect, spring_for, text_width, truncate, v3,
+    Align, Camera, Face, P2, Scene3, Text, Transform3, V3, clip_convex, cubic, ellipse, gradient_at, gradient_strips,
+    hex, hexa, key, measure, mix_srgb, rounded_rect, spring_for, text_width, truncate, v3,
 };
 use crate::motion::{self, Easing, Tween};
 use crate::theme::ActiveTheme;
@@ -742,44 +742,6 @@ fn with_alpha(color: Hsla, alpha: f32) -> Hsla {
         a: color.a * alpha,
         ..color
     }
-}
-
-/// CSS's `linear-gradient(angle, stops)` over a `w` × `h` box with corner `radii`, as strips in the box's own
-/// coordinates, clipped to the box.
-fn gradient_strips(
-    w: f32,
-    h: f32,
-    radii: [f32; 4],
-    angle: f32,
-    stops: &[(f32, Hsla)],
-    strips: usize,
-) -> Vec<(Vec<P2>, Hsla)> {
-    let outline = rounded_rect(0., 0., w, h, radii);
-    let (sin, cos) = angle.to_radians().sin_cos();
-    let direction = (sin, -cos);
-    let across = (cos, sin);
-    let length = (w * sin).abs() + (h * cos).abs();
-    let (center, big) = ((w / 2., h / 2.), w + h);
-    (0..strips)
-        .filter_map(|i| {
-            let (t0, t1) = (i as f32 / strips as f32, (i + 1) as f32 / strips as f32);
-            let along = |t: f32, pad: f32| {
-                let d = (t - 0.5) * length + pad;
-                (center.0 + direction.0 * d, center.1 + direction.1 * d)
-            };
-            let pad0 = if i == 0 { -big } else { -0.3 };
-            let pad1 = if i + 1 == strips { big } else { 0.3 };
-            let (a, b) = (along(t0, pad0), along(t1, pad1));
-            let quad = [
-                (a.0 - across.0 * big, a.1 - across.1 * big),
-                (a.0 + across.0 * big, a.1 + across.1 * big),
-                (b.0 + across.0 * big, b.1 + across.1 * big),
-                (b.0 - across.0 * big, b.1 - across.1 * big),
-            ];
-            let clipped = clip_convex(&quad, &outline);
-            (clipped.len() >= 3).then(|| (clipped, gradient_at(stops, (t0 + t1) / 2.).into()))
-        })
-        .collect()
 }
 
 /// Which edge of a face an `inset` shadow darkens or lights.

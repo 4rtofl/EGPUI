@@ -481,6 +481,76 @@ pub(crate) fn fill_outside(window: &mut Window, shape: &[P2], hole: &[P2], color
     }
 }
 
+/// The band of CSS's `linear-gradient(angle, …)` from `t0` to `t1` along the gradient line (0 at its start, 1 at its
+/// end) over a `w` × `h` box with corner `radii`, clipped to the box; `None` if it misses the box.
+pub(crate) fn gradient_band(w: f32, h: f32, radii: [f32; 4], angle: f32, t0: f32, t1: f32) -> Option<Vec<P2>> {
+    let outline = rounded_rect(0., 0., w, h, radii);
+    let (sin, cos) = angle.to_radians().sin_cos();
+    let (direction, across) = ((sin, -cos), (cos, sin));
+    let length = (w * sin).abs() + (h * cos).abs();
+    let (center, big) = ((w / 2., h / 2.), w + h);
+    let along = |t: f32| {
+        let d = (t - 0.5) * length;
+        (center.0 + direction.0 * d, center.1 + direction.1 * d)
+    };
+    let (a, b) = (along(t0), along(t1));
+    let quad = [
+        (a.0 - across.0 * big, a.1 - across.1 * big),
+        (a.0 + across.0 * big, a.1 + across.1 * big),
+        (b.0 + across.0 * big, b.1 + across.1 * big),
+        (b.0 - across.0 * big, b.1 - across.1 * big),
+    ];
+    let clipped = clip_convex(&quad, &outline);
+    (clipped.len() >= 3).then_some(clipped)
+}
+
+/// CSS's `linear-gradient(angle, stops)` over a `w` × `h` box with corner `radii`, as `strips` bands of one color
+/// each, a little wider than their share so that no seam shows between them.
+pub(crate) fn gradient_strips(
+    w: f32,
+    h: f32,
+    radii: [f32; 4],
+    angle: f32,
+    stops: &[(f32, Hsla)],
+    strips: usize,
+) -> Vec<(Vec<P2>, Hsla)> {
+    let (sin, cos) = angle.to_radians().sin_cos();
+    let length = ((w * sin).abs() + (h * cos).abs()).max(1.);
+    let pad = 0.3 / length;
+    (0..strips)
+        .filter_map(|i| {
+            let (t0, t1) = (i as f32 / strips as f32, (i + 1) as f32 / strips as f32);
+            let from = if i == 0 { -1. } else { t0 - pad };
+            let to = if i + 1 == strips { 2. } else { t1 + pad };
+            let band = gradient_band(w, h, radii, angle, from, to)?;
+            Some((band, gradient_at(stops, (t0 + t1) / 2.).into()))
+        })
+        .collect()
+}
+
+/// CSS's `repeating-linear-gradient(angle, a 0 split, b split period)`: the bands of `b`, over a `w` × `h` box
+/// whose base is filled with `a`.
+pub(crate) fn repeating_bands(w: f32, h: f32, radii: [f32; 4], angle: f32, split: f32, period: f32) -> Vec<Vec<P2>> {
+    let (sin, cos) = angle.to_radians().sin_cos();
+    let length = ((w * sin).abs() + (h * cos).abs()).max(1.);
+    let mut bands = Vec::new();
+    let mut d = 0.;
+    while d < length {
+        if let Some(band) = gradient_band(
+            w,
+            h,
+            radii,
+            angle,
+            (d + split) / length,
+            ((d + period) / length).min(1.),
+        ) {
+            bands.push(band);
+        }
+        d += period;
+    }
+    bands
+}
+
 /* ------------------------------ Radial gradients ----------------------------- */
 
 /// CSS's `radial-gradient`: `stops` (offsets from 0 at `center` to 1 on the ellipse `rx` × `ry`, turned `rotation`
@@ -573,6 +643,7 @@ pub(crate) enum Align {
 }
 
 /// A line of text for [`paint_text`].
+#[derive(Clone)]
 pub(crate) struct Text {
     pub text: SharedString,
     pub family: SharedString,

@@ -31,6 +31,7 @@ pub mod tailwind;
 pub mod theme;
 
 pub mod ai_agent_activity;
+pub mod bookshelf;
 pub mod button;
 pub mod calendar;
 pub mod date_picker;
@@ -51,6 +52,7 @@ pub use ai_agent_activity::{
     AIAgentActivity, ActivityStatus, ActivityType, ActivityValue, AgentActivityDetails, AgentActivityItemData,
     JsonValue,
 };
+pub use bookshelf::{BookItem, BookTypeface, Bookshelf, CloseBook};
 pub use button::{Button, ButtonSize, ButtonVariant};
 pub use calendar::{Calendar, CalendarDate, CalendarMode, CalendarOptions, DateRange, WeekStart};
 pub use date_picker::{DatePicker, DatePickerAlign, DatePickerSide, DateRangePicker};
