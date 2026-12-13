@@ -9,10 +9,15 @@
 //! - 名札の下の三角（`rotate-45` の四角）は `canvas` で描いています
 //! - `src` の画像は GPUI の `img` で読みます。URL の画像は、アプリに HTTP の client があるときに読めます。読めない
 //!   間は頭文字を出します
+//! - `object-cover` は、読んだ画像の真ん中の正方形を切り出して描いています。GPUI の `ObjectFit::Cover` は画像全体を
+//!   丸より大きな四角に描き、丸で切らないので、縦長の写真が丸の上下にはみ出します
+
+use std::sync::Arc;
 
 use gpui::{
-    App, ElementId, FontWeight, Hsla, IntoElement, ObjectFit, ParentElement, PathBuilder, RenderOnce, SharedString,
-    Styled, StyledImage, Window, canvas, div, img, point, prelude::*, px, rgb,
+    App, ElementId, FontWeight, Hsla, Image, ImageFormat, ImageSource, ImgResourceLoader, IntoElement, ObjectFit,
+    ParentElement, PathBuilder, RenderOnce, SharedString, Styled, StyledImage, Window, canvas, div, img, point,
+    prelude::*, px, rgb,
 };
 
 use crate::motion::{self, Spring};
@@ -310,8 +315,12 @@ impl RenderOnce for AvatarStack {
                         .into_any_element()
                 }
             };
-            let face = match avatar.src.clone() {
-                Some(src) => img(src)
+            let photo = avatar
+                .src
+                .as_ref()
+                .and_then(|src| square_photo(child_id(&key, "photo"), src, window, cx));
+            let face = match photo {
+                Some(photo) => img(photo)
                     .size_full()
                     .rounded_full()
                     .object_fit(ObjectFit::Cover)
@@ -447,14 +456,84 @@ fn tooltip_arrow(k: f32) -> impl IntoElement {
     .size_full()
 }
 
+/// The middle square of the image at `src` once it has loaded, as a BMP for `img` to decode: what `object-cover` shows
+/// in a circle. The square is cut once for each `src` and kept under `key`.
+fn square_photo(key: ElementId, src: &SharedString, window: &mut Window, cx: &mut App) -> Option<Arc<Image>> {
+    let kept = window.use_keyed_state(key, cx, |_, _| None::<(SharedString, Arc<Image>)>);
+    if let Some((kept_src, photo)) = kept.read(cx)
+        && kept_src == src
+    {
+        return Some(photo.clone());
+    }
+    let ImageSource::Resource(resource) = ImageSource::from(src.clone()) else {
+        return None;
+    };
+    let loaded = window.use_asset::<ImgResourceLoader>(&resource, cx)?.ok()?;
+    let size = loaded.size(0);
+    let (width, height) = (size.width.0 as usize, size.height.0 as usize);
+    let side = width.min(height);
+    let photo = Arc::new(Image::from_bytes(
+        ImageFormat::Bmp,
+        square_bmp(
+            loaded.as_bytes(0)?,
+            width,
+            side,
+            (width - side) / 2,
+            (height - side) / 2,
+        ),
+    ));
+    kept.update(cx, |kept, _| *kept = Some((src.clone(), photo.clone())));
+    Some(photo)
+}
+
+/// A 32-bit BMP of the `side` × `side` square at (`left`, `top`) of BGRA pixels `width` wide. Its rows are stored top
+/// first (a negative height).
+fn square_bmp(bgra: &[u8], width: usize, side: usize, left: usize, top: usize) -> Vec<u8> {
+    const HEADERS: u32 = 14 + 40;
+    let pixels = (side * side * 4) as u32;
+    let side = side as i32;
+    let mut bmp = Vec::with_capacity((HEADERS + pixels) as usize);
+    bmp.extend_from_slice(b"BM");
+    bmp.extend_from_slice(&(HEADERS + pixels).to_le_bytes());
+    bmp.extend_from_slice(&0u32.to_le_bytes());
+    bmp.extend_from_slice(&HEADERS.to_le_bytes());
+    bmp.extend_from_slice(&40u32.to_le_bytes());
+    bmp.extend_from_slice(&side.to_le_bytes());
+    bmp.extend_from_slice(&(-side).to_le_bytes());
+    bmp.extend_from_slice(&1u16.to_le_bytes());
+    bmp.extend_from_slice(&32u16.to_le_bytes());
+    // No compression, the size of the pixels, then no resolution and no palette.
+    bmp.extend_from_slice(&0u32.to_le_bytes());
+    bmp.extend_from_slice(&pixels.to_le_bytes());
+    bmp.extend_from_slice(&[0; 16]);
+    for row in top..top + side as usize {
+        let start = (row * width + left) * 4;
+        bmp.extend_from_slice(&bgra[start..start + side as usize * 4]);
+    }
+    bmp
+}
+
 #[cfg(test)]
 mod tests {
-    use super::initials;
+    use super::{initials, square_bmp};
 
     #[test]
     fn initials_take_the_first_two_words() {
         assert_eq!(initials(Some("Elena")), "E");
         assert_eq!(initials(Some("  marcus  chen lee ")), "MC");
         assert_eq!(initials(None), "?");
+    }
+
+    #[test]
+    fn square_bmp_keeps_the_middle_square_top_row_first() {
+        // A 2 × 3 image whose pixels are numbered row by row: the square from row 0 holds pixels 0 to 3, the one
+        // from row 1 pixels 2 to 5.
+        let bgra: Vec<u8> = (0..6u8).flat_map(|pixel| [pixel; 4]).collect();
+        let bmp = square_bmp(&bgra, 2, 2, 0, 0);
+        assert_eq!(&bmp[..2], b"BM");
+        assert_eq!(i32::from_le_bytes(bmp[22..26].try_into().unwrap()), -2);
+        assert_eq!(&bmp[54..], &bgra[..16]);
+        let lower = square_bmp(&bgra, 2, 2, 0, 1);
+        assert_eq!(&lower[54..], &bgra[8..24]);
     }
 }
