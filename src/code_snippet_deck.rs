@@ -55,8 +55,7 @@ use gpui::{
     Subscription, Task, Window, canvas, deferred, div, prelude::*, px, relative, rgb,
 };
 
-use crate::command_menu::focus_after_tab;
-use crate::focus::{focus_visible, is_focus_visible, outline};
+use crate::focus::{accepts_click, focus_visible, is_focus_visible, outline};
 use crate::icon::{Icon, IconName};
 use crate::motion;
 use crate::motion::Tween;
@@ -365,10 +364,7 @@ impl CodeSnippetDeck {
         let field = cx.new(|cx| TextInput::new(window, cx).default_value(value));
         let key = id.clone();
         self._subscriptions
-            .push(cx.subscribe_in(&field, window, move |this, field, event, window, cx| {
-                if matches!(event, TextInputEvent::Tab { .. }) {
-                    focus_after_tab(window, cx);
-                }
+            .push(cx.subscribe_in(&field, window, move |this, field, event, _, cx| {
                 if *event == TextInputEvent::Change {
                     let value = field.read(cx).value().to_owned();
                     this.values.insert(key.clone(), SnippetValue::Text(value.into()));
@@ -470,16 +466,20 @@ impl CodeSnippetDeck {
                     .cursor_pointer()
                     .text_color(theme.text_secondary)
                     .hover(|label| label.text_color(gpui::white()))
-                    .on_click(cx.listener(move |this, event: &ClickEvent, _, cx| {
-                        // A checkbox toggles on Space, not on Enter.
-                        if let ClickEvent::Keyboard(key) = event
-                            && key.button == KeyboardButton::Enter
-                        {
-                            return;
+                    .on_click(cx.listener({
+                        let handle = handle.clone();
+                        move |this, event: &ClickEvent, _, cx| {
+                            if !accepts_click(&handle, event, cx) {
+                                return;
+                            }
+                            // A checkbox toggles on Space, not on Enter.
+                            if matches!(event, ClickEvent::Keyboard(key) if key.button == KeyboardButton::Enter) {
+                                return;
+                            }
+                            let checked = matches!(this.values.get(&id), Some(SnippetValue::Bool(true)));
+                            this.values.insert(id.clone(), SnippetValue::Bool(!checked));
+                            cx.notify();
                         }
-                        let checked = matches!(this.values.get(&id), Some(SnippetValue::Bool(true)));
-                        this.values.insert(id.clone(), SnippetValue::Bool(!checked));
-                        cx.notify();
                     }))
                     .child(checkbox(checked, theme.is_dark(), ring))
                     .child(parameter.label.clone())
@@ -768,9 +768,15 @@ impl Render for CodeSnippetDeck {
                     .on_hover(
                         cx.listener(move |this, hovered: &bool, _, cx| this.set_hover(Hover::Tab(index), *hovered, cx)),
                     )
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.active = Some(language.clone());
-                        cx.notify();
+                    .on_click(cx.listener({
+                        let handle = handle.clone();
+                        move |this, event: &ClickEvent, _, cx| {
+                            if !accepts_click(&handle, event, cx) {
+                                return;
+                            }
+                            this.active = Some(language.clone());
+                            cx.notify();
+                        }
                     }))
                     .child(item.label.clone())
                     // The page's `:focus-visible` outline: the buttons have no focus classes.
@@ -816,9 +822,15 @@ impl Render for CodeSnippetDeck {
                 .text_color(motion::mix_css(off_text, gpui::black(), params_on))
                 .cursor_pointer()
                 .on_hover(cx.listener(|this, hovered: &bool, _, cx| this.set_hover(Hover::Params, *hovered, cx)))
-                .on_click(cx.listener(|this, _, _, cx| {
-                    this.show_config = !this.show_config;
-                    cx.notify();
+                .on_click(cx.listener({
+                    let handle = params_focus.clone();
+                    move |this, event: &ClickEvent, _, cx| {
+                        if !accepts_click(&handle, event, cx) {
+                            return;
+                        }
+                        this.show_config = !this.show_config;
+                        cx.notify();
+                    }
                 }))
                 .child(
                     Icon::new(IconName::SlidersHorizontal)
@@ -853,7 +865,15 @@ impl Render for CodeSnippetDeck {
             .text_color(copy_text)
             .cursor_pointer()
             .on_hover(cx.listener(|this, hovered: &bool, _, cx| this.set_hover(Hover::Copy, *hovered, cx)))
-            .on_click(cx.listener(move |this, _, window, cx| this.copy(copy_code.clone(), window, cx)))
+            .on_click(cx.listener({
+                let handle = copy_focus.clone();
+                move |this, event: &ClickEvent, window, cx| {
+                    if !accepts_click(&handle, event, cx) {
+                        return;
+                    }
+                    this.copy(copy_code.clone(), window, cx);
+                }
+            }))
             .map(|button| {
                 if self.copied {
                     button
