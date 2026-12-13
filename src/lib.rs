@@ -83,6 +83,7 @@ pub mod rainbow_button;
 pub mod scrollvelocitytext;
 pub mod settle_modal;
 pub mod sheet;
+pub mod sign_up;
 pub mod skeleton;
 pub mod smooth_accordion;
 pub mod split_button;
@@ -151,6 +152,7 @@ pub use rainbow_button::{RainbowButton, RainbowButtonSize, RainbowButtonVariant}
 pub use scrollvelocitytext::ScrollVelocityText;
 pub use settle_modal::{SettleModal, SettleModalSize};
 pub use sheet::{Sheet, SheetSide};
+pub use sign_up::{SignUp, SignUpFormData};
 pub use skeleton::{Skeleton, SkeletonAvatar, SkeletonReveal, SkeletonText};
 pub use smooth_accordion::SmoothAccordion;
 pub use split_button::{SplitButton, SplitButtonOption, SplitButtonSize, SplitButtonVariant};

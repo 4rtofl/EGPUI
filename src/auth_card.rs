@@ -332,7 +332,7 @@ pub(crate) fn text_button(
         .cursor_pointer()
         .text_size(px(size))
         .line_height(px(line))
-        .text_color(motion::mix(theme.text_secondary, theme.text_primary, hover))
+        .text_color(vector::mix_srgb(theme.text_secondary, theme.text_primary, hover))
         .on_click(move |_, window, cx| on_click(window, cx))
         .child(text)
 }

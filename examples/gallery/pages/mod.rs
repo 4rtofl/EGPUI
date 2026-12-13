@@ -54,6 +54,7 @@ mod rainbow_button;
 mod scrollvelocitytext;
 mod settle_modal;
 mod sheet;
+mod sign_up;
 mod skeleton;
 mod smooth_accordion;
 mod split_button;
@@ -312,6 +313,11 @@ pub const PAGES: &[Page] = &[
         name: "Sheet",
         slug: "sheet",
         build: sheet::build,
+    },
+    Page {
+        name: "Sign Up",
+        slug: "sign-up",
+        build: sign_up::build,
     },
     Page {
         name: "Skeleton",
