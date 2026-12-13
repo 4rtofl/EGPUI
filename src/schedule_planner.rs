@@ -2208,7 +2208,7 @@ impl SchedulePlanner {
             .bg(gradient(look.from, look.to))
             .text_color(look.text)
             .when(task.done, |chip| chip.opacity(0.6).line_through())
-            .child(data::truncated(child_id(&id, "title"), task.title.clone(), window, cx))
+            .child(crate::truncate::truncated(child_id(&id, "title"), task.title.clone(), window, cx))
             .child(inset_ring(radius, look.ring))
             .when(focused, |chip| {
                 chip.child(crate::focus::focus_visible(radius, theme.indicator_active))
@@ -2430,7 +2430,7 @@ impl SchedulePlanner {
                     .justify_between()
                     .gap(px(6.))
                     .child(
-                        semibold(data::truncated(child_id(&id, "title"), task.title.clone(), window, cx))
+                        semibold(crate::truncate::truncated(child_id(&id, "title"), task.title.clone(), window, cx))
                             .flex_1()
                             .text_size(px(12.))
                             .line_height(px(15.))
@@ -2991,7 +2991,7 @@ impl SchedulePlanner {
             .flex_col()
             .child(
                 medium(text(
-                    data::truncated(child_id(&id, "title"), task.title.clone(), window, cx),
+                    crate::truncate::truncated(child_id(&id, "title"), task.title.clone(), window, cx),
                     13.,
                 ))
                 .when(task.done, |title| {

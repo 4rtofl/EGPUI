@@ -63,6 +63,7 @@ mod pressable;
 mod showcase;
 pub mod tailwind;
 pub mod theme;
+mod truncate;
 mod vector;
 
 pub mod activity_feed;
