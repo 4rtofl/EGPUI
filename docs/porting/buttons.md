@@ -22,9 +22,9 @@ Morphing Icon の見本（`morphing-icon.demo.tsx`）が使う次の 7 つが、
 
 `Pause`・`Lock`・`Unlock`（`LockOpen`）は、もともとあります。
 
-### 2. gallery で URL の画像を読めるようにする（要るなら）
+### 2. gallery で URL の画像を読めるようにする（入れた）
 
-Avatar Stack の見本は、unsplash の URL の写真を使います。gallery の `main.rs` の `Application` に HTTP の client が無いので、GPUI の `img` は写真を読めず、部品は頭文字（`Elena` なら `E`）を出します。写真まで見本と同じにするなら、`main.rs` で HTTP の client を渡してください。部品の側は変えなくて済みます。
+Avatar Stack の見本は、unsplash の URL の写真を使います。統合で、gallery の `main.rs` に、システムの `curl` で取る HTTP の client（`examples/gallery/http.rs`）を渡しました。gallery は写真を出します。HTTP の client を渡さないアプリでは、部品は頭文字（`Elena` なら `E`）を出します。
 
 ### 3. `focus` に足してほしいもの
 

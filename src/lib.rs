@@ -23,12 +23,12 @@
 //! ```no_run
 //! use egpui::ActiveTheme;
 //! use gpui::{FocusHandle, Styled, relative};
-//! # fn root(focus: &FocusHandle, cx: &gpui::App) -> impl gpui::IntoElement {
+//! # fn root(focus: &FocusHandle, cx: &mut gpui::App) -> impl gpui::IntoElement {
 //! let root = gpui::div()
 //!     .size_full()
 //!     .font_family(cx.theme().font_sans.clone())
 //!     .line_height(relative(1.5));
-//! egpui::focus::root(root, focus)
+//! egpui::focus::root(root, focus, cx)
 //! # }
 //! ```
 //!

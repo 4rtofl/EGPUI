@@ -31,7 +31,7 @@ let root = gpui::div()
     .size_full()
     .font_family(cx.theme().font_sans.clone())
     .line_height(relative(1.5));
-egpui::focus::root(root, &focus)
+egpui::focus::root(root, &focus, cx)
 ```
 
 部品は、GPUI の global に置いた `egpui::Theme` の色で描きます。置いていなければ、EasyUI の暗い色（`Theme::dark()`）を使います。明るい色にするときや、アプリの色に合わせるときは、`Theme` を置きます。

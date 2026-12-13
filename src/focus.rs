@@ -20,7 +20,10 @@ use gpui::{
 /// focused when the window opens): Tab and Shift+Tab move the focus ([`tab`]), a click on nothing focusable gives the
 /// focus back to the root, and [`accepts_click`] can tell the element a key was pressed on. As in Chrome, a key
 /// pressed on the focused element makes it [`is_focus_visible`], and a press of the mouse makes no element so.
-pub fn root(element: Div, focus: &FocusHandle) -> Div {
+pub fn root(element: Div, focus: &FocusHandle, cx: &mut App) -> Div {
+    if !cx.try_global::<RootFocus>().is_some_and(|root| root.0 == *focus) {
+        cx.set_global(RootFocus(focus.downgrade()));
+    }
     let root = focus.clone();
     element
         .track_focus(focus)
@@ -34,6 +37,23 @@ pub fn root(element: Div, focus: &FocusHandle) -> Div {
                 window.focus(&root);
             }
         })
+}
+
+/// The focus handle of the window's root element, which [`root`] tracks.
+struct RootFocus(WeakFocusHandle);
+
+impl Global for RootFocus {}
+
+/// Gives the focus back to the page, as a browser does when the focused element is disabled: to the root element of
+/// [`root`], on the next frame, as an element cannot move the focus while it is drawn. Left on an element that is not
+/// drawn, the focus would take the keys away from the root element, and Tab would do nothing until a click.
+pub fn leave(window: &mut Window, cx: &mut App) {
+    window.defer(cx, |window, cx| {
+        match cx.try_global::<RootFocus>().and_then(|root| root.0.upgrade()) {
+            Some(root) => window.focus(&root),
+            None => window.blur(),
+        }
+    });
 }
 
 /// The element that had the focus when Enter or Space last went down.

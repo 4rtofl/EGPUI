@@ -18,9 +18,9 @@ use gpui::{
     SharedString, Styled, Window, div, prelude::*, px, rems, rgb,
 };
 
-use crate::focus::{accepts_click, focus_ring, is_focus_visible};
+use crate::focus::{self, accepts_click, focus_ring, is_focus_visible};
 use crate::icon::{Icon, IconName};
-use crate::motion::{self, Spring, Tween};
+use crate::motion::{self, Easing, Spring, Tween};
 use crate::pressable::{child_id, pointer, scaled, track_pointer};
 use crate::tailwind::{EMERALD_400, EMERALD_500, EMERALD_600, ROSE_400, ROSE_500, TailwindText, WHITE};
 use crate::theme::{ActiveTheme, Theme};
@@ -257,7 +257,25 @@ impl RenderOnce for Button {
             })
             .read(cx)
             .clone();
+        if !enabled && focus.is_focused(window) {
+            focus::leave(window, cx);
+        }
         let focus_visible = enabled && is_focus_visible(&focus, window, cx);
+        // `.focus-ring` leaves `outline-color` at `currentcolor`, and `transition-colors` moves it to `accent_ring` in
+        // 150ms when the outline appears; it goes at once.
+        let ring_since = window.use_keyed_state(child_id(&self.id, "ring-since"), cx, |_, _| None::<Instant>);
+        ring_since.update(cx, |since, _| match (focus_visible, *since) {
+            (true, None) => *since = Some(Instant::now()),
+            (false, Some(_)) => *since = None,
+            _ => {}
+        });
+        let ring = ring_since.read(cx).map_or(1., |since| {
+            let t = since.elapsed().as_secs_f32() / Tween::TAILWIND.duration;
+            if t < 1. {
+                window.request_animation_frame();
+            }
+            Easing::TAILWIND.apply(t.min(1.))
+        });
         let pointer = pointer(window, cx, &self.id);
         let state = *pointer.read(cx);
         let hovered = enabled && state.hovered;
@@ -380,7 +398,7 @@ impl RenderOnce for Button {
             .children(right.map(|icon| div().relative().flex_none().child(icon)))
             // `.focus-ring:focus-visible`
             .when(focus_visible, |button| {
-                button.child(focus_ring(radius, theme.accent_ring))
+                button.child(focus_ring(radius, motion::mix_css(text, theme.accent_ring, ring)))
             })
     }
 }

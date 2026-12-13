@@ -1,6 +1,7 @@
 //! Every component in each of its looks, in a window: `cargo run --example gallery`. Pick a component on the left;
 //! `cargo run --example gallery -- <name>` opens one by its name (`smooth-accordion`).
 
+mod http;
 mod pages;
 
 use egpui::TailwindText;
@@ -52,7 +53,7 @@ impl Render for Gallery {
             .text_color(theme.text_primary)
             .font_family(theme.font_sans.clone())
             .line_height(relative(1.5));
-        egpui::focus::root(root, &self.focus)
+        egpui::focus::root(root, &self.focus, cx)
             .child(
                 div()
                     .id("pages")
@@ -141,17 +142,20 @@ fn main() {
     let selected = wanted
         .and_then(|slug| pages::PAGES.iter().position(|page| page.slug == slug))
         .unwrap_or(0);
-    Application::new().with_assets(egpui::Assets).run(move |cx: &mut App| {
-        egpui::init(cx);
-        let bounds = Bounds::centered(None, size(px(1200.), px(800.)), cx);
-        cx.open_window(
-            WindowOptions {
-                window_bounds: Some(WindowBounds::Windowed(bounds)),
-                ..Default::default()
-            },
-            move |window, cx| cx.new(|cx| Gallery::new(selected, window, cx)),
-        )
-        .expect("open the window");
-        cx.activate(true);
-    });
+    Application::new()
+        .with_assets(egpui::Assets)
+        .with_http_client(std::sync::Arc::new(http::Curl))
+        .run(move |cx: &mut App| {
+            egpui::init(cx);
+            let bounds = Bounds::centered(None, size(px(1200.), px(800.)), cx);
+            cx.open_window(
+                WindowOptions {
+                    window_bounds: Some(WindowBounds::Windowed(bounds)),
+                    ..Default::default()
+                },
+                move |window, cx| cx.new(|cx| Gallery::new(selected, window, cx)),
+            )
+            .expect("open the window");
+            cx.activate(true);
+        });
 }

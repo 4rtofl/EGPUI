@@ -51,7 +51,7 @@ gallery の中身は、統合のセッションの連絡に従って `src/compon
   - 見出しの `tracking-[-0.065em]` は無い
   - 見出しの大きさ（`text-5xl sm:text-7xl md:text-8xl`）は、画面の幅の代わりに窓の幅で選ぶ
   - `className`・`containerClassName`・`titleClassName` は無い
-  - 画像は GPUI の `img` で読む。アプリが http client を渡していないと読めず、タイルの地の色だけが出る（下の「統合する側に頼むこと」の 1）
+  - 画像は GPUI の `img` で読む。アプリが http client を渡していないと読めず、タイルの地の色だけが出る（gallery は `examples/gallery/http.rs` の client を渡すので、画像が出る）
   - `prefers-reduced-motion` で止まる動きは無い
 
 ### Cursor Follower（`cursor-follower`）
@@ -186,10 +186,10 @@ gallery の見本の部品の、Tab で止まる要素を描く関数（`demo_bu
 
 ## 統合する側に頼むこと（共通の部分）
 
-1. gallery の `main.rs` で、`Application` に http client を渡してください（`with_http_client`）。いまは GPUI の既定の http client が何も取りに行かないので、Circular Orbit の Unsplash の画像が読めず、タイルの地の色だけが出ます。`main.rs` は共通の部分なので変えていません
-2. `Button` が、フォーカスを持ったまま `loading` か `disabled` になると、`track_focus` を外すので、フォーカスが描かれない要素に残ります。GPUI は、フォーカスのある要素が描かれていないとき、キーを窓の root view の node にだけ送るので（`Window::focus_node_id_in_rendered_frame`）、窓の一番外の要素の `on_key_down` が呼ばれず、クリックするまで Tab が効かなくなります。browser は、disabled になったボタンからフォーカスを外してページに移します。Text Scramble Decoder の再生ボタンは、行の要素に Tab で止まらない focus handle を付けて、そこへ移しています
-3. `focus::outline`・`focus::focus_visible`・`focus::focus_ring` は `pub(crate)` なので、gallery からは使えません。gallery の見本のボタンの枠は、`examples/gallery/pages/meteors.rs` に同じ形の `outline` を書いて描いています。`pub` にするなら、そちらに置き換えます
-4. `Button` は `focus-ring transition-colors` ですが、枠はすぐ `accent_ring` で出ます。browser では、`.transition-colors` の `transition-property` に `outline-color` が入っているので、枠の色は、`.focus-ring` の `outline: none` が残す `currentcolor`（ボタンの文字の色）から 150ms かけて `accent_ring` になります（easyui.site では、`focus-ring` の無い `transition-colors` の見本のボタンで、枠の色が出た直後と 150ms 後とで違うことを確かめた）
+1. （入れた）gallery の `main.rs` で、`Application` に http client を渡してください（`with_http_client`）。統合で、システムの `curl` で取る client（`examples/gallery/http.rs`）を渡しました
+2. （入れた。`focus::leave` が次のフレームでフォーカスを窓の一番外の要素へ戻す）`Button` が、フォーカスを持ったまま `loading` か `disabled` になると、`track_focus` を外すので、フォーカスが描かれない要素に残ります。GPUI は、フォーカスのある要素が描かれていないとき、キーを窓の root view の node にだけ送るので（`Window::focus_node_id_in_rendered_frame`）、窓の一番外の要素の `on_key_down` が呼ばれず、クリックするまで Tab が効かなくなります。browser は、disabled になったボタンからフォーカスを外してページに移します。Text Scramble Decoder の再生ボタンは、行の要素に Tab で止まらない focus handle を付けて、そこへ移しています
+3. （入れた）`focus::outline`・`focus::focus_visible`・`focus::focus_ring` は `pub(crate)` なので、gallery からは使えません。gallery の見本のボタンの枠は、`examples/gallery/pages/meteors.rs` に同じ形の `outline` を書いて描いています。`pub` にするなら、そちらに置き換えます
+4. （入れた。枠の色を文字の色から 150ms で `accent_ring` へ移す）`Button` は `focus-ring transition-colors` ですが、枠はすぐ `accent_ring` で出ます。browser では、`.transition-colors` の `transition-property` に `outline-color` が入っているので、枠の色は、`.focus-ring` の `outline: none` が残す `currentcolor`（ボタンの文字の色）から 150ms かけて `accent_ring` になります（easyui.site では、`focus-ring` の無い `transition-colors` の見本のボタンで、枠の色が出た直後と 150ms 後とで違うことを確かめた）
 
 ## 決めかねて自分で決めたこと
 
