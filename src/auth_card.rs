@@ -22,7 +22,7 @@ use crate::pressable::{self};
 use crate::tailwind::TailwindShadow;
 use crate::tailwind::TailwindText;
 use crate::tailwind::{ROSE_400, ROSE_500, WHITE};
-use crate::theme::{ActiveTheme, Theme, shadow};
+use crate::theme::{ActiveTheme, Theme, gaussian_shadow, shadow};
 use crate::vector::{self, Affine, P, Paint};
 
 /// A provider of the social buttons, which the card's callback gets.
@@ -101,7 +101,7 @@ fn glow() -> impl IntoElement {
                 .left_0()
                 .right_0()
                 .h(px(32. * third))
-                .shadow(vec![shadow(0., 0., 40., 0., white.opacity(0.05 / 3.))])
+                .shadow(vec![gaussian_shadow(0., 0., 40., 0., white.opacity(0.05 / 3.))])
         }))
 }
 
@@ -329,6 +329,9 @@ pub(crate) fn tab_stop(window: &mut Window, cx: &mut App, id: &ElementId) -> Foc
 }
 
 /// `mt-6 text-center pt-4 border-t border-border` around the `text-xs` button under the form.
+///
+/// The button is inline in a line of the card's 16px text on 24px lines, so it sits 5.5px below the line's top, on
+/// the line's baseline (measured on easyui.site).
 pub(crate) fn secondary_action(
     window: &mut Window,
     cx: &mut App,
@@ -344,7 +347,7 @@ pub(crate) fn secondary_action(
         .border_color(border)
         .flex()
         .justify_center()
-        .child(text_button(window, cx, id, text, 12., 16., on_click))
+        .child(div().h(px(24.)).pt(px(5.5)).child(text_button(window, cx, id, text, 12., 16., on_click)))
 }
 
 /// JavaScript's `\s`.

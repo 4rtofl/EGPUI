@@ -358,14 +358,14 @@ impl Render for Login {
                                 })),
                         ),
                     )
-                    .child(submit_button(
+                    .child(div().w_full().mt_2().child(submit_button(
                         key("login-submit"),
                         "Sign In",
                         "Authenticating...",
                         loading,
                         &theme,
                         submit,
-                    )),
+                    ))),
             )
             .children(sign_up)
     }

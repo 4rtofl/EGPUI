@@ -535,14 +535,14 @@ impl Render for SignUp {
                     )
                     .child(FormMessage::new(key("sign-up-terms-message")).error(field_error(&self.errors.terms))),
             )
-            .child(submit_button(
+            .child(div().w_full().mt_3().child(submit_button(
                 key("sign-up-submit"),
                 "Create Account",
                 "Creating account...",
                 loading,
                 &theme,
                 submit,
-            ));
+            )));
 
         card(sm, &theme)
             .child(header(logo, self.title.clone(), self.description.clone(), sm, &theme))
