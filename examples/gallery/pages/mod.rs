@@ -12,6 +12,7 @@ mod cursor_follower;
 mod glitch_text;
 mod meteors;
 mod morphing_blob;
+mod scrollvelocitytext;
 mod text_scramble_decoder;
 mod thinking_orb;
 
@@ -48,6 +49,11 @@ pub const PAGES: &[Page] = &[
         name: "Morphing Blob",
         slug: "morphing-blob",
         build: morphing_blob::build,
+    },
+    Page {
+        name: "Scroll Velocity Text",
+        slug: "scrollvelocitytext",
+        build: scrollvelocitytext::build,
     },
     Page {
         name: "Text Scramble Decoder",

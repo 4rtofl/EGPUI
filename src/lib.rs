@@ -35,6 +35,7 @@ pub mod cursor_follower;
 pub mod glitch_text;
 pub mod meteors;
 pub mod morphing_blob;
+pub mod scrollvelocitytext;
 pub mod text_scramble_decoder;
 pub mod thinking_orb;
 
@@ -47,5 +48,6 @@ pub use cursor_follower::CursorFollower;
 pub use glitch_text::{GlitchIntensity, GlitchText, GlitchTrigger, GlitchVariant};
 pub use meteors::Meteors;
 pub use morphing_blob::MorphingBlob;
+pub use scrollvelocitytext::ScrollVelocityText;
 pub use text_scramble_decoder::{ScrambleTrigger, TextScrambleDecoder};
 pub use thinking_orb::{ThinkingOrb, ThinkingOrbState};
