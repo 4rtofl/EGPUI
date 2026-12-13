@@ -140,6 +140,9 @@ impl Render for ShootingStarsPage {
                             .child(
                                 div()
                                     .relative()
+                                    // A width the heading can wrap in: taffy lays out the children of a box whose
+                                    // width is not set at the width before `max_w` narrows it.
+                                    .w_full()
                                     .max_w(px(512.))
                                     .mx_auto()
                                     .p_6()
@@ -163,13 +166,9 @@ impl Render for ShootingStarsPage {
                                             .tw_text_5xl()
                                             .font_weight(FontWeight::EXTRA_BOLD)
                                             .text_color(theme.text_primary)
-                                            // `tracking-tight`, which only one line of text takes: the heading wraps
-                                            // after "Stars" in the box's 464px, as on easyui.site.
-                                            .flex()
-                                            .flex_col()
-                                            .items_center()
-                                            .child(TrackedText::new("Shooting Stars", -0.025))
-                                            .child(TrackedText::new("Canvas", -0.025)),
+                                            .text_center()
+                                            // `tracking-tight`: the heading wraps in the box's 464px.
+                                            .child(TrackedText::new("Shooting Stars Canvas", -0.025).wrap()),
                                     )
                                     .child(
                                         div()
