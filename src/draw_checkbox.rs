@@ -23,7 +23,7 @@ use gpui::{
 
 use crate::focus::is_focus_visible;
 use crate::form;
-use crate::motion::{self, Easing, Spring, Tween};
+use crate::motion::{self, Easing, Spring, Tween, WithMotion};
 use crate::tailwind::TailwindText;
 use crate::theme::{ActiveTheme, shadow};
 
@@ -272,14 +272,11 @@ impl RenderOnce for DrawCheckbox {
             )
         });
         let bar = self.indeterminate.then(|| {
-            div()
-                .h(px(2.))
-                .w(px(10.) * scale)
-                .rounded_full()
-                .bg(mark)
-                .with_animation((id.clone(), "bar"), Spring::SNAPPY.animation(), move |bar, delta| {
-                    bar.w(px(10.) * scale * delta.max(0.))
-                })
+            div().h(px(2.)).w(px(10.) * scale).rounded_full().bg(mark).with_motion(
+                (id.clone(), "bar"),
+                Spring::SNAPPY,
+                move |bar, delta| bar.w(px(10.) * scale * delta.max(0.)),
+            )
         });
 
         let mut ring = Vec::new();
