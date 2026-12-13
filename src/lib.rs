@@ -47,6 +47,7 @@ pub mod settle_modal;
 pub mod sheet;
 pub mod smooth_accordion;
 pub mod undo_toast;
+pub mod unfold_accordion;
 pub mod velocity_toast;
 
 pub use assets::{Assets, init};
@@ -70,4 +71,5 @@ pub use settle_modal::{SettleModal, SettleModalSize};
 pub use sheet::{Sheet, SheetSide};
 pub use smooth_accordion::SmoothAccordion;
 pub use undo_toast::{UndoToast, UndoToastPosition, UndoToastVariant};
+pub use unfold_accordion::UnfoldAccordion;
 pub use velocity_toast::{VelocityToast, VelocityToastPosition, VelocityToastVariant};

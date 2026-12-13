@@ -23,6 +23,7 @@ mod settle_modal;
 mod sheet;
 mod smooth_accordion;
 mod undo_toast;
+mod unfold_accordion;
 mod velocity_toast;
 
 /// A page: EasyUI's name of the component, its slug (easyui.site/components/<slug>), and how to build it.
@@ -113,6 +114,11 @@ pub const PAGES: &[Page] = &[
         name: "Undo Toast",
         slug: "undo-toast",
         build: undo_toast::build,
+    },
+    Page {
+        name: "UnfoldAccordion",
+        slug: "unfold-accordion",
+        build: unfold_accordion::build,
     },
     Page {
         name: "VelocityToast",
