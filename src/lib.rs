@@ -32,6 +32,7 @@ pub mod theme;
 
 pub mod button;
 pub mod dialog;
+pub mod settle_modal;
 
 pub use assets::{Assets, init};
 pub use icon::{Icon, IconName};
@@ -39,3 +40,4 @@ pub use theme::{ActiveTheme, Appearance, Theme};
 
 pub use button::{Button, ButtonSize, ButtonVariant};
 pub use dialog::{Dialog, DialogPlacement};
+pub use settle_modal::{SettleModal, SettleModalSize};
