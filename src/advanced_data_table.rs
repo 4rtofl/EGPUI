@@ -1099,10 +1099,11 @@ impl<T: AdvancedDataTableRow> AdvancedDataTable<T> {
                 border: Some(colors.border.opacity(0.6)),
                 ring: None,
             });
+            // `px-2.5 py-1` and the 1px border, which `ButtonLook` draws on the ground only.
             button
                 .gap(px(6.))
-                .px(px(10.))
-                .py_1()
+                .px(px(11.))
+                .py(px(5.))
                 .text_color(colors.fg)
                 .child(Icon::new(IconName::Download).size(px(12.)).color(colors.fg))
                 .child(div().relative().child("Export"))
@@ -1122,8 +1123,8 @@ impl<T: AdvancedDataTableRow> AdvancedDataTable<T> {
             });
             button
                 .gap(px(6.))
-                .px(px(10.))
-                .py_1()
+                .px(px(11.))
+                .py(px(5.))
                 .text_color(rose)
                 .child(Icon::new(IconName::Trash2).size(px(12.)).color(rose))
                 .child(div().relative().child("Delete"))
@@ -1400,10 +1401,11 @@ impl<T: AdvancedDataTableRow> AdvancedDataTable<T> {
                         .child(self.empty_description.clone()),
                 )
                 .child(
+                    // `px-3 py-1` and the 1px border, which `ButtonLook` draws on the ground only.
                     button
                         .mt_2()
-                        .px_3()
-                        .py_1()
+                        .px(px(13.))
+                        .py(px(5.))
                         .tw_text_xs()
                         .text_color(colors.fg)
                         .child(div().relative().child("Clear filters"))
@@ -2090,8 +2092,9 @@ impl<T: AdvancedDataTableRow> AdvancedDataTable<T> {
                 border: Some(border),
                 ring: None,
             });
+            // `p-1.5` and the 1px border, which `ButtonLook` draws on the ground only.
             button
-                .p(px(6.))
+                .p(px(7.))
                 .when(!enabled, |button| button.opacity(0.25).cursor_not_allowed())
                 .child(Icon::new(icon).size(px(14.)).color(color))
                 .when(enabled, |button| {
