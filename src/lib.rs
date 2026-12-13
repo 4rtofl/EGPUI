@@ -38,6 +38,7 @@ pub mod morphing_button;
 pub mod neon_edge_button;
 pub mod press_button;
 pub mod rainbow_button;
+pub mod split_button;
 pub mod typewriter_button;
 
 pub use assets::{Assets, init};
@@ -52,4 +53,5 @@ pub use morphing_button::{MorphingButton, MorphingButtonStatus, MorphingButtonVa
 pub use neon_edge_button::NeonEdgeButton;
 pub use press_button::{PressButton, PressButtonSize, PressButtonVariant};
 pub use rainbow_button::{RainbowButton, RainbowButtonSize, RainbowButtonVariant};
+pub use split_button::{SplitButton, SplitButtonOption, SplitButtonSize, SplitButtonVariant};
 pub use typewriter_button::{TypewriterButton, TypewriterButtonVariant};

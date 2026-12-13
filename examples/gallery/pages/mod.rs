@@ -15,6 +15,7 @@ mod morphing_button;
 mod neon_edge_button;
 mod press_button;
 mod rainbow_button;
+mod split_button;
 mod typewriter_button;
 
 /// A page: EasyUI's name of the component, its slug (easyui.site/components/<slug>), and how to build it.
@@ -65,6 +66,11 @@ pub const PAGES: &[Page] = &[
         name: "Rainbow Button",
         slug: "rainbow-button",
         build: rainbow_button::build,
+    },
+    Page {
+        name: "Split Button",
+        slug: "split-button",
+        build: split_button::build,
     },
     Page {
         name: "Typewriter Button",
