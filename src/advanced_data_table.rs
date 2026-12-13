@@ -952,6 +952,7 @@ impl<T: AdvancedDataTableRow> AdvancedDataTable<T> {
         let (button, pointer) = ButtonLook::tap(radius, 0.96).build(window, cx, id, |_| Ground {
             bg: colors.raised.opacity(0.2),
             border: Some(border),
+            ring: None,
         });
         (button.size(sizes.pick(28., 32.)), pointer.hovered)
     }
@@ -1048,6 +1049,7 @@ impl<T: AdvancedDataTableRow> AdvancedDataTable<T> {
             let (button, _) = ButtonLook::tap(radius, 0.96).build(window, cx, id, |_| Ground {
                 bg,
                 border: Some(colors.border.opacity(0.6)),
+                ring: None,
             });
             button
                 .gap(px(6.))
@@ -1068,6 +1070,7 @@ impl<T: AdvancedDataTableRow> AdvancedDataTable<T> {
             let (button, _) = ButtonLook::tap(radius, 0.96).build(window, cx, id, |_| Ground {
                 bg,
                 border: Some(rose.opacity(0.2)),
+                ring: None,
             });
             button
                 .gap(px(6.))
@@ -1311,6 +1314,7 @@ impl<T: AdvancedDataTableRow> AdvancedDataTable<T> {
             let (button, _) = ButtonLook::tap(theme.rounded_md(), 1.).build(window, cx, id, |_| Ground {
                 bg,
                 border: Some(colors.border.opacity(0.6)),
+                ring: None,
             });
             return div()
                 .py(sizes.pick(48., 64.))
@@ -2044,6 +2048,7 @@ impl<T: AdvancedDataTableRow> AdvancedDataTable<T> {
             .build(window, cx, id, |_| Ground {
                 bg: colors.raised.opacity(0.2),
                 border: Some(border),
+                ring: None,
             });
             button
                 .p(px(6.))

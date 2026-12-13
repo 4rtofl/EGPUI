@@ -8,6 +8,7 @@ use egpui::{ActiveTheme, Theme};
 use gpui::{AnyView, App, IntoElement, ParentElement, Styled, Window, div};
 
 mod advanced_data_table;
+mod ai_response;
 mod alert;
 mod avatar_stack;
 mod badge;
@@ -83,6 +84,11 @@ pub const PAGES: &[Page] = &[
         name: "Advanced Data Table",
         slug: "advanced-data-table",
         build: advanced_data_table::build,
+    },
+    Page {
+        name: "AI Response",
+        slug: "ai-response",
+        build: ai_response::build,
     },
     Page {
         name: "Alert",

@@ -532,7 +532,8 @@ pub(crate) struct PathIcon {
     view: (f32, f32),
     size: (Pixels, Pixels),
     layers: Vec<Layer>,
-    flip: bool,
+    /// Radians clockwise about the view box's center.
+    rotation: f32,
 }
 
 impl PathIcon {
@@ -542,7 +543,7 @@ impl PathIcon {
             view: (width, height),
             size: (px(16.), px(16.)),
             layers: Vec::new(),
-            flip: false,
+            rotation: 0.,
         }
     }
 
@@ -578,15 +579,21 @@ impl PathIcon {
     }
 
     /// Turns it half round (`rotate-180`).
-    pub(crate) fn flip(mut self, flip: bool) -> Self {
-        self.flip = flip;
+    pub(crate) fn flip(self, flip: bool) -> Self {
+        self.rotate(if flip { std::f32::consts::PI } else { 0. })
+    }
+
+    /// Turns it `radians` clockwise about its center (`rotate`).
+    pub(crate) fn rotate(mut self, radians: f32) -> Self {
+        self.rotation = radians;
         self
     }
 }
 
 impl RenderOnce for PathIcon {
     fn render(self, _window: &mut Window, _cx: &mut App) -> impl IntoElement {
-        let (view, size, flip) = (self.view, self.size, self.flip);
+        let (view, size) = (self.view, self.size);
+        let (sin, cos) = self.rotation.sin_cos();
         let layers = self.layers;
         canvas(
             |_, _, _| {},
@@ -597,8 +604,10 @@ impl RenderOnce for PathIcon {
                     f32::from(bounds.origin.x) + (w - view.0 * scale) / 2.,
                     f32::from(bounds.origin.y) + (h - view.1 * scale) / 2.,
                 );
+                let (cx, cy) = (view.0 / 2., view.1 / 2.);
                 let map = |(x, y): P| {
-                    let (x, y) = if flip { (view.0 - x, view.1 - y) } else { (x, y) };
+                    let (dx, dy) = (x - cx, y - cy);
+                    let (x, y) = (cx + dx * cos - dy * sin, cy + dx * sin + dy * cos);
                     (ox + x * scale, oy + y * scale)
                 };
                 for layer in &layers {
@@ -702,16 +711,22 @@ pub(crate) fn button(
     .build(window, cx, id, |pointer| Ground::from(ground(pointer)))
 }
 
-/// What a button's ground is: its background, and the color of its 1px border if it has one.
+/// What a button's ground is: its background, the color of its 1px border if it has one, and of its 1px ring
+/// (`ring-1`, outside it) if it has one.
 #[derive(Clone, Copy)]
 pub(crate) struct Ground {
     pub bg: Hsla,
     pub border: Option<Hsla>,
+    pub ring: Option<Hsla>,
 }
 
 impl From<Hsla> for Ground {
     fn from(bg: Hsla) -> Self {
-        Self { bg, border: None }
+        Self {
+            bg,
+            border: None,
+            ring: None,
+        }
     }
 }
 
@@ -754,6 +769,18 @@ impl ButtonLook {
         id: ElementId,
         ground: impl FnOnce(Pointer) -> Ground,
     ) -> (Stateful<Div>, Pointer) {
+        let (button, pointer, _) = self.build_scaled(window, cx, id, ground);
+        (button, pointer)
+    }
+
+    /// [`ButtonLook::build`], which also returns the scale its ground is at, for content that shrinks with it.
+    pub(crate) fn build_scaled(
+        self,
+        window: &mut Window,
+        cx: &mut App,
+        id: ElementId,
+        ground: impl FnOnce(Pointer) -> Ground,
+    ) -> (Stateful<Div>, Pointer, f32) {
         let state = crate::pressable::pointer(window, cx, &id);
         let pointer = *state.read(cx);
         let focus = tab_focus(window, cx, child_id(&id, "focus"), self.enabled);
@@ -770,7 +797,7 @@ impl ButtonLook {
             self.press,
         );
         let theme = cx.theme().clone();
-        let Ground { bg, border } = ground(pointer);
+        let Ground { bg, border, ring } = ground(pointer);
         let radius = self.radius;
         let element = div()
             .id(id)
@@ -784,7 +811,10 @@ impl ButtonLook {
                 crate::pressable::scaled(scale)
                     .rounded(radius * scale)
                     .bg(bg)
-                    .when_some(border, |ground, border| ground.border_1().border_color(border)),
+                    .when_some(border, |ground, border| ground.border_1().border_color(border))
+                    .when_some(ring, |ground, ring| {
+                        ground.shadow(vec![crate::theme::shadow(0., 0., 0., 1., ring)])
+                    }),
             )
             .when(focused, |element| {
                 element
@@ -796,6 +826,7 @@ impl ButtonLook {
         (
             tab_button(crate::pressable::track_pointer(element, &state), &focus),
             pointer,
+            scale,
         )
     }
 }
