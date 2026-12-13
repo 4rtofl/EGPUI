@@ -15,7 +15,8 @@ use gpui::{
 
 use crate::canvas_2d::{Mix, gradient_at};
 pub(crate) use crate::canvas_2d::{
-    clip_convex, degenerate, ellipse, fill_even_odd, fill_polygon as fill, hex, hexa, rounded_rect, signed_area,
+    Radial, clip_convex, degenerate, ellipse, fill_clipped, fill_even_odd, fill_polygon as fill, hex, hexa,
+    rounded_rect, signed_area,
 };
 pub(crate) use crate::svg_path::{cubic, quadratic};
 
@@ -92,15 +93,6 @@ pub(crate) fn turned_rounded_rect(center: P2, w: f32, h: f32, radius: f32, rotat
         .into_iter()
         .map(|(x, y)| (center.0 + x * cos - y * sin, center.1 + x * sin + y * cos))
         .collect()
-}
-
-/// Fills a polygon cut to the inside of each convex polygon of `clips`.
-pub(crate) fn fill_clipped(window: &mut Window, points: &[P2], clips: &[&[P2]], background: impl Into<Background>) {
-    let mut shape = points.to_vec();
-    for clip in clips {
-        shape = clip_convex(&shape, clip);
-    }
-    fill(window, &shape, background);
 }
 
 /// Strokes an open or closed line.
@@ -381,94 +373,6 @@ pub(crate) fn repeating_bands(w: f32, h: f32, radii: [f32; 4], angle: f32, split
 }
 
 /* ------------------------------ Radial gradients ----------------------------- */
-
-/// CSS's `radial-gradient`: `stops` (offsets from 0 at `center` to 1 on the ellipse `rx` × `ry`, turned `rotation`
-/// radians), drawn inside `shape` (the element it is the background of, convex) and cut to each of `clips`. Past
-/// the last stop, the shape takes the last stop's color.
-pub(crate) struct Radial<'a> {
-    pub center: P2,
-    pub rx: f32,
-    pub ry: f32,
-    pub rotation: f32,
-    pub stops: &'a [(f32, Hsla)],
-}
-
-impl Radial<'_> {
-    /// Paints the gradient inside the convex `shape` and `clips` as `bands` rings of its colors.
-    ///
-    /// An opaque gradient is painted as discs from the outermost in, each over the last. A translucent one cannot be:
-    /// each disc over the last would be rounded again to GPUI's 8-bit path texture, and a faint gradient would drift
-    /// in hue. Its rings are the bands between two ellipses, the inner one left out, so that each pixel is painted
-    /// once; the inner ellipse is cut a fiftieth of a pixel inside the outlines, so that where both meet an outline
-    /// their cut edges do not lie on each other.
-    pub(crate) fn paint(&self, window: &mut Window, shape: &[P2], clips: &[&[P2]], bands: usize) {
-        if self.stops.is_empty() {
-            return;
-        }
-        let outlines: Vec<&[P2]> = clips.iter().copied().chain(std::iter::once(shape)).collect();
-        let cut = |polygon: Vec<P2>, outlines: &[&[P2]]| {
-            let mut polygon = polygon;
-            for outline in outlines {
-                polygon = clip_convex(&polygon, outline);
-            }
-            polygon
-        };
-        let disc = |t: f32| ellipse(self.center, self.rx * t, self.ry * t, self.rotation, 72);
-        let last = self.stops[self.stops.len() - 1].0.clamp(0.001, 1.);
-        let band = |k: usize| {
-            let from = last * (1. - k as f32 / bands as f32);
-            let to = last * (1. - (k + 1) as f32 / bands as f32);
-            (from, to, gradient_at(self.stops, (from + to) / 2., Mix::Premultiplied))
-        };
-        let outside = gradient_at(self.stops, 1., Mix::Premultiplied);
-
-        if self.stops.iter().all(|(_, color)| color.a >= 0.999) {
-            fill_clipped(window, shape, clips, outside);
-            for k in 0..bands {
-                let (from, _, color) = band(k);
-                fill(window, &cut(disc(from), &outlines), color);
-            }
-            return;
-        }
-
-        let inset: Vec<Vec<P2>> = outlines.iter().map(|outline| shrink(outline, 0.02)).collect();
-        let inset: Vec<&[P2]> = inset.iter().map(|outline| &outline[..]).collect();
-        let mut outer = cut(disc(last), &outlines);
-        if outside.a > 0.002 {
-            fill_even_odd(window, &[cut(shape.to_vec(), clips), cut(disc(last), &inset)], outside);
-        }
-        for k in 0..bands {
-            let (_, to, color) = band(k);
-            let (inner, next) = if k + 1 == bands {
-                (Vec::new(), Vec::new())
-            } else {
-                (cut(disc(to), &inset), cut(disc(to), &outlines))
-            };
-            if color.a > 0.002 && outer.len() >= 3 {
-                fill_even_odd(window, &[outer, inner], color);
-            }
-            outer = next;
-        }
-    }
-}
-
-/// The convex `outline` with each point moved `by` toward its centre.
-fn shrink(outline: &[P2], by: f32) -> Vec<P2> {
-    let n = outline.len().max(1) as f32;
-    let center = outline.iter().fold((0., 0.), |c, p| (c.0 + p.0 / n, c.1 + p.1 / n));
-    outline
-        .iter()
-        .map(|&(x, y)| {
-            let (dx, dy) = (x - center.0, y - center.1);
-            let d = (dx * dx + dy * dy).sqrt();
-            if d <= by {
-                (x, y)
-            } else {
-                (x - dx / d * by, y - dy / d * by)
-            }
-        })
-        .collect()
-}
 
 /// CSS's `radial-gradient(<r>px circle at <center>, <color>, transparent <fade>%)`.
 pub(crate) fn paint_glow(window: &mut Window, center: P2, radius: f32, color: Hsla, fade: f32, clips: &[&[P2]]) {
@@ -1064,6 +968,8 @@ impl Camera {
 /// A shape drawn in 3D.
 enum Shape {
     Polygon(Vec<P2>, Background),
+    /// Outlines filled together with the even-odd rule, so that one inside another is a hole.
+    Polygons(Vec<Vec<P2>>, Background),
     Line(Vec<P2>, f32, Hsla, bool),
     /// A line of text, with its letters spaced out when it has a [`Lettering`].
     Text(Text, P2, Option<Lettering>),
@@ -1190,6 +1096,23 @@ impl Scene3 {
             .push(Shape::Polygon(outline, background.into()));
     }
 
+    /// Adds `radial` (in `face`'s own coordinates) inside the convex `shape` and `clips` there, on top of the faces of
+    /// `group`, as [`Radial::rings`] of it: each pixel is painted once.
+    pub fn radial_local(
+        &mut self,
+        group: usize,
+        face: &Face,
+        radial: &Radial,
+        shape: &[P2],
+        clips: &[&[P2]],
+        bands: usize,
+    ) {
+        for (outlines, color) in radial.rings(shape, clips, bands) {
+            let outlines = outlines.iter().map(|outline| self.project_on(face, outline)).collect();
+            self.groups[group].shapes.push(Shape::Polygons(outlines, color.into()));
+        }
+    }
+
     /// Adds a line through points in `face`'s own coordinates, `width` wide there, on top of the faces of `group`.
     pub fn line_local(&mut self, group: usize, face: &Face, points: &[P2], width: f32, color: Hsla, round: bool) {
         let drawn = self.project_on(face, points);
@@ -1269,6 +1192,8 @@ impl Scene3 {
         draw_order(&self.groups, eye, |group| {
             let points = group.shapes.iter().flat_map(|shape| match shape {
                 Shape::Polygon(points, _) | Shape::Line(points, ..) | Shape::Picture(_, points) => points.as_slice(),
+                // The outer outline holds the others.
+                Shape::Polygons(outlines, _) => outlines.first().map_or(&[][..], Vec::as_slice),
                 Shape::Text(..) => &[],
             });
             bounds_of(points)
@@ -1292,6 +1217,7 @@ fn paint_shapes(window: &mut Window, cx: &mut App, shapes: Vec<Shape>) {
     for shape in shapes {
         match shape {
             Shape::Polygon(outline, background) => fill(window, &outline, background),
+            Shape::Polygons(outlines, background) => fill_even_odd(window, &outlines, background),
             Shape::Line(points, width, color, round) => {
                 if round {
                     stroke_round(window, &points, width, color);

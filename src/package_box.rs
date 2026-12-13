@@ -30,7 +30,7 @@ use gpui::{
 
 use crate::canvas_2d::{Mix, gradient_at};
 use crate::card_canvas::{
-    Align, Camera, Face, Lettering, P2, Scene3, Text, Transform3, V3, clip_convex, cubic, ellipse, flag,
+    Align, Camera, Face, Lettering, P2, Radial, Scene3, Text, Transform3, V3, clip_convex, cubic, ellipse, flag,
     gradient_strips, hex, hexa, key, lettered_width, measure, rounded_rect, shadow_layers, text_picture, text_width,
     truncate, truncate_lettered, v3,
 };
@@ -825,7 +825,8 @@ fn paint_box(
         Some(group)
     };
 
-    // The soft ground shadow, a disc on the floor's plane.
+    // The soft ground shadow on the floor's plane: `radial-gradient(closest-side, rgba(45,28,10,0.34),
+    // rgba(45,28,10,0.14) 58%, transparent 100%)` over a 340px square.
     let ground = Face::new(
         scene
             .translate(H2, H2, 0.)
@@ -836,24 +837,20 @@ fn paint_box(
         340.,
     );
     if let Some(group) = scene3.group(&ground, true) {
-        let rings = 16;
-        let target = |r: f32| {
-            let a = if r < 0.58 {
-                0.34 + (0.14 - 0.34) * r / 0.58
-            } else {
-                0.14 * (1. - (r - 0.58) / 0.42)
-            };
-            a.max(0.)
+        let stops = [
+            (0., hexa(0x2d1c0a, 0.34)),
+            (0.58, hexa(0x2d1c0a, 0.14)),
+            (1., hexa(0x000000, 0.)),
+        ];
+        let shadow = Radial {
+            center: (170., 170.),
+            rx: 170.,
+            ry: 170.,
+            rotation: 0.,
+            stops: &stops,
         };
-        let mut built = 0.;
-        for i in 0..rings {
-            let r = 1. - i as f32 / rings as f32;
-            let goal = target(r - 0.5 / rings as f32);
-            let alpha = 1. - (1. - goal) / (1. - built);
-            built = goal;
-            let disc = ellipse((170., 170.), 170. * r, 170. * r, 0., 48);
-            scene3.decal_local(group, &ground, &disc, hexa(0x2d1c0a, alpha.max(0.)));
-        }
+        let square = rounded_rect(0., 0., 340., 340., [0.; 4]);
+        scene3.radial_local(group, &ground, &shadow, &square, &[], 32);
     }
 
     let [floor_t, back_t, left_t, front_t, right_t] = walls(scene);
@@ -1277,27 +1274,16 @@ fn paint_paper(window: &mut Window, cx: &App, scene3: &mut Scene3, group: usize,
 
     let outline = paper_shape(0., 0.);
     scene3.decal_local(group, face, &outline, look.colors.paper);
-    // `radial-gradient(120% 80% at 20% 0%, rgba(255,255,255,0.7), transparent 60%)`, as discs whose overlap builds
-    // up to it.
-    let rings = 10;
-    let mut built = 0.;
-    for i in 0..rings {
-        let r = 1. - i as f32 / rings as f32;
-        let goal = 0.7 * (1. - (r - 0.5 / rings as f32));
-        let alpha = 1. - (1. - goal) / (1. - built);
-        built = goal;
-        let disc = ellipse(
-            (PAPER_W * 0.2, 0.),
-            PAPER_W * 1.2 * 0.6 * r,
-            PAPER_H * 0.8 * 0.6 * r,
-            0.,
-            40,
-        );
-        let clipped = clip_convex(&disc, &outline);
-        if clipped.len() >= 3 {
-            scene3.decal_local(group, face, &clipped, hexa(0xffffff, alpha.max(0.)));
-        }
-    }
+    // `radial-gradient(120% 80% at 20% 0%, rgba(255,255,255,0.7), transparent 60%)`.
+    let stops = [(0., hexa(0xffffff, 0.7)), (0.6, hexa(0x000000, 0.))];
+    let light = Radial {
+        center: (PAPER_W * 0.2, 0.),
+        rx: PAPER_W * 1.2,
+        ry: PAPER_H * 0.8,
+        rotation: 0.,
+        stops: &stops,
+    };
+    scene3.radial_local(group, face, &light, &outline, &[], 24);
     // The folds at a third and two thirds.
     for at in [0.333, 0.666] {
         let y = PAPER_H * at;

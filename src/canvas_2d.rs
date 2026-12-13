@@ -445,6 +445,118 @@ pub(crate) fn fill_even_odd(window: &mut Window, outlines: &[Vec<P>], background
     }
 }
 
+/// Fills a polygon cut to the inside of each convex polygon of `clips` (in window pixels).
+pub(crate) fn fill_clipped(window: &mut Window, points: &[P], clips: &[&[P]], background: impl Into<Background>) {
+    let mut shape = points.to_vec();
+    for clip in clips {
+        shape = clip_convex(&shape, clip);
+    }
+    fill_polygon(window, &shape, background);
+}
+
+/// CSS's `radial-gradient`: `stops` (offsets from 0 at `center` to 1 on the ellipse `rx` × `ry`, turned `rotation`
+/// radians), drawn inside `shape` (the element it is the background of, convex) and cut to each of `clips`. Past
+/// the last stop, the shape takes the last stop's color. The stops mix premultiplied, as CSS mixes them.
+pub(crate) struct Radial<'a> {
+    pub center: P,
+    pub rx: f32,
+    pub ry: f32,
+    pub rotation: f32,
+    pub stops: &'a [(f32, Hsla)],
+}
+
+impl Radial<'_> {
+    /// Paints the gradient inside the convex `shape` and `clips` (in window pixels) as `bands` rings of its colors.
+    pub(crate) fn paint(&self, window: &mut Window, shape: &[P], clips: &[&[P]], bands: usize) {
+        for (outlines, color) in self.rings(shape, clips, bands) {
+            fill_even_odd(window, &outlines, color);
+        }
+    }
+
+    /// The gradient inside the convex `shape` and `clips` as `bands` rings of its colors, outermost first: the
+    /// outlines of each, to fill with the even-odd rule, and its color.
+    ///
+    /// An opaque gradient is a disc for each band from the outermost in, each painted over the last. A translucent
+    /// one cannot be: each disc over the last would be rounded again to GPUI's 8-bit path texture, and a faint
+    /// gradient would drift in hue. Its rings are the bands between two ellipses, the inner one left out, so that
+    /// each pixel is painted once; the inner ellipse is cut a fiftieth of a pixel inside the outlines, so that where
+    /// both meet an outline their cut edges do not lie on each other.
+    pub(crate) fn rings(&self, shape: &[P], clips: &[&[P]], bands: usize) -> Vec<(Vec<Vec<P>>, Rgba)> {
+        let mut rings = Vec::new();
+        if self.stops.is_empty() {
+            return rings;
+        }
+        let outlines: Vec<&[P]> = clips.iter().copied().chain(std::iter::once(shape)).collect();
+        let cut = |polygon: Vec<P>, outlines: &[&[P]]| {
+            let mut polygon = polygon;
+            for outline in outlines {
+                polygon = clip_convex(&polygon, outline);
+            }
+            polygon
+        };
+        let disc = |t: f32| ellipse(self.center, self.rx * t, self.ry * t, self.rotation, 72);
+        let last = self.stops[self.stops.len() - 1].0.clamp(0.001, 1.);
+        let band = |k: usize| {
+            let from = last * (1. - k as f32 / bands as f32);
+            let to = last * (1. - (k + 1) as f32 / bands as f32);
+            (from, to, gradient_at(self.stops, (from + to) / 2., Mix::Premultiplied))
+        };
+        let outside = gradient_at(self.stops, 1., Mix::Premultiplied);
+        let mut push = |outlines: Vec<Vec<P>>, color: Rgba| {
+            if outlines[0].len() >= 3 {
+                rings.push((outlines, color));
+            }
+        };
+
+        if self.stops.iter().all(|(_, color)| color.a >= 0.999) {
+            push(vec![cut(shape.to_vec(), clips)], outside);
+            for k in 0..bands {
+                let (from, _, color) = band(k);
+                push(vec![cut(disc(from), &outlines)], color);
+            }
+            return rings;
+        }
+
+        let inset: Vec<Vec<P>> = outlines.iter().map(|outline| shrink(outline, 0.02)).collect();
+        let inset: Vec<&[P]> = inset.iter().map(|outline| &outline[..]).collect();
+        let mut outer = cut(disc(last), &outlines);
+        if outside.a > 0.002 {
+            push(vec![cut(shape.to_vec(), clips), cut(disc(last), &inset)], outside);
+        }
+        for k in 0..bands {
+            let (_, to, color) = band(k);
+            let (inner, next) = if k + 1 == bands {
+                (Vec::new(), Vec::new())
+            } else {
+                (cut(disc(to), &inset), cut(disc(to), &outlines))
+            };
+            if color.a > 0.002 {
+                push(vec![outer, inner], color);
+            }
+            outer = next;
+        }
+        rings
+    }
+}
+
+/// The convex `outline` with each point moved `by` toward its centre.
+fn shrink(outline: &[P], by: f32) -> Vec<P> {
+    let n = outline.len().max(1) as f32;
+    let center = outline.iter().fold((0., 0.), |c, p| (c.0 + p.0 / n, c.1 + p.1 / n));
+    outline
+        .iter()
+        .map(|&(x, y)| {
+            let (dx, dy) = (x - center.0, y - center.1);
+            let d = (dx * dx + dy * dy).sqrt();
+            if d <= by {
+                (x, y)
+            } else {
+                (x - dx / d * by, y - dy / d * by)
+            }
+        })
+        .collect()
+}
+
 /// An ellipse a radial gradient spreads over: canvas's `createRadialGradient` with one center, or CSS's
 /// `radial-gradient(ellipse …)`.
 #[derive(Clone, Copy)]
