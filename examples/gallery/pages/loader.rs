@@ -1,6 +1,41 @@
 use egpui::TailwindText;
+use egpui::focus::is_focus_visible;
 use egpui::{ActiveTheme, Loader, LoaderVariant};
-use gpui::{AnyView, App, Context, FontWeight, Window, div, prelude::*, px, rgb};
+use gpui::{AnyView, App, Context, Div, ElementId, FontWeight, Pixels, Stateful, Window, div, prelude::*, px, rgb};
+
+/// A `<button>` of the demo: a tab stop, with `index.css`'s `:focus-visible` outline (2px of `indicator_active`, 2px
+/// out). `border` is the button's own border, inside which GPUI places the outline.
+fn demo_button(
+    id: impl Into<ElementId>,
+    radius: Pixels,
+    border: f32,
+    window: &mut Window,
+    cx: &mut App,
+) -> Stateful<Div> {
+    let id = id.into();
+    let focus = window
+        .use_keyed_state(
+            ElementId::NamedChild(Box::new(id.clone()), "focus".into()),
+            cx,
+            |_, cx| cx.focus_handle().tab_stop(true),
+        )
+        .read(cx)
+        .clone();
+    let visible = is_focus_visible(&focus, window, cx);
+    let out = px(4. + border);
+    let color = cx.theme().indicator_active;
+    div().id(id).track_focus(&focus).children(visible.then(|| {
+        div()
+            .absolute()
+            .top(-out)
+            .left(-out)
+            .right(-out)
+            .bottom(-out)
+            .rounded(radius + px(4.))
+            .border_2()
+            .border_color(color)
+    }))
+}
 
 pub fn build(_: &mut Window, cx: &mut App) -> AnyView {
     cx.new(|_| LoaderPage {
@@ -23,12 +58,11 @@ const VARIANTS: [(&str, LoaderVariant); 4] = [
 ];
 
 impl Render for LoaderPage {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme().clone();
         let variants = VARIANTS.map(|(name, variant)| {
             let selected = self.variant == variant;
-            div()
-                .id(name)
+            demo_button(name, theme.rounded_lg(), 0., window, cx)
                 .px_2p5()
                 .py_1()
                 .rounded(theme.rounded_lg())
@@ -55,8 +89,7 @@ impl Render for LoaderPage {
         });
         let sizes = [24., 32., 40., 48.].map(|size: f32| {
             let selected = self.size == size;
-            div()
-                .id(("size", size as usize))
+            demo_button(("size", size as usize), theme.rounded(), 1., window, cx)
                 .px_2()
                 .py_0p5()
                 .rounded(theme.rounded())
