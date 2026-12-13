@@ -9,6 +9,7 @@ use gpui::{
 };
 
 use crate::icon::Icon;
+use crate::photo;
 use crate::vector::{self, Affine, Linear, P, Paint};
 
 use super::Avatar;
@@ -200,10 +201,18 @@ fn is_src(text: &str) -> bool {
 pub(crate) fn face(avatar: &Avatar, box_size: f32, window: &mut Window, cx: &mut App) -> AnyElement {
     let centered = || div().size_full().flex().items_center().justify_center();
     match avatar {
-        Avatar::Text(text) if is_src(text) => img(SharedUri::from(text.clone()))
-            .size_full()
-            .object_fit(gpui::ObjectFit::Cover)
-            .into_any_element(),
+        // `object-cover` in the round avatar: the photo's middle square, drawn round.
+        Avatar::Text(text) if is_src(text) => {
+            let source = SharedUri::from(text.clone());
+            let key = gpui::ElementId::Name(format!("money-card-face-{text}").into());
+            match photo::square_photo(key, source.clone(), window, cx) {
+                Some(photo) => img(photo).size_full().rounded_full().into_any_element(),
+                None => img(source)
+                    .size_full()
+                    .object_fit(gpui::ObjectFit::Cover)
+                    .into_any_element(),
+            }
+        }
         Avatar::Text(text) => centered()
             .line_height(gpui::relative(1.))
             .child(text.clone())

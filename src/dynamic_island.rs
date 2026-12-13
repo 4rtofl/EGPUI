@@ -34,6 +34,7 @@ use crate::icon::{Icon, IconName};
 use crate::layout::{Slots, animate_bounds, slot_probe, use_slots};
 use crate::motion::{self, Easing, Spring, Tween};
 use crate::nav_layout::{is_link_click, key, key_n, on_window_key, use_tab_stop};
+use crate::photo;
 use crate::pointer::Hover;
 use crate::tailwind::TailwindShadow;
 use crate::tailwind::TailwindText;
@@ -619,6 +620,11 @@ impl RenderOnce for DynamicIsland {
         let avatar = avatar_opacity.zip(avatar_target).map(|((_, opacity), target)| {
             let bounds = animate_bounds(window, cx, &key(&id, "avatar"), target, SPRING);
             let side = f32::from(bounds.size.width);
+            // `rounded-full overflow-hidden` with the photo: its middle square, drawn round.
+            let photo = self.avatar.clone().map(|source| {
+                photo::square_photo(key(&id, "avatar-photo"), source.clone(), window, cx)
+                    .map_or(source, ImageSource::from)
+            });
             let fill = hsla(if colors.dark { NEUTRAL_800 } else { NEUTRAL_200 });
             let person = hsla(if colors.dark { NEUTRAL_300 } else { NEUTRAL_600 });
             div()
@@ -640,8 +646,8 @@ impl RenderOnce for DynamicIsland {
                 .flex()
                 .items_center()
                 .justify_center()
-                .map(|avatar| match self.avatar.clone() {
-                    Some(source) => avatar.child(img(source).size_full()),
+                .map(|avatar| match photo {
+                    Some(photo) => avatar.child(img(photo).size_full().rounded_full()),
                     None => avatar.child(
                         Icon::new(IconName::User)
                             .size(px(side / 2.))

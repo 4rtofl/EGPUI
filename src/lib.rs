@@ -60,6 +60,7 @@ pub mod motion;
 mod nav_layout;
 mod overlay;
 mod path_icon;
+mod photo;
 mod pointer;
 mod pressable;
 mod showcase;
