@@ -6,6 +6,17 @@
 - 19 部品の gallery のページを、それぞれ `./target/debug/examples/gallery <slug>` で 5 秒動かし、落ちないことと、ログに panic が無いことを確かめました。開いた状態・状態の変わる途中など、gallery の最初の表示に出ない状態も、手元で一時的に書き換えて同じように動かしました（書き換えは commit していません）。
 - 画面は撮れないので、見た目は確かめていません。値が読み取れないところは、easyui.site を Chrome で開いて測りました（Notification Stack の card の位置、DirectionalTooltip の位置、Intro Loader の ESC の印の余白）。
 
+## 3 回目のセッション: キーボードの操作とフォーカスの枠
+
+`feat/easyui-all`（`b75e527`）まで進めてから、19 部品と Dialog の Tab の止まる所・フォーカスの枠・キーの操作を EasyUI に合わせました。
+
+- Tab で止まる所: EasyUI で Tab の止まる要素（`button`・`[tabindex="0"]`・`input`・`textarea`）を、元の並びの順に tab stop（`FocusHandle::tab_stop(true)` と `.track_focus()`）にしました。`disabled` の button（Stack Unfold Panel の card）は止まりません。
+- 枠: 元の class のとおりに描きます。何も書いていない button は `index.css` の枠（`indicator_active` の 2px、2px 外）、`focus-ring` は `accent_ring` の 1px、1px 外、`focus-visible:ring-*` は枠の外の線です。枠はキーでフォーカスを移したときだけ出ます（`focus::is_focus_visible`）。
+- キーの操作: button と `role="button"` の要素は、GPUI がフォーカスのある要素の `on_click` を Enter と Space で呼びます。Interactive Timeline の card の `onKeyDown`（Enter・Space）はこれで同じ動きになります。Peek Card の trigger（`tabIndex={0}` の `div`）と DirectionalTooltip は、EasyUI と同じく、中にフォーカスが来ると開き、出ていくと閉じます。Peek Card の trigger は、ブラウザーの `div` と同じく Enter と Space では開け閉めしません。
+- modal（Dialog・SettleModal・Morphing Dialog・Sheet）: キーで開くと、最初の tab stop に移したフォーカスに枠が出ます。クリックで開くと枠は出ません。Esc で閉じると、元の button に戻したフォーカスに枠が出ます（easyui.site の Chrome で、Base UI の Dialog がこう動くことを確かめました）。中の Tab は `focus::tab` で移すので、移った先に枠が出ます。
+- 写しの置き換え: `overlay::icon_svg` を `Icon`（`color`・`group_hover_color`・`rotate`）に、`duration` だけの tween を `Tween::ease_in_out` に替えました。3 部品にあった `animate-pulse` の写しは、`overlay::pulse` 1 つにまとめました。
+- gallery: demo の button を tab stop にし、`index.css` の枠を出します。Sheet のページのフォームの欄は `TextInput` にしました。
+
 ## 決めたことと理由
 
 ### gallery の中身は、部品のページの demo に合わせた
@@ -41,14 +52,19 @@ demo から足したのは 1 つだけです。Sheet のページに、左・上
 
 ## 共通の部分への提案（統合する側で直してほしいところ）
 
-直さずに、群の中の `src/overlay.rs`（crate の外には出していません）に置いたものがあります。ほかの群でも使えそうなものは、共通の部分へ移すことを考えてください。
+前の提案のうち、framer-motion の既定の transition・`keyframes`・`presence` の `initial`・`Icon` の hover の色・文字の行の高さは、統合で共通の部分に入りました。残りと、今回見つけたものです。
 
-1. **framer-motion の既定の transition**: `transition` を書かない値に framer-motion が使う動き（x・y・rotate は spring 500/25/1、opacity と色は 0.3 秒の tween `[0.25, 0.1, 0.35, 1]`、`duration` だけのときは easeInOut の tween）を、`overlay.rs` の `TRANSFORM_SPRING`・`VALUE_TWEEN`・`tween()` にしました。`motion` に置くと、どの群も同じ値を使えます。
-2. **`keyframes()`・`delayed()`**: framer-motion の keyframes（`times` なし、区間ごとに easing）と、`repeat: Infinity` に `delay` を付けた繰り返しの位置です。`motion` に置けます。
-3. **`auto_height()`**: `height: 0` から `"auto"` への動きです（上の「代わり」の節）。accordion のような部品は、ほかの群にもありそうです。
-4. **`motion::presence` に `initial={false}` に当たる指定が無い**: 最初の状態を動かさない指定があると、`motion::animate` で代用しなくて済みます。
-5. **`Icon` の色を hover で変えられない**: `group-hover:text-white` のように、親の hover でアイコンの色を変えるところが多くあります。`Icon` は `Svg` を返さないので、`overlay.rs` の `icon_svg()`（`Svg` を作り、`text_color` と `group_hover` を使えるようにする）で描きました。`Icon` に hover の色の指定があるとよいです。
-6. **文字の行の高さ**: GPUI の `text_xs()` などは文字の大きさだけを変え、行の高さは GPUI の既定（文字の大きさの約 1.618 倍）のままです。Tailwind の `text-xs` は行の高さも 16px にします。そのため、文字のある部品は、easyui.site より少し縦に長くなります。この群では `leading-relaxed` などクラスで行の高さを指定しているところだけを合わせました。共通の部分（`tailwind` か gallery の `main.rs`）で揃えるかを決めてほしいです。
+1. **`focus` の `KeyboardFocus` が、マウスやコードで移したフォーカスで消えない**: `focus::tab` か `focus_from_key` で一度キーで移すと、その後にクリックや `handle.focus()` で移した先も、前の印のまま `is_focus_visible` が true になることがあります（クリックで開いた modal の最初の button に枠が出る）。この群では、`overlay::move_focus` で、使い捨ての handle に `focus_from_key` を呼んで印を外してからフォーカスを移しています。`focus` に、マウスのフォーカスで印を外す仕組みか、印を外す関数があるとよいです。
+2. **`TextInput` の Tab が `KeyboardFocus` を付けない**（群 `inputs`）: `tab_navigation` が on の Tab は `window.focus_next()` を呼ぶだけなので、入力欄から Tab で移った button に枠が出ません。`focus::tab` で移すとよいです。Sheet のページの欄は `tab_navigation(false)` にして、Tab を Sheet に渡しています。
+3. **後回しにした描画（`deferred`）の tab stop は、Tab の並びの最後に入る**（GPUI）: Notification Bell と Peek Card の panel は trigger の後ろに描くので、`overlay::popover_tab` で、trigger からの Tab を panel に、panel の最後からの Tab を trigger の次に送っています。trigger の次の要素から Shift+Tab で戻ると、panel ではなく trigger に止まります。
+4. **`auto_height()`**: `height: 0` から `"auto"` への動きです。Activity Feed・Auth Card・Chat も `overlay` から使っています。共通の部分（`motion`）に移すとよいです。
+5. **`delayed()`**: `repeat: Infinity` に `delay` を付けた繰り返しの位置です。`motion` に置けます。
+
+この群の中の関数で、ほかの群が使うもの（`trap_tab`・`modal_focus`・`Dialog`）は、形を変えていません。動きは次のように変わりました。
+
+- `trap_tab`: 移した先に枠が出ます（`focus::tab` で移すため）。Model Picker と Money Card の sheet も同じになります。
+- `modal_focus`: キーで開けた・閉じたときは、移したフォーカスに枠が出ます。
+- `Dialog`: 開いた次のフレームで、popup にフォーカスが残っていれば、中の最初の tab stop に移します。Command Menu と Spotlight Search は自分で検索欄にフォーカスを移すので、そちらが先に移せば、Dialog は動かしません。
 
 ## 部品ごと
 
@@ -59,7 +75,6 @@ demo から足したのは 1 つだけです。Sheet のページに、左・上
 - 型: `Dialog`、`DialogPlacement`
 - EasyUI との違い
   - 背景の `backdrop-blur-sm`（背景の下をぼかす）を描きません。GPUI に `backdrop-filter` が無いためです。背景は暗くする色だけです。
-  - popup に `focus-visible` の輪がありません。GPUI はキーボードによるフォーカスとクリックによるフォーカスを区別できません。
   - `label` と `popupId`（`aria-label`・`id`）を受け取りません。GPUI に accessibility tree がありません。
   - Tab は GPUI の tab stop（`FocusHandle::tab_stop(true)`）の間を移ります。ブラウザーではどの `button` も tab stop ですが、GPUI ではフォーカスを持つ要素だけです。
   - Dialog の中の要素は、Dialog より上に描けません（中の tooltip やメニュー）。GPUI は後回しにした描画（`deferred`）を入れ子にできません。
@@ -88,10 +103,9 @@ demo から足したのは 1 つだけです。Sheet のページに、左・上
   - 開いているかは親が持ちます（`open` と `on_open_change`）。`defaultOpen`・`SheetTrigger`・`SheetClose` はありません。自分のボタンのクリックで開け閉めします。
   - 左・右から出す sheet は引けません。EasyUI でも touch でしか引けず、GPUI に touch の入力がありません。上・下から出す sheet は、EasyUI と同じく取っ手をマウスで引けます。
   - 背景をぼかしません（`backdrop-blur-[2px]`）。
-  - 閉じるボタンは押している間に縮まず（`active:scale-95`）、`focus-visible` の輪がありません。
+  - 閉じるボタンは押している間に縮みません（`active:scale-95`）。
   - `role="dialog"`・`aria-labelledby`・`aria-describedby` を付けません。
   - Tab は、Dialog と同じく GPUI の tab stop の間を移ります。
-  - gallery のフォームの欄は、文字入力の部品（群 `inputs` が作る `TextInput`）が無いので、枠と文字だけで描きました。
 
 ### Undo Toast（`undo_toast`）
 
@@ -99,14 +113,14 @@ demo から足したのは 1 つだけです。Sheet のページに、左・上
 - EasyUI との違い
   - toast の `scale`（現れるとき 0.96、消えるとき 0.94）を描きません。`springSnappy` で、16px 動いて現れ、10px 動いて消えます。
   - Undo の後に文が変わると、toast はすぐ新しい大きさになります。GPUI に `layout` アニメーションがありません。
-  - `role="status"`・`aria-live` を付けません。ボタンに `focus-ring` がありません。
+  - `role="status"`・`aria-live` を付けません。
 
 ### VelocityToast（`velocity_toast`）
 
 - 型: `VelocityToast`、`VelocityToastVariant`、`VelocityToastPosition`
 - EasyUI との違い
   - toast の `scale`（現れるとき 0.94、消えるとき 0.96）を描きません。`springSnappy` で、22px 動いて現れ、12px 動いて消えます。
-  - `role="status"`・`aria-live` を付けません。閉じるボタンに `focus-ring` がありません。
+  - `role="status"`・`aria-live` を付けません。
 
 ### Notification Stack（`notification_stack`）
 
@@ -124,14 +138,15 @@ demo から足したのは 1 つだけです。Sheet のページに、左・上
   - ボタンは hover で大きくならず、押しても縮みません（`whileHover`・`whileTap`）。panel は開け閉めで `scale`（0.95）しません。panel は現れながら 8px 動きます。
   - 数の印は、大きさ・文字・縁を真ん中から大きくして出し入れします。
   - panel の後ろをぼかしません（`backdrop-blur-xl`）。panel は窓の中に収まるように動きます。
-  - ボタンに `focus-visible` の輪・`aria-expanded`・`aria-label` がありません。
+  - ボタンに `aria-expanded`・`aria-label` がありません。
+  - panel は窓の上に後回しで描く（`deferred`）ので、panel の button は GPUI の Tab の並びの最後に入ります。bell からの Tab は panel の button に移り、その最後からの Tab は bell の次の要素に移ります（EasyUI の DOM の順と同じ）。bell の次の要素からの Shift+Tab は、ブラウザーでは panel の最後の button に移りますが、ここでは bell に移ります。
 
 ### DirectionalTooltip（`directional_tooltip`）
 
 - 型: `DirectionalTooltip`、`TooltipSide`、`TooltipAlign`
 - EasyUI との違い
   - tooltip の `scale`（現れるとき 0.94、消えるとき 0.96）を描きません。`springSnappy` で現れながら動きます。
-  - trigger がキーボードのフォーカスを得ても出ません。trigger はどんな要素でもよく、GPUI は Tab でフォーカスを渡さないためです。
+  - trigger の中の要素にフォーカスが来ると出て、出ていくと消えます（React の `onFocus`・`onBlur` と同じ）。その要素は、`Button` のように自分の focus handle を持つ必要があります。
   - `role="tooltip"`・`aria-describedby` を付けません。
   - overlay（Sheet・Dialog）の中の tooltip は、その overlay の後の要素の下に描かれます。
   - 位置は EasyUI のままです。四方の `margin: offset` のため、中央揃えの tooltip も辺に沿って `offset` だけずれます（上下なら右へ、左右なら下へ）。easyui.site で測って同じことを確かめました。
@@ -141,7 +156,7 @@ demo から足したのは 1 つだけです。Sheet のページに、左・上
 - 型: `PeekCard`、`PeekCardData`、`PeekCustomer`、`PeekAction`、`PeekPlacement`
 - EasyUI との違い
   - card の `scale`（0.96）を描きません。現れるとき 6px、消えるとき 4px 動きます。
-  - trigger がキーボードのフォーカスを得ても出ず、`focus-ring` がありません。
+  - card は窓の上に後回しで描くので、copy の button は GPUI の Tab の並びの最後に入ります。trigger からの Tab は copy の button に移り、そこからの Tab は trigger の次の要素に移ります。trigger の次の要素からの Shift+Tab は、ブラウザーでは copy の button に移りますが、ここでは trigger に移ります。
   - `actions` と customer の `avatar` は、EasyUI と同じく受け取るだけで描きません。
 
 ### Loader（`loader`）
@@ -190,7 +205,7 @@ demo から足したのは 1 つだけです。Sheet のページに、左・上
   - 印の `scale`（0.8〜1）は、印とアイコンの大きさを真ん中を保って変えて描きます。
   - Download は、`on_download_receipt` が無いとき、保存先を聞いて `receipt-<id>.txt` を書きます（ブラウザーは自分で downloads に置きます）。
   - `date` は文字で受け取ります。GPUI に書式を付ける `Date` がありません。
-  - `focus-ring` と `title` の tooltip がありません。
+  - `title` の tooltip がありません。
 
 ### Focus Mode（`focus_mode`）
 
@@ -201,14 +216,14 @@ demo から足したのは 1 つだけです。Sheet のページに、左・上
   - Esc は、窓のキー入力をほかより先に受けて扱います。
   - 影は focus が変わるとすぐ変わります。framer-motion も、数の合わない 2 つの影は混ぜずにすぐ切り替えます。
   - card の縁は hover で明るくなりません。EasyUI では動かす `borderColor` が inline の style で、`hover:border-border-hover` より強いためです。
-  - `focus-ring` と `title` の tooltip がありません。
+  - `title` の tooltip がありません。
 
 ### Smooth Accordion（`smooth_accordion`）
 
 - 型: `SmoothAccordion`、`AccordionItem`
 - EasyUI との違い
   - 中身の高さは描いている間に測ります。最初から開いている項目は、最初の 1 フレームだけ閉じて描かれます。
-  - `focus-ring` と `aria-expanded` がありません。
+  - `aria-expanded` がありません。
 
 ### UnfoldAccordion（`unfold_accordion`）
 
@@ -220,7 +235,7 @@ demo から足したのは 1 つだけです。Sheet のページに、左・上
 - 型: `StackUnfoldPanel`、`StackCard`、`StackUnfoldVariant`
 - EasyUI との違い
   - 中身の高さは描いている間に測ります。最初から開いている card は、最初の 1 フレームだけ閉じて描かれます。
-  - focus の輪と `aria-expanded`・`aria-controls` がありません。
+  - `aria-expanded`・`aria-controls` がありません。
 
 ### Interactive Timeline（`interactive_timeline`）
 
@@ -229,4 +244,4 @@ demo から足したのは 1 つだけです。Sheet のページに、左・上
   - `animate-spin` はアイコンを回して、`animate-ping` は真ん中を保って大きさを変えて描きます。
   - 伸びる線の 3 色のグラデーション（青、80% の青、透明）は、2 色のグラデーションを 2 つ縦に並べて描きます。
   - 詳細の高さは描いている間に測ります。最初から開いている段は、最初の 1 フレームだけ閉じて描かれます。
-  - focus の輪、card での Enter と Space（GPUI は Tab で card にフォーカスを渡しません）、`aria-*`、`title` の tooltip がありません。
+  - `aria-*` と `title` の tooltip がありません。
