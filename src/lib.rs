@@ -31,6 +31,7 @@ pub mod theme;
 mod vector;
 
 pub mod button;
+pub mod cursor_follower;
 pub mod meteors;
 pub mod text_scramble_decoder;
 
@@ -39,5 +40,6 @@ pub use icon::{Icon, IconName};
 pub use theme::{ActiveTheme, Appearance, Theme};
 
 pub use button::{Button, ButtonSize, ButtonVariant};
+pub use cursor_follower::CursorFollower;
 pub use meteors::Meteors;
 pub use text_scramble_decoder::{ScrambleTrigger, TextScrambleDecoder};

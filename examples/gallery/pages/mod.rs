@@ -8,6 +8,7 @@ use egpui::{ActiveTheme, Theme};
 use gpui::{AnyView, App, IntoElement, ParentElement, Styled, Window, div};
 
 mod button;
+mod cursor_follower;
 mod meteors;
 mod text_scramble_decoder;
 
@@ -24,6 +25,11 @@ pub const PAGES: &[Page] = &[
         name: "Button",
         slug: "button",
         build: button::build,
+    },
+    Page {
+        name: "Cursor Follower",
+        slug: "cursor-follower",
+        build: cursor_follower::build,
     },
     Page {
         name: "Meteors",
