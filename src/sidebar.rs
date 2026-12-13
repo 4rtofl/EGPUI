@@ -22,9 +22,9 @@ use std::rc::Rc;
 use std::time::Instant;
 
 use gpui::{
-    AnyElement, App, BoxShadow, ClickEvent, DispatchPhase, ElementId, Entity, FontWeight, Hsla, IntoElement,
-    MouseButton, MouseMoveEvent, MouseUpEvent, ParentElement, Pixels, Refineable, RenderOnce, SharedString,
-    StyleRefinement, Styled, Window, canvas, div, point, prelude::*, px, rgb,
+    AnyElement, App, ClickEvent, DispatchPhase, ElementId, Entity, FontWeight, Hsla, IntoElement, MouseButton,
+    MouseMoveEvent, MouseUpEvent, ParentElement, Pixels, Refineable, RenderOnce, SharedString, StyleRefinement, Styled,
+    Window, canvas, div, point, prelude::*, px, rgb,
 };
 
 use crate::focus;
@@ -572,12 +572,13 @@ impl RenderOnce for Sidebar {
                             .border_r_1()
                             .border_color(colors.border)
                             .bg(colors.bg)
-                            .shadow(vec![BoxShadow {
-                                color: gpui::black().alpha(0.25),
-                                offset: point(px(0.), px(25.)),
-                                blur_radius: px(50.),
-                                spread_radius: px(-12.),
-                            }])
+                            .shadow(vec![crate::theme::shadow(
+                                0.,
+                                25.,
+                                50.,
+                                -12.,
+                                gpui::black().alpha(0.25),
+                            )])
                             .occlude()
                             .on_mouse_down(MouseButton::Left, move |event, _, cx| {
                                 start_drag.update(cx, |state, cx| {
