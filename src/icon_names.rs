@@ -1,6 +1,7 @@
-// Generated from lucide-static 1.31.0: the icons EasyUI's components import from lucide-react.
+// Generated from lucide-static 1.31.0: the icons EasyUI's components and the demos on their pages import from
+// lucide-react.
 
-/// A [Lucide](https://lucide.dev) icon that EasyUI's components use. Each one's doc lists the names
+/// A [Lucide](https://lucide.dev) icon that EasyUI's components or their demos use. Each one's doc lists the names
 /// lucide-react imports it by.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum IconName {
@@ -24,6 +25,10 @@ pub enum IconName {
     Bell,
     /// `book-open`: `BookOpen`
     BookOpen,
+    /// `bookmark`: `Bookmark`
+    Bookmark,
+    /// `bookmark-check`: `BookmarkCheck`
+    BookmarkCheck,
     /// `bot`: `Bot`
     Bot,
     /// `calendar-clock`: `CalendarClock`
@@ -62,6 +67,8 @@ pub enum IconName {
     CloudCheck,
     /// `code`: `Code`
     Code,
+    /// `code-xml`: `Code2`
+    CodeXml,
     /// `command`: `Command`
     Command,
     /// `copy`: `Copy`
@@ -86,12 +93,16 @@ pub enum IconName {
     EyeOff,
     /// `file`: `File`
     File,
+    /// `file-code`: `FileCode`
+    FileCode,
     /// `file-text`: `FileText`
     FileText,
     /// `film`: `Film`
     Film,
     /// `focus`: `Focus`
     Focus,
+    /// `folder`: `Folder`
+    Folder,
     /// `folder-input`: `FolderInput`
     FolderInput,
     /// `funnel`: `Filter`
@@ -104,8 +115,12 @@ pub enum IconName {
     Globe,
     /// `grip-vertical`: `GripVertical`
     GripVertical,
+    /// `house`: `Home`
+    House,
     /// `image`: `Image`
     Image,
+    /// `inbox`: `Inbox`
+    Inbox,
     /// `info`: `Info`
     Info,
     /// `layers`: `Layers`
@@ -120,14 +135,24 @@ pub enum IconName {
     Lock,
     /// `lock-open`: `Unlock`
     LockOpen,
+    /// `log-out`: `LogOut`
+    LogOut,
     /// `mail`: `Mail`
     Mail,
+    /// `maximize-2`: `Maximize2`
+    Maximize2,
     /// `menu`: `Menu`
     Menu,
     /// `message-square`: `MessageSquare`
     MessageSquare,
     /// `minus`: `Minus`
     Minus,
+    /// `moon`: `Moon`
+    Moon,
+    /// `move-down`: `MoveDown`
+    MoveDown,
+    /// `move-up`: `MoveUp`
+    MoveUp,
     /// `music`: `Music`
     Music,
     /// `panel-left`: `PanelLeft`
@@ -138,6 +163,8 @@ pub enum IconName {
     Paperclip,
     /// `pause`: `Pause`
     Pause,
+    /// `play`: `Play`
+    Play,
     /// `plus`: `Plus`
     Plus,
     /// `printer`: `Printer`
@@ -162,6 +189,8 @@ pub enum IconName {
     Send,
     /// `server`: `Server`
     Server,
+    /// `settings`: `Settings`
+    Settings,
     /// `share-2`: `Share2`
     Share2,
     /// `shield`: `Shield`
@@ -174,6 +203,8 @@ pub enum IconName {
     Sparkles,
     /// `store`: `Store`
     Store,
+    /// `sun`: `Sun`
+    Sun,
     /// `terminal`: `Terminal`
     Terminal,
     /// `timer`: `Timer`
@@ -192,6 +223,16 @@ pub enum IconName {
     Upload,
     /// `user`: `User`
     User,
+    /// `user-round`: `UserRound`
+    UserRound,
+    /// `users`: `Users`
+    Users,
+    /// `volume-2`: `Volume2`
+    Volume2,
+    /// `volume-x`: `VolumeX`
+    VolumeX,
+    /// `workflow`: `Workflow`
+    Workflow,
     /// `x`: `X`
     X,
     /// `zap`: `Zap`
@@ -212,6 +253,8 @@ impl IconName {
             IconName::ArrowUpRight => "arrow-up-right",
             IconName::Bell => "bell",
             IconName::BookOpen => "book-open",
+            IconName::Bookmark => "bookmark",
+            IconName::BookmarkCheck => "bookmark-check",
             IconName::Bot => "bot",
             IconName::CalendarClock => "calendar-clock",
             IconName::CalendarDays => "calendar-days",
@@ -231,6 +274,7 @@ impl IconName {
             IconName::Clock => "clock",
             IconName::CloudCheck => "cloud-check",
             IconName::Code => "code",
+            IconName::CodeXml => "code-xml",
             IconName::Command => "command",
             IconName::Copy => "copy",
             IconName::CornerDownLeft => "corner-down-left",
@@ -243,16 +287,20 @@ impl IconName {
             IconName::Eye => "eye",
             IconName::EyeOff => "eye-off",
             IconName::File => "file",
+            IconName::FileCode => "file-code",
             IconName::FileText => "file-text",
             IconName::Film => "film",
             IconName::Focus => "focus",
+            IconName::Folder => "folder",
             IconName::FolderInput => "folder-input",
             IconName::Funnel => "funnel",
             IconName::GitCommitHorizontal => "git-commit-horizontal",
             IconName::GitPullRequest => "git-pull-request",
             IconName::Globe => "globe",
             IconName::GripVertical => "grip-vertical",
+            IconName::House => "house",
             IconName::Image => "image",
+            IconName::Inbox => "inbox",
             IconName::Info => "info",
             IconName::Layers => "layers",
             IconName::LayoutGrid => "layout-grid",
@@ -260,15 +308,21 @@ impl IconName {
             IconName::LoaderCircle => "loader-circle",
             IconName::Lock => "lock",
             IconName::LockOpen => "lock-open",
+            IconName::LogOut => "log-out",
             IconName::Mail => "mail",
+            IconName::Maximize2 => "maximize-2",
             IconName::Menu => "menu",
             IconName::MessageSquare => "message-square",
             IconName::Minus => "minus",
+            IconName::Moon => "moon",
+            IconName::MoveDown => "move-down",
+            IconName::MoveUp => "move-up",
             IconName::Music => "music",
             IconName::PanelLeft => "panel-left",
             IconName::PanelsTopLeft => "panels-top-left",
             IconName::Paperclip => "paperclip",
             IconName::Pause => "pause",
+            IconName::Play => "play",
             IconName::Plus => "plus",
             IconName::Printer => "printer",
             IconName::Radio => "radio",
@@ -281,12 +335,14 @@ impl IconName {
             IconName::Search => "search",
             IconName::Send => "send",
             IconName::Server => "server",
+            IconName::Settings => "settings",
             IconName::Share2 => "share-2",
             IconName::Shield => "shield",
             IconName::ShieldCheck => "shield-check",
             IconName::SlidersHorizontal => "sliders-horizontal",
             IconName::Sparkles => "sparkles",
             IconName::Store => "store",
+            IconName::Sun => "sun",
             IconName::Terminal => "terminal",
             IconName::Timer => "timer",
             IconName::Trash2 => "trash-2",
@@ -296,6 +352,11 @@ impl IconName {
             IconName::Undo2 => "undo-2",
             IconName::Upload => "upload",
             IconName::User => "user",
+            IconName::UserRound => "user-round",
+            IconName::Users => "users",
+            IconName::Volume2 => "volume-2",
+            IconName::VolumeX => "volume-x",
+            IconName::Workflow => "workflow",
             IconName::X => "x",
             IconName::Zap => "zap",
         }
@@ -314,6 +375,8 @@ pub(crate) fn svg(file_name: &str) -> Option<&'static [u8]> {
         "arrow-up-right" => include_bytes!("../assets/icons/arrow-up-right.svg"),
         "bell" => include_bytes!("../assets/icons/bell.svg"),
         "book-open" => include_bytes!("../assets/icons/book-open.svg"),
+        "bookmark" => include_bytes!("../assets/icons/bookmark.svg"),
+        "bookmark-check" => include_bytes!("../assets/icons/bookmark-check.svg"),
         "bot" => include_bytes!("../assets/icons/bot.svg"),
         "calendar-clock" => include_bytes!("../assets/icons/calendar-clock.svg"),
         "calendar-days" => include_bytes!("../assets/icons/calendar-days.svg"),
@@ -333,6 +396,7 @@ pub(crate) fn svg(file_name: &str) -> Option<&'static [u8]> {
         "clock" => include_bytes!("../assets/icons/clock.svg"),
         "cloud-check" => include_bytes!("../assets/icons/cloud-check.svg"),
         "code" => include_bytes!("../assets/icons/code.svg"),
+        "code-xml" => include_bytes!("../assets/icons/code-xml.svg"),
         "command" => include_bytes!("../assets/icons/command.svg"),
         "copy" => include_bytes!("../assets/icons/copy.svg"),
         "corner-down-left" => include_bytes!("../assets/icons/corner-down-left.svg"),
@@ -345,16 +409,20 @@ pub(crate) fn svg(file_name: &str) -> Option<&'static [u8]> {
         "eye" => include_bytes!("../assets/icons/eye.svg"),
         "eye-off" => include_bytes!("../assets/icons/eye-off.svg"),
         "file" => include_bytes!("../assets/icons/file.svg"),
+        "file-code" => include_bytes!("../assets/icons/file-code.svg"),
         "file-text" => include_bytes!("../assets/icons/file-text.svg"),
         "film" => include_bytes!("../assets/icons/film.svg"),
         "focus" => include_bytes!("../assets/icons/focus.svg"),
+        "folder" => include_bytes!("../assets/icons/folder.svg"),
         "folder-input" => include_bytes!("../assets/icons/folder-input.svg"),
         "funnel" => include_bytes!("../assets/icons/funnel.svg"),
         "git-commit-horizontal" => include_bytes!("../assets/icons/git-commit-horizontal.svg"),
         "git-pull-request" => include_bytes!("../assets/icons/git-pull-request.svg"),
         "globe" => include_bytes!("../assets/icons/globe.svg"),
         "grip-vertical" => include_bytes!("../assets/icons/grip-vertical.svg"),
+        "house" => include_bytes!("../assets/icons/house.svg"),
         "image" => include_bytes!("../assets/icons/image.svg"),
+        "inbox" => include_bytes!("../assets/icons/inbox.svg"),
         "info" => include_bytes!("../assets/icons/info.svg"),
         "layers" => include_bytes!("../assets/icons/layers.svg"),
         "layout-grid" => include_bytes!("../assets/icons/layout-grid.svg"),
@@ -362,15 +430,21 @@ pub(crate) fn svg(file_name: &str) -> Option<&'static [u8]> {
         "loader-circle" => include_bytes!("../assets/icons/loader-circle.svg"),
         "lock" => include_bytes!("../assets/icons/lock.svg"),
         "lock-open" => include_bytes!("../assets/icons/lock-open.svg"),
+        "log-out" => include_bytes!("../assets/icons/log-out.svg"),
         "mail" => include_bytes!("../assets/icons/mail.svg"),
+        "maximize-2" => include_bytes!("../assets/icons/maximize-2.svg"),
         "menu" => include_bytes!("../assets/icons/menu.svg"),
         "message-square" => include_bytes!("../assets/icons/message-square.svg"),
         "minus" => include_bytes!("../assets/icons/minus.svg"),
+        "moon" => include_bytes!("../assets/icons/moon.svg"),
+        "move-down" => include_bytes!("../assets/icons/move-down.svg"),
+        "move-up" => include_bytes!("../assets/icons/move-up.svg"),
         "music" => include_bytes!("../assets/icons/music.svg"),
         "panel-left" => include_bytes!("../assets/icons/panel-left.svg"),
         "panels-top-left" => include_bytes!("../assets/icons/panels-top-left.svg"),
         "paperclip" => include_bytes!("../assets/icons/paperclip.svg"),
         "pause" => include_bytes!("../assets/icons/pause.svg"),
+        "play" => include_bytes!("../assets/icons/play.svg"),
         "plus" => include_bytes!("../assets/icons/plus.svg"),
         "printer" => include_bytes!("../assets/icons/printer.svg"),
         "radio" => include_bytes!("../assets/icons/radio.svg"),
@@ -383,12 +457,14 @@ pub(crate) fn svg(file_name: &str) -> Option<&'static [u8]> {
         "search" => include_bytes!("../assets/icons/search.svg"),
         "send" => include_bytes!("../assets/icons/send.svg"),
         "server" => include_bytes!("../assets/icons/server.svg"),
+        "settings" => include_bytes!("../assets/icons/settings.svg"),
         "share-2" => include_bytes!("../assets/icons/share-2.svg"),
         "shield" => include_bytes!("../assets/icons/shield.svg"),
         "shield-check" => include_bytes!("../assets/icons/shield-check.svg"),
         "sliders-horizontal" => include_bytes!("../assets/icons/sliders-horizontal.svg"),
         "sparkles" => include_bytes!("../assets/icons/sparkles.svg"),
         "store" => include_bytes!("../assets/icons/store.svg"),
+        "sun" => include_bytes!("../assets/icons/sun.svg"),
         "terminal" => include_bytes!("../assets/icons/terminal.svg"),
         "timer" => include_bytes!("../assets/icons/timer.svg"),
         "trash-2" => include_bytes!("../assets/icons/trash-2.svg"),
@@ -398,6 +474,11 @@ pub(crate) fn svg(file_name: &str) -> Option<&'static [u8]> {
         "undo-2" => include_bytes!("../assets/icons/undo-2.svg"),
         "upload" => include_bytes!("../assets/icons/upload.svg"),
         "user" => include_bytes!("../assets/icons/user.svg"),
+        "user-round" => include_bytes!("../assets/icons/user-round.svg"),
+        "users" => include_bytes!("../assets/icons/users.svg"),
+        "volume-2" => include_bytes!("../assets/icons/volume-2.svg"),
+        "volume-x" => include_bytes!("../assets/icons/volume-x.svg"),
+        "workflow" => include_bytes!("../assets/icons/workflow.svg"),
         "x" => include_bytes!("../assets/icons/x.svg"),
         "zap" => include_bytes!("../assets/icons/zap.svg"),
         _ => return None,

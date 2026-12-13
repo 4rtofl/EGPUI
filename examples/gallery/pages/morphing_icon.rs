@@ -31,31 +31,31 @@ const ACTIONS: [Action; 5] = [
     // Bookmark → BookmarkCheck
     Action {
         name: "bookmark",
-        from: IconName::Save,
-        to: IconName::Check,
+        from: IconName::Bookmark,
+        to: IconName::BookmarkCheck,
         tone: tailwind::EMERALD_400,
         from_color: None,
     },
     // Volume2 → VolumeX
     Action {
         name: "audio",
-        from: IconName::Music,
-        to: IconName::X,
+        from: IconName::Volume2,
+        to: IconName::VolumeX,
         tone: tailwind::ROSE_400,
         from_color: None,
     },
     // Sun → Moon
     Action {
         name: "theme",
-        from: IconName::Sparkles,
-        to: IconName::Clock,
+        from: IconName::Sun,
+        to: IconName::Moon,
         tone: tailwind::SKY_400,
         from_color: Some(tailwind::AMBER_400),
     },
     // Play → Pause
     Action {
         name: "media",
-        from: IconName::Film,
+        from: IconName::Play,
         to: IconName::Pause,
         tone: tailwind::EMERALD_400,
         from_color: None,
@@ -145,12 +145,12 @@ impl Render for MorphingIconPage {
                 div().relative().child(
                     MorphingIcon::new(
                         "cta-icon",
-                        Icon::new(IconName::Save).size(px(16.)).color(if cta_over {
+                        Icon::new(IconName::Bookmark).size(px(16.)).color(if cta_over {
                             theme.text_primary
                         } else {
                             theme.text_muted
                         }),
-                        Icon::new(IconName::Check)
+                        Icon::new(IconName::BookmarkCheck)
                             .size(px(16.))
                             .color(hsla(tailwind::EMERALD_400)),
                     )

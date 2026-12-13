@@ -44,7 +44,7 @@ impl Render for SmallFloatingDockPage {
                             .items([
                                 SmallFloatingDockItem::new("1", IconName::Sparkles, "AI Pilot"),
                                 SmallFloatingDockItem::new("2", IconName::Terminal, "Terminal"),
-                                SmallFloatingDockItem::new("3", IconName::Code, "Code"),
+                                SmallFloatingDockItem::new("3", IconName::CodeXml, "Code"),
                                 SmallFloatingDockItem::new("4", IconName::ShieldCheck, "Security").badge(4),
                             ]),
                     ),

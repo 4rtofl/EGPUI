@@ -19,18 +19,18 @@ struct SidebarPage {
 fn sections() -> [SidebarSection; 2] {
     [
         SidebarSection::new([
-            SidebarItem::new("home", "Home").icon(IconName::LayoutGrid),
-            SidebarItem::new("inbox", "Inbox").icon(IconName::Mail).badge(4),
+            SidebarItem::new("home", "Home").icon(IconName::House),
+            SidebarItem::new("inbox", "Inbox").icon(IconName::Inbox).badge(4),
         ]),
         SidebarSection::new([
             SidebarItem::new("projects", "Projects")
-                .icon(IconName::FolderInput)
+                .icon(IconName::Folder)
                 .children([
                     SidebarChild::new("projects-active", "Active").badge(12),
                     SidebarChild::new("projects-archived", "Archived"),
                 ]),
-            SidebarItem::new("team", "Team").icon(IconName::User),
-            SidebarItem::new("settings", "Settings").icon(IconName::SlidersHorizontal),
+            SidebarItem::new("team", "Team").icon(IconName::Users),
+            SidebarItem::new("settings", "Settings").icon(IconName::Settings),
         ])
         .title("Workspace"),
     ]

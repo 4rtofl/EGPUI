@@ -128,11 +128,11 @@ impl Render for ScrollVelocityTextPage {
                     .items_center()
                     .gap_2()
                     .child(
-                        button("down", IconName::ArrowDown, "Scroll Down", true)
+                        button("down", IconName::MoveDown, "Scroll Down", true)
                             .on_click(cx.listener(|this, _, _, cx| this.glide(None, 120., cx))),
                     )
                     .child(
-                        button("up", IconName::ArrowUp, "Scroll Up", true)
+                        button("up", IconName::MoveUp, "Scroll Up", true)
                             .on_click(cx.listener(|this, _, _, cx| this.glide(None, -120., cx))),
                     )
                     .child(

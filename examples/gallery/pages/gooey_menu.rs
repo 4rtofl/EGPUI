@@ -53,7 +53,7 @@ impl Render for GooeyMenuPage {
                                     .justify_center()
                                     .rounded_full()
                                     .bg(pill)
-                                    .child(Icon::new(IconName::User).size(px(24.)).color(white())),
+                                    .child(Icon::new(IconName::UserRound).size(px(24.)).color(white())),
                             )
                             .trigger_radius(px(22.)),
                     ),
@@ -78,7 +78,7 @@ impl Render for GooeyMenuPage {
                                     .gap_2()
                                     .text_sm()
                                     .text_color(white())
-                                    .child(Icon::new(IconName::User).size(px(18.)).color(white()))
+                                    .child(Icon::new(IconName::UserRound).size(px(18.)).color(white()))
                                     .child("My account")
                                     .child(Icon::new(IconName::ChevronDown).size(px(16.)).color(white())),
                             )

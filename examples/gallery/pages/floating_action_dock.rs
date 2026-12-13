@@ -19,7 +19,7 @@ impl Render for FloatingActionDockPage {
             .child(
                 FloatingActionDock::new("floating-action-dock")
                     .items([
-                        DockItem::new("1", "VS Code", IconName::Code),
+                        DockItem::new("1", "VS Code", IconName::CodeXml),
                         DockItem::new("2", "Terminal", IconName::Terminal),
                         DockItem::new("3", "AI Pilot", IconName::Sparkles),
                         DockItem::new("4", "Security", IconName::ShieldCheck),
