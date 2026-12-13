@@ -7,7 +7,19 @@
 use egpui::{ActiveTheme, Theme};
 use gpui::{AnyView, App, IntoElement, ParentElement, Styled, Window, div};
 
+mod butterfly;
 mod button;
+mod circular_orbit;
+mod cursor_follower;
+mod evil_eye;
+mod glitch_text;
+mod meteors;
+mod morphing_blob;
+mod nimbu_mirchi;
+mod scrollvelocitytext;
+mod text_scramble_decoder;
+mod thinking_orb;
+mod wave_transition;
 
 /// A page: EasyUI's name of the component, its slug (easyui.site/components/<slug>), and how to build it.
 pub struct Page {
@@ -17,11 +29,73 @@ pub struct Page {
 }
 
 /// The pages, in the order of EasyUI's names.
-pub const PAGES: &[Page] = &[Page {
-    name: "Button",
-    slug: "button",
-    build: button::build,
-}];
+pub const PAGES: &[Page] = &[
+    Page {
+        name: "Butterfly",
+        slug: "butterfly",
+        build: butterfly::build,
+    },
+    Page {
+        name: "Button",
+        slug: "button",
+        build: button::build,
+    },
+    Page {
+        name: "Circular Orbit",
+        slug: "circular-orbit",
+        build: circular_orbit::build,
+    },
+    Page {
+        name: "Cursor Follower",
+        slug: "cursor-follower",
+        build: cursor_follower::build,
+    },
+    Page {
+        name: "Evil Eye",
+        slug: "evil-eye",
+        build: evil_eye::build,
+    },
+    Page {
+        name: "Glitch Text",
+        slug: "glitch-text",
+        build: glitch_text::build,
+    },
+    Page {
+        name: "Meteors",
+        slug: "meteors",
+        build: meteors::build,
+    },
+    Page {
+        name: "Morphing Blob",
+        slug: "morphing-blob",
+        build: morphing_blob::build,
+    },
+    Page {
+        name: "Nimbu Mirchi",
+        slug: "nimbu-mirchi",
+        build: nimbu_mirchi::build,
+    },
+    Page {
+        name: "Scroll Velocity Text",
+        slug: "scrollvelocitytext",
+        build: scrollvelocitytext::build,
+    },
+    Page {
+        name: "Text Scramble Decoder",
+        slug: "text-scramble-decoder",
+        build: text_scramble_decoder::build,
+    },
+    Page {
+        name: "Thinking Orb",
+        slug: "thinking-orb",
+        build: thinking_orb::build,
+    },
+    Page {
+        name: "Wave Transition",
+        slug: "wave-transition",
+        build: wave_transition::build,
+    },
+];
 
 /// A titled part of a page.
 pub fn section(title: &'static str, cx: &App, content: impl IntoElement) -> impl IntoElement {
