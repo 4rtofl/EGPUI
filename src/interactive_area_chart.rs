@@ -18,14 +18,14 @@ use gpui::{
     relative,
 };
 
-use crate::chart::{self, Anchor, Baseline, EASE_OUT, P, PillStyle, PillSwitch, TextStyle, key, muted, shadow_sm};
+use crate::chart::{self, Anchor, Baseline, EASE_OUT, P, PillStyle, PillSwitch, TextStyle, key, muted};
 use crate::focus;
 use crate::motion::{self, Easing, Spring, Tween};
-use crate::tailwind::TailwindText;
 use crate::tailwind::{
     EMERALD_400, EMERALD_600, NEUTRAL_50, NEUTRAL_100, NEUTRAL_200, NEUTRAL_400, NEUTRAL_800, NEUTRAL_900, NEUTRAL_950,
     ROSE_400, ROSE_600, WHITE,
 };
+use crate::tailwind::{ShadowSize, TailwindShadow, TailwindText};
 use crate::text;
 use crate::theme::{ActiveTheme, Theme};
 
@@ -50,7 +50,7 @@ const DAY_MS: f64 = 86_400_000.;
 
 /// `makeSeries`: `n` days up to 2026-10-13 of a seeded random walk.
 pub fn make_series(n: usize, seed: u32, start: f64, drift: f64, vol: f64) -> Vec<ChartPoint> {
-    let mut r = chart::rng(seed);
+    let mut r = crate::canvas_2d::mulberry32(seed);
     let end = chart::days_from_civil(2026, 10, 13) as f64 * DAY_MS;
     let mut v = start;
     (0..n)
@@ -320,7 +320,7 @@ fn tabs_style(theme: &Theme) -> PillStyle {
             chart::hex(WHITE)
         },
         pill_border: None,
-        pill_shadow: shadow_sm(),
+        pill_shadow: ShadowSize::Sm.shadows(),
         track_border: None,
         spring: Spring::from_duration(0.3, 0.15),
         // `transition-[color,transform] duration-150 ease-out`
@@ -674,7 +674,7 @@ impl RenderOnce for InteractiveAreaChart {
                 .bg(dot_fill)
                 .px_2p5()
                 .py_1p5()
-                .shadow(shadow_sm())
+                .tw_shadow_sm()
                 .opacity(cross_opacity)
                 .child(
                     div()

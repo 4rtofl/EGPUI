@@ -27,7 +27,7 @@ use gpui::{
     Pixels, Point, RenderOnce, SharedString, Styled, Window, canvas, div, point, prelude::*, px, radians, rgb,
 };
 
-use crate::canvas_2d::{Mesh, Rng, Stop, faded, gradient_at, rgba};
+use crate::canvas_2d::{Mesh, Mix, Rng, Stop, faded, gradient_at, rgba};
 use crate::focus::{focus_ring, is_focus_visible};
 use crate::html_title;
 use crate::icon::{Icon, IconName};
@@ -300,7 +300,7 @@ fn flame(window: &mut Window, center: Point<Pixels>, (width, height): (f32, f32)
             height * band as f32 / bands as f32,
             height * (band + 1) as f32 / bands as f32,
         );
-        let color = gradient_at(stops, (y0 + y1) / 2. / height, true);
+        let color = gradient_at(stops, (y0 + y1) / 2. / height, Mix::Premultiplied);
         let (w0, w1) = (half_width(y0), half_width(y1));
         let corner = |x: f32, y: f32| point(center.x + px(x), top + px(y));
         let mut mesh = Mesh::new();

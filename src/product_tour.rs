@@ -26,6 +26,7 @@ use gpui::{
 use crate::focus;
 use crate::motion::{self, Easing, Spring, Transition, Tween};
 use crate::nav_layout::{Hover, fixed, key, key_n, measure, on_window_key, ring, use_measured, use_tab_stop};
+use crate::tailwind::ShadowSize;
 use crate::tailwind::TailwindText;
 use crate::tailwind::{
     NEUTRAL_50, NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500, NEUTRAL_600, NEUTRAL_700, NEUTRAL_800,
@@ -909,7 +910,7 @@ impl RenderOnce for ProductTour {
             .border_1()
             .border_color(hsla(if dark { NEUTRAL_800 } else { NEUTRAL_200 }))
             .bg(if dark { hsla(NEUTRAL_950) } else { white() })
-            .shadow(vec![crate::theme::shadow(0., 25., 50., -12., gpui::black().alpha(0.2))])
+            .shadow(ShadowSize::TwoXl.colored(gpui::black().alpha(0.2)))
             .opacity(card_shown.clamp(0., 1.))
             .occlude()
             // `trapTab`: Tab from the last button goes to the first, Shift-Tab from the first to the last.

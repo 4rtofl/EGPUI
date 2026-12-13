@@ -6,9 +6,10 @@ use std::time::{Duration, Instant};
 use gpui::{
     Animation, AnimationExt, AnyElement, App, Bounds, ElementId, FontWeight, Hsla, IntoElement, MouseButton,
     ParentElement, PathBuilder, Pixels, Point, RenderOnce, SharedString, Styled, Window, canvas, div,
-    linear_color_stop, linear_gradient, point, prelude::*, px, relative, rgb, rgba, size,
+    linear_color_stop, linear_gradient, point, prelude::*, px, relative, rgb, rgba,
 };
 
+use crate::canvas_2d;
 use crate::focus::{focus_ring, focus_visible, is_focus_visible};
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Spring, Tween};
@@ -633,11 +634,16 @@ impl RenderOnce for FinancialStatsCard {
                     }
                     let radius = if scrub.is_some() { 6. } else { 5.5 } * dot_shown * unit;
                     let alpha = dot_shown.clamp(0., 1.);
-                    disc(window, center, px(radius + 1.2 * unit), trend_stroke.opacity(alpha));
-                    disc(
+                    canvas_2d::circle(
                         window,
                         center,
-                        px((radius - 1.2 * unit).max(0.)),
+                        f32::from(px(radius + 1.2 * unit)),
+                        trend_stroke.opacity(alpha),
+                    );
+                    canvas_2d::circle(
+                        window,
+                        center,
+                        f32::from(px((radius - 1.2 * unit).max(0.))),
                         dot_fill.opacity(alpha),
                     );
                 }
@@ -918,16 +924,6 @@ impl RenderOnce for FinancialStatsCard {
     }
 }
 
-fn disc(window: &mut Window, center: Point<Pixels>, radius: Pixels, color: Hsla) {
-    window.paint_quad(
-        gpui::fill(
-            Bounds::new(center - point(radius, radius), size(radius * 2., radius * 2.)),
-            color,
-        )
-        .corner_radii(radius),
-    );
-}
-
 /// Strokes `line` with round ends.
 fn stroke_line(window: &mut Window, line: &[Point<Pixels>], width: Pixels, color: Hsla) {
     if line.len() < 2 {
@@ -938,8 +934,8 @@ fn stroke_line(window: &mut Window, line: &[Point<Pixels>], width: Pixels, color
     if let Ok(path) = path.build() {
         window.paint_path(path, color);
     }
-    disc(window, line[0], width / 2., color);
-    disc(window, line[line.len() - 1], width / 2., color);
+    canvas_2d::circle(window, line[0], f32::from(width / 2.), color);
+    canvas_2d::circle(window, line[line.len() - 1], f32::from(width / 2.), color);
 }
 
 fn action_button(

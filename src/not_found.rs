@@ -31,10 +31,12 @@ use gpui::{
     linear_color_stop, linear_gradient, point, prelude::*, px, relative, rgb, rgba, size,
 };
 
+use crate::canvas_2d::{self, Mix, Stop, gradient_at, rgba_stop};
 use crate::focus::{is_focus_visible, outline_with_border};
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Spring, Transition, Tween};
-use crate::showcase::{child_id, gradient_at, pointer, scale_box, tab_stop};
+use crate::showcase::{child_id, pointer, scale_box, tab_stop};
+use crate::svg_path;
 use crate::tailwind::TailwindShadow;
 use crate::tailwind::{
     NEUTRAL_100, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500, NEUTRAL_600, NEUTRAL_700, NEUTRAL_950, WHITE,
@@ -88,60 +90,22 @@ const FOUR: [Vec2; 11] = [
 ];
 const FOUR_COUNTER: [Vec2; 3] = [(76., 46.), (76., 102.), (36., 102.)];
 
-fn ellipse(center: Vec2, rx: f32, ry: f32) -> Vec<Vec2> {
-    const STEPS: usize = 72;
-    (0..STEPS)
-        .map(|step| {
-            let angle = step as f32 / STEPS as f32 * std::f32::consts::TAU;
-            (center.0 + rx * angle.cos(), center.1 + ry * angle.sin())
-        })
-        .collect()
-}
-
-/// The quadratic Bézier from `from` through `ctrl` to `to`, without its first point.
-fn quad(from: Vec2, ctrl: Vec2, to: Vec2) -> impl Iterator<Item = Vec2> {
-    const STEPS: usize = 8;
-    (1..=STEPS).map(move |step| {
-        let t = step as f32 / STEPS as f32;
-        let u = 1. - t;
-        (
-            u * u * from.0 + 2. * u * t * ctrl.0 + t * t * to.0,
-            u * u * from.1 + 2. * u * t * ctrl.1 + t * t * to.1,
-        )
-    })
-}
-
 /// EasyUI's folder outline, the tab on its top left, in the glass's coordinates.
 fn folder_outline() -> Vec<Vec2> {
     let mut points = vec![(12., 0.), (64., 0.)];
-    points.extend(quad((64., 0.), (72., 0.), (78., 6.)));
+    points.extend(svg_path::quadratic((64., 0.), (72., 0.), (78., 6.), 8));
     points.push((90., 20.));
-    points.extend(quad((90., 20.), (94., 26.), (102., 26.)));
+    points.extend(svg_path::quadratic((90., 20.), (94., 26.), (102., 26.), 8));
     points.push((276., 26.));
-    points.extend(quad((276., 26.), (288., 26.), (288., 38.)));
+    points.extend(svg_path::quadratic((276., 26.), (288., 26.), (288., 38.), 8));
     points.push((288., 130.));
-    points.extend(quad((288., 130.), (288., 142.), (276., 142.)));
+    points.extend(svg_path::quadratic((288., 130.), (288., 142.), (276., 142.), 8));
     points.push((12., 142.));
-    points.extend(quad((12., 142.), (0., 142.), (0., 130.)));
+    points.extend(svg_path::quadratic((12., 142.), (0., 142.), (0., 130.), 8));
     points.push((0., 12.));
-    points.extend(quad((0., 12.), (0., 0.), (12., 0.)));
+    points.extend(svg_path::quadratic((0., 12.), (0., 0.), (12., 0.), 8));
     points.pop();
     points
-}
-
-/// A rectangle with corners of `radius`.
-fn rounded_rect(x: f32, y: f32, w: f32, h: f32, radius: f32) -> Vec<Vec2> {
-    let corner = |center: Vec2, start: f32| {
-        (0..=6).map(move |step| {
-            let angle = (start + step as f32 * 15.).to_radians();
-            (center.0 + radius * angle.cos(), center.1 + radius * angle.sin())
-        })
-    };
-    corner((x + w - radius, y + radius), -90.)
-        .chain(corner((x + w - radius, y + h - radius), 0.))
-        .chain(corner((x + radius, y + h - radius), 90.))
-        .chain(corner((x + radius, y + radius), 180.))
-        .collect()
 }
 
 /// A bar `length` long and `thickness` thick with round ends, centered on the origin along x.
@@ -186,22 +150,18 @@ pub fn clip_band(polygon: &[Vec2], along_x: bool, lo: f32, hi: f32) -> Vec<Vec2>
     clip(above, &|value| value <= hi, hi)
 }
 
-const fn rgba_stop(offset: f32, r: u8, g: u8, b: u8, a: f32) -> (f32, [f32; 4]) {
-    (offset, [r as f32 / 255., g as f32 / 255., b as f32 / 255., a])
-}
-
 /// EasyUI's glass gradient for browsers without `backdrop-filter`.
-const GLASS_STOPS: [(f32, [f32; 4]); 3] = [
+const GLASS_STOPS: [Stop; 3] = [
     rgba_stop(0., 236, 238, 252, 0.92),
     rgba_stop(0.52, 150, 150, 225, 0.85),
     rgba_stop(1., 62, 72, 214, 0.9),
 ];
-const RIM_STOPS: [(f32, [f32; 4]); 3] = [
+const RIM_STOPS: [Stop; 3] = [
     rgba_stop(0., 255, 255, 255, 0.85),
     rgba_stop(0.45, 255, 255, 255, 0.18),
     rgba_stop(1., 255, 255, 255, 0.1),
 ];
-const PANEL_STOPS: [(f32, [f32; 4]); 3] = [
+const PANEL_STOPS: [Stop; 3] = [
     rgba_stop(0., 0xfe, 0x55, 0x10, 1.),
     rgba_stop(0.72, 0xfe, 0x55, 0x10, 1.),
     rgba_stop(1., 0xcf, 0x4a, 0x12, 1.),
@@ -323,16 +283,6 @@ fn stroke(
     }
 }
 
-fn disc(window: &mut Window, center: Point<Pixels>, radius: Pixels, color: impl Into<Background>) {
-    window.paint_quad(
-        gpui::fill(
-            Bounds::new(center - point(radius, radius), size(radius * 2., radius * 2.)),
-            color,
-        )
-        .corner_radii(radius),
-    );
-}
-
 fn faded(color: Rgba, opacity: f32) -> Hsla {
     Hsla::from(Rgba {
         a: color.a * opacity.clamp(0., 1.),
@@ -344,7 +294,7 @@ fn paint_illustration(window: &mut Window, stage: &Stage, pose: &Pose) {
     let scale = stage.scale;
 
     // 1 · The orange panel, its gradient sliced along its width.
-    let panel = rounded_rect(-140., -63., 285., 168., 9.);
+    let panel = canvas_2d::rounded_rect(-140., -63., 285., 168., [9.; 4]);
     let opacity = pose.panel;
     let solid_end = -140. + 285. * 0.72;
     fill(
@@ -355,7 +305,7 @@ fn paint_illustration(window: &mut Window, stage: &Stage, pose: &Pose) {
     let mut x = solid_end;
     while x < 145. {
         let next = (x + 2.).min(145.);
-        let color = gradient_at(&PANEL_STOPS, ((x + next) / 2. + 140.) / 285.);
+        let color = gradient_at(&PANEL_STOPS, ((x + next) / 2. + 140.) / 285., Mix::Premultiplied);
         fill(
             window,
             &[stage.points(clip_band(&panel, true, x, next.max(x)), |p| pose.panel(p))],
@@ -371,7 +321,11 @@ fn paint_illustration(window: &mut Window, stage: &Stage, pose: &Pose) {
             FOUR_COUNTER.iter().map(|&p| add(p, (-177., -117.))).collect(),
             true,
         ),
-        (ellipse((-6., -40.), 63., 77.), ellipse((-6., -40.), 37., 49.), false),
+        (
+            canvas_2d::ellipse((-6., -40.), 63., 77., 0., 72),
+            canvas_2d::ellipse((-6., -40.), 37., 49., 0., 72),
+            false,
+        ),
         (
             FOUR.iter().map(|&p| add(p, (45., -117.))).collect(),
             FOUR_COUNTER.iter().map(|&p| add(p, (45., -117.))).collect(),
@@ -409,7 +363,7 @@ fn paint_illustration(window: &mut Window, stage: &Stage, pose: &Pose) {
             let top = outline.iter().map(|p| p.1).fold(f32::MAX, f32::min);
             for corner in outline.iter().chain(counter.iter()) {
                 let color = motion::mix_css(ink_top, ink_bottom, (corner.1 - top) / 154.);
-                disc(window, stage.at(pose.ink(*corner)), px(3. * scale), color);
+                canvas_2d::circle(window, stage.at(pose.ink(*corner)), f32::from(px(3. * scale)), color);
             }
         }
     }
@@ -431,7 +385,7 @@ fn paint_illustration(window: &mut Window, stage: &Stage, pose: &Pose) {
     let mut y = 0.;
     while y < GLASS_H {
         let next = (y + 2.).min(GLASS_H);
-        let color = gradient_at(&GLASS_STOPS, (y + next) / 2. / GLASS_H);
+        let color = gradient_at(&GLASS_STOPS, (y + next) / 2. / GLASS_H, Mix::Premultiplied);
         fill(
             window,
             &[stage.points(clip_band(&folder, false, y, next), |p| pose.glass(p))],
@@ -484,7 +438,7 @@ fn paint_rim(window: &mut Window, stage: &Stage, pose: &Pose, folder: &[Vec2]) {
         }
     }
     for (band, points) in pieces {
-        let color = gradient_at(&RIM_STOPS, (band + 0.5) / BANDS);
+        let color = gradient_at(&RIM_STOPS, (band + 0.5) / BANDS, Mix::Premultiplied);
         stroke(
             window,
             &[stage.points(points, |p| pose.glass(p))],
@@ -1033,7 +987,7 @@ fn house(color: Hsla) -> impl IntoElement {
                 lines.iter().map(|line| line.iter().map(|&p| at(p)).collect()).collect();
             stroke(window, &polylines, false, unit * 2., color);
             for corner in polylines.iter().flatten() {
-                disc(window, *corner, unit, color);
+                canvas_2d::circle(window, *corner, f32::from(unit), color);
             }
         },
     )

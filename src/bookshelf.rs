@@ -1277,7 +1277,7 @@ fn paint_book(window: &mut Window, cx: &mut App, slot: Bounds<Pixels>, geo: &Geo
     let mut scene = Scene3::new(camera);
 
     let gradient = |scene: &mut Scene3, group: usize, face: &Face, angle: f32, stops: &[(f32, Hsla)], strips: usize| {
-        let base: Hsla = crate::card_canvas::gradient_at(stops, 0.5).into();
+        let base: Hsla = crate::canvas_2d::gradient_at(stops, 0.5, crate::canvas_2d::Mix::Premultiplied).into();
         scene.decal_local(
             group,
             face,

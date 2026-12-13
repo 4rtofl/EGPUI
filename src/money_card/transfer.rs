@@ -11,6 +11,7 @@ use gpui::{
 use crate::motion::{self, Transition, Tween};
 use crate::overlay::child_id;
 use crate::pressable::{self};
+use crate::tailwind::TailwindShadow;
 use crate::tailwind::{
     BLUE_500, EMERALD_50, EMERALD_600, NEUTRAL_50, NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500,
     NEUTRAL_600, NEUTRAL_900, RED_600,
@@ -804,10 +805,7 @@ impl MoneyCard {
                     .size_6()
                     .rounded_full()
                     .bg(gpui::white())
-                    .shadow(vec![
-                        crate::theme::shadow(0., 1., 3., 0., gpui::black().opacity(0.1)),
-                        crate::theme::shadow(0., 1., 2., -1., gpui::black().opacity(0.1)),
-                    ]),
+                    .tw_shadow_sm(),
             )
             .when(switch_focus_shown, |switch| {
                 switch.children(focus_marks(FULL, Some(blue_ring()), true, cx))

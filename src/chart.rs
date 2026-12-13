@@ -21,7 +21,7 @@ use gpui::{
     AnyElement, App, BorderStyle, Bounds, BoxShadow, Corners, DispatchPhase, Div, ElementId, Entity, FillOptions,
     FillRule, FocusHandle, Font, FontFeatures, FontStyle, FontWeight, Hitbox, Hsla, IntoElement, KeyDownEvent,
     MouseDownEvent, MouseMoveEvent, ParentElement, PathBuilder, PathStyle, Pixels, Point, RenderOnce, Rgba,
-    SharedString, Styled, TextRun, Window, canvas, div, point, prelude::*, px, quad, relative, rgb, size,
+    SharedString, Styled, TextRun, Window, canvas, div, point, prelude::*, px, quad, relative, size,
 };
 
 use crate::focus;
@@ -29,6 +29,7 @@ use crate::motion::{self, Easing, Spring, Tween};
 use crate::tailwind::{
     self, BLACK, NEUTRAL_100, NEUTRAL_400, NEUTRAL_500, NEUTRAL_700, NEUTRAL_800, NEUTRAL_900, WHITE,
 };
+use crate::tailwind::{ShadowSize, TailwindShadow};
 use crate::theme::{ActiveTheme, Theme, shadow};
 
 /* ---------------------------------- colors --------------------------------- */
@@ -41,10 +42,7 @@ pub fn chart_color(index: usize) -> Hsla {
     hex(CHART_COLORS[index % CHART_COLORS.len()])
 }
 
-pub(crate) fn hex(color: u32) -> Hsla {
-    rgb(color).into()
-}
-
+pub(crate) use crate::canvas_2d::hex;
 /// `white/[alpha]` and `black/[alpha]`.
 pub(crate) fn white(alpha: f32) -> Hsla {
     hex(WHITE).alpha(alpha)
@@ -62,18 +60,6 @@ pub(crate) fn card_ground(theme: &Theme) -> Hsla {
 /// A color of the light theme or of the dark one.
 pub(crate) fn pick(theme: &Theme, light: u32, dark: u32) -> Hsla {
     hex(if theme.is_dark() { dark } else { light })
-}
-
-/// CSS's `color-mix(in srgb, a, b t)`: `t` of `b`, mixed channel by channel in sRGB.
-pub(crate) fn mix_srgb(a: Hsla, b: Hsla, t: f32) -> Hsla {
-    let (a, b): (Rgba, Rgba) = (a.into(), b.into());
-    Rgba {
-        r: motion::lerp(a.r, b.r, t),
-        g: motion::lerp(a.g, b.g, t),
-        b: motion::lerp(a.b, b.b, t),
-        a: motion::lerp(a.a, b.a, t),
-    }
-    .into()
 }
 
 /// CSS's `color-mix(in oklch, a, b t)`: `t` of `b`, mixed in OKLCH along the shorter way round the hue.
@@ -472,17 +458,6 @@ pub fn to_fixed(x: f64, digits: usize) -> String {
         format!("{sign}{int}")
     } else {
         format!("{sign}{int}.{frac}")
-    }
-}
-
-/// `rng`: mulberry32, the seeded random numbers of EasyUI's sample data (from 0 to 1).
-pub(crate) fn rng(seed: u32) -> impl FnMut() -> f64 {
-    let mut seed = seed;
-    move || {
-        seed = seed.wrapping_add(0x6d2b_79f5);
-        let mut t = (seed ^ (seed >> 15)).wrapping_mul(1 | seed);
-        t = t.wrapping_add((t ^ (t >> 7)).wrapping_mul(61 | t)) ^ t;
-        f64::from(t ^ (t >> 14)) / 4_294_967_296.
     }
 }
 
@@ -1145,19 +1120,6 @@ pub(crate) fn on_pointer_down(
 
 /* ---------------------------------- styling -------------------------------- */
 
-/// Tailwind 4's `shadow-sm`.
-pub(crate) fn shadow_sm() -> Vec<BoxShadow> {
-    vec![shadow(0., 1., 3., 0., black(0.1)), shadow(0., 1., 2., -1., black(0.1))]
-}
-
-/// Tailwind 4's `shadow-lg`.
-pub(crate) fn shadow_lg() -> Vec<BoxShadow> {
-    vec![
-        shadow(0., 10., 15., -3., black(0.1)),
-        shadow(0., 4., 6., -4., black(0.1)),
-    ]
-}
-
 /// `ring-1 ring-black/[0.07] dark:ring-white/[0.07]` around a box with corners of `radius`: a line, which leaves the
 /// box uncovered (a GPUI box shadow would also paint under it). Put it last in the box, which must be positioned.
 pub(crate) fn ring(theme: &Theme, radius: Pixels) -> Div {
@@ -1414,7 +1376,7 @@ impl RenderOnce for Tooltip {
             .py_2()
             .text_size(px(12.))
             .line_height(relative(1.5))
-            .shadow(shadow_lg())
+            .tw_shadow_lg()
             .opacity(opacity)
             .child(probe(probe_state, |state, bounds| {
                 let size = (
@@ -1579,7 +1541,7 @@ impl PillStyle {
             off_hover_text: None,
             pill: hex(if dark { NEUTRAL_800 } else { WHITE }),
             pill_border: None,
-            pill_shadow: shadow_sm(),
+            pill_shadow: ShadowSize::Sm.shadows(),
             track_border: None,
             spring: Spring::from_duration(0.3, 0.15),
             color_transition: Tween::tailwind(0.15),

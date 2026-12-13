@@ -16,9 +16,10 @@ use std::time::Duration;
 use gpui::{
     App, Bounds, Context, ElementId, FocusHandle, Focusable, FontWeight, Hsla, IntoElement, KeyDownEvent, MouseButton,
     MouseDownEvent, ParentElement, PathBuilder, Pixels, Point, Render, ScrollWheelEvent, SharedString, Styled, Task,
-    Window, canvas, div, fill, point, prelude::*, px, rgb, size,
+    Window, canvas, div, point, prelude::*, px, rgb,
 };
 
+use crate::canvas_2d;
 use crate::focus;
 use crate::motion::{self, Easing, Spring, Transition, Tween};
 use crate::pressable::{self, child_id};
@@ -322,19 +323,6 @@ fn pixels(p: Point<f32>) -> Point<Pixels> {
     point(px(p.x), px(p.y))
 }
 
-fn dot(window: &mut Window, center: Point<f32>, radius: f32, color: Hsla) {
-    window.paint_quad(
-        fill(
-            Bounds::new(
-                pixels(point(center.x - radius, center.y - radius)),
-                size(px(radius * 2.), px(radius * 2.)),
-            ),
-            color,
-        )
-        .corner_radii(px(radius)),
-    );
-}
-
 /// A stroke `width` wide with round ends along the circle of `radius` around `center`, from `from` to `to` degrees
 /// clockwise from 12 o'clock.
 fn paint_arc(window: &mut Window, center: Point<f32>, radius: f32, width: f32, from: f32, to: f32, color: Hsla) {
@@ -351,8 +339,8 @@ fn paint_arc(window: &mut Window, center: Point<f32>, radius: f32, width: f32, f
     if let Ok(path) = path.build() {
         window.paint_path(path, color);
     }
-    dot(window, polar(center, radius, from), width / 2., color);
-    dot(window, polar(center, radius, to), width / 2., color);
+    canvas_2d::circle(window, pixels(polar(center, radius, from)), width / 2., color);
+    canvas_2d::circle(window, pixels(polar(center, radius, to)), width / 2., color);
 }
 
 impl Render for TorqueDial {
@@ -415,8 +403,8 @@ impl Render for TorqueDial {
                 if let Ok(path) = path.build() {
                     window.paint_path(path, blue);
                 }
-                dot(window, polar(center, outer, angle), 3., blue);
-                dot(window, polar(center, inner, angle), 3., blue);
+                canvas_2d::circle(window, pixels(polar(center, outer, angle)), 3., blue);
+                canvas_2d::circle(window, pixels(polar(center, inner, angle)), 3., blue);
             },
         )
         .absolute()

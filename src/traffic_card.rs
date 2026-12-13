@@ -20,13 +20,11 @@ use gpui::{
     Styled, Window, canvas, div, prelude::*, px, relative,
 };
 
-use crate::chart::{
-    self, EASE_OUT, PillStyle, PillSwitch, card_ground, card_shadow, key, muted, ring, shadow_lg, strong,
-};
+use crate::chart::{self, EASE_OUT, PillStyle, PillSwitch, card_ground, card_shadow, key, muted, ring, strong};
 use crate::focus;
 use crate::motion::{self, Spring, Tween};
-use crate::tailwind::TailwindText;
 use crate::tailwind::{NEUTRAL_50, NEUTRAL_300, NEUTRAL_700, NEUTRAL_900, WHITE};
+use crate::tailwind::{TailwindShadow, TailwindText};
 use crate::text;
 use crate::theme::{ActiveTheme, Theme, shadow};
 
@@ -448,7 +446,7 @@ impl RenderOnce for TrafficCard {
                     .iter()
                     .map(|segment| {
                         let y = height - (height - segment.y) * scale;
-                        let color = chart::mix_srgb(segment.color, slab, 0.62 * mix);
+                        let color = crate::motion::mix(segment.color, slab, 0.62 * mix);
                         (y, segment.h * scale, color.opacity(e))
                     })
                     .collect();
@@ -604,7 +602,7 @@ impl RenderOnce for TrafficCard {
             .px_2p5()
             .py_2()
             .text_size(px(11.))
-            .shadow(shadow_lg())
+            .tw_shadow_lg()
             .opacity(tip_opacity)
             .children(active.and_then(|a| points.get(a)).map(|point| {
                 let a = active.unwrap_or(0);

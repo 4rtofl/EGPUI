@@ -218,23 +218,18 @@ fn middle(a: Point<f32>, b: Point<f32>) -> Point<f32> {
     point((a.x + b.x) / 2., (a.y + b.y) / 2.)
 }
 
-/// How many shrunken copies of the blob draw its radial gradient.
+/// How many shrunken copies of the blob, besides the blob itself, draw its radial gradient.
 const LAYERS: usize = 6;
 
-/// The opacities to paint the blob and its shrunken copies with, so the stack follows the gradient from the edge to
-/// the center. The gradient falls linearly from 1 to 0.75 at 85% of the blob's box from its center; the blob's edge is
-/// on average 0.7 of the box from there.
-fn layer_opacities() -> [f32; LAYERS + 1] {
-    let target = |scale: f32| 1. - 0.25 * (scale * 0.7 / 0.85).min(1.);
-    let mut opacities = [0.; LAYERS + 1];
-    let mut below = 0.;
-    for (layer, opacity) in opacities.iter_mut().enumerate() {
-        let scale = 1. - layer as f32 / (LAYERS + 1) as f32;
-        let wanted = target(scale);
-        *opacity = 1. - (1. - wanted) / (1. - below);
-        below = wanted;
-    }
-    opacities
+/// The size of the blob's `layer`th shrunken copy (0 is the blob, [`LAYERS`] the smallest).
+fn layer_scale(layer: usize) -> f32 {
+    1. - layer as f32 / (LAYERS + 1) as f32
+}
+
+/// The gradient's opacity at the edge of a copy of the blob shrunk to `scale`. The gradient falls linearly from 1
+/// to 0.75 at 85% of the blob's box from its center; the blob's edge is on average 0.7 of the box from there.
+fn gradient_opacity(scale: f32) -> f32 {
+    1. - 0.25 * (scale * 0.7 / 0.85).min(1.)
 }
 
 fn paint_blob(window: &mut Window, bounds: Bounds<Pixels>, points: &[Point<f32>; BLOB_POINTS], color: Hsla) {
@@ -245,13 +240,11 @@ fn paint_blob(window: &mut Window, bounds: Bounds<Pixels>, points: &[Point<f32>;
         max = point(max.x.max(p.x), max.y.max(p.y));
     }
     let focus = point(min.x + (max.x - min.x) * 0.35, min.y + (max.y - min.y) * 0.35);
-    for (layer, opacity) in layer_opacities().into_iter().enumerate() {
-        let scale = 1. - layer as f32 / (LAYERS + 1) as f32;
+    let outline = |path: &mut PathBuilder, scale: f32| {
         let at = |p: Point<f32>| {
             let p = point(focus.x + (p.x - focus.x) * scale, focus.y + (p.y - focus.y) * scale);
             point(px(origin.x + p.x), px(origin.y + p.y))
         };
-        let mut path = PathBuilder::fill();
         path.move_to(at(middle(points[BLOB_POINTS - 1], points[0])));
         for i in 0..BLOB_POINTS {
             let control = points[i];
@@ -259,8 +252,26 @@ fn paint_blob(window: &mut Window, bounds: Bounds<Pixels>, points: &[Point<f32>;
             path.curve_to(at(middle(control, next)), at(control));
         }
         path.close();
+    };
+    // Each ring is the copy with the next smaller one left out (the even-odd rule), so that each pixel is painted
+    // once: translucent copies stacked on each other would each be rounded to GPUI's 8-bit path texture. GPUI leaves
+    // pixels on the edge of the smallest copy's hole unpainted, so the two smallest copies are whole and stacked, the
+    // last at the opacity that brings the stack to the gradient's (both are nearly opaque).
+    for layer in 0..=LAYERS {
+        let scale = layer_scale(layer);
+        let mut path = PathBuilder::fill();
+        outline(&mut path, scale);
+        if layer + 1 < LAYERS {
+            outline(&mut path, layer_scale(layer + 1));
+        }
+        let opacity = if layer == LAYERS {
+            let below = gradient_opacity(layer_scale(LAYERS - 1));
+            1. - (1. - gradient_opacity(scale)) / (1. - below)
+        } else {
+            gradient_opacity(scale)
+        };
         if let Ok(path) = path.build() {
-            window.paint_path(path, color.opacity(color.a * opacity));
+            window.paint_path(path, color.opacity(opacity));
         }
     }
 }
@@ -385,7 +396,7 @@ impl Render for LiquidToggle {
 
 #[cfg(test)]
 mod tests {
-    use super::{blob_points, layer_opacities};
+    use super::{LAYERS, blob_points, gradient_opacity, layer_scale};
 
     #[test]
     fn a_resting_blob_is_a_circle_at_its_side() {
@@ -400,13 +411,10 @@ mod tests {
     }
 
     #[test]
-    fn the_layers_add_up_to_the_gradient() {
-        let stacked = layer_opacities()
-            .into_iter()
-            .fold(0., |below: f32, opacity| 1. - (1. - below) * (1. - opacity));
+    fn the_rings_follow_the_gradient() {
         // At the edge, 0.7 of the box from the center: 1 - 0.25 × 0.7 / 0.85.
-        assert!((layer_opacities()[0] - (1. - 0.25 * 0.7 / 0.85)).abs() < 1e-4);
-        // Inside the smallest layer, a seventh of the way out.
-        assert!((stacked - (1. - 0.25 * 0.1 / 0.85)).abs() < 1e-4);
+        assert!((gradient_opacity(layer_scale(0)) - (1. - 0.25 * 0.7 / 0.85)).abs() < 1e-4);
+        // Inside the smallest copy, a seventh of the way out.
+        assert!((gradient_opacity(layer_scale(LAYERS)) - (1. - 0.25 * 0.1 / 0.85)).abs() < 1e-4);
     }
 }

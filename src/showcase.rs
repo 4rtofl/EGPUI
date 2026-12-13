@@ -3,7 +3,7 @@
 
 use gpui::{
     AnyElement, App, Bounds, Div, Element, ElementId, Entity, FocusHandle, GlobalElementId, InspectorElementId,
-    InteractiveElement, IntoElement, LayoutId, MouseButton, ParentElement, Pixels, Rgba, SharedString, Size, Stateful,
+    InteractiveElement, IntoElement, LayoutId, MouseButton, ParentElement, Pixels, SharedString, Size, Stateful,
     StatefulInteractiveElement, Styled, Window, canvas, px,
 };
 
@@ -201,47 +201,4 @@ impl Element for RemScaled {
 pub(crate) fn pulse_opacity(delta: f32) -> f32 {
     let half = 1. - (2. * delta - 1.).abs();
     1. - 0.5 * Easing::CubicBezier(0.4, 0., 0.6, 1.).apply(half)
-}
-
-/// The color at `t` of a gradient with `stops` (offset, straight RGBA), mixed as CSS mixes them, premultiplied.
-pub(crate) fn gradient_at(stops: &[(f32, [f32; 4])], t: f32) -> Rgba {
-    let index = stops
-        .iter()
-        .position(|(offset, _)| *offset >= t)
-        .unwrap_or(stops.len() - 1);
-    let (a, b) = if index == 0 {
-        (stops[0], stops[0])
-    } else {
-        (stops[index - 1], stops[index])
-    };
-    let f = if b.0 > a.0 {
-        ((t - a.0) / (b.0 - a.0)).clamp(0., 1.)
-    } else {
-        1.
-    };
-    let alpha = a.1[3] + (b.1[3] - a.1[3]) * f;
-    let channel = |i: usize| {
-        let premultiplied = a.1[i] * a.1[3] + (b.1[i] * b.1[3] - a.1[i] * a.1[3]) * f;
-        if alpha > 0. { premultiplied / alpha } else { 0. }
-    };
-    Rgba {
-        r: channel(0),
-        g: channel(1),
-        b: channel(2),
-        a: alpha,
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::gradient_at;
-
-    #[test]
-    fn mixes_gradient_stops_premultiplied() {
-        let stops = [(0., [1., 0., 0., 1.]), (1., [0., 0., 1., 0.])];
-        let middle = gradient_at(&stops, 0.5);
-        // A stop with no alpha lends no color.
-        assert!((middle.r - 1.).abs() < 1e-4 && middle.b.abs() < 1e-4);
-        assert!((middle.a - 0.5).abs() < 1e-4);
-    }
 }

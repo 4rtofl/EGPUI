@@ -8,6 +8,7 @@ use gpui::{
     Window, canvas, div, img, prelude::*, px, rgb,
 };
 
+use crate::canvas_2d;
 use crate::icon::Icon;
 use crate::vector::{self, Affine, Linear, P, Paint};
 
@@ -38,7 +39,7 @@ fn view_transform(bounds: Bounds<Pixels>, view: f32, scale: f32) -> Affine {
 /// Strokes the SVG path `data` of a `view` box with round ends.
 fn stroke_path(window: &mut Window, transform: &Affine, data: &str, width: f32, color: Hsla, round: bool) {
     let width = width * transform.scale_factor();
-    for contour in vector::parse_path(data) {
+    for contour in crate::svg_path::contours(data) {
         let points = transform.apply_all(&contour.points);
         if contour.closed || !round {
             vector::stroke(window, &points, contour.closed, width, Paint::Solid(color), 1.);
@@ -79,7 +80,7 @@ pub(crate) fn hex_icon(color: Hsla, scale: f32) -> impl IntoElement {
         move |bounds, _, window, _| {
             let transform = view_transform(bounds, 24., scale);
             stroke_path(window, &transform, HEX, 1.7, color, false);
-            let ring = transform.apply_all(&vector::ellipse(12., 12., 3.2, 3.2, 48));
+            let ring = transform.apply_all(&canvas_2d::ellipse((12., 12.), 3.2, 3.2, 0., 48));
             let width = 1.7 * transform.scale_factor();
             vector::stroke(window, &ring, true, width, Paint::Solid(color), 1.);
         },
@@ -107,7 +108,7 @@ pub(crate) fn ball_icon() -> impl IntoElement {
             };
             vector::fill_linear(
                 window,
-                &vector::ellipse(24., 24., 19., 19., 96),
+                &canvas_2d::ellipse((24., 24.), 19., 19., 0., 96),
                 gradient,
                 &transform,
                 1.,
@@ -133,7 +134,7 @@ pub(crate) fn spinner(id: impl Into<gpui::ElementId>, color: Hsla) -> impl IntoE
                     move |bounds, _, window, _| {
                         let transform = view_transform(bounds, 24., 1.);
                         let width = 3. * transform.scale_factor();
-                        let ring = transform.apply_all(&vector::ellipse(12., 12., 9., 9., 64));
+                        let ring = transform.apply_all(&canvas_2d::ellipse((12., 12.), 9., 9., 0., 64));
                         vector::stroke(window, &ring, true, width, Paint::Solid(color.opacity(0.3)), 1.);
                         // `M21 12a9 9 0 0 0-9-9`: from 3 o'clock back to 12, turned by the spin.
                         let turn = t * std::f32::consts::TAU;
@@ -161,7 +162,7 @@ pub(crate) fn check_mark(color: Hsla, progress: f32, scale: f32) -> impl IntoEle
                 return;
             }
             let transform = view_transform(bounds, 24., scale);
-            let points = vector::parse_path(CHECK).remove(0).points;
+            let points = crate::svg_path::contours(CHECK).remove(0).points;
             let lengths: Vec<f32> = points
                 .windows(2)
                 .map(|pair| (pair[1].0 - pair[0].0).hypot(pair[1].1 - pair[0].1))

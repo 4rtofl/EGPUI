@@ -1,11 +1,13 @@
-//! What the effects' `<canvas>` code draws, for GPUI: random numbers as `Math.random()` gives them, a clock that
-//! steps a simulation at 60 frames a second, shapes made of triangles, gradients drawn as bands of solid color, and
-//! framer-motion's keyframes.
+//! What the effects' `<canvas>` code draws, for GPUI: random numbers as `Math.random()` and mulberry32 give them,
+//! colors from `0xRRGGBB`, a clock that steps a simulation at 60 frames a second, polygons (ellipses, rounded
+//! rectangles, convex clipping) and their fills, shapes made of triangles, gradients drawn as bands of solid color,
+//! and framer-motion's keyframes.
 //!
 //! GPUI draws a frame from scratch each time and fills a path with one color, so a canvas gradient becomes many
 //! thin bands, each a path of one color, and a round-capped line becomes a rectangle and two half discs.
 
 use std::{
+    cell::RefCell,
     f32::consts::PI,
     sync::Arc,
     sync::atomic::{AtomicU64, Ordering},
@@ -13,8 +15,8 @@ use std::{
 };
 
 use gpui::{
-    App, Background, Corners, Hsla, Image, ImageFormat, Path, Pixels, Point, RenderImage, Rgba, Window, fill, point,
-    px, size,
+    App, Background, Corners, Hsla, Image, ImageFormat, Path, PathBuilder, Pixels, Point, RenderImage, Rgba, Window,
+    fill, point, px, size,
 };
 
 use crate::motion::Easing;
@@ -55,6 +57,44 @@ impl Rng {
     }
 }
 
+/// A random number in `[0, 1)`, as `Math.random()`: from one [`Rng`] for each thread, seeded from the clock.
+pub(crate) fn random() -> f32 {
+    thread_local! {
+        static RNG: RefCell<Rng> = RefCell::new(Rng::new());
+    }
+    RNG.with(|rng| rng.borrow_mut().next())
+}
+
+/// `n` characters of `Math.random().toString(36)`.
+pub(crate) fn random_base36(n: usize) -> String {
+    const DIGITS: &[u8] = b"0123456789abcdefghijklmnopqrstuvwxyz";
+    (0..n)
+        .map(|_| DIGITS[((random() * 36.) as usize).min(35)] as char)
+        .collect()
+}
+
+/// JavaScript's `mulberry32(seed)`: the seeded random numbers (from 0 to 1) EasyUI's sample data and particle clouds
+/// start from.
+pub(crate) fn mulberry32(seed: u32) -> impl FnMut() -> f64 {
+    let mut seed = seed;
+    move || {
+        seed = seed.wrapping_add(0x6d2b_79f5);
+        let mut t = (seed ^ (seed >> 15)).wrapping_mul(1 | seed);
+        t = t.wrapping_add((t ^ (t >> 7)).wrapping_mul(61 | t)) ^ t;
+        f64::from(t ^ (t >> 14)) / 4_294_967_296.
+    }
+}
+
+/// `#rrggbb`.
+pub(crate) fn hex(color: u32) -> Hsla {
+    gpui::rgb(color).into()
+}
+
+/// `#rrggbb` at `alpha`.
+pub(crate) fn hexa(color: u32, alpha: f32) -> Hsla {
+    hex(color).alpha(alpha)
+}
+
 /// `0xRRGGBB` as a color, with `alpha`.
 pub(crate) fn rgba(color: u32, alpha: f32) -> Rgba {
     Rgba {
@@ -77,36 +117,61 @@ pub(crate) fn faded(color: Rgba, factor: f32) -> Hsla {
 /// A color stop of a gradient: where it is (0 to 1) and its color.
 pub(crate) type Stop = (f32, Rgba);
 
-/// The color of a gradient at `t`. Canvas gradients mix the channels as they are; CSS gradients mix them multiplied
-/// by alpha (`premultiplied`), so a stop of `transparent` does not darken its neighbour.
-pub(crate) fn gradient_at(stops: &[Stop], t: f32, premultiplied: bool) -> Rgba {
+/// A [`Stop`] of `#rrggbb` written as its three bytes, at `alpha`, for a `const` list of stops.
+pub(crate) const fn rgba_stop(offset: f32, r: u8, g: u8, b: u8, alpha: f32) -> Stop {
+    (
+        offset,
+        Rgba {
+            r: r as f32 / 255.,
+            g: g as f32 / 255.,
+            b: b as f32 / 255.,
+            a: alpha,
+        },
+    )
+}
+
+/// How a gradient mixes the colors of two stops, in sRGB.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Mix {
+    /// Each channel as it is: the gradients of SVG and of the canvas.
+    Straight,
+    /// Each channel multiplied by the alpha: CSS's gradients, where a stop of `transparent` does not darken its
+    /// neighbour.
+    Premultiplied,
+}
+
+/// The color of a gradient at `t`: `stops` are offsets from 0 to 1 in order and their colors. Before the first stop it
+/// is the first stop's color, past the last the last one's.
+pub(crate) fn gradient_at<C: Copy + Into<Rgba>>(stops: &[(f32, C)], t: f32, mix: Mix) -> Rgba {
     let (first, last) = (stops[0], stops[stops.len() - 1]);
     if t <= first.0 {
-        return first.1;
+        return first.1.into();
     }
     if t >= last.0 {
-        return last.1;
+        return last.1.into();
     }
     let index = stops.windows(2).position(|pair| t <= pair[1].0).unwrap_or(0);
     let ((t0, a), (t1, b)) = (stops[index], stops[index + 1]);
+    let (a, b): (Rgba, Rgba) = (a.into(), b.into());
     let k = if t1 > t0 { (t - t0) / (t1 - t0) } else { 1. };
-    let mix = |x: f32, y: f32| x + (y - x) * k;
-    let alpha = mix(a.a, b.a);
-    if premultiplied && alpha > 0. {
-        let channel = |x: f32, y: f32| mix(x * a.a, y * b.a) / alpha;
-        Rgba {
-            r: channel(a.r, b.r),
-            g: channel(a.g, b.g),
-            b: channel(a.b, b.b),
-            a: alpha,
+    let lerp = |x: f32, y: f32| x + (y - x) * k;
+    let alpha = lerp(a.a, b.a);
+    match mix {
+        Mix::Premultiplied if alpha > 0. => {
+            let channel = |x: f32, y: f32| lerp(x * a.a, y * b.a) / alpha;
+            Rgba {
+                r: channel(a.r, b.r),
+                g: channel(a.g, b.g),
+                b: channel(a.b, b.b),
+                a: alpha,
+            }
         }
-    } else {
-        Rgba {
-            r: mix(a.r, b.r),
-            g: mix(a.g, b.g),
-            b: mix(a.b, b.b),
+        _ => Rgba {
+            r: lerp(a.r, b.r),
+            g: lerp(a.g, b.g),
+            b: lerp(a.b, b.b),
             a: alpha,
-        }
+        },
     }
 }
 
@@ -236,6 +301,262 @@ pub(crate) fn circle(window: &mut Window, center: Point<Pixels>, radius: f32, co
     window.paint_quad(quad);
 }
 
+/* --------------------------------- Polygons --------------------------------- */
+
+/// A point of a polygon, in window pixels or in a shape's own units.
+pub(crate) type P = (f32, f32);
+
+/// A point in window pixels, as GPUI takes it.
+pub(crate) fn to_point((x, y): P) -> Point<Pixels> {
+    point(px(x), px(y))
+}
+
+/// The outline of an ellipse centered on `center`, turned `rotation` radians clockwise, as `segments` points clockwise
+/// on the screen.
+pub(crate) fn ellipse(center: P, rx: f32, ry: f32, rotation: f32, segments: usize) -> Vec<P> {
+    let (sin, cos) = rotation.sin_cos();
+    (0..segments)
+        .map(|i| {
+            let a = i as f32 / segments as f32 * std::f32::consts::TAU;
+            let (x, y) = (rx * a.cos(), ry * a.sin());
+            (center.0 + x * cos - y * sin, center.1 + x * sin + y * cos)
+        })
+        .collect()
+}
+
+/// The outline of a rectangle with rounded corners (`[top-left, top-right, bottom-right, bottom-left]`, each at most
+/// half the shorter side), clockwise on the screen: 9 points a corner, or its own point for a corner of no radius.
+pub(crate) fn rounded_rect(x: f32, y: f32, w: f32, h: f32, radii: [f32; 4]) -> Vec<P> {
+    let max = (w / 2.).min(h / 2.).max(0.);
+    let r = radii.map(|r| r.clamp(0., max));
+    let corners = [
+        (x + r[0], y + r[0], PI),
+        (x + w - r[1], y + r[1], 1.5 * PI),
+        (x + w - r[2], y + h - r[2], 0.),
+        (x + r[3], y + h - r[3], 0.5 * PI),
+    ];
+    let mut points = Vec::with_capacity(36);
+    for (i, (cx, cy, start)) in corners.into_iter().enumerate() {
+        let radius = r[i];
+        if radius <= 0.01 {
+            points.push(match i {
+                0 => (x, y),
+                1 => (x + w, y),
+                2 => (x + w, y + h),
+                _ => (x, y + h),
+            });
+            continue;
+        }
+        let steps = 8;
+        for s in 0..=steps {
+            let a = start + (s as f32 / steps as f32) * std::f32::consts::FRAC_PI_2;
+            points.push((cx + radius * a.cos(), cy + radius * a.sin()));
+        }
+    }
+    points
+}
+
+/// Twice the signed area of a polygon: positive when it runs clockwise on a y-down screen.
+pub(crate) fn signed_area(points: &[P]) -> f32 {
+    (0..points.len())
+        .map(|i| {
+            let (a, b) = (points[i], points[(i + 1) % points.len()]);
+            a.0 * b.1 - b.0 * a.1
+        })
+        .sum()
+}
+
+/// Whether the edge from `a` to `b` is too short to have a direction: where two arcs of a pill meet, rounding leaves such
+/// an edge, pointing either way, and cutting along it would keep one side of the whole plane.
+pub(crate) fn degenerate(a: P, b: P) -> bool {
+    (b.0 - a.0).abs() + (b.1 - a.1).abs() < 1e-3
+}
+
+/// `subject` cut to the inside of `clip`, a convex polygon running either way round (Sutherland–Hodgman). Edges of
+/// `clip` that are [`degenerate`] are passed over; a `clip` of fewer than three points has nothing inside.
+pub(crate) fn clip_convex(subject: &[P], clip: &[P]) -> Vec<P> {
+    if clip.len() < 3 {
+        return Vec::new();
+    }
+    let mut output = subject.to_vec();
+    // Clockwise on a y-down screen, the inside is to the right of each edge.
+    let sign = if signed_area(clip) >= 0. { 1. } else { -1. };
+    for i in 0..clip.len() {
+        if output.is_empty() {
+            break;
+        }
+        let a = clip[i];
+        let b = clip[(i + 1) % clip.len()];
+        if degenerate(a, b) {
+            continue;
+        }
+        let inside = |p: P| sign * ((b.0 - a.0) * (p.1 - a.1) - (b.1 - a.1) * (p.0 - a.0)) >= 0.;
+        let cross = |p: P, q: P| {
+            let (dx, dy) = (q.0 - p.0, q.1 - p.1);
+            let (ex, ey) = (b.0 - a.0, b.1 - a.1);
+            let denom = dx * ey - dy * ex;
+            if denom.abs() < 1e-9 {
+                return p;
+            }
+            let t = ((a.0 - p.0) * ey - (a.1 - p.1) * ex) / denom;
+            (p.0 + dx * t, p.1 + dy * t)
+        };
+        let input = std::mem::take(&mut output);
+        for j in 0..input.len() {
+            let current = input[j];
+            let previous = input[(j + input.len() - 1) % input.len()];
+            match (inside(previous), inside(current)) {
+                (true, true) => output.push(current),
+                (true, false) => output.push(cross(previous, current)),
+                (false, true) => {
+                    output.push(cross(previous, current));
+                    output.push(current);
+                }
+                (false, false) => {}
+            }
+        }
+    }
+    output
+}
+
+/// Fills a polygon (in window pixels).
+pub(crate) fn fill_polygon(window: &mut Window, points: &[P], background: impl Into<Background>) {
+    if points.len() < 3 {
+        return;
+    }
+    let points: Vec<Point<Pixels>> = points.iter().map(|&(x, y)| point(px(x), px(y))).collect();
+    let mut path = PathBuilder::fill();
+    path.add_polygon(&points, true);
+    if let Ok(path) = path.build() {
+        window.paint_path(path, background);
+    }
+}
+
+/// Fills a shape made of several outlines (in window pixels); where outlines overlap an odd number of times there is a
+/// hole (SVG's `fill-rule: evenodd`).
+pub(crate) fn fill_even_odd(window: &mut Window, outlines: &[Vec<P>], background: impl Into<Background>) {
+    let mut path = PathBuilder::fill();
+    for outline in outlines.iter().filter(|outline| outline.len() >= 3) {
+        let points: Vec<Point<Pixels>> = outline.iter().map(|&(x, y)| point(px(x), px(y))).collect();
+        path.add_polygon(&points, true);
+    }
+    if let Ok(path) = path.build() {
+        window.paint_path(path, background);
+    }
+}
+
+/// Fills a polygon cut to the inside of each convex polygon of `clips` (in window pixels).
+pub(crate) fn fill_clipped(window: &mut Window, points: &[P], clips: &[&[P]], background: impl Into<Background>) {
+    let mut shape = points.to_vec();
+    for clip in clips {
+        shape = clip_convex(&shape, clip);
+    }
+    fill_polygon(window, &shape, background);
+}
+
+/// CSS's `radial-gradient`: `stops` (offsets from 0 at `center` to 1 on the ellipse `rx` × `ry`, turned `rotation`
+/// radians), drawn inside `shape` (the element it is the background of, convex) and cut to each of `clips`. Past
+/// the last stop, the shape takes the last stop's color. The stops mix premultiplied, as CSS mixes them.
+pub(crate) struct Radial<'a> {
+    pub center: P,
+    pub rx: f32,
+    pub ry: f32,
+    pub rotation: f32,
+    pub stops: &'a [(f32, Hsla)],
+}
+
+impl Radial<'_> {
+    /// Paints the gradient inside the convex `shape` and `clips` (in window pixels) as `bands` rings of its colors.
+    pub(crate) fn paint(&self, window: &mut Window, shape: &[P], clips: &[&[P]], bands: usize) {
+        for (outlines, color) in self.rings(shape, clips, bands) {
+            fill_even_odd(window, &outlines, color);
+        }
+    }
+
+    /// The gradient inside the convex `shape` and `clips` as `bands` rings of its colors, outermost first: the
+    /// outlines of each, to fill with the even-odd rule, and its color.
+    ///
+    /// An opaque gradient is a disc for each band from the outermost in, each painted over the last. A translucent
+    /// one cannot be: each disc over the last would be rounded again to GPUI's 8-bit path texture, and a faint
+    /// gradient would drift in hue. Its rings are the bands between two ellipses, the inner one left out, so that
+    /// each pixel is painted once; the inner ellipse is cut a fiftieth of a pixel inside the outlines, so that where
+    /// both meet an outline their cut edges do not lie on each other.
+    pub(crate) fn rings(&self, shape: &[P], clips: &[&[P]], bands: usize) -> Vec<(Vec<Vec<P>>, Rgba)> {
+        let mut rings = Vec::new();
+        if self.stops.is_empty() {
+            return rings;
+        }
+        let outlines: Vec<&[P]> = clips.iter().copied().chain(std::iter::once(shape)).collect();
+        let cut = |polygon: Vec<P>, outlines: &[&[P]]| {
+            let mut polygon = polygon;
+            for outline in outlines {
+                polygon = clip_convex(&polygon, outline);
+            }
+            polygon
+        };
+        let disc = |t: f32| ellipse(self.center, self.rx * t, self.ry * t, self.rotation, 72);
+        let last = self.stops[self.stops.len() - 1].0.clamp(0.001, 1.);
+        let band = |k: usize| {
+            let from = last * (1. - k as f32 / bands as f32);
+            let to = last * (1. - (k + 1) as f32 / bands as f32);
+            (from, to, gradient_at(self.stops, (from + to) / 2., Mix::Premultiplied))
+        };
+        let outside = gradient_at(self.stops, 1., Mix::Premultiplied);
+        let mut push = |outlines: Vec<Vec<P>>, color: Rgba| {
+            if outlines[0].len() >= 3 {
+                rings.push((outlines, color));
+            }
+        };
+
+        if self.stops.iter().all(|(_, color)| color.a >= 0.999) {
+            push(vec![cut(shape.to_vec(), clips)], outside);
+            for k in 0..bands {
+                let (from, _, color) = band(k);
+                push(vec![cut(disc(from), &outlines)], color);
+            }
+            return rings;
+        }
+
+        let inset: Vec<Vec<P>> = outlines.iter().map(|outline| shrink(outline, 0.02)).collect();
+        let inset: Vec<&[P]> = inset.iter().map(|outline| &outline[..]).collect();
+        let mut outer = cut(disc(last), &outlines);
+        if outside.a > 0.002 {
+            push(vec![cut(shape.to_vec(), clips), cut(disc(last), &inset)], outside);
+        }
+        for k in 0..bands {
+            let (_, to, color) = band(k);
+            let (inner, next) = if k + 1 == bands {
+                (Vec::new(), Vec::new())
+            } else {
+                (cut(disc(to), &inset), cut(disc(to), &outlines))
+            };
+            if color.a > 0.002 {
+                push(vec![outer, inner], color);
+            }
+            outer = next;
+        }
+        rings
+    }
+}
+
+/// The convex `outline` with each point moved `by` toward its centre.
+fn shrink(outline: &[P], by: f32) -> Vec<P> {
+    let n = outline.len().max(1) as f32;
+    let center = outline.iter().fold((0., 0.), |c, p| (c.0 + p.0 / n, c.1 + p.1 / n));
+    outline
+        .iter()
+        .map(|&(x, y)| {
+            let (dx, dy) = (x - center.0, y - center.1);
+            let d = (dx * dx + dy * dy).sqrt();
+            if d <= by {
+                (x, y)
+            } else {
+                (x - dx / d * by, y - dy / d * by)
+            }
+        })
+        .collect()
+}
+
 /// An ellipse a radial gradient spreads over: canvas's `createRadialGradient` with one center, or CSS's
 /// `radial-gradient(ellipse …)`.
 #[derive(Clone, Copy)]
@@ -277,7 +598,7 @@ impl Ellipse {
 pub(crate) struct Gradient<'a> {
     pub stops: &'a [Stop],
     pub bands: usize,
-    pub premultiplied: bool,
+    pub mix: Mix,
     pub alpha: f32,
 }
 
@@ -287,7 +608,7 @@ pub(crate) fn radial_gradient(window: &mut Window, ellipse: Ellipse, from: f32, 
     let Gradient {
         stops,
         bands,
-        premultiplied,
+        mix,
         alpha,
     } = gradient;
     let segments = segments_for(ellipse.radius_x.max(ellipse.radius_y) * to);
@@ -309,7 +630,7 @@ pub(crate) fn radial_gradient(window: &mut Window, ellipse: Ellipse, from: f32, 
     for band in 0..bands {
         let r = from + (to - from) * (band + 1) as f32 / bands as f32;
         let outer = ring(r);
-        let color = gradient_at(stops, (band as f32 + 0.5) / bands as f32, premultiplied);
+        let color = gradient_at(stops, (band as f32 + 0.5) / bands as f32, mix);
         if color.a * alpha > 0.002 {
             let mut mesh = Mesh::new();
             match &inner {
@@ -347,7 +668,7 @@ pub(crate) fn gradient_line(
     let at = |t: f32| point(from.x + (to.x - from.x) * t, from.y + (to.y - from.y) * t);
     for piece in 0..pieces {
         let (t0, t1) = (piece as f32 / pieces as f32, (piece + 1) as f32 / pieces as f32);
-        let color = gradient_at(stops, span.0 + (span.1 - span.0) * (t0 + t1) / 2., false);
+        let color = gradient_at(stops, span.0 + (span.1 - span.0) * (t0 + t1) / 2., Mix::Straight);
         if color.a * alpha <= 0.002 {
             continue;
         }
@@ -448,6 +769,27 @@ mod tests {
     use super::*;
 
     #[test]
+    fn mulberry32_matches_javascript() {
+        // mulberry32(7) in JavaScript.
+        let mut next = mulberry32(7);
+        for expected in [0.011_704_753, 0.061_958_257, 0.976_907_6] {
+            assert!((next() as f32 - expected).abs() < 1e-6);
+        }
+    }
+
+    #[test]
+    fn clipping_keeps_the_overlap_either_way_round() {
+        let square = rounded_rect(0., 0., 10., 10., [0.; 4]);
+        let shifted = rounded_rect(5., 5., 10., 10., [0.; 4]);
+        let overlap = clip_convex(&shifted, &square);
+        assert!((signed_area(&overlap) / 2. - 25.).abs() < 1e-3);
+        let reversed: Vec<P> = square.iter().rev().copied().collect();
+        let overlap = clip_convex(&shifted, &reversed);
+        assert!((signed_area(&overlap) / 2. - 25.).abs() < 1e-3);
+        assert!(clip_convex(&shifted, &square[..2]).is_empty());
+    }
+
+    #[test]
     fn keyframes_pass_through_each_value_at_its_time() {
         let values = [0., 0., -6.5, -4.55, 1.5, 0.];
         let times = [0., 0.22, 0.48, 0.70, 0.88, 1.];
@@ -467,12 +809,12 @@ mod tests {
             (0.5, rgba(0x00ff00, 1.)),
             (1., rgba(0x0000ff, 0.)),
         ];
-        assert_eq!(gradient_at(&stops, -1., false).r, 1.);
-        let quarter = gradient_at(&stops, 0.25, false);
+        assert_eq!(gradient_at(&stops, -1., Mix::Straight).r, 1.);
+        let quarter = gradient_at(&stops, 0.25, Mix::Straight);
         assert!((quarter.r - 0.5).abs() < 1e-5 && (quarter.g - 0.5).abs() < 1e-5);
         // Toward a transparent stop, a premultiplied mix keeps the color; a plain one moves to the stop's channels.
-        let fading = gradient_at(&stops, 0.75, true);
+        let fading = gradient_at(&stops, 0.75, Mix::Premultiplied);
         assert!((fading.g - 1.).abs() < 1e-5 && (fading.a - 0.5).abs() < 1e-5);
-        assert!((gradient_at(&stops, 0.75, false).g - 0.5).abs() < 1e-5);
+        assert!((gradient_at(&stops, 0.75, Mix::Straight).g - 0.5).abs() < 1e-5);
     }
 }

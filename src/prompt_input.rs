@@ -71,7 +71,8 @@ use crate::icon::{Icon, IconName};
 use crate::motion::Spring;
 use crate::motion::{self, Easing, Tween};
 use crate::overlay::{arc_points, auto_height, overlay};
-use crate::path_icon::{PathIcon, round_dot};
+use crate::path_icon::PathIcon;
+use crate::tailwind::TailwindShadow;
 use crate::tailwind::{
     BREAKPOINT_SM, NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500, NEUTRAL_600, NEUTRAL_700,
     NEUTRAL_800, NEUTRAL_900, ROSE_500,
@@ -1497,10 +1498,7 @@ impl PromptInput {
                     .rounded(theme.rounded_2xl())
                     .bg(tone(dark, gpui::white(), hex(0x161617)))
                     .p_1p5()
-                    .shadow(vec![
-                        shadow(0., 20., 25., -5., gpui::black().opacity(0.1)),
-                        shadow(0., 8., 10., -6., gpui::black().opacity(0.1)),
-                    ])
+                    .tw_shadow_xl()
                     .on_key_down(cx.listener(Self::on_picker_key))
                     .children(rows),
             )
@@ -1599,7 +1597,7 @@ impl PromptInput {
                     window.paint_path(path, ring_color);
                 }
                 for end in [points.first(), points.last()].into_iter().flatten() {
-                    round_dot(window, *end, width, ring_color);
+                    crate::canvas_2d::circle(window, *end, width / 2., ring_color);
                 }
             },
         )

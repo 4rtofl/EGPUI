@@ -12,6 +12,7 @@
 
 use gpui::{App, ElementId, IntoElement, RenderOnce, SharedString, Window};
 
+use crate::canvas_2d;
 use crate::hanging::{self, SwingProps, bounding_radial, hex};
 use crate::tailwind;
 use crate::theme::ActiveTheme;
@@ -109,7 +110,7 @@ impl RenderOnce for EvilEye {
                 let (cy, rx) = (DISC_CY + DISC_R + 60., DISC_R * 0.9);
                 vector::fill_radial(
                     window,
-                    &vector::ellipse(DISC_CX, cy, rx, 10., 64),
+                    &canvas_2d::ellipse((DISC_CX, cy), rx, 10., 0., 64),
                     Radial {
                         center: (DISC_CX, cy),
                         radius: (rx, 10.),
@@ -128,7 +129,7 @@ fn rect(x: f32, y: f32, w: f32, h: f32) -> Vec<P> {
 }
 
 fn circle(cx: f32, cy: f32, r: f32) -> Vec<P> {
-    vector::ellipse(cx, cy, r, r, 96)
+    canvas_2d::ellipse((cx, cy), r, r, 0., 96)
 }
 
 fn paint_cord(window: &mut Window, transform: &Affine) {
@@ -141,13 +142,13 @@ fn paint_cord(window: &mut Window, transform: &Affine) {
     for side in [-1., 1.] {
         let start = (ANCHOR_X + 14. * side, 0.);
         let mut points = vec![start];
-        vector::cubic(
-            &mut points,
+        points.extend(crate::svg_path::cubic(
             start,
             (ANCHOR_X + 22. * side, 30.),
             (ANCHOR_X + 6. * side, 60.),
             (ANCHOR_X + 10. * side, 92.),
-        );
+            16,
+        ));
         // The gradient runs across the curve's own bounds, left to right.
         let (left, right) = points
             .iter()
@@ -186,7 +187,7 @@ fn paint_cap(window: &mut Window, transform: &Affine) {
     ];
     vector::fill_linear(
         window,
-        &vector::rounded_rect(x, y, 36., 22., 6.),
+        &canvas_2d::rounded_rect(x, y, 36., 22., [6.; 4]),
         Linear {
             from: (x, y),
             to: (x, y + 22.),
@@ -214,7 +215,13 @@ fn paint_cap(window: &mut Window, transform: &Affine) {
     );
     let pin = transform.apply_all(&rect(DISC_CX - 1.5, y, 3., 22.));
     vector::fill_contours(window, &[pin], Paint::Solid(hex(0x3a3a44, 1.)), 0.9);
-    let highlight = transform.apply_all(&vector::ellipse(DISC_CX - 8., DISC_CY - DISC_R + 4., 8., 2., 32));
+    let highlight = transform.apply_all(&canvas_2d::ellipse(
+        (DISC_CX - 8., DISC_CY - DISC_R + 4.),
+        8.,
+        2.,
+        0.,
+        32,
+    ));
     vector::fill_contours(window, &[highlight], Paint::Solid(hex(0xffffff, 1.)), 0.4);
 }
 
@@ -249,7 +256,7 @@ fn paint_disc(window: &mut Window, transform: &Affine) {
     let (hx, hy, hrx, hry) = (cx - 36., cy - 48., 36., 22.);
     radial(
         window,
-        &vector::ellipse(hx, hy, hrx, hry, 64),
+        &canvas_2d::ellipse((hx, hy), hrx, hry, 0., 64),
         bounding_radial((hx - hrx, hy - hry, hrx * 2., hry * 2.), (0.32, 0.22, 0.22), &highlight),
     );
 
@@ -275,8 +282,20 @@ fn paint_disc(window: &mut Window, transform: &Affine) {
         bounding_radial(bounds_of(r), (0.4, 0.35, 0.65), &pupil),
     );
 
-    let glint = transform.apply_all(&vector::ellipse(cx - DISC_R * 0.08, cy - DISC_R * 0.1, 6., 4., 32));
+    let glint = transform.apply_all(&canvas_2d::ellipse(
+        (cx - DISC_R * 0.08, cy - DISC_R * 0.1),
+        6.,
+        4.,
+        0.,
+        32,
+    ));
     vector::fill_contours(window, &[glint], Paint::Solid(hex(0xffffff, 1.)), 0.9);
-    let spark = transform.apply_all(&vector::ellipse(cx + DISC_R * 0.1, cy + DISC_R * 0.08, 1.6, 1.6, 16));
+    let spark = transform.apply_all(&canvas_2d::ellipse(
+        (cx + DISC_R * 0.1, cy + DISC_R * 0.08),
+        1.6,
+        1.6,
+        0.,
+        16,
+    ));
     vector::fill_contours(window, &[spark], Paint::Solid(hex(0xffffff, 1.)), 0.7);
 }
