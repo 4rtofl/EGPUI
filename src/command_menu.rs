@@ -44,9 +44,6 @@
 //!   while the menu is open.
 //! - The search field takes the focus the frame after the menu opens (`autoFocus`), once the [`Dialog`] has moved
 //!   the focus to its panel. Tab from it goes to the [`Dialog`], which keeps the focus inside the panel.
-//! - Enter picks an item and closes the menu on its press, as in EasyUI; the [`Dialog`] then gives the focus back to
-//!   what had it before. GPUI clicks a focused button when Enter comes up, where a browser clicks on the press: if the
-//!   focus goes back to a button, Enter's release clicks it.
 //! - `GithubIcon` is drawn from its SVG path in a `canvas` (GPUI's `svg` draws only files of the asset source).
 //! - The `role`, `aria-*` and `id` attributes are left out: GPUI has no accessibility tree. The dialog's differences
 //!   are [`Dialog`]'s (no backdrop blur).
@@ -62,7 +59,7 @@ use gpui::{
 
 use crate::catalog;
 use crate::dialog::{Dialog, DialogPlacement};
-use crate::focus::{self, outline};
+use crate::focus::outline;
 use crate::icon::{Icon, IconName};
 use crate::motion;
 use crate::motion::Tween;
@@ -79,16 +76,6 @@ pub(crate) const GITHUB_ICON: &[&str] = &[
     "M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5-2.64-.5-5.36-.5-8 0C6 2 5 2 5 2c-.3 1.15-.3 2.35 0 3.5A5.403 5.403 0 0 0 4 9c0 3.5 3 5.5 6 5.5-.39.49-.68 1.05-.85 1.65-.17.6-.22 1.23-.15 1.85v4",
     "M9 18c-4.51 2-5-2-7-2",
 ];
-
-/// Makes the element that Tab moved the focus to from a [`TextInput`] match `:focus-visible`: the field moves the focus
-/// (or leaves it to a dialog) without [`focus::tab`], which marks it.
-pub(crate) fn focus_after_tab(window: &mut Window, cx: &mut App) {
-    window.defer(cx, |window, cx| {
-        if let Some(focused) = window.focused(cx) {
-            focus::focus_from_key(&focused, window, cx);
-        }
-    });
-}
 
 /// The command the CLI entry copies.
 const CLI_ADD_COMMAND: &str = "npx shadcn@latest add Surajmaurya1/easyui/magnetic-button";
@@ -340,7 +327,6 @@ impl CommandMenu {
             TextInputEvent::Down => self.step(1, cx),
             TextInputEvent::Up => self.step(-1, cx),
             TextInputEvent::Enter => self.run(self.selected, window, cx),
-            TextInputEvent::Tab { .. } => focus_after_tab(window, cx),
             _ => {}
         }
     }
