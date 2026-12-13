@@ -9,6 +9,7 @@ use gpui::{
     prelude::*, px,
 };
 
+use crate::focus;
 use crate::motion::{self, Spring, Tween};
 use crate::overlay::{self, child_id};
 use crate::pressable::{self};
@@ -16,7 +17,7 @@ use crate::tailwind::{NEUTRAL_100, NEUTRAL_200, NEUTRAL_500, NEUTRAL_900};
 use crate::theme::{ActiveTheme, shadow};
 
 use super::art::{CLOSE, ico_scaled};
-use super::{EASE_OUT, MoneyCard, SheetConfig, hex, pressed_scale};
+use super::{EASE_OUT, FULL, MoneyCard, SheetConfig, blue_ring, button_focus, focus_marks, hex, pressed_scale};
 
 /// framer-motion's `dragElastic` toward closing (the other way is 0).
 const ELASTIC: f32 = 0.6;
@@ -75,6 +76,12 @@ impl MoneyCard {
         let viewport = window.viewport_size();
         let desktop = viewport.width >= px(640.);
         let focus = overlay::modal_focus(window, cx, child_id(&key, "focus"), self.open);
+        if self.open && std::mem::take(&mut self.opened_from_key) {
+            // After `modal_focus` moves the focus to the sheet: as the key's, it shows the outline.
+            let focus = focus.clone();
+            window.defer(cx, move |window, cx| focus::focus_from_key(&focus, window, cx));
+        }
+        let panel_focus_shown = focus::is_focus_visible(&focus, window, cx);
         let layer = motion::presence(
             window,
             cx,
@@ -131,6 +138,7 @@ impl MoneyCard {
 
         let close_id = child_id(&key, "close");
         let (pointer, scale, hovered) = pressed_scale(window, cx, &close_id, 0.94, Tween::tailwind(0.15));
+        let (close_focus, close_focus_shown) = button_focus(window, cx, &close_id);
         let hover = motion::animate(
             window,
             cx,
@@ -139,6 +147,7 @@ impl MoneyCard {
             Tween::tailwind(0.15),
         );
         let close_button = pressable::track_pointer(div().id(close_id), &pointer)
+            .track_focus(&close_focus)
             .relative()
             .mr(px(-8.))
             .size_11()
@@ -158,7 +167,10 @@ impl MoneyCard {
                 div()
                     .relative()
                     .child(ico_scaled(CLOSE, px(20.), 1.8, hex(NEUTRAL_500), scale)),
-            );
+            )
+            .when(close_focus_shown, |button| {
+                button.children(focus_marks(FULL, Some(blue_ring()), false, cx))
+            });
 
         let header = div()
             .id(child_id(&key, "header"))
@@ -274,9 +286,13 @@ impl MoneyCard {
                     }
                     "tab" => {
                         overlay::trap_tab(&focus, event.keystroke.modifiers.shift, window, cx);
+                        // Moved by a key: the stop it reached shows its outline.
+                        if let Some(focused) = window.focused(cx) {
+                            focus::focus_from_key(&focused, window, cx);
+                        }
                         cx.stop_propagation();
                     }
-                    _ => this.transfer_key(event, window, cx),
+                    _ => {}
                 }
             }))
             .occlude()
@@ -292,21 +308,48 @@ impl MoneyCard {
             .shadow(vec![shadow(0., 25., 50., -12., gpui::black().opacity(0.25))])
             .map(|panel| {
                 if desktop {
-                    panel
-                        .max_w(px(420.))
-                        .rounded(px(28.))
-                        .top(px(12. * (1. - progress)))
-                        .opacity(shown)
+                    panel.rounded(px(28.))
                 } else {
-                    panel
-                        .rounded_t(px(28.))
-                        .top(px(height * (1. - progress) + displacement))
+                    panel.rounded_t(px(28.))
                 }
             })
             .child(pressable::measure(&bounds))
             .child(header)
             .child(body)
             .children(follow);
+        // The page's `:focus-visible` outline (`tabIndex={-1}`, focused when it opens), outside the panel, which
+        // clips what it holds.
+        let outline = panel_focus_shown.then(|| {
+            let color = cx.theme().indicator_active;
+            let out = px(-4.);
+            let line = div()
+                .absolute()
+                .top(out)
+                .left(out)
+                .right(out)
+                .bottom(out)
+                .border_2()
+                .border_color(color);
+            if desktop {
+                line.rounded(px(32.))
+            } else {
+                line.rounded_t(px(32.))
+            }
+        });
+        let panel = div()
+            .relative()
+            .flex()
+            .flex_col()
+            .w_full()
+            .map(|wrapper| {
+                if desktop {
+                    wrapper.max_w(px(420.)).top(px(12. * (1. - progress))).opacity(shown)
+                } else {
+                    wrapper.top(px(height * (1. - progress) + displacement))
+                }
+            })
+            .child(panel)
+            .children(outline);
 
         let backdrop = div()
             .id(child_id(&key, "backdrop"))
