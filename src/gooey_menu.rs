@@ -26,7 +26,8 @@ use crate::focus;
 use crate::icon::{Icon, IconName};
 use crate::layout::{slot_probe, use_slots};
 use crate::motion::{self, Easing, Spring, Transition, Tween};
-use crate::nav_layout::{Hover, key, key_n, ring, use_focus, use_tab_stop};
+use crate::nav_layout::{key, key_n, ring, use_focus, use_tab_stop};
+use crate::pointer::Hover;
 use crate::theme::ActiveTheme;
 
 const W: f32 = 306.;

@@ -28,9 +28,9 @@ use crate::icon::{Icon, IconName};
 use crate::layout::{animate_bounds, slot_probe, slot_probe_in, use_slots};
 use crate::motion::{self, Spring, Tween};
 use crate::nav_layout::{
-    Hover, key, key_n, on_top, scroll_smoothly, scroll_top, step_smooth_scroll, sticky_offset, use_smooth_scroll,
-    use_tab_stop,
+    key, key_n, on_top, scroll_smoothly, scroll_top, step_smooth_scroll, sticky_offset, use_smooth_scroll, use_tab_stop,
 };
+use crate::pointer::Hover;
 use crate::tailwind::TailwindText;
 use crate::tailwind::{BREAKPOINT_MD, TailwindShadow};
 use crate::theme::ActiveTheme;

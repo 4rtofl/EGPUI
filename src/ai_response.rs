@@ -59,6 +59,7 @@ use crate::data::{self, ButtonLook, Ground, PathIcon, child_id, transition_color
 use crate::layout;
 use crate::motion::Spring;
 use crate::motion::{self, Easing, Tween};
+use crate::pointer::Pointer;
 use crate::tailwind::{
     AMBER_400, BREAKPOINT_SM, EMERALD_500, NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500,
     NEUTRAL_600, NEUTRAL_700, NEUTRAL_800, NEUTRAL_900, NEUTRAL_950, ROSE_500,
@@ -1434,8 +1435,8 @@ impl Flow<'_> {
         cx: &mut App,
     ) -> AnyElement {
         let id = child_id(self.key, format!("link-{path}"));
-        let pointer = crate::pressable::pointer(window, cx, &id);
-        let hovered = pointer.read(cx).hovered;
+        let pointer = Pointer::of(window, cx, &id);
+        let hovered = pointer.hovered;
         let strong = self.ink.strong();
         let decoration = transition_color(
             window,
@@ -1516,7 +1517,7 @@ impl Flow<'_> {
                     cx.open_url(&open)
                 }
             });
-        data::tab_button(crate::pressable::track_pointer(element, &pointer), &focus).into_any_element()
+        data::tab_button(pointer.track(element), &focus).into_any_element()
     }
 }
 
@@ -2277,7 +2278,7 @@ fn source_row(
     let arrow = external.then(|| div().mt(px(2.)).child(ico(EXTERNAL, 12., 1.7, ink.faint())));
     match href {
         Some(href) => {
-            let hovered = crate::pressable::pointer(window, cx, &id).read(cx).hovered;
+            let hovered = Pointer::of(window, cx, &id).hovered;
             let bg = transition_color(
                 window,
                 cx,
@@ -2507,7 +2508,7 @@ fn icon_button(
 ) -> Stateful<Div> {
     let ink = ctx.ink;
     let theme = cx.theme().clone();
-    let hovered = enabled && crate::pressable::pointer(window, cx, &id).read(cx).hovered;
+    let hovered = enabled && Pointer::of(window, cx, &id).hovered;
     let bg = transition_color(
         window,
         cx,

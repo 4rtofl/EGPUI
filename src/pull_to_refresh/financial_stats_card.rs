@@ -12,8 +12,10 @@ use gpui::{
 use crate::focus::{focus_ring, focus_visible, is_focus_visible};
 use crate::icon::{Icon, IconName};
 use crate::layout;
+use crate::layout::Measured;
 use crate::motion::{self, Easing, Spring, Tween};
-use crate::showcase::{child_id, pointer, tab_stop, tracked_text};
+use crate::pointer::Pointer;
+use crate::showcase::{child_id, tab_stop, tracked_text};
 use crate::tailwind::TailwindShadow;
 use crate::tailwind::TailwindText;
 use crate::tailwind::{
@@ -704,7 +706,7 @@ impl RenderOnce for FinancialStatsCard {
             .iter()
             .map(|range| {
                 let key = child_id(&id, format!("tab-{range}"));
-                let pointer = pointer(window, cx, child_id(&key, "pointer"));
+                let pointer = Pointer::new(window, cx, child_id(&key, "pointer"));
                 let focus = tab_stop(window, cx, child_id(&key, "focus"));
                 let focus_shown = is_focus_visible(&focus, window, cx);
                 let is_selected = *range == active;
@@ -943,7 +945,8 @@ fn action_button(
 ) -> gpui::Stateful<gpui::Div> {
     let dark = theme.is_dark();
     let hex = |value: u32| Hsla::from(rgb(value));
-    let pointer = pointer(window, cx, child_id(&key, "pointer"));
+    let pointer = Pointer::new(window, cx, child_id(&key, "pointer"));
+    let ground = Measured::new(window, cx, child_id(&key, "size"));
     let focus = tab_stop(window, cx, child_id(&key, "focus"));
     let focus_shown = is_focus_visible(&focus, window, cx);
     let hovered = motion::animate(
@@ -988,7 +991,7 @@ fn action_button(
             "Transfer",
         ),
     };
-    let grow = pointer.size.height * (scale - 1.) / 2.;
+    let grow = ground.bounds_or_default(cx).size.height * (scale - 1.) / 2.;
     let button = div()
         .id(key)
         .relative()
@@ -1028,7 +1031,7 @@ fn action_button(
         .when(focus_shown, |button| {
             button.child(focus_visible(theme.rounded_xl(), theme.indicator_active))
         });
-    pointer.track(button)
+    pointer.track(button).child(ground.probe())
 }
 
 #[cfg(test)]

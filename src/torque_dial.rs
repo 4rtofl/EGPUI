@@ -22,6 +22,7 @@ use gpui::{
 use crate::focus;
 use crate::layout;
 use crate::motion::{self, Easing, Spring, Transition, Tween};
+use crate::pointer;
 use crate::pressable::{self, child_id};
 use crate::tailwind::TailwindShadow;
 use crate::tailwind::TailwindText;
@@ -432,7 +433,7 @@ impl Render for TorqueDial {
 
         let following = self.dragging.then(|| {
             let (moved, released) = (cx.entity().downgrade(), cx.entity().downgrade());
-            pressable::follow_pointer(
+            pointer::follow(
                 move |event, window, cx| {
                     moved
                         .update(cx, |this, cx| this.drag_to(event.position, window, cx))

@@ -27,7 +27,8 @@ use crate::focus;
 use crate::layout;
 use crate::layout::{slot_probe, use_slots};
 use crate::motion::{self, Easing, Spring, Transition, Tween};
-use crate::nav_layout::{Hover, fixed, key, key_n, on_window_key, ring, use_tab_stop};
+use crate::nav_layout::{fixed, key, key_n, on_window_key, ring, use_tab_stop};
+use crate::pointer::Hover;
 use crate::tailwind::TailwindText;
 use crate::tailwind::{
     BREAKPOINT_SM, NEUTRAL_50, NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500, NEUTRAL_600,

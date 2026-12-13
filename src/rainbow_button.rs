@@ -21,6 +21,7 @@ use gpui::{
 
 use crate::focus;
 use crate::motion::{self, Easing, Tween};
+use crate::pointer::Pointer;
 use crate::pressable::{self, ACTIVE_KEYS, OutlineTransition, child_id};
 use crate::tailwind::TailwindShadow;
 use crate::tailwind::TailwindText;
@@ -227,8 +228,8 @@ impl RenderOnce for RainbowButton {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let id = self.id;
         let enabled = !self.disabled;
-        let pointer = pressable::pointer(window, cx, &id);
-        let now = *pointer.read(cx);
+        let pointer = Pointer::of(window, cx, &id);
+        let now = pointer.clone();
         // A `<button>`: a tab stop unless disabled, and `:active` while Space is held on it.
         let focus = pressable::focus_handle(window, cx, &id, "focus").tab_stop(enabled);
         let key_press = pressable::key_press(window, cx, &id, "key-press", &focus);
@@ -317,7 +318,7 @@ impl RenderOnce for RainbowButton {
             RainbowButtonSize::Default => element.gap_2(),
         };
         let element = if enabled {
-            let element = pressable::track_pointer(element, &pointer).cursor_pointer();
+            let element = pointer.track(element).cursor_pointer();
             let element = pressable::track_key_press(element, &key_press, ACTIVE_KEYS).track_focus(&focus);
             match self.on_click {
                 Some(on_click) => element.on_click(on_click),

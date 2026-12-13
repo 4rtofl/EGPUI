@@ -54,7 +54,8 @@ use crate::icon::{Icon, IconName};
 use crate::layout;
 use crate::motion::{self, Easing, Spring, Tween};
 use crate::overlay::{self, SpringValue};
-use crate::pressable::{self, Pointer};
+use crate::pointer::{self, Pointer};
+use crate::pressable;
 use crate::tailwind as tw;
 use crate::text_input::{TextInput, TextInputEvent};
 use crate::theme::{ActiveTheme, Theme, shadow};
@@ -1524,16 +1525,12 @@ fn new_task_id() -> SharedString {
 /// A `<button>` without a press scale: the pointer over it, and whether it shows `:focus-visible` (a key moved the
 /// focus to it). Style it and add the focus outline then.
 fn plain_button(window: &mut Window, cx: &mut App, id: &ElementId) -> (Stateful<Div>, Pointer, bool) {
-    let state = pressable::pointer(window, cx, id);
-    let pointer = *state.read(cx);
+    let state = Pointer::of(window, cx, id);
+    let pointer = state.clone();
     let focus = button_focus(window, cx, id);
     let focused = crate::focus::is_focus_visible(&focus, window, cx);
     let element = div().id(id.clone()).relative().cursor_pointer();
-    (
-        data::tab_button(pressable::track_pointer(element, &state), &focus),
-        pointer,
-        focused,
-    )
+    (data::tab_button(state.track(element), &focus), pointer, focused)
 }
 
 /// The focus handle of the [`plain_button`] `id`.
@@ -1542,7 +1539,7 @@ fn button_focus(window: &mut Window, cx: &mut App, id: &ElementId) -> FocusHandl
 }
 
 fn hovered(window: &mut Window, cx: &mut App, id: &ElementId) -> bool {
-    pressable::pointer(window, cx, id).read(cx).hovered
+    Pointer::of(window, cx, id).hovered
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -1618,7 +1615,7 @@ impl SchedulePlanner {
     fn pointer_tracker(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         if self.grid_drag.is_some() {
             Some(
-                overlay::track_pointer(
+                pointer::follow(
                     cx.listener(|this, event: &MouseMoveEvent, _, cx| this.drag_grid(event.position, cx)),
                     cx.listener(|this, _: &MouseUpEvent, window, cx| this.end_grid_drag(window, cx)),
                 )
@@ -1626,7 +1623,7 @@ impl SchedulePlanner {
             )
         } else if self.agenda_drag.is_some() {
             Some(
-                overlay::track_pointer(
+                pointer::follow(
                     cx.listener(|this, event: &MouseMoveEvent, window, cx| {
                         this.drag_agenda(event.position, window, cx)
                     }),
@@ -2279,8 +2276,8 @@ impl SchedulePlanner {
         let width = 1. / placed.cols as f32;
         let radius = theme.rounded_xl();
         let id = child_id(&self.id, format!("block-{}", task.id));
-        let state = pressable::pointer(window, cx, &id);
-        let over = state.read(cx).hovered;
+        let state = Pointer::of(window, cx, &id);
+        let over = state.hovered;
         let dragged = self
             .grid_drag
             .as_ref()
@@ -2413,7 +2410,7 @@ impl SchedulePlanner {
             .left(relative(placed.col as f32 * width))
             .w(relative(width))
             .px(px(3.))
-            .child(pressable::track_pointer(block, &state))
+            .child(state.track(block))
     }
 
     // -- Month view -------------------------------------------------------------------------------------------

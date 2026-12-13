@@ -26,7 +26,8 @@ use crate::focus::{is_focus_visible, outline_with_border};
 use crate::icon::{Icon, IconName};
 use crate::layout;
 use crate::motion::{self, Easing, Spring, Tween};
-use crate::showcase::{child_id, pointer, tab_stop, tracked_mono, tracked_text};
+use crate::pointer::Pointer;
+use crate::showcase::{child_id, tab_stop, tracked_mono, tracked_text};
 use crate::tailwind::TailwindShadow;
 use crate::tailwind::TailwindText;
 use crate::tailwind::{AMBER_400, EMERALD_400, EMERALD_500, EMERALD_600};
@@ -1131,7 +1132,7 @@ fn action_button(
     label: gpui::Div,
     on_click: impl Fn(&gpui::ClickEvent, &mut Window, &mut App) + 'static,
 ) -> impl IntoElement {
-    let pointer = pointer(window, cx, child_id(&key, "pointer"));
+    let pointer = Pointer::new(window, cx, child_id(&key, "pointer"));
     let focus = tab_stop(window, cx, child_id(&key, "focus"));
     let focus_shown = !disabled && is_focus_visible(&focus, window, cx);
     let hovered = motion::animate(

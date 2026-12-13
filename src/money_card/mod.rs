@@ -69,7 +69,7 @@ use std::rc::Rc;
 use std::time::{Duration, SystemTime};
 
 use gpui::{
-    AlignSelf, AnyElement, App, BoxShadow, Context, ElementId, Entity, FocusHandle, FontFeatures, FontWeight, Hsla,
+    AlignSelf, AnyElement, App, BoxShadow, Context, ElementId, FocusHandle, FontFeatures, FontWeight, Hsla,
     IntoElement, ParentElement, Render, SharedString, Styled, Subscription, Task, Window, canvas, deferred, div,
     linear_color_stop, linear_gradient, point, prelude::*, px, rgb,
 };
@@ -79,6 +79,7 @@ use crate::icon::IconName;
 use crate::layout::Measured;
 use crate::motion::{self, Easing, Spring, Tween};
 use crate::overlay::child_id;
+use crate::pointer::Pointer;
 use crate::pressable::{self};
 use crate::tailwind::{BLUE_500, EMERALD_600, NEUTRAL_400, NEUTRAL_800, NEUTRAL_900, WHITE};
 use crate::theme::{ActiveTheme, gaussian_shadow, shadow};
@@ -593,12 +594,9 @@ fn pressed_scale(
     id: &ElementId,
     scale: f32,
     transition: impl Into<motion::Transition>,
-) -> (Entity<pressable::Pointer>, f32, bool) {
-    let pointer = pressable::pointer(window, cx, id);
-    let (pressed, hovered) = {
-        let pointer = pointer.read(cx);
-        (pointer.pressed, pointer.hovered)
-    };
+) -> (Pointer, f32, bool) {
+    let pointer = Pointer::of(window, cx, id);
+    let (pressed, hovered) = (pointer.pressed, pointer.hovered);
     let value = motion::animate(
         window,
         cx,
@@ -610,13 +608,9 @@ fn pressed_scale(
 }
 
 /// `circleBtn` with `lightSurface`, `height` square, its ground at `scale`.
-fn circle_button(
-    id: ElementId,
-    pointer: &Entity<pressable::Pointer>,
-    height: f32,
-    scale: f32,
-) -> gpui::Stateful<gpui::Div> {
-    pressable::track_pointer(div().id(id), pointer)
+fn circle_button(id: ElementId, pointer: &Pointer, height: f32, scale: f32) -> gpui::Stateful<gpui::Div> {
+    pointer
+        .track(div().id(id))
         .relative()
         .flex_none()
         .size(px(height))
@@ -742,7 +736,8 @@ impl MoneyCard {
         let info_id = self.key(cx, "info");
         let (pointer, scale, hovered) = pressed_scale(window, cx, &info_id, 0.94, Tween::tailwind(0.15));
         let (focus, focus_shown) = button_focus(window, cx, &info_id);
-        let info_button = pressable::track_pointer(div().id(info_id.clone()), &pointer)
+        let info_button = pointer
+            .track(div().id(info_id.clone()))
             .track_focus(&focus)
             .relative()
             .size_9()
@@ -978,7 +973,8 @@ impl MoneyCard {
             let (focus, focus_shown) = button_focus(window, cx, &id);
             let contact_id = contact.id.clone();
             buttons.push(
-                pressable::track_pointer(div().id(id), &pointer)
+                pointer
+                    .track(div().id(id))
                     .track_focus(&focus)
                     .relative()
                     .top(px(lift))
@@ -1254,7 +1250,8 @@ impl MoneyCard {
         let receive_id = self.key(cx, "receive");
         let (pointer, scale, _) = pressed_scale(window, cx, &receive_id, 0.97, press);
         let (focus, focus_shown) = button_focus(window, cx, &receive_id);
-        let receive = pressable::track_pointer(div().id(receive_id), &pointer)
+        let receive = pointer
+            .track(div().id(receive_id))
             .track_focus(&focus)
             .relative()
             .min_w_0()
@@ -1293,7 +1290,8 @@ impl MoneyCard {
         let send_id = self.key(cx, "send");
         let (pointer, scale, _) = pressed_scale(window, cx, &send_id, 0.97, press);
         let (focus, focus_shown) = button_focus(window, cx, &send_id);
-        let send = pressable::track_pointer(div().id(send_id), &pointer)
+        let send = pointer
+            .track(div().id(send_id))
             .track_focus(&focus)
             .relative()
             .min_w_0()

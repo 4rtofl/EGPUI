@@ -13,6 +13,7 @@ use crate::focus;
 use crate::layout::Measured;
 use crate::motion::{self, Spring, Tween};
 use crate::overlay::{self, child_id};
+use crate::pointer;
 use crate::pressable::{self};
 use crate::tailwind::{BREAKPOINT_SM, NEUTRAL_100, NEUTRAL_200, NEUTRAL_500, NEUTRAL_900};
 use crate::theme::{ActiveTheme, shadow};
@@ -147,7 +148,8 @@ impl MoneyCard {
             if hovered { 1. } else { 0. },
             Tween::tailwind(0.15),
         );
-        let close_button = pressable::track_pointer(div().id(close_id), &pointer)
+        let close_button = pointer
+            .track(div().id(close_id))
             .track_focus(&close_focus)
             .relative()
             .mr(px(-8.))
@@ -217,7 +219,7 @@ impl MoneyCard {
         let follow = dragging.then(|| {
             let (on_move, on_up) = (drag.clone(), drag.clone());
             let this = cx.entity().downgrade();
-            pressable::follow_pointer(
+            pointer::follow(
                 move |event, _, cx| {
                     on_move.update(cx, |drag, cx| {
                         let Some(start) = drag.start else { return };

@@ -4,9 +4,8 @@
 use std::time::{Duration, Instant};
 
 use gpui::{
-    App, Corner, Deferred, DispatchPhase, Div, ElementId, FocusHandle, Hsla, IntoElement, KeyDownEvent, Keystroke,
-    Modifiers, MouseMoveEvent, MouseUpEvent, ParentElement, Pixels, Point, Styled, Window, anchored, canvas, deferred,
-    div, point, prelude::*, px,
+    App, Corner, Deferred, Div, ElementId, FocusHandle, Hsla, IntoElement, KeyDownEvent, Keystroke, Modifiers,
+    ParentElement, Pixels, Point, Styled, Window, anchored, deferred, div, point, prelude::*, px,
 };
 
 use crate::focus;
@@ -354,31 +353,6 @@ impl Countdown {
     pub(crate) fn paused(&self) -> bool {
         self.paused
     }
-}
-
-/// Follows the pointer anywhere in the window, for a drag that began on an element: `on_move` for each move and
-/// `on_up` when a button is released. Draw it only while dragging.
-pub(crate) fn track_pointer(
-    on_move: impl Fn(&MouseMoveEvent, &mut Window, &mut App) + 'static,
-    on_up: impl Fn(&MouseUpEvent, &mut Window, &mut App) + 'static,
-) -> impl IntoElement {
-    canvas(
-        |_, _, _| {},
-        move |_, _, window, _| {
-            window.on_mouse_event(move |event: &MouseMoveEvent, phase, window, cx| {
-                if phase == DispatchPhase::Bubble {
-                    on_move(event, window, cx);
-                }
-            });
-            window.on_mouse_event(move |event: &MouseUpEvent, phase, window, cx| {
-                if phase == DispatchPhase::Bubble {
-                    on_up(event, window, cx);
-                }
-            });
-        },
-    )
-    .absolute()
-    .size_0()
 }
 
 /// A value that a drag sets as it goes, and that springs to a target when let go (framer-motion's motion value under

@@ -21,7 +21,8 @@ use gpui::{
 use crate::focus::{self, accepts_click, focus_ring, is_focus_visible};
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Spring, Tween};
-use crate::pressable::{child_id, pointer, scaled, track_pointer};
+use crate::pointer::Pointer;
+use crate::pressable::{child_id, scaled};
 use crate::tailwind::TailwindShadow;
 use crate::tailwind::{EMERALD_400, EMERALD_500, EMERALD_600, ROSE_400, ROSE_500, TailwindText, WHITE};
 use crate::theme::{ActiveTheme, Theme};
@@ -277,8 +278,8 @@ impl RenderOnce for Button {
             }
             Easing::TAILWIND.apply(t.min(1.))
         });
-        let pointer = pointer(window, cx, &self.id);
-        let state = *pointer.read(cx);
+        let pointer = Pointer::of(window, cx, &self.id);
+        let state = pointer.clone();
         let hovered = enabled && state.hovered;
         // `transition-colors duration-150`: the colors move; the primary variant's `hover:opacity-90` does not.
         let hover = motion::animate(
@@ -362,7 +363,7 @@ impl RenderOnce for Button {
                     }
                 });
             }
-            button = track_pointer(button.track_focus(&focus), &pointer);
+            button = pointer.track(button.track_focus(&focus));
         } else {
             button = button.opacity(0.3);
         }

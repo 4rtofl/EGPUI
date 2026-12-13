@@ -66,8 +66,9 @@ use crate::focus::{self, accepts_click, focus_visible, is_focus_visible, outline
 use crate::icon::{Icon, IconName};
 use crate::layout;
 use crate::motion::{self, Easing, Spring, Tween};
-use crate::overlay::{SpringValue, overlay, track_pointer, trap_tab};
+use crate::overlay::{SpringValue, overlay, trap_tab};
 use crate::path_icon::PathIcon;
+use crate::pointer;
 use crate::tailwind::{
     BREAKPOINT_SM, NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500, NEUTRAL_600, NEUTRAL_700,
     NEUTRAL_900,
@@ -1488,7 +1489,7 @@ impl ModelPicker {
             .child(panel);
 
         let tracker = self.drag.is_some().then(|| {
-            track_pointer(
+            pointer::follow(
                 cx.listener(|this, event: &gpui::MouseMoveEvent, _, cx| {
                     if let Some(drag) = &mut this.drag {
                         let now = Instant::now();

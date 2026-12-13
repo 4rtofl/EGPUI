@@ -19,7 +19,8 @@ use crate::focus::{focus_ring, is_focus_visible, outline_with_border};
 use crate::icon::{Icon, IconName};
 use crate::layout;
 use crate::motion::{self, Spring, Transition, Tween};
-use crate::showcase::{child_id, pointer, tab_stop};
+use crate::pointer::Pointer;
+use crate::showcase::{child_id, tab_stop};
 use crate::tailwind::TailwindShadow;
 use crate::tailwind::TailwindText;
 use crate::tailwind::{EMERALD_400, EMERALD_500, WHITE};
@@ -314,7 +315,7 @@ fn ledger_entry(
     let is_current = ledger.current_entry_id.as_ref() == Some(&entry.id);
     let is_restoring = restoring.as_ref() == Some(&entry.id);
 
-    let pip_pointer = pointer(window, cx, child_id(&key, "pip"));
+    let pip_pointer = Pointer::new(window, cx, child_id(&key, "pip"));
     let pip_hover = motion::animate(
         window,
         cx,
@@ -344,7 +345,7 @@ fn ledger_entry(
         });
     let pip = pip_pointer.track(pip);
 
-    let card_pointer = pointer(window, cx, child_id(&key, "card"));
+    let card_pointer = Pointer::new(window, cx, child_id(&key, "card"));
     let card_hover = motion::animate(
         window,
         cx,
@@ -368,7 +369,7 @@ fn ledger_entry(
     };
 
     let revert = (!is_current && entry.restorable && ledger.on_restore.is_some()).then(|| {
-        let button = pointer(window, cx, child_id(&key, "revert"));
+        let button = Pointer::new(window, cx, child_id(&key, "revert"));
         let hover = motion::animate(
             window,
             cx,
@@ -464,7 +465,7 @@ fn ledger_entry(
         button.track(element)
     });
 
-    let chevron_pointer = pointer(window, cx, child_id(&key, "chevron"));
+    let chevron_pointer = Pointer::new(window, cx, child_id(&key, "chevron"));
     let chevron_focus = tab_stop(window, cx, child_id(&key, "toggle-focus"));
     let chevron_focus_shown = is_focus_visible(&chevron_focus, window, cx);
     let turned = motion::animate(

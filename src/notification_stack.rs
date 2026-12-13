@@ -28,7 +28,8 @@ use crate::icon::{Icon, IconName};
 use crate::layout;
 use crate::motion::Tween;
 use crate::motion::{self, Spring};
-use crate::overlay::{Ring, SpringValue, child_id, focus_rings, tab_stop, track_pointer};
+use crate::overlay::{Ring, SpringValue, child_id, focus_rings, tab_stop};
+use crate::pointer;
 use crate::tailwind::TailwindText;
 use crate::theme::{ActiveTheme, Theme, shadow};
 
@@ -535,7 +536,7 @@ impl RenderOnce for NotificationStack {
         let drag_tracker = dragging.is_some().then(|| {
             let moved = state.clone();
             let released = state.clone();
-            track_pointer(
+            pointer::follow(
                 move |event, _, cx| {
                     moved.update(cx, |state, cx| {
                         if let Some(drag) = &mut state.drag {

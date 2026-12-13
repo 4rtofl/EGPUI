@@ -18,7 +18,7 @@ use crate::layout::auto_height;
 use crate::motion::Tween;
 use crate::motion::{self, Spring};
 use crate::overlay::child_id;
-use crate::pressable::{self};
+use crate::pointer::Pointer;
 use crate::tailwind::TailwindShadow;
 use crate::tailwind::TailwindText;
 use crate::tailwind::{BREAKPOINT_SM, ROSE_400, ROSE_500, WHITE};
@@ -296,8 +296,8 @@ pub(crate) fn text_button(
     let theme = cx.theme().clone();
     let focus = tab_stop(window, cx, &id);
     let focus_shown = is_focus_visible(&focus, window, cx);
-    let pointer = pressable::pointer(window, cx, &id);
-    let hovered = pointer.read(cx).hovered;
+    let pointer = Pointer::of(window, cx, &id);
+    let hovered = pointer.hovered;
     let hover = motion::animate(
         window,
         cx,
@@ -305,7 +305,8 @@ pub(crate) fn text_button(
         if hovered { 1. } else { 0. },
         Tween::tailwind(0.15),
     );
-    pressable::track_pointer(div().id(id), &pointer)
+    pointer
+        .track(div().id(id))
         .track_focus(&focus)
         .relative()
         .rounded(theme.rounded())

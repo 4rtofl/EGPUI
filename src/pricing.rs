@@ -23,7 +23,8 @@ use gpui::{
 use crate::focus::{is_focus_visible, outline_with_border};
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Spring, Transition, Tween};
-use crate::showcase::{child_id, pointer, tab_stop, tracked_text};
+use crate::pointer::Pointer;
+use crate::showcase::{child_id, tab_stop, tracked_text};
 use crate::tailwind::WHITE;
 use crate::tailwind::{BREAKPOINT_MD, BREAKPOINT_SM, TailwindText};
 use crate::theme::{ActiveTheme, Theme, shadow};
@@ -364,7 +365,7 @@ fn card(
         1.,
         Transition::from(Spring::SMOOTH).delay(if featured { 0.05 } else { 0. }),
     );
-    let pointer = pointer(window, cx, child_id(&key, "pointer"));
+    let pointer = Pointer::new(window, cx, child_id(&key, "pointer"));
     let hovered = motion::animate(
         window,
         cx,
@@ -554,7 +555,7 @@ fn cta(
 ) -> gpui::Div {
     let dark = theme.is_dark();
     let hex = |value: u32| Hsla::from(rgb(value));
-    let pointer = pointer(window, cx, child_id(key, "cta-pointer"));
+    let pointer = Pointer::new(window, cx, child_id(key, "cta-pointer"));
     let focus_shown = is_focus_visible(focus, window, cx);
     let scale = pointer.scale(
         window,

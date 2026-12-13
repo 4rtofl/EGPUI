@@ -22,16 +22,17 @@ use std::rc::Rc;
 use std::time::Instant;
 
 use gpui::{
-    AnyElement, App, ClickEvent, DispatchPhase, ElementId, Entity, FontWeight, Hsla, IntoElement, MouseButton,
-    MouseMoveEvent, MouseUpEvent, ParentElement, Pixels, Refineable, RenderOnce, SharedString, StyleRefinement, Styled,
-    Window, canvas, div, point, prelude::*, px, rgb,
+    AnyElement, App, ClickEvent, ElementId, Entity, FontWeight, Hsla, IntoElement, MouseButton, MouseMoveEvent,
+    MouseUpEvent, ParentElement, Pixels, Refineable, RenderOnce, SharedString, StyleRefinement, Styled, Window, div,
+    point, prelude::*, px, rgb,
 };
 
 use crate::focus;
 use crate::icon::{Icon, IconName};
 use crate::layout::{Slots, glide, slot_probe, use_slots};
 use crate::motion::{self, Easing, Spring, Tween};
-use crate::nav_layout::{Hover, fixed, key, key_n, on_window_key, ring, use_tab_stop};
+use crate::nav_layout::{fixed, key, key_n, on_window_key, ring, use_tab_stop};
+use crate::pointer::{self, Hover};
 use crate::tailwind::TailwindShadow;
 use crate::tailwind::TailwindText;
 use crate::tailwind::{
@@ -481,54 +482,42 @@ impl RenderOnce for Sidebar {
             let dragging = state.read(cx).drag.is_some();
             let drag_listeners = dragging.then(|| {
                 let (state, close) = (state.clone(), set_mobile_open.clone());
-                canvas(
-                    |_, _, _| {},
-                    move |_, _, window, _| {
-                        let moved = state.clone();
-                        window.on_mouse_event(move |event: &MouseMoveEvent, phase, _, cx| {
-                            if phase != DispatchPhase::Bubble {
-                                return;
-                            }
-                            moved.update(cx, |state, cx| {
-                                if let Some(drag) = &mut state.drag {
-                                    let now = Instant::now();
-                                    drag.dx = f32::from(event.position.x - drag.origin);
-                                    drag.active |= drag.dx.abs() >= 3.;
-                                    drag.samples.push((now, drag.dx));
-                                    drag.samples
-                                        .retain(|(at, _)| now.duration_since(*at).as_secs_f32() < 0.25);
-                                    cx.notify();
-                                }
-                            });
-                        });
-                        let (released, close) = (state.clone(), close.clone());
-                        window.on_mouse_event(move |_: &MouseUpEvent, phase, window, cx| {
-                            if phase != DispatchPhase::Bubble {
-                                return;
-                            }
-                            let closing = released.update(cx, |state, cx| {
-                                let drag = state.drag.take()?;
-                                cx.notify();
-                                if !drag.active {
-                                    return Some(false);
-                                }
-                                let offset = elastic(drag.dx);
-                                if drag.dx < -80. || drag.velocity() < -400. {
-                                    state.exit_offset = offset;
-                                    Some(true)
-                                } else {
-                                    state.released = Some((offset, Instant::now()));
-                                    Some(false)
-                                }
-                            });
-                            if closing == Some(true) {
-                                close(false, window, cx);
-                            }
-                        });
-                    },
-                )
-                .absolute()
-                .size_0()
+                let moved = state.clone();
+                let on_move = move |event: &MouseMoveEvent, _: &mut Window, cx: &mut App| {
+                    moved.update(cx, |state, cx| {
+                        if let Some(drag) = &mut state.drag {
+                            let now = Instant::now();
+                            drag.dx = f32::from(event.position.x - drag.origin);
+                            drag.active |= drag.dx.abs() >= 3.;
+                            drag.samples.push((now, drag.dx));
+                            drag.samples
+                                .retain(|(at, _)| now.duration_since(*at).as_secs_f32() < 0.25);
+                            cx.notify();
+                        }
+                    });
+                };
+                let (released, close) = (state.clone(), close.clone());
+                let on_up = move |_: &MouseUpEvent, window: &mut Window, cx: &mut App| {
+                    let closing = released.update(cx, |state, cx| {
+                        let drag = state.drag.take()?;
+                        cx.notify();
+                        if !drag.active {
+                            return Some(false);
+                        }
+                        let offset = elastic(drag.dx);
+                        if drag.dx < -80. || drag.velocity() < -400. {
+                            state.exit_offset = offset;
+                            Some(true)
+                        } else {
+                            state.released = Some((offset, Instant::now()));
+                            Some(false)
+                        }
+                    });
+                    if closing == Some(true) {
+                        close(false, window, cx);
+                    }
+                };
+                pointer::follow(on_move, on_up)
             });
             let panel = panel(
                 &key(&id, "drawer-panel"),

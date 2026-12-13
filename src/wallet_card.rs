@@ -25,8 +25,10 @@ use gpui::{
 
 use crate::focus::{is_focus_visible, outline};
 use crate::layout;
+use crate::layout::Measured;
 use crate::motion::{self, Easing, Spring, Tween};
-use crate::showcase::{child_id, gradient_at, pointer, tab_stop};
+use crate::pointer::Pointer;
+use crate::showcase::{child_id, gradient_at, tab_stop};
 use crate::theme::shadow;
 
 type Stops = [(f32, [f32; 4])];
@@ -300,7 +302,8 @@ impl RenderOnce for WalletCard {
         let white = |alpha: f32| Hsla::from(rgb(0xffffff)).opacity(alpha);
         let card_black: Hsla = rgb(0x020202).into();
 
-        let button = pointer(window, cx, child_id(&id, "button"));
+        let button = Pointer::new(window, cx, child_id(&id, "button"));
+        let ground = Measured::new(window, cx, child_id(&id, "button-size"));
         let active = !self.disabled;
         // A `<button>`, out of the tab order while `disabled`.
         let focus = tab_stop(window, cx, child_id(&id, "focus"));
@@ -330,7 +333,7 @@ impl RenderOnce for WalletCard {
         );
         let lift = if pressed { 0. } else { -hovered };
         let scale = tap * press;
-        let size = button.size;
+        let size = ground.bounds_or_default(cx).size;
         let (from, to) = (
             motion::mix_css(rgb(0x1675e8), brighten(0x1675e8), hovered),
             motion::mix_css(rgb(0x4698ed), brighten(0x4698ed), hovered),
@@ -381,7 +384,7 @@ impl RenderOnce for WalletCard {
             .when(focus_shown, |button| {
                 button.child(outline(size.height.max(px(35.)) / 2., 2., 3., white(1.)))
             });
-        let use_wallet = button.track(use_wallet);
+        let use_wallet = button.track(use_wallet).child(ground.probe());
 
         let surface_inset = (px(84.), px(4.));
         let painted = canvas(

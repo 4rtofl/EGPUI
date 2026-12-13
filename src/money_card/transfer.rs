@@ -10,6 +10,7 @@ use gpui::{
 
 use crate::motion::{self, Transition, Tween};
 use crate::overlay::child_id;
+use crate::pointer::Pointer;
 use crate::pressable::{self};
 use crate::tailwind::{
     BLUE_500, EMERALD_50, EMERALD_600, NEUTRAL_50, NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500,
@@ -221,7 +222,7 @@ impl MoneyCard {
     ) -> (gpui::Stateful<gpui::Div>, f32, bool) {
         let (pointer, value, _) = pressed_scale(window, cx, &id, scale, Tween::tailwind(seconds));
         let (focus, focus_shown) = button_focus(window, cx, &id);
-        let button = pressable::track_pointer(div().id(id), &pointer).relative();
+        let button = pointer.track(div().id(id)).relative();
         if disabled {
             (button, value, false)
         } else {
@@ -405,8 +406,8 @@ impl MoneyCard {
             let mut buttons = Vec::new();
             for &key in row {
                 let id = ElementId::NamedChild(Box::new(child_id(&base, "key")), key.into());
-                let pointer = pressable::pointer(window, cx, &id);
-                let pressed = pointer.read(cx).pressed;
+                let pointer = Pointer::of(window, cx, &id);
+                let pressed = pointer.pressed;
                 let (button, scale, focus_shown) = self.pill(window, cx, id, 0.95, 0.1, false);
                 let active = motion::animate(
                     window,
@@ -896,7 +897,8 @@ impl MoneyCard {
             .flex()
             .when(pull_left, |row| row.ml(px(-16.)))
             .child(
-                pressable::track_pointer(div().id(id), &pointer)
+                pointer
+                    .track(div().id(id))
                     .track_focus(&focus)
                     .relative()
                     .h_11()

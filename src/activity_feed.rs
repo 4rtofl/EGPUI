@@ -67,7 +67,7 @@ use crate::layout_motion::layout_motion;
 use crate::motion::Tween;
 use crate::motion::{self, Easing, Spring};
 use crate::overlay::{self};
-use crate::pressable::{self};
+use crate::pointer::Pointer;
 use crate::tailwind::TailwindText;
 use crate::tailwind::{AMBER_400, BREAKPOINT_SM, EMERALD_400, EMERALD_500, ROSE_400, SKY_400, WHITE};
 use crate::text_input::{TextInput, TextInputEvent};
@@ -664,14 +664,9 @@ fn button_focus(window: &mut Window, cx: &mut App, id: &ElementId) -> (FocusHand
 }
 
 /// How far the pointer over the element `id` has turned it to its hover look: 0 to 1, along `transition`, or at once.
-fn hover(
-    window: &mut Window,
-    cx: &mut App,
-    id: &ElementId,
-    transition: Option<motion::Tween>,
-) -> (Entity<pressable::Pointer>, f32) {
-    let pointer = pressable::pointer(window, cx, id);
-    let target = if pointer.read(cx).hovered { 1. } else { 0. };
+fn hover(window: &mut Window, cx: &mut App, id: &ElementId, transition: Option<motion::Tween>) -> (Pointer, f32) {
+    let pointer = Pointer::of(window, cx, id);
+    let target = if pointer.hovered { 1. } else { 0. };
     let amount = match transition {
         Some(transition) => motion::animate(window, cx, overlay::child_id(id, "hover"), target, transition),
         None => target,
@@ -797,7 +792,8 @@ impl ActivityFeed {
                 .color(theme.text_subtle)
                 .into_any_element()
         };
-        pressable::track_pointer(div().id(id), &pointer)
+        pointer
+            .track(div().id(id))
             .track_focus(&focus)
             .relative()
             .flex()
@@ -860,7 +856,8 @@ impl ActivityFeed {
                     if selected { 1. } else { 0. },
                     Tween::tailwind(0.15),
                 );
-                pressable::track_pointer(div().id(id), &pointer)
+                pointer
+                    .track(div().id(id))
                     .track_focus(&focus)
                     .relative()
                     .flex()
@@ -933,7 +930,8 @@ impl ActivityFeed {
         let (pointer, hovered) = hover(window, cx, &id, Some(Tween::tailwind(0.15)));
         let (focus, focus_shown) = button_focus(window, cx, &id);
         let color = motion::mix_css(theme.text_subtle, hsla(WHITE), hovered);
-        pressable::track_pointer(div().id(id), &pointer)
+        pointer
+            .track(div().id(id))
             .track_focus(&focus)
             .relative()
             .flex()
@@ -964,7 +962,8 @@ impl ActivityFeed {
             let (focus, focus_shown) = button_focus(window, cx, &id);
             let copied = self.copied.as_ref() == Some(&trace);
             let copy = trace.clone();
-            pressable::track_pointer(div().id(id), &pointer)
+            pointer
+                .track(div().id(id))
                 .track_focus(&focus)
                 .relative()
                 .flex()
@@ -1053,7 +1052,8 @@ impl ActivityFeed {
                             .text_color(theme.text_subtle)
                             .child("PAYLOAD SNAPSHOT (JSON)")
                             .child(
-                                pressable::track_pointer(div().id(copy_id), &pointer)
+                                pointer
+                                    .track(div().id(copy_id))
                                     .track_focus(&focus)
                                     .relative()
                                     .flex()
@@ -1108,7 +1108,8 @@ impl ActivityFeed {
                     .child(div().text_color(theme.text_secondary).child(actor.name.clone()))
             });
 
-        pressable::track_pointer(div().id(overlay::child_id(key, "card")), &card_pointer)
+        card_pointer
+            .track(div().id(overlay::child_id(key, "card")))
             .overflow_hidden()
             .p(px(14.))
             .rounded(theme.rounded_xl())

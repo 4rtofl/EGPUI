@@ -26,6 +26,7 @@ use crate::icon::{Icon, IconName};
 use crate::layout;
 use crate::motion::Tween;
 use crate::motion::{self, Spring, Transition};
+use crate::pointer::{self, Pointer};
 use crate::pressable::{self, child_id};
 use crate::tailwind::*;
 use crate::theme::{ActiveTheme, shadow};
@@ -515,8 +516,8 @@ impl Render for DragToConfirm {
         );
 
         let handle_key = child_id(&id, "thumb");
-        let pointer = pressable::pointer(window, cx, &handle_key);
-        let now = *pointer.read(cx);
+        let pointer = Pointer::of(window, cx, &handle_key);
+        let now = pointer.clone();
         let enabled = !self.disabled && !confirmed;
         // `focus-visible:ring-2 focus-visible:ring-neutral-400 dark:focus-visible:ring-neutral-500` (its
         // `focus-visible:outline-none` takes the page's outline away), moved by `transition-[…,box-shadow]`.
@@ -664,7 +665,7 @@ impl Render for DragToConfirm {
         let thumb = thumb
             .track_focus(&self.focus_handle.clone().tab_stop(!self.disabled))
             .on_key_down(cx.listener(Self::key_down));
-        let thumb = pressable::track_pointer(thumb, &pointer).when(enabled, |thumb| {
+        let thumb = pointer.track(thumb).when(enabled, |thumb| {
             thumb.cursor_grab().on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|this, event: &gpui::MouseDownEvent, _, cx| {
@@ -683,7 +684,7 @@ impl Render for DragToConfirm {
 
         let dragging = self.drag.is_some().then(|| {
             let (on_move, on_up) = (cx.entity().downgrade(), cx.entity().downgrade());
-            pressable::follow_pointer(
+            pointer::follow(
                 move |event, _, cx| {
                     on_move
                         .update(cx, |this, cx| this.drag_to(event.position.x.into(), cx))

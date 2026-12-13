@@ -17,7 +17,8 @@ use gpui::{
 
 use crate::focus;
 use crate::motion::{self, Spring, Tween};
-use crate::pressable::{self, Pointer, TAP_KEYS, child_id};
+use crate::pointer::Pointer;
+use crate::pressable::{self, TAP_KEYS, child_id};
 use crate::tailwind::TailwindShadow;
 use crate::tailwind::TailwindText;
 use crate::tailwind::WHITE;
@@ -225,15 +226,12 @@ impl RenderOnce for TypewriterButton {
             (typing.shown, typing.typing)
         };
 
-        let pointer = pressable::pointer(window, cx, &id);
+        let pointer = Pointer::of(window, cx, &id);
         // A `<button>`: a tab stop unless disabled; framer-motion's `whileTap` follows Enter too.
         let focus = pressable::focus_handle(window, cx, &id, "focus").tab_stop(enabled);
         let key_press = pressable::key_press(window, cx, &id, "key-press", &focus);
-        let now = *pointer.read(cx);
-        let now = Pointer {
-            pressed: now.pressed || *key_press.read(cx),
-            ..now
-        };
+        let mut now = pointer.clone();
+        now.pressed |= *key_press.read(cx);
         let focus_visible = enabled && focus::is_focus_visible(&focus, window, cx);
         let lively = enabled && !typing;
         let scale = motion::animate(
@@ -296,7 +294,7 @@ impl RenderOnce for TypewriterButton {
             .font_weight(FontWeight::MEDIUM)
             .text_color(colors.text);
         let element = if enabled {
-            let element = pressable::track_pointer(element, &pointer).cursor_pointer();
+            let element = pointer.track(element).cursor_pointer();
             let element = pressable::track_key_press(element, &key_press, TAP_KEYS).track_focus(&focus);
             let on_click = self.on_click;
             let on_complete = self.on_complete;

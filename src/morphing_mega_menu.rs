@@ -32,7 +32,8 @@ use gpui::{
 use crate::focus;
 use crate::layout::{Slots, slot_probe, use_slots};
 use crate::motion::{self, Easing, Spring, Transition, Tween};
-use crate::nav_layout::{Hover, is_link_click, key, key_n, ring, use_focus, use_tab_stop};
+use crate::nav_layout::{is_link_click, key, key_n, ring, use_focus, use_tab_stop};
+use crate::pointer::Hover;
 use crate::tailwind::TailwindText;
 use crate::tailwind::{
     BREAKPOINT_SM, NEUTRAL_50, NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500, NEUTRAL_600,

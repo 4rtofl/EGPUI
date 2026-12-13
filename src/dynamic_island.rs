@@ -33,7 +33,8 @@ use crate::focus::{self, focus_ring};
 use crate::icon::{Icon, IconName};
 use crate::layout::{Slots, animate_bounds, slot_probe, use_slots};
 use crate::motion::{self, Easing, Spring, Tween};
-use crate::nav_layout::{Hover, is_link_click, key, key_n, on_window_key, use_tab_stop};
+use crate::nav_layout::{is_link_click, key, key_n, on_window_key, use_tab_stop};
+use crate::pointer::Hover;
 use crate::tailwind::TailwindShadow;
 use crate::tailwind::TailwindText;
 use crate::tailwind::{

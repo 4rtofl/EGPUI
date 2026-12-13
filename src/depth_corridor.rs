@@ -22,7 +22,8 @@ use crate::icon::{Icon, IconName};
 use crate::layout;
 use crate::motion::Tween;
 use crate::motion::{self, Spring};
-use crate::showcase::{Pointer, RemScaled, child_id, pointer, tab_stop};
+use crate::pointer::Pointer;
+use crate::showcase::{RemScaled, child_id, tab_stop};
 use crate::tailwind::TailwindText;
 use crate::theme::{ActiveTheme, Theme, shadow};
 
@@ -229,7 +230,7 @@ impl RenderOnce for DepthCorridor {
             .iter()
             .map(|(_, _, layer)| {
                 let key = child_id(&self.id, layer.id.clone());
-                pointer(window, cx, child_id(&key, "pointer"))
+                Pointer::new(window, cx, child_id(&key, "pointer"))
             })
             .collect();
         // Only the topmost card under the pointer is hovered, as in a browser.
@@ -473,7 +474,7 @@ fn controls(
 ) -> impl IntoElement {
     let arrow = |window: &mut Window, cx: &mut App, name: &'static str, icon: IconName, to: isize, disabled: bool| {
         let key = child_id(id, name);
-        let pointer = pointer(window, cx, child_id(&key, "pointer"));
+        let pointer = Pointer::new(window, cx, child_id(&key, "pointer"));
         // Out of the tab order while `disabled`.
         let focus = tab_stop(window, cx, child_id(&key, "focus"));
         let focus_shown = !disabled && is_focus_visible(&focus, window, cx);

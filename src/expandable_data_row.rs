@@ -21,7 +21,8 @@ use crate::icon::{Icon, IconName};
 use crate::layout;
 use crate::motion::Tween;
 use crate::motion::{self, Spring};
-use crate::showcase::{child_id, pointer, pulse_opacity, tab_stop, tracked_mono};
+use crate::pointer::Pointer;
+use crate::showcase::{child_id, pulse_opacity, tab_stop, tracked_mono};
 use crate::tailwind::TailwindText;
 use crate::tailwind::{
     AMBER_400, AMBER_500, BREAKPOINT_MD, BREAKPOINT_SM, EMERALD_400, EMERALD_500, NEUTRAL_500, ROSE_400, ROSE_500,
@@ -316,7 +317,7 @@ impl RenderOnce for ExpandableDataRow {
             .map(|(index, item)| {
                 let key = child_id(&self.id, item.id.clone());
                 let is_expanded = expanded.contains(&item.id);
-                let pointer = pointer(window, cx, child_id(&key, "pointer"));
+                let pointer = Pointer::new(window, cx, child_id(&key, "pointer"));
                 let hovered = motion::animate(
                     window,
                     cx,
@@ -545,7 +546,7 @@ fn wide_row(
     rotation: f32,
     theme: &Theme,
 ) -> impl IntoElement {
-    let view = pointer(window, cx, child_id(key, "view"));
+    let view = Pointer::new(window, cx, child_id(key, "view"));
     let view_label = div()
         .id(child_id(key, "view"))
         .relative()
@@ -838,7 +839,7 @@ fn details(
     let mut action_button =
         |name: &'static str, label: &'static str, icon: IconName, icon_color: Hsla, run: ButtonAction| {
             let button_key = child_id(key, name);
-            let pointer = pointer(window, cx, child_id(&button_key, "pointer"));
+            let pointer = Pointer::new(window, cx, child_id(&button_key, "pointer"));
             let focus = tab_stop(window, cx, child_id(&button_key, "focus"));
             let focus_shown = is_focus_visible(&focus, window, cx);
             // `transition-colors`

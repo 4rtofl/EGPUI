@@ -27,6 +27,7 @@ use crate::icon::{Icon, IconName};
 use crate::layout;
 use crate::motion::Tween;
 use crate::motion::{self, Spring};
+use crate::pointer::Pointer;
 use crate::pressable::{self, OutlineTransition, child_id};
 use crate::tailwind::ROSE_400;
 use crate::tailwind::TailwindText;
@@ -339,8 +340,8 @@ impl RenderOnce for OriginDropdown {
         }
 
         let trigger_id = child_id(&id, "trigger");
-        let pointer = pressable::pointer(window, cx, &trigger_id);
-        let hovered = pointer.read(cx).hovered;
+        let pointer = Pointer::of(window, cx, &trigger_id);
+        let hovered = pointer.hovered;
         let hover = motion::animate(
             window,
             cx,
@@ -393,7 +394,7 @@ impl RenderOnce for OriginDropdown {
                     .rotate(radians(rotation.to_radians())),
             )
             .children(trigger_outline.map(|outline| pressable::border_box(1.).child(outline)));
-        let trigger = pressable::track_pointer(trigger, &pointer).on_click({
+        let trigger = pointer.track(trigger).on_click({
             let set_open = set_open.clone();
             move |_, window, cx| set_open(!open, window, cx)
         });

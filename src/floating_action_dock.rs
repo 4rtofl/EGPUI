@@ -20,7 +20,8 @@ use crate::focus;
 use crate::icon::{Icon, IconName};
 use crate::layout::{slot_probe, use_slots};
 use crate::motion::{self, Spring};
-use crate::nav_layout::{Hover, Press, key, key_n, use_tab_stop};
+use crate::nav_layout::{key, key_n, use_tab_stop};
+use crate::pointer::{Hover, Pointer};
 use crate::tailwind::TailwindShadow;
 use crate::theme::ActiveTheme;
 
@@ -158,7 +159,7 @@ impl RenderOnce for FloatingActionDock {
                 WIDTH_SPRING,
             );
             let hover = Hover::colors(window, cx, key_n(&id, "hover", index));
-            let press = Press::new(window, cx, key_n(&id, "press", index));
+            let press = Pointer::new(window, cx, key_n(&id, "press", index));
             // A `<button>`: a tab stop.
             let focus = use_tab_stop(window, cx, key_n(&id, "focus", index));
             let focus_visible = focus::is_focus_visible(&focus, window, cx);
@@ -241,7 +242,7 @@ impl RenderOnce for FloatingActionDock {
             });
 
             let on_click = item.on_click.clone();
-            let slot = press.listen(
+            let slot = press.track_press(
                 div()
                     .id(key_n(&id, "item", index))
                     .track_focus(&focus)

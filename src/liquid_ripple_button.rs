@@ -24,7 +24,8 @@ use crate::focus;
 use crate::icon::{Icon, IconName};
 use crate::layout::Measured;
 use crate::motion::{self, Easing, Spring, Tween};
-use crate::pressable::{self, OutlineTransition, Pointer, TAP_KEYS, child_id};
+use crate::pointer::Pointer;
+use crate::pressable::{self, OutlineTransition, TAP_KEYS, child_id};
 use crate::tailwind::TailwindText;
 use crate::tailwind::{CYAN_300, SKY_400, WHITE};
 use crate::theme::{ActiveTheme, shadow};
@@ -121,14 +122,11 @@ impl RenderOnce for LiquidRippleButton {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let id = self.id;
         let primary = self.variant == LiquidRippleButtonVariant::Primary;
-        let pointer = pressable::pointer(window, cx, &id);
+        let pointer = Pointer::of(window, cx, &id);
         let focus = pressable::focus_handle(window, cx, &id, "focus").tab_stop(true);
         let key_press = pressable::key_press(window, cx, &id, "key-press", &focus);
-        let now = *pointer.read(cx);
-        let now = Pointer {
-            pressed: now.pressed || *key_press.read(cx),
-            ..now
-        };
+        let mut now = pointer.clone();
+        now.pressed |= *key_press.read(cx);
         let focus_visible = focus::is_focus_visible(&focus, window, cx);
         let ground = Measured::new(window, cx, pressable::child_id(&id, "bounds"));
         let ripples = window.use_keyed_state(child_id(&id, "ripples"), cx, |_, _| Vec::<Ripple>::new());
@@ -317,7 +315,7 @@ impl RenderOnce for LiquidRippleButton {
                     add_ripple(Point::default(), cx);
                 }
             });
-        let element = pressable::track_pointer(element, &pointer);
+        let element = pointer.track(element);
         let element = pressable::track_key_press(element, &key_press, TAP_KEYS);
         let element = match self.on_click {
             Some(on_click) => element.on_click(on_click),

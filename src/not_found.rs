@@ -32,8 +32,10 @@ use gpui::{
 
 use crate::focus::{is_focus_visible, outline_with_border};
 use crate::icon::{Icon, IconName};
+use crate::layout::Measured;
 use crate::motion::{self, Easing, Spring, Transition, Tween};
-use crate::showcase::{child_id, gradient_at, pointer, scale_box, tab_stop, tracked_text};
+use crate::pointer::Pointer;
+use crate::showcase::{child_id, gradient_at, scale_box, tab_stop, tracked_text};
 use crate::tailwind::TailwindShadow;
 use crate::tailwind::{
     BREAKPOINT_SM, NEUTRAL_100, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500, NEUTRAL_600, NEUTRAL_700, NEUTRAL_950, WHITE,
@@ -1225,7 +1227,8 @@ impl RenderOnce for NotFound {
                 .map(|row| if sm { row.flex_row() } else { row.w_full().flex_col() })
                 .children(self.children)
         } else {
-            let home = pointer(window, cx, child_id(&id, "home"));
+            let home = Pointer::new(window, cx, child_id(&id, "home"));
+            let home_size = Measured::new(window, cx, child_id(&id, "home-size"));
             let home_focus = tab_stop(window, cx, child_id(&id, "home-focus"));
             let home_focus_shown = is_focus_visible(&home_focus, window, cx);
             let home_hover = motion::animate(
@@ -1265,13 +1268,14 @@ impl RenderOnce for NotFound {
                         button.children(focus_marks(px(22. * home_scale), 0., theme.indicator_active))
                     }),
                 home_scale,
-                home.size,
+                home_size.bounds_or_default(cx).size,
                 size(px(24.), px(0.)),
             )
             .h(px(44. * home_scale));
             let back = back_visible.then(|| {
                 let dark = theme.is_dark();
-                let back = pointer(window, cx, child_id(&id, "back"));
+                let back = Pointer::new(window, cx, child_id(&id, "back"));
+                let back_size = Measured::new(window, cx, child_id(&id, "back-size"));
                 let back_focus = tab_stop(window, cx, child_id(&id, "back-focus"));
                 let back_focus_shown = is_focus_visible(&back_focus, window, cx);
                 let hover = motion::animate(
@@ -1321,11 +1325,11 @@ impl RenderOnce for NotFound {
                             button.children(focus_marks(px(22. * scale), 1., theme.indicator_active))
                         }),
                     scale,
-                    back.size,
+                    back_size.bounds_or_default(cx).size,
                     size(px(23.), px(0.)),
                 )
                 .h(px(44. * scale));
-                back.track(button)
+                back.track(button).child(back_size.probe())
             });
             risen(actions_progress)
                 .mt_8()
@@ -1338,7 +1342,7 @@ impl RenderOnce for NotFound {
                         row.w_full().flex_col()
                     }
                 })
-                .child(home.track(home_button))
+                .child(home.track(home_button).child(home_size.probe()))
                 .children(back)
         };
 
@@ -1350,7 +1354,8 @@ impl RenderOnce for NotFound {
                 .enumerate()
                 .map(|(index, suggestion)| {
                     let key = child_id(&id, format!("suggestion-{index}"));
-                    let card = pointer(window, cx, child_id(&key, "pointer"));
+                    let card = Pointer::new(window, cx, child_id(&key, "pointer"));
+                    let card_size = Measured::new(window, cx, child_id(&key, "size"));
                     let focus = tab_stop(window, cx, child_id(&key, "focus"));
                     let focus_shown = is_focus_visible(&focus, window, cx);
                     let hover = motion::animate(
@@ -1408,10 +1413,10 @@ impl RenderOnce for NotFound {
                                 card.children(focus_marks(theme.rounded_2xl() * scale, 1., theme.indicator_active))
                             }),
                         scale,
-                        card.size,
+                        card_size.bounds_or_default(cx).size,
                         size(px(15.), px(15.)),
                     );
-                    card.track(element).into_any_element()
+                    card.track(element).child(card_size.probe()).into_any_element()
                 })
                 .collect();
             let label_font = gpui::Font {
