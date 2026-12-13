@@ -21,6 +21,7 @@ mod payment_status;
 mod peek_card;
 mod settle_modal;
 mod sheet;
+mod smooth_accordion;
 mod undo_toast;
 mod velocity_toast;
 
@@ -102,6 +103,11 @@ pub const PAGES: &[Page] = &[
         name: "Sheet",
         slug: "sheet",
         build: sheet::build,
+    },
+    Page {
+        name: "Smooth Accordion",
+        slug: "smooth-accordion",
+        build: smooth_accordion::build,
     },
     Page {
         name: "Undo Toast",

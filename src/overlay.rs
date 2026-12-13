@@ -4,7 +4,7 @@
 use std::time::{Duration, Instant};
 
 use gpui::{
-    App, Corner, Deferred, DispatchPhase, ElementId, FocusHandle, IntoElement, KeyDownEvent, MouseMoveEvent,
+    App, Corner, Deferred, DispatchPhase, Div, ElementId, FocusHandle, IntoElement, KeyDownEvent, MouseMoveEvent,
     MouseUpEvent, ParentElement, Pixels, Point, Styled, Svg, Window, anchored, canvas, deferred, div, point,
     prelude::*, px, svg,
 };
@@ -306,6 +306,43 @@ pub(crate) fn keyframes(values: &[f32], t: f32, easing: Easing) -> f32 {
     let step = (t.floor() as usize).min(steps - 1);
     let local = easing.apply(t - step as f32);
     values[step] + (values[step + 1] - values[step]) * local
+}
+
+/// framer-motion's `height: 0` to `"auto"`: `content` at its own height, inside a box `progress` (0 to 1) as tall. The
+/// height is measured while drawing and kept under `key`.
+pub(crate) fn auto_height(
+    window: &mut Window,
+    cx: &mut App,
+    key: impl Into<ElementId>,
+    progress: f32,
+    content: impl IntoElement,
+) -> Div {
+    let height = window.use_keyed_state(key, cx, |_, _| px(0.));
+    let measured = *height.read(cx);
+    let measure = canvas(
+        move |bounds, window, cx| {
+            let changed = height.update(cx, |height, _| {
+                let changed = *height != bounds.size.height;
+                *height = bounds.size.height;
+                changed
+            });
+            if changed {
+                window.request_animation_frame();
+            }
+        },
+        |_, _, _, _| {},
+    )
+    .absolute()
+    .size_full();
+    div().relative().overflow_hidden().h(measured * progress.max(0.)).child(
+        div()
+            .absolute()
+            .top_0()
+            .left_0()
+            .right_0()
+            .child(measure)
+            .child(content),
+    )
 }
 
 /// Where a repeating animation of `period` seconds is, at `t` (0 to 1) of a GPUI animation of the same period, when it

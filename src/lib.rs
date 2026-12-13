@@ -45,6 +45,7 @@ pub mod payment_status;
 pub mod peek_card;
 pub mod settle_modal;
 pub mod sheet;
+pub mod smooth_accordion;
 pub mod undo_toast;
 pub mod velocity_toast;
 
@@ -67,5 +68,6 @@ pub use payment_status::{PaymentLifecycleStatus, PaymentStatus};
 pub use peek_card::{PeekCard, PeekPlacement};
 pub use settle_modal::{SettleModal, SettleModalSize};
 pub use sheet::{Sheet, SheetSide};
+pub use smooth_accordion::SmoothAccordion;
 pub use undo_toast::{UndoToast, UndoToastPosition, UndoToastVariant};
 pub use velocity_toast::{VelocityToast, VelocityToastPosition, VelocityToastVariant};
