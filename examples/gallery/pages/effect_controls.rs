@@ -331,6 +331,40 @@ pub fn checkbox(
 }
 
 /// A label in the tool bar's muted gray.
+/// CSS `filter: drop-shadow(x y blur color)` on a line of text, which GPUI cannot blur: under the text, copies of it
+/// in the shadow's color, moved by `x`・`y` and spread over the blur's Gaussian (its standard deviation is half the
+/// blur), their opacities adding up to the color's.
+pub fn drop_shadow_text(text: impl Fn() -> Div, x: f32, y: f32, blur: f32, color: Hsla) -> Div {
+    let sigma = blur / 2.;
+    let taps = [-sigma, 0., sigma];
+    let weight = |d: f32| {
+        if sigma > 0. {
+            (-(d * d) / (2. * sigma * sigma)).exp()
+        } else {
+            1.
+        }
+    };
+    let total: f32 = taps
+        .iter()
+        .map(|dx| taps.iter().map(|dy| weight(*dx) * weight(*dy)).sum::<f32>())
+        .sum();
+    let mut root = div().relative();
+    for dx in taps {
+        for dy in taps {
+            let a = color.a * weight(dx) * weight(dy) / total;
+            root = root.child(
+                text()
+                    .absolute()
+                    .left(px(x + dx))
+                    .top(px(y + dy))
+                    .whitespace_nowrap()
+                    .text_color(Hsla { a, ..color }),
+            );
+        }
+    }
+    root.child(text().relative())
+}
+
 pub fn muted(text: impl Into<SharedString>) -> Div {
     div().text_color(rgb(0xa3a3a3)).child(text.into())
 }

@@ -1,7 +1,7 @@
 use egpui::{ActiveTheme, SpeedWarp};
 use gpui::{AnyView, App, Context, FontWeight, SharedString, Window, div, prelude::*, px};
 
-use super::effect_controls::{focusable, round_corners};
+use super::effect_controls::{drop_shadow_text, focusable, round_corners};
 use egpui::TailwindShadow;
 use egpui::TailwindText;
 
@@ -69,13 +69,20 @@ impl Render for SpeedWarpPage {
                             .items_center()
                             .justify_center()
                             .px_4()
-                            .child(
-                                div()
-                                    .tw_text_5xl()
-                                    .font_weight(FontWeight::EXTRA_BOLD)
-                                    .text_color(white)
-                                    .child("Engage Warp Drive"),
-                            )
+                            // `drop-shadow-lg`: 0 4px 4px black/0.15.
+                            .child(drop_shadow_text(
+                                || {
+                                    div()
+                                        .tw_text_5xl()
+                                        .font_weight(FontWeight::EXTRA_BOLD)
+                                        .text_color(white)
+                                        .child("Engage Warp Drive")
+                                },
+                                0.,
+                                4.,
+                                4.,
+                                gpui::black().opacity(0.15),
+                            ))
                             .child(
                                 div()
                                     .mt_3()
