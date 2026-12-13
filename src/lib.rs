@@ -42,6 +42,7 @@ pub mod nimbu_mirchi;
 pub mod scrollvelocitytext;
 pub mod text_scramble_decoder;
 pub mod thinking_orb;
+pub mod wave_transition;
 
 pub use assets::{Assets, init};
 pub use icon::{Icon, IconName};
@@ -58,3 +59,4 @@ pub use nimbu_mirchi::NimbuMirchi;
 pub use scrollvelocitytext::ScrollVelocityText;
 pub use text_scramble_decoder::{ScrambleTrigger, TextScrambleDecoder};
 pub use thinking_orb::{ThinkingOrb, ThinkingOrbState};
+pub use wave_transition::{WavePalette, WaveSource, WaveTransition, WaveType};

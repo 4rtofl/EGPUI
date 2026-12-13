@@ -18,6 +18,7 @@ mod nimbu_mirchi;
 mod scrollvelocitytext;
 mod text_scramble_decoder;
 mod thinking_orb;
+mod wave_transition;
 
 /// A page: EasyUI's name of the component, its slug (easyui.site/components/<slug>), and how to build it.
 pub struct Page {
@@ -82,6 +83,11 @@ pub const PAGES: &[Page] = &[
         name: "Thinking Orb",
         slug: "thinking-orb",
         build: thinking_orb::build,
+    },
+    Page {
+        name: "Wave Transition",
+        slug: "wave-transition",
+        build: wave_transition::build,
     },
 ];
 
