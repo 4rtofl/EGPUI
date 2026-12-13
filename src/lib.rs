@@ -30,6 +30,7 @@ pub mod tailwind;
 pub mod theme;
 
 pub mod button;
+pub mod draw_checkbox;
 pub mod text_input;
 
 pub use assets::{Assets, init};
@@ -37,4 +38,5 @@ pub use icon::{Icon, IconName};
 pub use theme::{ActiveTheme, Appearance, Theme};
 
 pub use button::{Button, ButtonSize, ButtonVariant};
+pub use draw_checkbox::DrawCheckbox;
 pub use text_input::{TextInput, TextInputEvent};
