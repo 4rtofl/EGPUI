@@ -246,12 +246,19 @@ pub(crate) fn probe<S: 'static>(
     write: impl Fn(&mut S, Bounds<Pixels>) -> bool + 'static,
 ) -> impl IntoElement {
     canvas(
-        move |bounds, _, cx| {
-            state.update(cx, |state, cx| {
-                if write(state, bounds) {
+        move |bounds, window, cx| {
+            let changed = state.update(cx, |state, cx| {
+                let changed = write(state, bounds);
+                if changed {
                     cx.notify();
                 }
-            })
+                changed
+            });
+            // On the frame that creates `state`, GPUI has not yet tied it to the view, so the notify alone may not
+            // draw the view again: a chart with nothing else moving would stay unmeasured.
+            if changed {
+                window.request_animation_frame();
+            }
         },
         |_, _, _, _| {},
     )
