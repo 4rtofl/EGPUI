@@ -31,6 +31,7 @@ use crate::nav_layout::{
     Hover, animate_bounds, is_link_click, key, key_n, measure, measure_in, on_top, on_window_key, sticky_offset,
     use_measured, use_tab_stop,
 };
+use crate::tailwind::TailwindShadow;
 use crate::tailwind::TailwindText;
 use crate::theme::ActiveTheme;
 
@@ -373,7 +374,7 @@ impl RenderOnce for GlassNavbar {
                         .text_color(hsla(0x050505))
                         .tw_text_xs()
                         .font_weight(FontWeight::MEDIUM)
-                        .shadow_xs()
+                        .tw_shadow_xs()
                         .cursor_pointer()
                         .on_hover(hover.listener())
                         .on_click(move |event, window, cx| {

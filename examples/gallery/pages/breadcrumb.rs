@@ -1,3 +1,4 @@
+use egpui::TailwindShadow;
 use egpui::TailwindText;
 use egpui::tailwind::{NEUTRAL_900, WHITE};
 use egpui::{ActiveTheme, Breadcrumb, BreadcrumbItem, BreadcrumbSeparator};
@@ -79,7 +80,7 @@ impl Render for BreadcrumbPage {
                     .border_1()
                     .border_color(theme.border)
                     .bg(theme.bg)
-                    .shadow_xs()
+                    .tw_shadow_xs()
                     .child(
                         Breadcrumb::new("breadcrumb")
                             .items([

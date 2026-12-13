@@ -196,12 +196,20 @@ const CHART: [u32; 5] = [0x3b82f6, 0x8b5cf6, 0x10b981, 0xf59e0b, 0xef4444];
 const FONT_SANS: &str = "Geist";
 const FONT_MONO: &str = "JetBrains Mono";
 
-/// A CSS `box-shadow` layer: `x y blur spread color`.
+/// A CSS `box-shadow` layer: `x y blur spread color`. CSS blurs a box shadow with a Gaussian whose standard
+/// deviation is half the blur radius, and GPUI's `BoxShadow::blur_radius` is the standard deviation itself, so this
+/// passes half of `blur` (a `BoxShadow` built with CSS's numbers spreads twice as far as in the browser).
 pub fn shadow(x: f32, y: f32, blur: f32, spread: f32, color: Hsla) -> BoxShadow {
+    gaussian_shadow(x, y, blur / 2., spread, color)
+}
+
+/// A shadow blurred with a Gaussian of standard deviation `sigma`, as CSS's `filter: blur(sigma)` blurs: for a
+/// blurred shape drawn as a shadow (`blur-xl` is 24px).
+pub fn gaussian_shadow(x: f32, y: f32, sigma: f32, spread: f32, color: Hsla) -> BoxShadow {
     BoxShadow {
         color,
         offset: point(px(x), px(y)),
-        blur_radius: px(blur),
+        blur_radius: px(sigma),
         spread_radius: px(spread),
     }
 }

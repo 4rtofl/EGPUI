@@ -18,6 +18,7 @@ use gpui::{
 use crate::focus;
 use crate::motion::{self, Spring, Tween};
 use crate::pressable::{self, Pointer, TAP_KEYS, child_id};
+use crate::tailwind::TailwindShadow;
 use crate::tailwind::TailwindText;
 use crate::tailwind::WHITE;
 use crate::theme::{ActiveTheme, Theme};
@@ -321,7 +322,7 @@ impl RenderOnce for TypewriterButton {
                     .border_1()
                     .border_color(pick(colors.border))
                     .when(self.variant == TypewriterButtonVariant::Primary, |ground| {
-                        ground.shadow_xs()
+                        ground.tw_shadow_xs()
                     }),
             )
             .child(div().relative().flex().items_center().child(text).children(cursor))

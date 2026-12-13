@@ -23,6 +23,7 @@ use crate::icon::{Icon, IconName};
 use crate::motion::Tween;
 use crate::motion::{self, Spring};
 use crate::showcase::{child_id, pointer, scale_box, tab_stop};
+use crate::tailwind::TailwindShadow;
 use crate::tailwind::TailwindText;
 use crate::tailwind::{ROSE_400, ROSE_500, WHITE};
 use crate::theme::{ActiveTheme, Theme, shadow};
@@ -684,7 +685,7 @@ fn tray(
                             .font_weight(FontWeight::SEMIBOLD)
                             .border_1()
                             .border_color(theme.border)
-                            .shadow_xs()
+                            .tw_shadow_xs()
                             .child(selected.len().to_string()),
                     )
                     .child(

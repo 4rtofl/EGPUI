@@ -30,6 +30,7 @@ use crate::focus::{focus_visible, is_focus_visible};
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Spring, Transition, Tween};
 use crate::showcase::{child_id, tab_stop, tracked_mono};
+use crate::tailwind::TailwindShadow;
 use crate::tailwind::TailwindText;
 use crate::theme::{ActiveTheme, Theme};
 
@@ -862,7 +863,7 @@ impl RenderOnce for AirportMatrixClock {
             .border_color(palette.border)
             .bg(palette.bg)
             .text_color(theme.text_primary)
-            .shadow_sm()
+            .tw_shadow_sm()
             .child(background)
             .child(
                 div()
@@ -1177,7 +1178,7 @@ fn select(
                     .border_1()
                     .border_color(palette.field_border)
                     .bg(palette.field_bg)
-                    .shadow_lg()
+                    .tw_shadow_lg()
                     .font_family(theme.font_sans.clone())
                     .text_size(px(10.))
                     .text_color(theme.text_primary)

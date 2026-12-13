@@ -26,6 +26,7 @@ use crate::focus::{focus_ring, is_focus_visible};
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Spring, Tween};
 use crate::showcase::{child_id, pointer, tab_stop, tracked_mono, tracked_text};
+use crate::tailwind::TailwindShadow;
 use crate::tailwind::TailwindText;
 use crate::tailwind::{AMBER_400, EMERALD_400, EMERALD_500, EMERALD_600};
 use crate::theme::{ActiveTheme, Theme, shadow};
@@ -710,7 +711,7 @@ impl RenderOnce for PaymentReceiptPrinter {
                 .bg(theme.surface)
                 .border_1()
                 .border_color(theme.border)
-                .shadow_md()
+                .tw_shadow_md()
                 .flex()
                 .items_center()
                 .justify_between()

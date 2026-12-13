@@ -3,6 +3,7 @@ use egpui::{ActiveTheme, Appearance, Theme, ThinkingOrb, ThinkingOrbState};
 use gpui::{AnyView, App, Context, Div, FontWeight, Hsla, SharedString, Stateful, Window, div, prelude::*, px, rgb};
 
 use super::meteors::demo_button;
+use egpui::TailwindShadow;
 
 pub fn build(_: &mut Window, cx: &mut App) -> AnyView {
     let appearance = cx.theme().appearance;
@@ -178,7 +179,7 @@ impl Render for ThinkingOrbPage {
                                 .bg(theme.text_primary)
                                 .text_color(theme.bg)
                                 .font_weight(FontWeight::SEMIBOLD)
-                                .shadow_xs()
+                                .tw_shadow_xs()
                         } else {
                             let (hover_text, hover_border) = (theme.text_primary, theme.border_hover);
                             button

@@ -11,6 +11,7 @@ use super::{CHECKED, choice_text};
 use crate::focus::{focus_ring, is_focus_visible};
 use crate::motion::Tween;
 use crate::motion::{self, Spring};
+use crate::tailwind::TailwindShadow;
 use crate::theme::ActiveTheme;
 
 type ChangeHandler = Rc<dyn Fn(&bool, &mut Window, &mut App) + 'static>;
@@ -146,7 +147,7 @@ impl RenderOnce for Switch {
                     .size_3p5()
                     .flex_none()
                     .rounded_full()
-                    .shadow_xs()
+                    .tw_shadow_xs()
                     .bg(if on { theme.bg } else { rgb(0x6b6b6b).into() }),
             );
         div()

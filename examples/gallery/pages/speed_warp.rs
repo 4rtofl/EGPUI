@@ -2,6 +2,7 @@ use egpui::{ActiveTheme, SpeedWarp};
 use gpui::{AnyView, App, Context, FontWeight, SharedString, Window, div, prelude::*, px};
 
 use super::effect_controls::{focusable, round_corners};
+use egpui::TailwindShadow;
 use egpui::TailwindText;
 
 pub fn build(_: &mut Window, cx: &mut App) -> AnyView {
@@ -53,7 +54,7 @@ impl Render for SpeedWarpPage {
                     .border_1()
                     .border_color(theme.border)
                     .bg(theme.bg)
-                    .shadow_2xl()
+                    .tw_shadow_2xl()
                     .child(
                         SpeedWarp::new("speed-warp")
                             .speed(self.speed)

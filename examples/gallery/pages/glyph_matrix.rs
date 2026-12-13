@@ -2,6 +2,7 @@ use egpui::{ActiveTheme, GlyphMatrix};
 use gpui::{AnyView, App, BoxShadow, Context, FontWeight, Window, div, point, prelude::*, px, rgb};
 
 use super::effect_controls::{focusable, round_corners};
+use egpui::TailwindShadow;
 use egpui::TailwindText;
 
 pub fn build(_: &mut Window, cx: &mut App) -> AnyView {
@@ -51,7 +52,7 @@ impl Render for GlyphMatrixPage {
                     .border_1()
                     .border_color(theme.border)
                     .bg(theme.bg)
-                    .shadow_2xl()
+                    .tw_shadow_2xl()
                     .child(
                         GlyphMatrix::new("glyph-matrix")
                             .color(rgb(self.color))

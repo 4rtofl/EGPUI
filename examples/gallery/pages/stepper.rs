@@ -1,3 +1,4 @@
+use egpui::TailwindShadow;
 use egpui::TailwindText;
 use egpui::tailwind::{EMERALD_400, EMERALD_600, NEUTRAL_50, NEUTRAL_100, NEUTRAL_800, NEUTRAL_900, WHITE};
 use egpui::{ActiveTheme, Step, StepPanels, Stepper, StepperOrientation};
@@ -106,7 +107,7 @@ impl Render for StepperPage {
                     .border_color(theme.border)
                     .bg(theme.bg)
                     .p_6()
-                    .shadow_xs()
+                    .tw_shadow_xs()
                     .child(
                         Stepper::new("stepper")
                             .steps([
