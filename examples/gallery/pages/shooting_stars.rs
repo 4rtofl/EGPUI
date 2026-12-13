@@ -1,7 +1,7 @@
 use egpui::{ActiveTheme, ShootingStars};
 use gpui::{AnyView, App, Context, FontWeight, Hsla, Window, div, prelude::*, px, rgb};
 
-use super::effect_controls::{Slider, checkbox, muted, round_corners, swatch, toolbar};
+use super::effect_controls::{Slider, checkbox, focusable, muted, round_corners, swatch, toggles, toolbar};
 use egpui::TailwindText;
 
 pub fn build(_: &mut Window, cx: &mut App) -> AnyView {
@@ -37,7 +37,7 @@ fn label_chip(font: gpui::SharedString, text: &'static str) -> gpui::Div {
 }
 
 impl Render for ShootingStarsPage {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme().clone();
         let entity = cx.entity();
         div()
@@ -55,12 +55,14 @@ impl Render for ShootingStarsPage {
                             .gap_2()
                             .child(muted("Trail Tint:"))
                             .child(div().flex().items_center().gap_1p5().children(PALETTES.map(|color| {
-                                swatch(("tint", color as usize), color, self.trail_color == color).on_click(
-                                    cx.listener(move |this, _, _, cx| {
+                                let id = ("tint", color as usize);
+                                let swatch = swatch(id, color, self.trail_color == color).on_click(cx.listener(
+                                    move |this, _, _, cx| {
                                         this.trail_color = color;
                                         cx.notify();
-                                    }),
-                                )
+                                    },
+                                ));
+                                focusable(swatch, id, px(11.), window, cx)
                             }))),
                     )
                     .child(
@@ -71,12 +73,14 @@ impl Render for ShootingStarsPage {
                             .gap_4()
                             .text_color(rgb(0xa3a3a3))
                             .child(
-                                checkbox("parallax", self.parallax, "Mouse Parallax").on_click(cx.listener(
-                                    |this, _, _, cx| {
-                                        this.parallax = !this.parallax;
-                                        cx.notify();
-                                    },
-                                )),
+                                checkbox("parallax", self.parallax, "Mouse Parallax", window, cx).on_click(
+                                    cx.listener(|this, event, _, cx| {
+                                        if toggles(event) {
+                                            this.parallax = !this.parallax;
+                                            cx.notify();
+                                        }
+                                    }),
+                                ),
                             )
                             .child(
                                 div()
@@ -147,8 +151,7 @@ impl Render for ShootingStarsPage {
                                     )
                                     .child(
                                         div()
-                                            .text_size(px(48.))
-                                            .line_height(px(48.))
+                                            .tw_text_5xl()
                                             .font_weight(FontWeight::EXTRA_BOLD)
                                             .text_color(theme.text_primary)
                                             .child("Shooting Stars Canvas"),
@@ -158,7 +161,6 @@ impl Render for ShootingStarsPage {
                                             .mt_3()
                                             .max_w(px(448.))
                                             .tw_text_sm()
-                                            .line_height(px(20.))
                                             .text_center()
                                             .text_color(rgb(0xa3a3a3))
                                             .child(

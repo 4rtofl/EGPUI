@@ -1,15 +1,64 @@
 //! The controls the effects' pages share: what the demos build with `<input type="range">`, checkboxes and round
-//! color buttons, and the corners of a rounded box that GPUI does not clip.
+//! color buttons, the outline `index.css` draws around the one a key moved the focus to, and the corners of a rounded
+//! box that GPUI does not clip.
 
 use std::rc::Rc;
 
-use egpui::TailwindText;
+use egpui::focus::{focus_from_key, is_focus_visible};
+use egpui::{ActiveTheme, TailwindText};
 use egpui::{Icon, IconName};
 use gpui::{
-    App, BoxShadow, DispatchPhase, ElementId, Hsla, IntoElement, MouseButton, MouseDownEvent, MouseMoveEvent,
-    MouseUpEvent, ParentElement, Path, Pixels, RenderOnce, SharedString, Stateful, Styled, Window, canvas, div, point,
-    prelude::*, px, rgb,
+    App, BoxShadow, ClickEvent, DispatchPhase, Div, ElementId, FocusHandle, Hsla, IntoElement, KeyDownEvent,
+    KeyboardButton, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement, Path, Pixels, RenderOnce,
+    SharedString, Stateful, Styled, Window, canvas, div, point, prelude::*, px, rgb,
 };
+
+/// A line of `width` around a box with corners of `radius`, `offset` outside it: CSS's `outline`, and a Tailwind
+/// `ring-*` (a `box-shadow` of no blur) with an offset of 0. Put it last in a `relative` parent of the box's size.
+pub fn outline(radius: Pixels, width: f32, offset: f32, color: impl Into<Hsla>) -> Div {
+    let out = px(-(width + offset));
+    div()
+        .absolute()
+        .top(out)
+        .left(out)
+        .right(out)
+        .bottom(out)
+        .rounded(radius + px(width + offset))
+        .border(px(width))
+        .border_color(color)
+}
+
+/// The focus of the control `key` names: a tab stop, kept from frame to frame.
+pub fn focus_handle(key: impl Into<ElementId>, window: &mut Window, cx: &mut App) -> FocusHandle {
+    let key = ElementId::NamedChild(Box::new(key.into()), "focus".into());
+    window
+        .use_keyed_state(key, cx, |_, cx| cx.focus_handle().tab_stop(true))
+        .read(cx)
+        .clone()
+}
+
+/// Makes a demo's `<button>` a tab stop, outlined as `index.css` outlines it when a key moved the focus to it
+/// (`:where(a, button, input, …):focus-visible`: 2px of `--indicator-active`, 2px out) around its `radius`.
+pub fn focusable(
+    element: Stateful<Div>,
+    key: impl Into<ElementId>,
+    radius: Pixels,
+    window: &mut Window,
+    cx: &mut App,
+) -> Stateful<Div> {
+    let focus = focus_handle(key, window, cx);
+    let visible = is_focus_visible(&focus, window, cx);
+    let color = cx.theme().indicator_active;
+    element
+        .relative()
+        .track_focus(&focus)
+        .when(visible, |element| element.child(outline(radius, 2., 2., color)))
+}
+
+/// Whether a click toggles a checkbox: Enter does not (it would submit a form), Space and the pointer do.
+pub fn toggles(event: &ClickEvent) -> bool {
+    !matches!(event, ClickEvent::Keyboard(click) if click.button == KeyboardButton::Enter)
+}
 
 /// Paints the page's `ground` over the corners that a box rounded by `radius` cuts off, and the box's 1px `border`
 /// along them: a browser clips the children of an `overflow-hidden` rounded box to its curve, GPUI to a rectangle.
@@ -54,7 +103,7 @@ pub fn round_corners(radius: Pixels, ground: Hsla, border: Hsla) -> impl IntoEle
 }
 
 /// The demos' tool bar: `rounded-xl bg-[#202020] border border-[#363636] text-xs`.
-pub fn toolbar() -> gpui::Div {
+pub fn toolbar() -> Div {
     div()
         .flex()
         .flex_wrap()
@@ -67,11 +116,10 @@ pub fn toolbar() -> gpui::Div {
         .border_1()
         .border_color(rgb(0x363636))
         .tw_text_xs()
-        .line_height(px(16.))
 }
 
 /// A round button of `color`: `w-5 h-5 rounded-full border`, larger with a ring when `selected`.
-pub fn swatch(id: impl Into<ElementId>, color: u32, selected: bool) -> Stateful<gpui::Div> {
+pub fn swatch(id: impl Into<ElementId>, color: u32, selected: bool) -> Stateful<Div> {
     let white = gpui::white();
     let size = if selected { px(22.) } else { px(20.) };
     div()
@@ -102,6 +150,8 @@ pub fn swatch(id: impl Into<ElementId>, color: u32, selected: bool) -> Stateful<
 type ChangeHandler = Rc<dyn Fn(f32, &mut Window, &mut App)>;
 
 /// `<input type="range">` with `accent-white`: drag along it, or click it, to pick a whole number from `min` to `max`.
+/// A tab stop: the arrow keys step it by 1, Page Up and Page Down by a tenth of its range, Home and End to its ends,
+/// as Chrome steps it; once a key steps it, it shows its outline, also after a click focused it.
 #[derive(IntoElement)]
 pub struct Slider {
     id: ElementId,
@@ -134,6 +184,9 @@ impl Slider {
 impl RenderOnce for Slider {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let dragging = window.use_keyed_state(self.id.clone(), cx, |_, _| false);
+        let focus = focus_handle(self.id.clone(), window, cx);
+        let focus_visible = is_focus_visible(&focus, window, cx);
+        let indicator = cx.theme().indicator_active;
         let Self {
             value,
             min,
@@ -143,6 +196,28 @@ impl RenderOnce for Slider {
             ..
         } = self;
         let fraction = ((value - min) / (max - min)).clamp(0., 1.);
+        let on_key_down = {
+            let (on_change, focus) = (on_change.clone(), focus.clone());
+            move |event: &KeyDownEvent, window: &mut Window, cx: &mut App| {
+                let page = ((max - min) / 10.).max(1.);
+                let next = match event.keystroke.key.as_str() {
+                    "right" | "up" => value + 1.,
+                    "left" | "down" => value - 1.,
+                    "pageup" => value + page,
+                    "pagedown" => value - page,
+                    "home" => min,
+                    "end" => max,
+                    _ => return,
+                };
+                cx.stop_propagation();
+                // Chrome outlines a range clicked and then stepped by a key.
+                focus_from_key(&focus, window, cx);
+                let next = next.round().clamp(min, max);
+                if next != value {
+                    on_change(next, window, cx);
+                }
+            }
+        };
         const THUMB: f32 = 14.;
         let white = gpui::white();
         div()
@@ -152,6 +227,8 @@ impl RenderOnce for Slider {
             .w(width)
             .h(px(THUMB))
             .cursor_pointer()
+            .track_focus(&focus)
+            .on_key_down(on_key_down)
             .child(
                 div()
                     .absolute()
@@ -221,20 +298,34 @@ impl RenderOnce for Slider {
                 .inset_0()
                 .size_full(),
             )
+            .when(focus_visible, |slider| slider.child(outline(px(0.), 2., 2., indicator)))
     }
 }
 
-/// `<input type="checkbox">` with `accent-white`, and its label.
-pub fn checkbox(id: impl Into<ElementId>, checked: bool, label: impl Into<SharedString>) -> Stateful<gpui::Div> {
+/// `<input type="checkbox">` with `accent-white`, and its `<label>`: a tab stop, outlined around the box. Toggle it
+/// on the clicks that [`toggles`] lets through.
+pub fn checkbox(
+    id: impl Into<ElementId>,
+    checked: bool,
+    label: impl Into<SharedString>,
+    window: &mut Window,
+    cx: &mut App,
+) -> Stateful<Div> {
+    let id = id.into();
+    let focus = focus_handle(id.clone(), window, cx);
+    let focus_visible = is_focus_visible(&focus, window, cx);
+    let indicator = cx.theme().indicator_active;
     let white = gpui::white();
     div()
         .id(id)
+        .track_focus(&focus)
         .flex()
         .items_center()
         .gap_1p5()
         .cursor_pointer()
         .child(
             div()
+                .relative()
                 .size(px(13.))
                 .flex()
                 .items_center()
@@ -249,7 +340,8 @@ pub fn checkbox(id: impl Into<ElementId>, checked: bool, label: impl Into<Shared
                             .stroke_width(3.)
                             .color(rgb(0x111111)),
                     )
-                }),
+                })
+                .when(focus_visible, |box_| box_.child(outline(px(0.), 2., 2., indicator))),
         )
         .child(label.into())
 }

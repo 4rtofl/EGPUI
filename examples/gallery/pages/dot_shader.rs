@@ -1,7 +1,7 @@
 use egpui::{ActiveTheme, DotShader};
 use gpui::{AnyView, App, Context, FontWeight, Hsla, SharedString, Window, div, prelude::*, px, rgb, rgba};
 
-use super::effect_controls::{Slider, muted, round_corners, swatch, toolbar};
+use super::effect_controls::{Slider, focusable, muted, round_corners, swatch, toolbar};
 use egpui::TailwindText;
 
 pub fn build(_: &mut Window, cx: &mut App) -> AnyView {
@@ -56,7 +56,7 @@ impl DotShaderPage {
 }
 
 impl Render for DotShaderPage {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme().clone();
         div()
             .w_full()
@@ -73,12 +73,14 @@ impl Render for DotShaderPage {
                             .gap_2()
                             .child(muted("Accent:"))
                             .child(div().flex().items_center().gap_1p5().children(PRESETS.map(|color| {
-                                swatch(("accent", color as usize), color, self.accent_color == color).on_click(
-                                    cx.listener(move |this, _, _, cx| {
+                                let id = ("accent", color as usize);
+                                let swatch = swatch(id, color, self.accent_color == color).on_click(cx.listener(
+                                    move |this, _, _, cx| {
                                         this.accent_color = color;
                                         cx.notify();
-                                    }),
-                                )
+                                    },
+                                ));
+                                focusable(swatch, id, px(11.), window, cx)
                             }))),
                     )
                     .child(
@@ -154,8 +156,7 @@ impl Render for DotShaderPage {
                                     )
                                     .child(
                                         div()
-                                            .text_size(px(36.))
-                                            .line_height(px(40.))
+                                            .tw_text_4xl()
                                             .font_weight(FontWeight::BOLD)
                                             .text_color(theme.text_primary)
                                             .child("Interactive Dot Shader"),
@@ -165,7 +166,6 @@ impl Render for DotShaderPage {
                                             .mt_2()
                                             .max_w(px(448.))
                                             .tw_text_sm()
-                                            .line_height(px(20.))
                                             .text_center()
                                             .text_color(rgb(0xa3a3a3))
                                             .child(

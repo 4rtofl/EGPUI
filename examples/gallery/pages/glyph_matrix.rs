@@ -1,7 +1,7 @@
 use egpui::{ActiveTheme, GlyphMatrix};
 use gpui::{AnyView, App, BoxShadow, Context, FontWeight, Window, div, point, prelude::*, px, rgb};
 
-use super::effect_controls::round_corners;
+use super::effect_controls::{focusable, round_corners};
 use egpui::TailwindText;
 
 pub fn build(_: &mut Window, cx: &mut App) -> AnyView {
@@ -22,14 +22,13 @@ struct GlyphMatrixPage {
 const COLORS: [u32; 4] = [0x00ff66, 0x00e5ff, 0xff007f, 0xffb000];
 
 impl Render for GlyphMatrixPage {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme().clone();
         let white = gpui::white();
         let mono = theme.font_mono.clone();
         let label = |text: &'static str| {
             div()
                 .tw_text_xs()
-                .line_height(px(16.))
                 .text_color(theme.text_muted)
                 .font_family(mono.clone())
                 .child(text)
@@ -71,8 +70,7 @@ impl Render for GlyphMatrixPage {
                                     .px_4()
                                     .child(
                                         div()
-                                            .text_size(px(36.))
-                                            .line_height(px(40.))
+                                            .tw_text_4xl()
                                             .font_weight(FontWeight::EXTRA_BOLD)
                                             .font_family(mono.clone())
                                             .text_color(white)
@@ -88,7 +86,6 @@ impl Render for GlyphMatrixPage {
                                             .border_1()
                                             .border_color(white.opacity(0.1))
                                             .tw_text_sm()
-                                            .line_height(px(20.))
                                             .font_family(mono.clone())
                                             .text_color(white.opacity(0.8))
                                             .child("Interactive Canvas • Move cursor to scatter glyphs"),
@@ -117,8 +114,9 @@ impl Render for GlyphMatrixPage {
                             .child(label("Color:"))
                             .children(COLORS.map(|color| {
                                 let selected = self.color == color;
-                                div()
-                                    .id(("color", color as usize))
+                                let id = ("color", color as usize);
+                                let swatch = div()
+                                    .id(id)
                                     .size(px(if selected { 26.4 } else { 24. }))
                                     .when(selected, |swatch| swatch.m(px(-1.2)))
                                     .flex_none()
@@ -143,7 +141,8 @@ impl Render for GlyphMatrixPage {
                                     .on_click(cx.listener(move |this, _, _, cx| {
                                         this.color = color;
                                         cx.notify();
-                                    }))
+                                    }));
+                                focusable(swatch, id, px(13.2), window, cx)
                             })),
                     )
                     .child(
@@ -151,7 +150,7 @@ impl Render for GlyphMatrixPage {
                             .flex()
                             .items_center()
                             .gap_3()
-                            .child(
+                            .child(focusable(
                                 div()
                                     .id("pause")
                                     .px_3()
@@ -161,7 +160,6 @@ impl Render for GlyphMatrixPage {
                                     .border_1()
                                     .border_color(theme.border)
                                     .tw_text_xs()
-                                    .line_height(px(16.))
                                     .font_family(mono.clone())
                                     .text_color(theme.text_primary)
                                     .cursor_pointer()
@@ -171,17 +169,21 @@ impl Render for GlyphMatrixPage {
                                         this.paused = !this.paused;
                                         cx.notify();
                                     })),
-                            )
+                                "pause",
+                                theme.rounded_lg(),
+                                window,
+                                cx,
+                            ))
                             .child(div().flex().items_center().gap_2().child(label("Speed:")).children(
                                 [0.8, 1.2, 2.0].map(|speed: f32| {
                                     let selected = self.speed == speed;
-                                    div()
-                                        .id(("speed", (speed * 10.) as usize))
+                                    let id = ("speed", (speed * 10.) as usize);
+                                    let chip = div()
+                                        .id(id)
                                         .px_2()
                                         .py_0p5()
                                         .rounded(theme.rounded())
                                         .tw_text_xs()
-                                        .line_height(px(16.))
                                         .font_family(mono.clone())
                                         .cursor_pointer()
                                         .when(selected, |chip| chip.bg(theme.text_primary).text_color(theme.bg))
@@ -193,7 +195,8 @@ impl Render for GlyphMatrixPage {
                                         .on_click(cx.listener(move |this, _, _, cx| {
                                             this.speed = speed;
                                             cx.notify();
-                                        }))
+                                        }));
+                                    focusable(chip, id, theme.rounded(), window, cx)
                                 }),
                             )),
                     ),
