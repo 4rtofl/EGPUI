@@ -34,7 +34,9 @@
 //!   previous frame.
 //! - `ring-inset` is a 1px border laid over a task block; the backdrop is not blurred (`backdrop-blur-xs`).
 //! - The stripes of the overview's bar are polygons clipped to each rounded segment.
-//! - `tracking-*`, the `title` and `aria-*` attributes, `className` and `MotionConfig`'s `reducedMotion` are left out.
+//! - `tracking-*` is drawn with `text::TrackedText` on the one-line texts that carry it; the letter spacing the other
+//!   texts take from easyui.site's `body` (-0.011em) is left out, so their lines are about 2% longer.
+//! - The `title` and `aria-*` attributes, `className` and `MotionConfig`'s `reducedMotion` are left out.
 //! - The drop that framer-motion's `Reorder.Item` makes when let go keeps no velocity from the drag.
 //! - The overview's title and dates sit on one baseline (`items-baseline`) by the top margins
 //!   `text::baseline_margins` gives: GPUI's text gives taffy no baseline, and `items_baseline()` lines the bottoms up.
@@ -45,9 +47,9 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use gpui::{
     AnyElement, App, Background, Bounds, ClickEvent, ColorSpace, Context, CursorStyle, Div, ElementId, Entity,
-    FocusHandle, FontWeight, HighlightStyle, Hsla, InteractiveElement, IntoElement, MouseButton, MouseDownEvent,
-    MouseMoveEvent, MouseUpEvent, ParentElement, Pixels, Point, Render, ScrollHandle, SharedString, Stateful,
-    StatefulInteractiveElement, Styled, StyledText, Subscription, Window, canvas, deferred, div, linear_color_stop,
+    FocusHandle, FontWeight, Hsla, InteractiveElement, IntoElement, MouseButton, MouseDownEvent, MouseMoveEvent,
+    MouseUpEvent, ParentElement, Pixels, Point, Render, ScrollHandle, SharedString, Stateful,
+    StatefulInteractiveElement, Styled, Subscription, Window, canvas, deferred, div, linear_color_stop,
     linear_gradient, point, prelude::*, px, relative,
 };
 
@@ -61,7 +63,7 @@ use crate::pointer::{self, Pointer};
 use crate::pressable;
 use crate::scrollbar::{self, Scrollbar};
 use crate::tailwind::{self as tw, ShadowSize, TailwindShadow, TailwindText};
-use crate::text::{baseline, baseline_margins};
+use crate::text::{TrackedText, baseline, baseline_margins};
 use crate::text_input::{TextInput, TextInputEvent};
 use crate::theme::{ActiveTheme, Theme, shadow};
 use crate::vector::P;
@@ -1666,7 +1668,8 @@ impl SchedulePlanner {
         let heading = div()
             .flex_grow()
             .min_w_0()
-            .child(semibold(text(div(), 19.)).child(format_month_year(&self.cursor)))
+            // `tracking-tight`
+            .child(semibold(text(div(), 19.)).child(TrackedText::new(format_month_year(&self.cursor), -0.025)))
             .child(
                 div()
                     .mt(px(2.))
@@ -2023,7 +2026,8 @@ impl SchedulePlanner {
                             } else {
                                 colors.faint
                             })
-                            .child(format_weekday_short(&day)),
+                            // `tracking-[0.06em]`
+                            .child(TrackedText::new(format_weekday_short(&day), 0.06)),
                     )
                     .child(
                         semibold(text(div(), 15.))
@@ -2111,7 +2115,8 @@ impl SchedulePlanner {
                     .px_2()
                     .py_2()
                     .text_color(colors.faint)
-                    .child("ALL DAY"),
+                    // `tracking-wider`
+                    .child(TrackedText::new("ALL DAY", 0.05)),
             )
             .child(div().flex_1().flex().children(cells))
     }
@@ -2431,7 +2436,8 @@ impl SchedulePlanner {
                     .px_3()
                     .py(px(10.))
                     .text_color(colors.faint)
-                    .child(format_weekday_short(day))
+                    // `tracking-[0.06em]`
+                    .child(TrackedText::new(format_weekday_short(day), 0.06))
             }));
         // CSS makes each `minmax(0, 1fr)` row of `grid-rows-6` as tall as the tallest cell in a grid of unset height;
         // taffy 0.9 gives those rows no height there and draws the weeks over each other. So the rows are left to their
@@ -2630,14 +2636,16 @@ impl SchedulePlanner {
                 div()
                     .min_w_0()
                     .child(
-                        semibold(text(div(), 15.)).child(StyledText::new(heading.clone()).with_highlights([(
-                            label.len()..heading.len(),
-                            HighlightStyle {
-                                color: Some(colors.muted),
-                                font_weight: Some(FontWeight::NORMAL),
-                                ..Default::default()
-                            },
-                        )])),
+                        // `tracking-tight`, the date after the label in a span of its own color and weight.
+                        semibold(text(div(), 15.))
+                            .flex()
+                            .child(TrackedText::new(label, -0.025))
+                            .child(
+                                div()
+                                    .text_color(colors.muted)
+                                    .font_weight(FontWeight::NORMAL)
+                                    .child(TrackedText::new(heading[label.len()..].to_string(), -0.025)),
+                            ),
                     )
                     .child(
                         text(div(), 12.)
@@ -3107,7 +3115,12 @@ impl SchedulePlanner {
                                 .child(format!("{} – {end}", format_month_day(&days[0]))),
                         )
                 })
-                .child(semibold(text(div(), 15.)).mt(px(2.)).child("Everything at a glance"))
+                // `tracking-tight`
+                .child(
+                    semibold(text(div(), 15.))
+                        .mt(px(2.))
+                        .child(TrackedText::new("Everything at a glance", -0.025)),
+                )
                 .child(div().mt_3().flex().h(px(10.)).gap(px(3.)).children(bar))
                 .child(div().mt_2().children(list)),
         )
