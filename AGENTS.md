@@ -81,7 +81,7 @@ cargo build --example gallery --features gpui/runtime_shaders
 
 - 作った部品ごとに、`./target/debug/examples/gallery <slug>` を裏で 5 秒動かし、落ちずに動き続けることと、ログに panic が無いことを確かめます
 - 見た目は、`EGPUI_THEME=dark EGPUI_SHOT=<画像>.png ./target/debug/examples/gallery <slug>` で窓の画像を書き出して確かめます（`examples/gallery/shot.rs`。画面収録の許可は要りません）。画像は 2 倍の大きさで、sRGB です。runtime_shaders の build は起動直後のフレームが遅いので、待つ時間（`EGPUI_SHOT_DELAY_MS`）は既定で 4000 です
-- 押したあとの動きの途中は、`EGPUI_SCRIPT` で決まった時刻に押して写します。例: `EGPUI_SCRIPT="wait 3000; click 486 194; wait 120; shot a.png; key tab; wait 400; shot b.png"`。手順は `wait <ms>`・`move`・`down`・`up`・`click <x> <y>`・`key <キー>`（`tab`・`enter`・`shift-tab` など）・`shot <画像>` で、座標は窓の中身の左上からの pt（画像の px の半分）です。押したあとの形が写るまでに 100ms ほどかかることがあり、動きの途中（押してから 100〜200ms）の画像は回ごとに違います（ほかの群の build で load average が 5〜7 のとき）。止まった形は 300ms 以上待って比べ、途中の形は何回か写して比べます
+- 押したあとの動きの途中は、`EGPUI_SCRIPT` で決まった時刻に押して写します。例: `EGPUI_SCRIPT="wait 3000; click 486 194; wait 120; shot a.png; key tab; wait 400; shot b.png"`。手順は `wait <ms>`・`move`・`down`・`up`・`click <x> <y>`（動かして 50ms 待ち、押して 80ms 待って離す）・`key <キー>`（`tab`・`enter`・`shift-tab` など）・`shot <画像>`（窓の一部が透けて写ったら 10 回まで撮り直す）で、座標は窓の中身の左上からの pt（画像の px の半分）です。押したあとの形が写るまでに 100ms ほどかかることがあり、動きの途中（押してから 100〜200ms）の画像は回ごとに違います（ほかの群の build で load average が 5〜7 のとき）。止まった形は 300ms 以上待って比べ、途中の形は何回か写して比べます
 - GPUI は画面の display link が動く間だけ窓を描き、display link が描いたフレームは画像に写らないことがあります（画面が眠っているときなど）。そこで gallery は、GPUI が画面の 1 フレーム（この Mac では 1/120 秒）の間に描かなかったときに自分でフレームを描き、写す直前にもう一度描きます（`EGPUI_SHOT`・`EGPUI_SCRIPT` のどちらも）
 - 元のコードが `requestAnimationFrame` のたびに 1 歩進めるもの（canvas の部品など）は、GPUI でも描くたびに 1 歩進めます。この Mac の Chrome は 1 秒に約 120 回描くので、見本もその速さで動きます
 - 元のコードから見た目や動きが読み取れないときは、Chrome（Claude in Chrome）で `https://easyui.site/components/<slug>` を開いて確かめてかまいません。開いたタブは閉じます

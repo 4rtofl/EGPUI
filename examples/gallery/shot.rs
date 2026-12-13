@@ -106,15 +106,21 @@ fn run(window: AnyWindowHandle, steps: Vec<Step>, cx: &mut App) {
             eprintln!("EGPUI_SCRIPT: {error}");
             std::process::exit(1);
         };
+        // Waits `$ms`, drawing the frames GPUI does not.
+        macro_rules! wait {
+            ($ms:expr) => {{
+                let end = Instant::now() + Duration::from_millis($ms);
+                while Instant::now() < end {
+                    cx.background_executor().timer(target.frame).await;
+                    draw_if_none();
+                }
+            }};
+        }
         let mut pressed = false;
         for step in steps {
             let result = match step {
                 Step::Wait(ms) => {
-                    let end = Instant::now() + Duration::from_millis(ms);
-                    while Instant::now() < end {
-                        cx.background_executor().timer(target.frame).await;
-                        draw_if_none();
-                    }
+                    wait!(ms);
                     Ok(())
                 }
                 Step::Move(at) => target.mouse(if pressed { input::DRAGGED } else { input::MOVED }, at),
@@ -128,26 +134,47 @@ fn run(window: AnyWindowHandle, steps: Vec<Step>, cx: &mut App) {
                     pressed = false;
                     target.mouse(input::UP, at)
                 }
-                Step::Click(at) => target
-                    .mouse(input::MOVED, at)
-                    .and_then(|_| target.mouse(input::DOWN, at))
-                    .and_then(|_| target.mouse(input::UP, at)),
+                // As a hand clicks: the pointer comes first (a component may draw its hovered state before it takes the
+                // press), and the button stays down a moment.
+                Step::Click(at) => {
+                    let moved = target.mouse(input::MOVED, at);
+                    wait!(50);
+                    let down = target.mouse(input::DOWN, at);
+                    wait!(80);
+                    moved.and(down).and_then(|_| target.mouse(input::UP, at))
+                }
                 Step::Key(keystroke) => {
                     let _ = window.update(cx, |_, window, cx| window.dispatch_keystroke(keystroke.clone(), cx));
                     // GPUI clicks a focused element when Enter or Space comes up, so the key goes down and up.
                     target.key_up(&keystroke)
                 }
                 Step::Shot(path) => {
-                    // What the display link draws can be missing from the picture (with the screen asleep, the
-                    // window server shows none of it): draw the page once more, presented as AppKit's own frames
-                    // are, before taking it.
-                    let _ = window.update(cx, |_, window, _| window.refresh());
-                    target.draw();
-                    // The window server takes the frame a moment after Core Animation sends it.
-                    cx.background_executor().timer(Duration::from_millis(50)).await;
-                    window
-                        .update(cx, |_, window, _| capture(window, &path))
-                        .unwrap_or_else(|error| Err(error.into()))
+                    let mut tries = 0;
+                    loop {
+                        // What the display link draws can be missing from the picture (with the screen asleep, the
+                        // window server shows none of it): draw the page once more, presented as AppKit's own frames
+                        // are, before taking it.
+                        let _ = window.update(cx, |_, window, _| window.refresh());
+                        target.draw();
+                        // The window server takes the frame a moment after Core Animation sends it.
+                        cx.background_executor().timer(Duration::from_millis(50)).await;
+                        let picture = window
+                            .update(cx, |_, window, _| capture(window))
+                            .unwrap_or_else(|error| Err(error.into()));
+                        tries += 1;
+                        match picture {
+                            // Now and then the window server hands the window part transparent (the page's #1c1c1f
+                            // came as #070708): take it again.
+                            Ok(picture) if !picture.opaque && tries < 10 => continue,
+                            Ok(picture) => {
+                                if !picture.opaque {
+                                    eprintln!("EGPUI_SHOT: {} is part transparent", path.display());
+                                }
+                                break picture.save(&path);
+                            }
+                            Err(error) => break Err(error),
+                        }
+                    }
                 }
             };
             if let Err(error) = result {
@@ -354,10 +381,31 @@ mod input {
     }
 }
 
+struct Picture {
+    rgba: Vec<u8>,
+    width: usize,
+    height: usize,
+    /// Whether every pixel came opaque, as the window is.
+    opaque: bool,
+}
+
+impl Picture {
+    fn save(&self, path: &std::path::Path) -> Result<(), Box<dyn std::error::Error>> {
+        image::save_buffer(
+            path,
+            &self.rgba,
+            self.width as u32,
+            self.height as u32,
+            image::ExtendedColorType::Rgba8,
+        )?;
+        Ok(())
+    }
+}
+
 #[cfg(target_os = "macos")]
 // objc 0.2's `msg_send!` checks `feature = "cargo-clippy"`, which this crate does not declare.
 #[allow(unexpected_cfgs)]
-fn capture(window: &gpui::Window, path: &std::path::Path) -> Result<(), Box<dyn std::error::Error>> {
+fn capture(window: &gpui::Window) -> Result<Picture, Box<dyn std::error::Error>> {
     use core_graphics::base::{kCGBitmapByteOrder32Big, kCGImageAlphaPremultipliedLast};
     use core_graphics::color_space::{CGColorSpace, kCGColorSpaceSRGB};
     use core_graphics::context::CGContext;
@@ -403,23 +451,27 @@ fn capture(window: &gpui::Window, path: &std::path::Path) -> Result<(), Box<dyn 
     );
     let rect = CGRect::new(&CGPoint::new(0., 0.), &CGSize::new(width as f64, height as f64));
     context.draw_image(rect, &image);
-    // The window is opaque, so the premultiplied alpha is all 255. The title bar is above the content: leave it out,
-    // so that the picture's pixels are the window's coordinates times the scale.
+    // The window is opaque, so the premultiplied alpha should be all 255. The title bar is above the content: leave it
+    // out, so that the picture's pixels are the window's coordinates times the scale.
     let content = (f32::from(window.viewport_size().height) * window.scale_factor()).round() as usize;
     let title_bar = height.saturating_sub(content);
     let rgba = context.data()[title_bar * width * 4..].to_vec();
-    let height = height - title_bar;
-    image::save_buffer(
-        path,
-        &rgba,
-        width as u32,
-        height as u32,
-        image::ExtendedColorType::Rgba8,
-    )?;
-    Ok(())
+    // The window's corners are rounded, and transparent outside the curve: look inside them.
+    let inset = 40.min(width / 4).min((height - title_bar) / 4);
+    let opaque = (inset..height - title_bar - inset).step_by(8).all(|y| {
+        (inset..width - inset)
+            .step_by(8)
+            .all(|x| rgba[(y * width + x) * 4 + 3] == 255)
+    });
+    Ok(Picture {
+        rgba,
+        width,
+        height: height - title_bar,
+        opaque,
+    })
 }
 
 #[cfg(not(target_os = "macos"))]
-fn capture(_: &gpui::Window, _: &std::path::Path) -> Result<(), Box<dyn std::error::Error>> {
+fn capture(_: &gpui::Window) -> Result<Picture, Box<dyn std::error::Error>> {
     Err("EGPUI_SHOT works only on macOS".into())
 }
