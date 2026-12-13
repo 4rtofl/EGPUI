@@ -1426,7 +1426,11 @@ checksum = "d0881ea181b1df73ff77ffaaf9c7544ecc11e82fba9b5f27b262a3c73a332555"
 name = "egpui"
 version = "0.1.0"
 dependencies = [
+ "core-graphics 0.24.0",
  "gpui",
+ "image",
+ "objc",
+ "raw-window-handle",
 ]
 
 [[package]]

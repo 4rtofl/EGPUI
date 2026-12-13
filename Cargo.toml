@@ -15,6 +15,13 @@ include = ["src/**", "assets/**", "examples/**", "README.md", "LICENSE", "LICENS
 # crates.io accepts only dependencies that are on crates.io, so gpui is its release there, not Zed's git.
 gpui = "0.2.2"
 
+# The gallery's EGPUI_SHOT (examples/gallery/shot.rs); gpui already depends on these versions.
+[target.'cfg(target_os = "macos")'.dev-dependencies]
+core-graphics = "0.24"
+image = "0.25"
+objc = "0.2"
+raw-window-handle = "0.6"
+
 # The gallery decodes and draws images every frame; with unoptimized dependencies (image, resvg, gpui), a frame of
 # AI Image Reveal took 150 ms in a debug build. Only this crate's own builds use it: a profile in a dependency is not
 # read.

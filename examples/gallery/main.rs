@@ -1,8 +1,10 @@
 //! Every component in each of its looks, in a window: `cargo run --example gallery`. Pick a component on the left;
-//! `cargo run --example gallery -- <name>` opens one by its name (`smooth-accordion`).
+//! `cargo run --example gallery -- <name>` opens one by its name (`smooth-accordion`). `EGPUI_THEME=light`
+//! (or `dark`) opens it in that theme; `EGPUI_SHOT` is in [`shot`].
 
 mod http;
 mod pages;
+mod shot;
 
 use egpui::TailwindText;
 use egpui::{ActiveTheme, Appearance, Button, ButtonSize, ButtonVariant, Theme};
@@ -125,8 +127,12 @@ impl Render for Gallery {
                             ),
                     )
                     .child(
+                        // A definite width: taffy 0.9 lays out the items of a flex container whose width is not known at
+                        // the width it may take, before its `max_w` narrows it, and caches the height it found then (a
+                        // `max_w` page's wrapped rows would be cut).
                         div()
                             .id("page")
+                            .w_full()
                             .flex_1()
                             .min_h_0()
                             .overflow_y_scroll()
@@ -139,6 +145,8 @@ impl Render for Gallery {
 
 fn main() {
     let wanted = std::env::args().nth(1);
+    let shot = std::env::var_os("EGPUI_SHOT").map(std::path::PathBuf::from);
+    let theme = std::env::var("EGPUI_THEME").ok();
     let selected = wanted
         .and_then(|slug| pages::PAGES.iter().position(|page| page.slug == slug))
         .unwrap_or(0);
@@ -147,15 +155,24 @@ fn main() {
         .with_http_client(std::sync::Arc::new(http::Curl))
         .run(move |cx: &mut App| {
             egpui::init(cx);
+            match theme.as_deref() {
+                Some("light") => cx.set_global(Theme::light()),
+                Some("dark") => cx.set_global(Theme::dark()),
+                _ => {}
+            }
             let bounds = Bounds::centered(None, size(px(1200.), px(800.)), cx);
-            cx.open_window(
-                WindowOptions {
-                    window_bounds: Some(WindowBounds::Windowed(bounds)),
-                    ..Default::default()
-                },
-                move |window, cx| cx.new(|cx| Gallery::new(selected, window, cx)),
-            )
-            .expect("open the window");
+            let window = cx
+                .open_window(
+                    WindowOptions {
+                        window_bounds: Some(WindowBounds::Windowed(bounds)),
+                        ..Default::default()
+                    },
+                    move |window, cx| cx.new(|cx| Gallery::new(selected, window, cx)),
+                )
+                .expect("open the window");
+            if let Some(path) = shot.clone() {
+                shot::after_delay(window.into(), path, cx);
+            }
             cx.activate(true);
         });
 }
