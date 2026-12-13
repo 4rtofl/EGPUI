@@ -19,6 +19,7 @@ use gpui::{
 use crate::focus;
 use crate::motion::{self, Easing, Tween};
 use crate::pressable::{self, ACTIVE_KEYS, OutlineTransition, child_id};
+use crate::tailwind::TailwindShadow;
 use crate::tailwind::TailwindText;
 use crate::tailwind::{SKY_400, SLATE_100, WHITE};
 use crate::theme::ActiveTheme;
@@ -375,7 +376,7 @@ impl RenderOnce for RainbowButton {
         );
 
         element
-            .child(pressable::scaled(scale).rounded(radius).shadow_sm().child(drawn))
+            .child(pressable::scaled(scale).rounded(radius).tw_shadow_sm().child(drawn))
             .child(div().relative().flex().items_center().gap_2().children(self.children))
             .when(ring.is_some() || focus_outline.is_some(), |element| {
                 element.child(pressable::scaled(scale).children(ring).children(focus_outline))

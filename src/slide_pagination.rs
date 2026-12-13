@@ -14,6 +14,7 @@ use crate::icon::{Icon, IconName};
 use crate::motion::Tween;
 use crate::motion::{self, Spring};
 use crate::nav_layout::{Hover, animate_bounds, key, key_n, measure, use_measured, use_tab_stop};
+use crate::tailwind::TailwindShadow;
 use crate::tailwind::TailwindText;
 use crate::theme::ActiveTheme;
 
@@ -231,7 +232,7 @@ impl RenderOnce for SlidePagination {
                     .bg(theme.text_primary)
                     .border_1()
                     .border_color(theme.text_primary)
-                    .shadow_xs(),
+                    .tw_shadow_xs(),
             );
         }
         for item in range(page_count, current, self.sibling_count) {

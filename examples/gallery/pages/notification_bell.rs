@@ -1,5 +1,6 @@
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use egpui::TailwindShadow;
 use egpui::TailwindText;
 use egpui::focus::is_focus_visible;
 use egpui::notification_bell::Notification;
@@ -95,7 +96,7 @@ impl Render for NotificationBellPage {
                     .bg(theme.surface)
                     .border_1()
                     .border_color(theme.border)
-                    .shadow_md()
+                    .tw_shadow_md()
                     .flex()
                     .flex_col()
                     .items_center()

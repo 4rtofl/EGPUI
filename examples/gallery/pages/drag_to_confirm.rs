@@ -1,3 +1,4 @@
+use egpui::TailwindShadow;
 use egpui::TailwindText;
 use egpui::{ActiveTheme, DragConfirmActionType, DragConfirmSize, DragToConfirm, tailwind};
 use gpui::{AnyView, App, Context, Entity, FontWeight, SharedString, Window, div, prelude::*, px, rgb};
@@ -144,7 +145,7 @@ impl Render for DragToConfirmPage {
                             })
                             .text_color(theme.text_primary)
                             .border_color(theme.border)
-                            .shadow_xs()
+                            .tw_shadow_xs()
                     } else {
                         button
                             .border_color(gpui::transparent_black())
@@ -176,7 +177,7 @@ impl Render for DragToConfirmPage {
                             .bg(theme.text_primary)
                             .text_color(theme.bg)
                             .font_weight(FontWeight::SEMIBOLD)
-                            .shadow_xs()
+                            .tw_shadow_xs()
                     } else {
                         button
                             .text_color(theme.text_muted)
@@ -236,7 +237,7 @@ impl Render for DragToConfirmPage {
             .border_1()
             .border_color(theme.border)
             .bg(rgb(if dark { 0x121214 } else { tailwind::WHITE }))
-            .shadow_xs()
+            .tw_shadow_xs()
             .flex()
             .flex_col()
             .items_center()

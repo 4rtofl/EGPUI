@@ -4,6 +4,7 @@ use egpui::{ActiveTheme, CarDirection, CarSize, CarSmokePageTransition, SmokeDen
 use gpui::{AnyView, App, Context, FontWeight, SharedString, Task, Window, div, prelude::*, px, rgb};
 
 use super::effect_controls::focusable;
+use egpui::TailwindShadow;
 
 pub fn build(_: &mut Window, cx: &mut App) -> AnyView {
     cx.new(|_| CarSmokePageTransitionPage {
@@ -73,7 +74,7 @@ fn segmented<T: Copy + PartialEq + 'static>(
                         .bg(theme.text_primary)
                         .text_color(theme.bg)
                         .font_weight(FontWeight::SEMIBOLD)
-                        .shadow_xs()
+                        .tw_shadow_xs()
                 })
                 .when(!chosen, |button| {
                     let hover = theme.text_primary;
@@ -122,7 +123,7 @@ impl Render for CarSmokePageTransitionPage {
                     button.tw_text_xs()
                 }
             })
-            .shadow_md()
+            .tw_shadow_md()
             .cursor_pointer()
             .hover(|button| button.opacity(0.9))
             .child("Launch Transition")

@@ -5,6 +5,7 @@ use gpui::{
 };
 
 use super::meteors::{demo_button, outline};
+use egpui::TailwindShadow;
 
 const VARIANTS: [(GlitchVariant, &str); 5] = [
     (GlitchVariant::RgbSplit, "rgb-split"),
@@ -105,7 +106,7 @@ impl Render for GlitchTextPage {
                             tab.bg(hex(0xffffff))
                                 .text_color(hex(0x000000))
                                 .font_weight(FontWeight::SEMIBOLD)
-                                .when(!upper, |tab| tab.shadow_sm())
+                                .when(!upper, |tab| tab.tw_shadow_sm())
                         } else {
                             tab.text_color(hex(0xa3a3a3)).hover(|tab| tab.text_color(hex(0xffffff)))
                         }
@@ -251,7 +252,7 @@ impl Render for GlitchTextPage {
             .items_center()
             .justify_center()
             .p_8()
-            .shadow_2xl()
+            .tw_shadow_2xl()
             .child(
                 div()
                     .relative()

@@ -33,6 +33,7 @@ use crate::motion::{self, Easing, Spring, Tween};
 use crate::nav_layout::{
     Hover, Measured, animate_bounds, is_link_click, key, key_n, measure, on_window_key, use_measured, use_tab_stop,
 };
+use crate::tailwind::TailwindShadow;
 use crate::tailwind::TailwindText;
 use crate::tailwind::{
     EMERALD_400, EMERALD_500, EMERALD_600, NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500,
@@ -605,7 +606,7 @@ impl RenderOnce for DynamicIsland {
                         gpui::black().alpha(0.1)
                     })
                     .bg(fill)
-                    .shadow_xs()
+                    .tw_shadow_xs()
                     .flex()
                     .items_center()
                     .justify_center()
