@@ -22,11 +22,11 @@ use gpui::{
 };
 
 use crate::card_canvas::{flag, hex, hexa, indexed_key, key, measure};
-use crate::focus::{focus_visible, is_focus_visible};
+use crate::focus::{focus_visible, is_focus_visible, outline};
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Spring, Tween};
 use crate::tailwind::{EMERALD_400, EMERALD_500, EMERALD_600, ROSE_500, TailwindText};
-use crate::theme::{ActiveTheme, Theme, shadow};
+use crate::theme::{ActiveTheme, Theme};
 
 /// What an agent's step does (`ActivityType`). EasyUI keeps it without drawing it, and so does this.
 #[non_exhaustive]
@@ -835,10 +835,12 @@ fn indicator(id: &ElementId, status: ActivityStatus, theme: &Theme) -> impl Into
     let ring = div().size_5().rounded_full().flex().items_center().justify_center();
     match status {
         ActivityStatus::Running => ring
+            .relative()
             .bg(theme.surface)
             .border_1()
             .border_color(theme.border)
-            .shadow(vec![shadow(0., 0., 0., 2., hexa(EMERALD_500, 0.2))])
+            // `ring-2 ring-emerald-500/20`
+            .child(outline(px(10.), 2., 0., hexa(EMERALD_500, 0.2)))
             .child(
                 Icon::new(IconName::RotateCw)
                     .size(px(12.))

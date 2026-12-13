@@ -972,12 +972,15 @@ fn nav_button(
     } else {
         (ZINC_200, ZINC_300, hex(0xffffff), hex(ZINC_50), ZINC_700)
     };
-    let mut shadows = vec![shadow(0., scale, 2. * scale, 0., hexa(0x000000, 0.05))];
-    if focused {
-        // `focus:ring-2 focus:ring-offset-2`: a 2px ring outside a 2px band of the page's color.
-        shadows.push(shadow(0., 0., 0., 4., ring_color));
-        shadows.push(shadow(0., 0., 0., 2., hex(if dark { ZINC_950 } else { 0xffffff })));
-    }
+    let shadows = vec![shadow(0., scale, 2. * scale, 0., hexa(0x000000, 0.05))];
+    // `focus:ring-2 focus:ring-offset-2`: a 2px ring outside a 2px band of the page's color, scaled with the button.
+    let rings = focused.then(|| {
+        let radius = px(19.6 * scale);
+        [
+            outline(radius, 2. * scale, 0., hex(if dark { ZINC_950 } else { 0xffffff })),
+            outline(radius, 2. * scale, 2. * scale, ring_color),
+        ]
+    });
     let grow = relative(-(scale - 1.) / 2.);
     let icon = screen.pick(16., 18., 18.) * scale;
     let release = press.clone();
@@ -1005,7 +1008,8 @@ fn nav_button(
                 .border_color(motion::mix_css(hex(border), hex(border_hover), light))
                 .bg(motion::mix_css(ground, ground_hover, light))
                 .shadow(shadows)
-                .child(arrow(icon, 2., back, hex(color))),
+                .child(arrow(icon, 2., back, hex(color)))
+                .children(rings.into_iter().flatten()),
         )
         .on_hover(move |hovered, _, cx| {
             hover.set(*hovered, cx);
