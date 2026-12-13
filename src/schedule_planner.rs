@@ -1679,8 +1679,10 @@ impl SchedulePlanner {
                 .child(Icon::new(IconName::CloudCheck).size(px(14.)).color(emerald))
                 .child(self.sync_label.clone())
         });
+        // `mr-auto` as the room left on the line: taffy 0.9 drops the line's `gap` when an auto margin takes that
+        // room, and packs the buttons together.
         let heading = div()
-            .mr_auto()
+            .flex_grow()
             .min_w_0()
             .child(semibold(text(div(), 19.)).child(format_month_year(&self.cursor)))
             .child(
