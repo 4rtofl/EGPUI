@@ -81,9 +81,11 @@ impl Render for FormPage {
             // easyui.site's demo (`form.demo.tsx`); `alert` is the line below the card.
             .child(
                 div().py_4().w_full().flex().flex_col().items_center().gap_3().child(
+                    // `w-full max-w-md`, with the width given first: taffy 0.9 lays out the full-width button at the
+                    // width before `max_w` narrows the card.
                     div()
-                        .w_full()
-                        .max_w(px(448.))
+                        .w(px(448.))
+                        .max_w_full()
                         .p_6()
                         .rounded(theme.rounded_2xl())
                         .bg(theme.surface)
