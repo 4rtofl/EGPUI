@@ -603,7 +603,14 @@ impl RenderOnce for GlassNavbar {
                                 ),
                             )
                             .when(focus_visible, |toggle| {
-                                toggle.child(focus_ring(theme.rounded_lg(), theme.accent_ring))
+                                // The toggle has a border: the ring goes outside it.
+                                toggle.child(focus::outline_with_border(
+                                    theme.rounded_lg(),
+                                    1.,
+                                    1.,
+                                    1.,
+                                    theme.accent_ring,
+                                ))
                             }),
                     ),
             );
@@ -659,7 +666,15 @@ impl RenderOnce for GlassNavbar {
                                 }
                             })
                             .when(focus_visible, |link| {
-                                link.child(focus_ring(theme.rounded_lg(), theme.accent_ring))
+                                // The current link has a border: the ring goes outside it.
+                                let border = if current { 1. } else { 0. };
+                                link.child(focus::outline_with_border(
+                                    theme.rounded_lg(),
+                                    border,
+                                    1.,
+                                    1.,
+                                    theme.accent_ring,
+                                ))
                             })
                             .child(
                                 div()

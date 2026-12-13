@@ -22,7 +22,7 @@ use gpui::{
 use crate::focus;
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Spring, Tween};
-use crate::nav_layout::{Hover, Press, key, key_n, ring, use_tab_stop};
+use crate::nav_layout::{Hover, Press, key, key_n, use_tab_stop};
 use crate::tailwind::TailwindShadow;
 use crate::tailwind::{ROSE_500, WHITE};
 use crate::theme::ActiveTheme;
@@ -399,6 +399,8 @@ impl RenderOnce for SmallFloatingDock {
                     )
                 })
                 .children(badge);
+            // The buttons that are not active have a border, which the ring goes outside.
+            let border = if active { 0. } else { 1. };
             button = if active {
                 button.font_weight(FontWeight::SEMIBOLD).tw_shadow_xs()
             } else {
@@ -409,7 +411,7 @@ impl RenderOnce for SmallFloatingDock {
             }
             // `focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white`
             if !item.disabled && focus::is_focus_visible(&focus[index], window, cx) {
-                button = button.child(ring(px(9999.), 2., gpui::white()));
+                button = button.child(focus::outline_with_border(px(9999.), border, 2., 0., gpui::white()));
             }
 
             let tooltip = (self.variant == SmallFloatingDockVariant::IconOnly && tooltip == Some(index)).then(|| {

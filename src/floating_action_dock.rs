@@ -14,7 +14,7 @@ use gpui::{
     Window, div, prelude::*, px, rgb,
 };
 
-use crate::focus::{self, focus_ring};
+use crate::focus;
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Spring};
 use crate::nav_layout::{Hover, Press, key, key_n, measure, use_measured, use_tab_stop};
@@ -190,7 +190,14 @@ impl RenderOnce for FloatingActionDock {
                 )
                 // `.focus-ring:focus-visible`, around the button `whileTap` scales.
                 .when(focus_visible, |button| {
-                    button.child(focus_ring(theme.rounded_xl() * scale, theme.accent_ring))
+                    // The button has a border: the ring goes outside it.
+                    button.child(focus::outline_with_border(
+                        theme.rounded_xl() * scale,
+                        1.,
+                        1.,
+                        1.,
+                        theme.accent_ring,
+                    ))
                 });
             // `-top-8 left-1/2 -translate-x-1/2`: a row as wide as the button centers the tooltip over it. CSS measures
             // `-top-8` from inside the button's 1px border; the slot that holds the row has no border.
