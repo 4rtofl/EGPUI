@@ -10,6 +10,7 @@ use gpui::{AnyView, App, IntoElement, ParentElement, Styled, Window, div};
 mod button;
 mod cursor_follower;
 mod meteors;
+mod morphing_blob;
 mod text_scramble_decoder;
 
 /// A page: EasyUI's name of the component, its slug (easyui.site/components/<slug>), and how to build it.
@@ -35,6 +36,11 @@ pub const PAGES: &[Page] = &[
         name: "Meteors",
         slug: "meteors",
         build: meteors::build,
+    },
+    Page {
+        name: "Morphing Blob",
+        slug: "morphing-blob",
+        build: morphing_blob::build,
     },
     Page {
         name: "Text Scramble Decoder",
