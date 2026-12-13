@@ -21,7 +21,8 @@ use gpui::{
 };
 
 use crate::motion::{self, Spring};
-use crate::pressable::child_id;
+use crate::focus;
+use crate::pressable::{border_box, child_id};
 use crate::theme::{ActiveTheme, shadow};
 
 /// A person in an [`AvatarStack`].
@@ -331,7 +332,6 @@ impl RenderOnce for AvatarStack {
             };
             let mut shadows = Vec::new();
             if lifted {
-                shadows.push(shadow(0., 0., 0., 2., ring));
                 shadows.push(shadow(0., 20., 25., -5., hsla(0x000000).opacity(0.4)));
                 shadows.push(shadow(0., 8., 10., -6., hsla(0x000000).opacity(0.4)));
             }
@@ -350,7 +350,11 @@ impl RenderOnce for AvatarStack {
                 .line_height(px(line * scale))
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(circle_text)
-                .child(face);
+                .child(face)
+                // `ring-2`, around the border; a spread shadow in GPUI would also tint the circle beneath.
+                .when(lifted, |circle| {
+                    circle.child(border_box(2.).child(focus::outline(px(size / 2.), 2., 0., ring)))
+                });
 
             let hovered = hovered.clone();
             let element = div()
