@@ -23,6 +23,7 @@ use crate::focus;
 use crate::motion;
 use crate::motion::Tween;
 use crate::tailwind::{NEUTRAL_900, WHITE};
+use crate::text;
 use crate::theme::ActiveTheme;
 
 /// A day's value in an [`ActivityHeatmap`] calendar.
@@ -592,7 +593,7 @@ impl RenderOnce for ActivityHeatmap {
             };
             format!("{} {} in the last {span}", chart::full_format(model.total), self.unit)
         };
-        let header_margins = chart::baseline_margins([chart::baseline(13., 19.5), chart::baseline(12., 18.)]);
+        let header_margins = text::baseline_margins([text::baseline(13., 19.5), text::baseline(12., 18.)]);
         let peak = model.best.map(|b| &model.cells[b]).filter(|b| b.v > 0.).map(|best| {
             div()
                 .mt(header_margins[1])

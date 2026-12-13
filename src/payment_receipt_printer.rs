@@ -12,6 +12,8 @@
 //!   are not taken, nor `prefers-reduced-motion`.
 //! - As in EasyUI, after printing the LED keeps looping from where its pulse stopped to full (framer-motion repeats
 //!   the move back), and an item's `tag` is not drawn.
+//! - The total's label and amount sit on one baseline (`items-baseline`) by the top margins
+//!   `text::baseline_margins` gives: GPUI's text gives taffy no baseline, and `items_baseline()` lines the bottoms up.
 
 use std::rc::Rc;
 use std::time::{Duration, Instant};
@@ -1388,19 +1390,23 @@ fn receipt(printer: &PaymentReceiptPrinter, theme: &Theme, ink: Hsla, logo: AnyE
                         .child("TAX (0%):")
                         .child(tax.format(&currency))
                 }))
-                .child(
+                .child({
+                    // `items-baseline` (GPUI aligns the bottoms): the label in `text-xs` and the total in `text-sm`,
+                    // both in JetBrains Mono.
+                    let [label, total] =
+                        text::baseline_margins([text::mono_baseline(12., 16.), text::mono_baseline(14., 20.)]);
                     div()
                         .flex()
                         .justify_between()
-                        .items_baseline()
+                        .items_start()
                         .tw_text_xs()
                         .font_weight(FontWeight::BOLD)
                         .pt_1()
                         .border_t_1()
                         .border_color(ink.opacity(0.15))
-                        .child("TOTAL:")
-                        .child(div().tw_text_sm().child(printer.total.format(&currency))),
-                ),
+                        .child(div().mt(label).child("TOTAL:"))
+                        .child(div().mt(total).tw_text_sm().child(printer.total.format(&currency)))
+                }),
         )
         .when(printer.show_barcode, |receipt| {
             receipt.child(

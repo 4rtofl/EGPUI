@@ -854,7 +854,7 @@ impl RenderOnce for CandlestickChart {
             .collect::<String>()
             .to_uppercase();
         let ticker = if ticker.is_empty() { "—".to_string() } else { ticker };
-        let price_margins = chart::baseline_margins([chart::baseline(28., 28.), chart::baseline(11.5, 17.25)]);
+        let price_margins = text::baseline_margins([text::baseline(28., 28.), text::baseline(11.5, 17.25)]);
         // `ring-1` as a line around the box: a GPUI box shadow would also paint under it.
         let ring = |radius: Pixels, color: Hsla| focus::outline(radius, 1., 0., color);
         let timeframe = state.read(cx).timeframe.clone();

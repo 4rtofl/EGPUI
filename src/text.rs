@@ -1,5 +1,5 @@
 //! Text set as CSS sets it where GPUI 0.2.2's own text cannot: letter spacing (`letter-spacing`, Tailwind's
-//! `tracking-*`).
+//! `tracking-*`), and rows of text of different sizes on one baseline (`items-baseline`).
 //!
 //! # Letter spacing
 //!
@@ -14,6 +14,24 @@
 //!     .text_size(px(22.))
 //!     .font_weight(gpui::FontWeight::SEMIBOLD)
 //!     .child(TrackedText::new("37.2%", -0.03));
+//! ```
+//!
+//! # Baselines
+//!
+//! GPUI's text gives taffy no baseline, so `items_baseline()` lines the items' bottoms up. To put text of different
+//! sizes on one baseline, lay the row out with `items_start()` and give each item the top margin
+//! [`baseline_margins`] works out from where each item's baseline is ([`baseline`], [`mono_baseline`]):
+//!
+//! ```no_run
+//! use egpui::text::{baseline, baseline_margins};
+//! use gpui::{ParentElement, Styled, div, px};
+//! // `flex items-baseline`: a 22px number on a 33px line and 13px words on a 19.5px line.
+//! let [number, words] = baseline_margins([baseline(22., 33.), baseline(13., 19.5)]);
+//! div()
+//!     .flex()
+//!     .items_start()
+//!     .child(div().mt(number).text_size(px(22.)).line_height(px(33.)).child("37.2%"))
+//!     .child(div().mt(words).text_size(px(13.)).line_height(px(19.5)).child("overall conversion"));
 //! ```
 
 use std::sync::Arc;
@@ -297,6 +315,29 @@ fn without_common_ligatures(features: &FontFeatures) -> FontFeatures {
     FontFeatures(Arc::new(list))
 }
 
+/* --------------------------------- baselines -------------------------------- */
+
+/// How far below the top of its line box a line of Geist (the theme's `font_sans`) has its baseline, given its font
+/// size and line height in pixels: half the line height plus 0.355 em, as Geist's ascent is 1.005 em and its descent
+/// 0.295 em. Chrome and GPUI both put the space the ascent and descent leave half above and half below.
+pub fn baseline(font_size: f32, line_height: f32) -> f32 {
+    line_height / 2. + (1.005 - 0.295) / 2. * font_size
+}
+
+/// [`baseline`] for JetBrains Mono (the theme's `font_mono`), whose ascent is 1.02 em and descent 0.3 em: half the
+/// line height plus 0.36 em.
+pub fn mono_baseline(font_size: f32, line_height: f32) -> f32 {
+    line_height / 2. + (1.02 - 0.3) / 2. * font_size
+}
+
+/// The top margins that put the baselines of a row's items on one line, as CSS's `items-baseline` does, given how
+/// far below each item's top its first baseline is ([`baseline`]). GPUI's text gives taffy no baseline, so
+/// `items_baseline()` lines the items' bottoms up instead: lay the row out with `items_start()` and these margins.
+pub fn baseline_margins<const N: usize>(baselines: [f32; N]) -> [Pixels; N] {
+    let top = baselines.iter().copied().fold(0., f32::max);
+    baselines.map(|b| px(top - b))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -321,5 +362,16 @@ mod tests {
             features.tag_value_list(),
             &[("tnum".into(), 1), ("liga".into(), 1), ("clig".into(), 0)]
         );
+    }
+
+    #[test]
+    fn baselines_line_up_on_the_lowest() {
+        // `text-[22px]` and `text-[13px]` with `line-height: 1.5`, as in EasyUI's Funnel Chart: easyui.site draws
+        // the smaller text's content box 9px lower (79.8 and 88.8, the ascents 22.11 and 13.07 apart). Their line
+        // boxes, 2.2 and 1.3 above the content boxes, are 9.945 apart.
+        let [number, words] = baseline_margins([baseline(22., 33.), baseline(13., 19.5)]);
+        assert_eq!(number, px(0.));
+        assert!((f32::from(words) - 9.945).abs() < 1e-4, "{words:?}");
+        assert!((mono_baseline(10., 15.) - baseline(10., 15.) - 0.05).abs() < 1e-5);
     }
 }

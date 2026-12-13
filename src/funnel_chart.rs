@@ -306,7 +306,7 @@ impl RenderOnce for FunnelChart {
         }
 
         let summary = (self.show_summary && n >= 2).then(|| {
-            let conversion_margins = chart::baseline_margins([chart::baseline(22., 33.), chart::baseline(13., 19.5)]);
+            let conversion_margins = text::baseline_margins([text::baseline(22., 33.), text::baseline(13., 19.5)]);
             let mut worst = 0;
             for i in 0..n - 1 {
                 if drop_pct(&values, i) > drop_pct(&values, worst) {

@@ -43,6 +43,8 @@
 //! - Links open with `cx.open_url`. `title` tooltips, `aria-*`, `sourceType` (EasyUI shows it nowhere) and
 //!   `className` are left out.
 //! - `useReducedMotion` is not followed: GPUI does not read the system's setting.
+//! - A source's title and host sit on one baseline (`items-baseline`) by the top margins
+//!   `text::baseline_margins` gives: GPUI's text gives taffy no baseline, and `items_baseline()` lines the bottoms up.
 
 use std::cell::RefCell;
 use std::f32::consts::TAU;
@@ -62,6 +64,7 @@ use crate::tailwind::{
     AMBER_400, EMERALD_500, NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500, NEUTRAL_600, NEUTRAL_700,
     NEUTRAL_800, NEUTRAL_900, NEUTRAL_950, ROSE_500,
 };
+use crate::text;
 use crate::theme::{ActiveTheme, Theme};
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -2239,19 +2242,23 @@ fn source_row(
     let href = source.url.as_ref().and_then(|url| safe_href(url));
     let host = href.as_deref().map(host_of).unwrap_or_default();
     let external = href.as_deref().is_some_and(is_external);
+    // `items-baseline` (GPUI aligns the bottoms): the 13px title and the 11.5px host, each on a line 1.5 times its size.
+    let [title_top, host_top] = text::baseline_margins([text::baseline(13., 19.5), text::baseline(11.5, 17.25)]);
     let middle = div()
         .min_w_0()
         .flex_1()
         .child(
             div()
                 .flex()
-                .items_end()
+                .items_start()
                 .gap_2()
                 .child(
                     div()
+                        .mt(title_top)
                         .min_w_0()
                         .truncate()
                         .text_size(px(13.))
+                        .line_height(px(19.5))
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(ink.strong())
                         .child(source.title.clone()),
@@ -2259,8 +2266,10 @@ fn source_row(
                 .when(!host.is_empty(), |row| {
                     row.child(
                         div()
+                            .mt(host_top)
                             .flex_none()
                             .text_size(px(11.5))
+                            .line_height(px(17.25))
                             .text_color(ink.faint())
                             .child(host),
                     )

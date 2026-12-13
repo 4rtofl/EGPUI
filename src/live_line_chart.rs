@@ -388,7 +388,7 @@ impl RenderOnce for LiveLineChart {
                 format!("{}s", self.window_seconds)
             };
             let value_color = chart::pick(&theme, NEUTRAL_900, NEUTRAL_50);
-            let readout_margins = chart::baseline_margins([chart::baseline(32., 32.), chart::baseline(13., 13.)]);
+            let readout_margins = text::baseline_margins([text::baseline(32., 32.), text::baseline(13., 13.)]);
             let toggle = state.clone();
             // A `<button>` with `focus` of `chart-primitives`.
             let pause_focus = window

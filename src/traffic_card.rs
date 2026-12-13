@@ -503,7 +503,7 @@ impl RenderOnce for TrafficCard {
             )
             .children(switch);
 
-        let headline_margins = chart::baseline_margins([chart::baseline(40., 40.), chart::baseline(13., 19.5)]);
+        let headline_margins = text::baseline_margins([text::baseline(40., 40.), text::baseline(13., 19.5)]);
         let headline = div()
             .mt_4()
             .flex()

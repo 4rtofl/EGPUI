@@ -18,7 +18,7 @@ use crate::tailwind::TailwindText;
 use crate::tailwind::{
     NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500, NEUTRAL_800, NEUTRAL_900, WHITE,
 };
-use crate::text::TrackedText;
+use crate::text::{TrackedText, baseline, baseline_margins};
 use crate::theme::{ActiveTheme, Theme, shadow};
 
 /// A time range's figures and chart.
@@ -427,14 +427,22 @@ impl RenderOnce for FinancialStatsCard {
                 _ => (text.to_string(), "00".to_string()),
             }
         };
+        // The whole part and the cents on one baseline (`items-baseline`): GPUI aligns the bottoms, so they are
+        // aligned at the top with these margins.
+        let (integer_size, decimal_size) = if sm { (38., 26.) } else { (34., 24.) };
+        let [integer_top, decimal_top] = baseline_margins([
+            baseline(integer_size, integer_size),
+            baseline(decimal_size, decimal_size),
+        ]);
         let value_text = |text: &SharedString| {
             let (integer, decimal) = split(text);
             div()
                 .flex()
-                .items_baseline()
+                .items_start()
                 .child(
                     div()
-                        .text_size(px(if sm { 38. } else { 34. }))
+                        .mt(integer_top)
+                        .text_size(px(integer_size))
                         .font_weight(FontWeight::BOLD)
                         .line_height(relative(1.))
                         .text_color(if dark { hex(WHITE) } else { hex(NEUTRAL_900) })
@@ -443,7 +451,8 @@ impl RenderOnce for FinancialStatsCard {
                 .when(!decimal.is_empty(), |value| {
                     value.child(
                         div()
-                            .text_size(px(if sm { 26. } else { 24. }))
+                            .mt(decimal_top)
+                            .text_size(px(decimal_size))
                             .font_weight(FontWeight::SEMIBOLD)
                             .line_height(relative(1.))
                             .ml_0p5()

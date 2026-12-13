@@ -10,6 +10,8 @@
 //! - The letter-spacing of the eyebrow is drawn by `text::TrackedText`, which paints each glyph after the spacing of
 //!   the characters before it; the negative tracking of the price and heading goes.
 //! - `className` and `prefers-reduced-motion` are not taken. As in EasyUI, a feature's `description` is not drawn.
+//! - A tier's price and its cadence sit on one baseline (`items-baseline`) by the top margins
+//!   `text::baseline_margins` gives: GPUI's text gives taffy no baseline, and `items_baseline()` lines the bottoms up.
 
 use std::rc::Rc;
 use std::time::Duration;
@@ -25,7 +27,7 @@ use crate::motion::{self, Easing, Spring, Transition, Tween};
 use crate::showcase::{child_id, pointer, tab_stop};
 use crate::tailwind::TailwindText;
 use crate::tailwind::WHITE;
-use crate::text::TrackedText;
+use crate::text::{self, TrackedText};
 use crate::theme::{ActiveTheme, Theme, shadow};
 
 /// A line of a tier's features.
@@ -424,6 +426,17 @@ fn card(
         hex(0x0a0a0a)
     };
     let small = |base: f32, sm: f32| px(if at.sm { sm } else { base });
+    // The price (`text-4xl sm:text-5xl`) and its cadence (`text-xs sm:text-sm`) on one baseline (`items-baseline`):
+    // GPUI aligns the bottoms, so they are aligned at the top with these margins.
+    let ((price_size, price_line), (cadence_size, cadence_line)) = if at.sm {
+        ((48., 48.), (14., 20.))
+    } else {
+        ((36., 40.), (12., 16.))
+    };
+    let [price_top, cadence_top] = text::baseline_margins([
+        text::baseline(price_size, price_line),
+        text::baseline(cadence_size, cadence_line),
+    ]);
     let card =
         div()
             .id(key.clone())
@@ -466,19 +479,22 @@ fn card(
                     .mt(small(24., 32.))
                     .flex()
                     .flex_wrap()
-                    .items_baseline()
+                    .items_start()
                     .gap_2()
                     .child(
                         div()
-                            .text_size(small(36., 48.))
-                            .line_height(relative(1.))
+                            .mt(price_top)
+                            .text_size(px(price_size))
+                            .line_height(px(price_line))
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(strong)
                             .child(tier.price.clone()),
                     )
                     .child(
                         div()
-                            .text_size(small(12., 14.))
+                            .mt(cadence_top)
+                            .text_size(px(cadence_size))
+                            .line_height(px(cadence_line))
                             .text_color(theme.text_muted)
                             .child(tier.cadence.clone()),
                     ),

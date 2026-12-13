@@ -36,6 +36,8 @@
 //! - The stripes of the overview's bar are polygons clipped to each rounded segment.
 //! - `tracking-*`, the `title` and `aria-*` attributes, `className` and `MotionConfig`'s `reducedMotion` are left out.
 //! - The drop that framer-motion's `Reorder.Item` makes when let go keeps no velocity from the drag.
+//! - The overview's title and dates sit on one baseline (`items-baseline`) by the top margins
+//!   `text::baseline_margins` gives: GPUI's text gives taffy no baseline, and `items_baseline()` lines the bottoms up.
 
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -55,6 +57,7 @@ use crate::motion::{self, Easing, Spring, Tween};
 use crate::overlay::{self, SpringValue};
 use crate::pressable::{self, Pointer};
 use crate::tailwind as tw;
+use crate::text::{baseline, baseline_margins};
 use crate::text_input::{TextInput, TextInputEvent};
 use crate::theme::{ActiveTheme, Theme, shadow};
 use crate::vector::P;
@@ -3165,18 +3168,26 @@ impl SchedulePlanner {
                 .px_4()
                 .pb_2()
                 .pt(px(14.))
-                .child(
+                .child({
+                    // `items-baseline` (GPUI aligns the bottoms): the 11.5px title and the 11px dates.
+                    let [title, dates] = baseline_margins([baseline(11.5, 17.25), baseline(11., 16.5)]);
                     div()
                         .flex()
-                        .items_baseline()
+                        .items_start()
                         .justify_between()
-                        .child(text(div(), 11.5).text_color(colors.faint).child("Tasks overview"))
+                        .child(
+                            text(div(), 11.5)
+                                .mt(title)
+                                .text_color(colors.faint)
+                                .child("Tasks overview"),
+                        )
                         .child(
                             tabular_nums(text(div(), 11.))
+                                .mt(dates)
                                 .text_color(colors.faint)
                                 .child(format!("{} – {end}", format_month_day(&days[0]))),
-                        ),
-                )
+                        )
+                })
                 .child(semibold(text(div(), 15.)).mt(px(2.)).child("Everything at a glance"))
                 .child(div().mt_3().flex().h(px(10.)).gap(px(3.)).children(bar))
                 .child(div().mt_2().children(list)),
