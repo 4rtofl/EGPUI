@@ -4,7 +4,8 @@
 //!
 //! - 縁を回る光（回転する `conic-gradient`）は、`canvas` で 1px の角丸の枠を細かく分け、それぞれをボタンの中心から
 //!   見た角度の色で塗って描いています
-//! - 押したときの 0.98 倍（`active:scale`）は、縁と地に掛けて中心を保って大きさを変え、中身の大きさは変えていません
+//! - 押したときの 0.98 倍（`active:scale`）は、縁・地・フォーカスの枠に掛けて中心を保って大きさを変え、中身の大きさは
+//!   変えていません
 //! - `prefers-reduced-motion`（光を止めて薄くする）はありません
 
 use std::f32::consts::TAU;
@@ -14,9 +15,10 @@ use gpui::{
     Styled, Window, canvas, div, prelude::*, px, rgb, rgba,
 };
 
+use crate::focus;
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Tween};
-use crate::pressable::{self, child_id};
+use crate::pressable::{self, ACTIVE_KEYS, OutlineTransition, child_id};
 use crate::tailwind::TailwindText;
 use crate::tailwind::WHITE;
 use crate::theme::{ActiveTheme, shadow};
@@ -89,12 +91,29 @@ impl RenderOnce for NeonEdgeButton {
         let id = self.id;
         let pointer = pressable::pointer(window, cx, &id);
         let now = *pointer.read(cx);
+        let focus = pressable::focus_handle(window, cx, &id, "focus").tab_stop(true);
+        let key_press = pressable::key_press(window, cx, &id, "key-press", &focus);
+        let active = now.pressed || *key_press.read(cx);
+        let focus_visible = focus::is_focus_visible(&focus, window, cx);
         let scale = motion::animate(
             window,
             cx,
             child_id(&id, "scale"),
-            if now.pressed { 0.98 } else { 1. },
-            Tween::tailwind(0.15),
+            if active { 0.98 } else { 1. },
+            Tween::TAILWIND,
+        );
+        // `.focus-ring`, moved by `transition-all`.
+        let (accent_ring, text) = (cx.theme().accent_ring, cx.theme().text_primary);
+        let outline = pressable::css_outline(
+            window,
+            cx,
+            child_id(&id, "outline"),
+            focus_visible,
+            px(RADIUS),
+            1.,
+            1.,
+            accent_ring,
+            OutlineTransition::All(Tween::TAILWIND, text),
         );
         let hover = motion::animate(
             window,
@@ -125,7 +144,8 @@ impl RenderOnce for NeonEdgeButton {
             .when(self.glow, |button| {
                 button.shadow(vec![shadow(0., 0., 24., -10., rgba(0xffffff66).into())])
             });
-        let element = pressable::track_pointer(element, &pointer);
+        let element = pressable::track_key_press(pressable::track_pointer(element, &pointer), &key_press, ACTIVE_KEYS)
+            .track_focus(&focus);
         let element = match self.on_click {
             Some(on_click) => element.on_click(on_click),
             None => element,
@@ -158,6 +178,7 @@ impl RenderOnce for NeonEdgeButton {
                     )
                     .child(div().flex().items_center().children(label)),
             )
+            .children(outline.map(|outline| pressable::scaled(scale).child(outline)))
     }
 }
 

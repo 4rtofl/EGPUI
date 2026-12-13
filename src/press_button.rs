@@ -2,17 +2,18 @@
 //!
 //! ## EasyUI との違い
 //!
-//! - 押したときに横と縦で違う倍率に縮む動き（`scaleX`・`scaleY` と `whileTap` の `scale: 0.97`）は、地と枠に掛けて
-//!   中心を保って大きさを変え、中身の大きさは変えていません
+//! - 押したときに横と縦で違う倍率に縮む動き（`scaleX`・`scaleY` と `whileTap` の `scale: 0.97`）は、地・枠・フォーカスの
+//!   枠に掛けて中心を保って大きさを変え、中身の大きさは変えていません
 
 use gpui::{
     AnyElement, App, ClickEvent, ElementId, FontWeight, Hsla, IntoElement, ParentElement, Pixels, RenderOnce, Styled,
     Window, div, prelude::*, px,
 };
 
+use crate::focus;
 use crate::motion::Tween;
 use crate::motion::{self, Spring};
-use crate::pressable::{self, child_id};
+use crate::pressable::{self, OutlineTransition, TAP_KEYS, child_id};
 use crate::tailwind::TailwindText;
 use crate::theme::{ActiveTheme, Theme};
 
@@ -169,7 +170,11 @@ impl RenderOnce for PressButton {
         let enabled = !self.disabled;
         let pointer = pressable::pointer(window, cx, &id);
         let now = *pointer.read(cx);
-        let pressed = now.pressed && enabled;
+        // A `<button>`: a tab stop unless disabled. framer-motion's `onTapStart` and `whileTap` follow Enter too.
+        let focus = pressable::focus_handle(window, cx, &id, "focus").tab_stop(enabled);
+        let key_press = pressable::key_press(window, cx, &id, "key-press", &focus);
+        let pressed = (now.pressed || *key_press.read(cx)) && enabled;
+        let focus_visible = enabled && focus::is_focus_visible(&focus, window, cx);
         let compression = self.press_strength.clamp(0.01, 0.06);
 
         let squash_x = motion::animate(
@@ -198,12 +203,13 @@ impl RenderOnce for PressButton {
             cx,
             child_id(&id, "hover"),
             if now.hovered && enabled { 1. } else { 0. },
-            Tween::tailwind(0.15),
+            Tween::TAILWIND,
         );
 
         let theme = cx.theme();
         let colors = Colors::of(self.variant, theme);
-        let pick = |(rest, hovered): (Hsla, Hsla)| motion::mix(rest, hovered, hover);
+        let pick = |(rest, hovered): (Hsla, Hsla)| motion::mix_css(rest, hovered, hover);
+        let accent_ring = theme.accent_ring;
         let sized = self.variant != PressButtonVariant::Ghost;
         let radius: Pixels = if !sized {
             px(0.)
@@ -213,6 +219,19 @@ impl RenderOnce for PressButton {
             theme.rounded_lg()
         };
 
+        let text = pick(colors.text);
+        // `.focus-ring`, its color moved by `transition-colors duration-150`.
+        let outline = pressable::css_outline(
+            window,
+            cx,
+            child_id(&id, "outline"),
+            focus_visible,
+            radius,
+            1.,
+            1.,
+            accent_ring,
+            OutlineTransition::Colors(Tween::TAILWIND, text),
+        );
         // The 1px border is drawn by the ground below; the padding makes room for it.
         let mut element = div()
             .id(id)
@@ -223,7 +242,7 @@ impl RenderOnce for PressButton {
             .justify_center()
             .p(px(1.))
             .font_weight(FontWeight::MEDIUM)
-            .text_color(pick(colors.text));
+            .text_color(text);
         if sized {
             element = match self.size {
                 PressButtonSize::Sm => element.h_8().px(px(15.)).tw_text_xs().gap_1p5(),
@@ -240,6 +259,7 @@ impl RenderOnce for PressButton {
         }
         let element = if enabled {
             let element = pressable::track_pointer(element, &pointer).cursor_pointer();
+            let element = pressable::track_key_press(element, &key_press, TAP_KEYS).track_focus(&focus);
             match self.on_click {
                 Some(on_click) => element.on_click(on_click),
                 None => element,
@@ -257,5 +277,6 @@ impl RenderOnce for PressButton {
                     .border_color(pick(colors.border)),
             )
             .child(div().relative().flex().items_center().gap_2().children(self.children))
+            .children(outline.map(|outline| pressable::scaled_xy(squash_x * tap, squash_y * tap).child(outline)))
     }
 }

@@ -2,19 +2,22 @@
 //!
 //! ## EasyUI との違い
 //!
-//! - 押したときの 0.97 倍は、地・枠・影に掛けて中心を保って大きさを変え、中身の大きさは変えていません
+//! - 押したときの 0.97 倍は、地・枠・影・フォーカスの枠に掛けて中心を保って大きさを変え、中身の大きさは変えていません
 //! - 成功と失敗の中身が出入りするときの `scale`（0.8 倍から）は、ボタンの幅が動かないように付けず、opacity だけで
 //!   出入りさせています
 //! - 中身の上下の動き（`y`）は、`relative()` の `top` を動かしています
+//! - フォーカスのあるボタンが読み込み中（disabled）になると、ブラウザーはフォーカスを外します。ここではボタンが
+//!   フォーカスを持ったまま枠を消し、キーを受けなくなります。次の Tab は、ブラウザーと同じくボタンの次へ移ります
 
 use gpui::{
     AnimationExt, AnyElement, App, ClickEvent, ElementId, FontWeight, Hsla, IntoElement, ParentElement, RenderOnce,
     SharedString, Styled, Window, div, prelude::*, px, radians, rgb,
 };
 
+use crate::focus;
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Spring, Tween};
-use crate::pressable::{self, child_id};
+use crate::pressable::{self, OutlineTransition, TAP_KEYS, child_id};
 use crate::tailwind::TailwindText;
 use crate::tailwind::{EMERALD_400, ROSE_400, ROSE_500, WHITE};
 use crate::theme::{ActiveTheme, Theme};
@@ -239,13 +242,30 @@ impl RenderOnce for MorphingButton {
         let blocked = self.disabled || status == MorphingButtonStatus::Loading;
         let pointer = pressable::pointer(window, cx, &id);
         let now = *pointer.read(cx);
+        // A `<button>`: a tab stop unless disabled. A browser takes the focus away from a button that turns disabled;
+        // GPUI would then send the keys to no element, so the button keeps the focus (Tab goes on from it) but is
+        // `away`: no outline and no keys, until the focus leaves it.
+        let focus = pressable::focus_handle(window, cx, &id, "focus").tab_stop(!blocked);
+        let focused = focus.is_focused(window);
+        let away = window.use_keyed_state(child_id(&id, "away"), cx, |_, _| false);
+        if *away.read(cx) != (focused && (blocked || *away.read(cx))) {
+            away.update(cx, |away, _| *away = !*away);
+        }
+        let away = *away.read(cx);
+        let key_press = pressable::key_press(window, cx, &id, "key-press", &focus);
+        let key_pressed = *key_press.read(cx) && !away;
+        let focus_visible = !away && focus::is_focus_visible(&focus, window, cx);
         let shown = window.use_keyed_state(child_id(&id, "shown"), cx, |_, _| Shown { status, first: true });
 
         let scale = motion::animate(
             window,
             cx,
             child_id(&id, "scale"),
-            if now.pressed && !blocked { 0.97 } else { 1. },
+            if (now.pressed || key_pressed) && !blocked {
+                0.97
+            } else {
+                1.
+            },
             Spring::SNAPPY,
         );
         let hover = motion::animate(
@@ -285,9 +305,10 @@ impl RenderOnce for MorphingButton {
 
         let theme = cx.theme();
         let colors = Colors::of(self.variant, theme);
-        let pick = |(rest, hovered): (Hsla, Hsla)| motion::mix(rest, hovered, hover);
+        let pick = |(rest, hovered): (Hsla, Hsla)| motion::mix_css(rest, hovered, hover);
         let text = pick(colors.text);
         let radius = theme.rounded_lg();
+        let accent_ring = theme.accent_ring;
 
         let small = |name: IconName, color: Hsla| Icon::new(name).size(px(14.)).color(color);
         let (icon, label, color, weight): (AnyElement, SharedString, Hsla, FontWeight) = match drawn {
@@ -326,12 +347,28 @@ impl RenderOnce for MorphingButton {
             ),
         };
 
-        let element = div().id(id).relative().flex().flex_none();
-        let element = pressable::track_pointer(element, &pointer)
+        // `.focus-ring`, moved by `transition-all duration-200`.
+        let outline = pressable::css_outline(
+            window,
+            cx,
+            child_id(&id, "outline"),
+            focus_visible,
+            radius,
+            1.,
+            1.,
+            accent_ring,
+            OutlineTransition::All(Tween::tailwind(0.2), text),
+        );
+        let element = div().id(id).relative().flex().flex_none().track_focus(&focus);
+        let element = pressable::track_key_press(pressable::track_pointer(element, &pointer), &key_press, TAP_KEYS)
             .when(!blocked, |button| button.cursor_pointer())
             .when(self.disabled, |button| button.opacity(0.3));
         let element = match self.on_click {
-            Some(on_click) if !blocked => element.on_click(on_click),
+            Some(on_click) if !blocked => element.on_click(move |event, window, cx| {
+                if !(away && event.is_keyboard()) {
+                    on_click(event, window, cx);
+                }
+            }),
             _ => element,
         };
         element
@@ -375,5 +412,6 @@ impl RenderOnce for MorphingButton {
                             .child(label),
                     ),
             )
+            .children(outline.map(|outline| pressable::scaled(scale).child(outline)))
     }
 }

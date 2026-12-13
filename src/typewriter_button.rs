@@ -4,8 +4,8 @@
 //!
 //! - 1 文字ごとに鳴らすタイプライターの音（`soundEnabled`・`soundVolume`、Web Audio で作る音）は、GPUI に音を出す
 //!   仕組みが無いので、ありません
-//! - hover の 1.02 倍と押したときの 0.97 倍は、地・枠・影に掛けて中心を保って大きさを変え、文字の大きさは変えて
-//!   いません。hover で 1px 上がる動き（`y: -1`）は、`relative()` の `top` を動かしています
+//! - hover の 1.02 倍と押したときの 0.97 倍は、地・枠・影・フォーカスの輪に掛けて中心を保って大きさを変え、文字の
+//!   大きさは変えていません。hover で 1px 上がる動き（`y: -1`）は、`relative()` の `top` を動かしています
 
 use std::rc::Rc;
 use std::time::Duration;
@@ -15,8 +15,9 @@ use gpui::{
     RenderOnce, SharedString, Styled, Task, Window, div, prelude::*, px, rgb,
 };
 
-use crate::motion::{self, Easing, Spring, Tween};
-use crate::pressable::{self, child_id};
+use crate::focus;
+use crate::motion::{self, Spring, Tween};
+use crate::pressable::{self, Pointer, TAP_KEYS, child_id};
 use crate::tailwind::TailwindText;
 use crate::tailwind::WHITE;
 use crate::theme::{ActiveTheme, Theme};
@@ -224,7 +225,15 @@ impl RenderOnce for TypewriterButton {
         };
 
         let pointer = pressable::pointer(window, cx, &id);
+        // A `<button>`: a tab stop unless disabled; framer-motion's `whileTap` follows Enter too.
+        let focus = pressable::focus_handle(window, cx, &id, "focus").tab_stop(enabled);
+        let key_press = pressable::key_press(window, cx, &id, "key-press", &focus);
         let now = *pointer.read(cx);
+        let now = Pointer {
+            pressed: now.pressed || *key_press.read(cx),
+            ..now
+        };
+        let focus_visible = enabled && focus::is_focus_visible(&focus, window, cx);
         let lively = enabled && !typing;
         let scale = motion::animate(
             window,
@@ -237,7 +246,8 @@ impl RenderOnce for TypewriterButton {
             window,
             cx,
             child_id(&id, "lift"),
-            if lively && now.hovered && !now.pressed { -1. } else { 0. },
+            // `whileTap` gives no `y`, so `whileHover`'s stays while pressed.
+            if lively && now.hovered { -1. } else { 0. },
             Spring::SNAPPY,
         );
         let hover = motion::animate(
@@ -245,12 +255,16 @@ impl RenderOnce for TypewriterButton {
             cx,
             child_id(&id, "hover"),
             if now.hovered && enabled { 1. } else { 0. },
-            Tween::tailwind(0.15),
+            Tween::TAILWIND,
         );
 
         let theme = cx.theme();
         let colors = Colors::of(self.variant, theme);
-        let pick = |(rest, hovered): (Hsla, Hsla)| motion::mix(rest, hovered, hover);
+        let pick = |(rest, hovered): (Hsla, Hsla)| motion::mix_css(rest, hovered, hover);
+        let radius = theme.rounded_xl();
+        // `focus-visible:ring-2 focus-visible:ring-white` (its `focus-visible:outline-none` takes the page's
+        // outline away); `transition-colors` does not move a `box-shadow`.
+        let ring = focus_visible.then(|| focus::outline(radius, 2., 0., hsla(WHITE)));
         let text: SharedString = match shown {
             Some(shown) => self.text.chars().take(shown).collect::<String>().into(),
             None => self.text.clone(),
@@ -259,7 +273,7 @@ impl RenderOnce for TypewriterButton {
         let cursor = typing.then(|| {
             div().w_1p5().h_3p5().ml_0p5().bg(colors.text).with_animation(
                 child_id(&id, "cursor"),
-                Tween::new(0.5, Easing::EASE_IN_OUT).animation().repeat(),
+                Tween::ease_in_out(0.5).animation().repeat(),
                 |cursor, delta| cursor.opacity(1. - delta),
             )
         });
@@ -277,12 +291,12 @@ impl RenderOnce for TypewriterButton {
             .px(px(17.))
             .py(px(11.))
             .tw_text_xs()
-            .line_height(px(16.))
             .font_family(theme.font_mono.clone())
             .font_weight(FontWeight::MEDIUM)
             .text_color(colors.text);
         let element = if enabled {
             let element = pressable::track_pointer(element, &pointer).cursor_pointer();
+            let element = pressable::track_key_press(element, &key_press, TAP_KEYS).track_focus(&focus);
             let on_click = self.on_click;
             let on_complete = self.on_complete;
             let state = state.clone();
@@ -302,7 +316,7 @@ impl RenderOnce for TypewriterButton {
         element
             .child(
                 pressable::scaled(scale)
-                    .rounded(theme.rounded_xl())
+                    .rounded(radius)
                     .bg(pick(colors.bg))
                     .border_1()
                     .border_color(pick(colors.border))
@@ -311,5 +325,6 @@ impl RenderOnce for TypewriterButton {
                     }),
             )
             .child(div().relative().flex().items_center().child(text).children(cursor))
+            .children(ring.map(|ring| pressable::scaled(scale).child(ring)))
     }
 }
