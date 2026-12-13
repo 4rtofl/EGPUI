@@ -1065,6 +1065,20 @@ pub(crate) fn tabular<E: Styled>(mut element: E) -> E {
     element
 }
 
+/// How far below the top of its line box a line of text has its baseline: half the line height plus 0.355 em, as
+/// Geist's ascent is 1.005 em and its descent 0.295 em (JetBrains Mono's, 1.02 and 0.3 em, put it 0.005 em lower).
+pub(crate) fn baseline(size: f32, line_height: f32) -> f32 {
+    line_height / 2. + 0.355 * size
+}
+
+/// The top margins that put the baselines of a row's items on one line, as CSS's `items-baseline` and text on one
+/// line do, given each item's [`baseline`]. GPUI's text gives taffy no baseline, so `items_baseline` lines the items'
+/// bottoms up instead: lay the row out with `items_start` and these margins.
+pub(crate) fn baseline_margins<const N: usize>(baselines: [f32; N]) -> [Pixels; N] {
+    let top = baselines.iter().copied().fold(0., f32::max);
+    baselines.map(|b| px(top - b))
+}
+
 /// Tailwind 4's `shadow-sm`.
 pub(crate) fn shadow_sm() -> Vec<BoxShadow> {
     vec![shadow(0., 1., 3., 0., black(0.1)), shadow(0., 1., 2., -1., black(0.1))]
@@ -1811,6 +1825,16 @@ pub(crate) fn build_frame(
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn baseline_margins_put_the_baselines_on_one_line() {
+        // `text-[22px]` and `text-[13px]` with `line-height: 1.5`: EasyUI's Funnel Chart draws the smaller text's box
+        // 9px lower (measured on easyui.site: 79.8 and 88.8, each with its half-leading of 2.25 and 1.33).
+        let [big, small] = baseline_margins([baseline(22., 33.), baseline(13., 19.5)]);
+        assert_eq!(big, px(0.));
+        assert!((f32::from(small) - 9.92).abs() < 0.01);
+    }
+
     use super::*;
 
     #[test]

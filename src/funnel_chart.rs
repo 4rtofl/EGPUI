@@ -304,6 +304,7 @@ impl RenderOnce for FunnelChart {
         }
 
         let summary = (self.show_summary && n >= 2).then(|| {
+            let conversion_margins = chart::baseline_margins([chart::baseline(22., 33.), chart::baseline(13., 19.5)]);
             let mut worst = 0;
             for i in 0..n - 1 {
                 if drop_pct(&values, i) > drop_pct(&values, worst) {
@@ -318,19 +319,26 @@ impl RenderOnce for FunnelChart {
                 .gap_x_5()
                 .gap_y_1()
                 .child(
+                    // One line of text: the 22px number and the 13px words share a baseline.
                     div()
                         .flex()
-                        .items_baseline()
-                        .gap(px(3.5))
+                        .items_start()
+                        .gap(px(3.1))
                         .text_size(px(13.))
                         .text_color(strong(&theme))
                         .child(
                             tabular(div())
+                                .mt(conversion_margins[0])
                                 .text_size(px(22.))
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .child(pct_text(pct(n - 1))),
                         )
-                        .child(div().text_color(muted()).child("overall conversion")),
+                        .child(
+                            div()
+                                .mt(conversion_margins[1])
+                                .text_color(muted())
+                                .child("overall conversion"),
+                        ),
                 )
                 .child(
                     div()
@@ -384,8 +392,8 @@ impl RenderOnce for FunnelChart {
                         path.cubic_bezier_to(p(l1, yb), p(l2, yb + m), p(l1, yb + m));
                         path.close();
                         if let Ok(path) = path.build() {
-                            let top = bridge.top_color.opacity(bridge.top_color.a * bridge.opacity);
-                            let bottom = bridge.bottom_color.opacity(bridge.bottom_color.a * bridge.opacity);
+                            let top = bridge.top_color.opacity(bridge.opacity);
+                            let bottom = bridge.bottom_color.opacity(bridge.opacity);
                             window.paint_path(
                                 path,
                                 linear_gradient(180., linear_color_stop(top, 0.), linear_color_stop(bottom, 1.)),
@@ -452,7 +460,7 @@ impl RenderOnce for FunnelChart {
                             57.,
                             21.,
                             10.5,
-                            border.opacity(border.a * o),
+                            border.opacity(o),
                         );
                         chart::rect(
                             window,
