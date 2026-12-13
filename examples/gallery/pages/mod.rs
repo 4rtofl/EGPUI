@@ -11,6 +11,7 @@ mod button;
 mod dot_field;
 mod effect_controls;
 mod gravity_particle_burst;
+mod sparkles_core;
 mod speed_warp;
 
 /// A page: EasyUI's name of the component, its slug (easyui.site/components/<slug>), and how to build it.
@@ -36,6 +37,11 @@ pub const PAGES: &[Page] = &[
         name: "Gravity Particle Burst",
         slug: "gravity-particle-burst",
         build: gravity_particle_burst::build,
+    },
+    Page {
+        name: "Sparkles Core",
+        slug: "sparkles-core",
+        build: sparkles_core::build,
     },
     Page {
         name: "Speed Warp",
