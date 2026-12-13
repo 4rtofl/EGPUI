@@ -10,7 +10,7 @@ use gpui::{
 };
 
 use crate::focus;
-use crate::motion::{Easing, Spring, Tween, keyframes};
+use crate::motion::{Easing, Spring, keyframes};
 use crate::theme::Theme;
 
 /// `id` with `name` after it: the key of one of the values a component keeps.
@@ -271,11 +271,6 @@ pub(crate) fn focus_rings(visible: bool, radius: Pixels, border: f32, rings: &[R
         .iter()
         .map(|ring| focus::outline(radius - px(border), ring.width, ring.offset + border, ring.color))
         .collect()
-}
-
-/// A transition that gives only `duration`: framer-motion eases it in and out. The same as [`Tween::ease_in_out`].
-pub(crate) const fn tween(duration: f32) -> Tween {
-    Tween::ease_in_out(duration)
 }
 
 /// Tailwind's `animate-pulse` at `t` (0 to 1) of its 2 seconds: the opacity, down to 0.5 halfway.
