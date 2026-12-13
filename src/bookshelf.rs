@@ -12,8 +12,6 @@
 //!   narrower drawn side, with its `tracking`. `ui-serif` is Georgia; resvg finds only the system's
 //!   fonts, so a Sans or Mono spine's title is in the system's sans or mono, not Geist or JetBrains Mono.
 //! - `coverImage` is not offered: GPUI cannot turn an image. Covers are EasyUI's generated ones.
-//! - The open book's title in the details has its `tracking-[-0.025em]` when it fits on one line; a longer title
-//!   wraps without it, as `TrackedText` draws one line.
 //! - A dimmed book's faces are each drawn at 38%, not as one layer at 38%.
 //! - The details' `blur(4px)` in and out is not drawn, and the buttons' `active:scale-[0.97]` is their text drawn
 //!   0.97 times as large.
@@ -964,18 +962,7 @@ impl Bookshelf {
                 },
                 cx.theme().indicator_active,
             );
-            let room = inner_bounds.map(|bounds| f32::from(bounds.size.width));
-            let content = self.panel(
-                window,
-                room,
-                &panel,
-                books,
-                close.clone(),
-                dark,
-                sans,
-                &pill_focus,
-                rings,
-            );
+            let content = self.panel(&panel, books, close.clone(), dark, sans, &pill_focus, rings);
             let wrapper = div()
                 .relative()
                 .top(px(shift))
@@ -1011,8 +998,6 @@ impl Bookshelf {
     #[allow(clippy::too_many_arguments)]
     fn panel(
         &self,
-        window: &mut Window,
-        room: Option<f32>,
         panel: &str,
         books: &[BookItem],
         close: CloseBook,
@@ -1027,7 +1012,7 @@ impl Bookshelf {
                 .and_then(|id| books.iter().find(|b| b.id.as_ref() == id))
         };
         if let Some(book) = find("open-") {
-            return self.open_details(window, room, book, close, dark, sans, focus, rings);
+            return self.open_details(book, close, dark, sans, focus, rings);
         }
         let Some(book) = find("peek-") else {
             return div().into_any_element();
@@ -1053,12 +1038,8 @@ impl Bookshelf {
             .into_any_element()
     }
 
-    /// The details of the open book. `room` is the width the details have, once they are laid out.
-    #[allow(clippy::too_many_arguments)]
     fn open_details(
         &self,
-        window: &mut Window,
-        room: Option<f32>,
         book: &BookItem,
         close: CloseBook,
         dark: bool,
@@ -1069,24 +1050,6 @@ impl Bookshelf {
         let byline = match &book.year {
             Some(year) => format!("{} · {year}", book.author),
             None => book.author.to_string(),
-        };
-        // `tracking-[-0.025em]`, on a title that fits on one line; a longer one wraps without it.
-        let tracked = Lettering {
-            spacing: -0.025,
-            line_height: 1.25,
-        };
-        let line = Text {
-            text: book.title.clone(),
-            family: sans.clone(),
-            weight: FontWeight::SEMIBOLD,
-            size: 24.,
-            color: hex(NEUTRAL_50),
-            align: Align::Start,
-        };
-        let title = if room.is_some_and(|room| lettered_width(window, &line, tracked) <= room) {
-            TrackedText::new(book.title.clone(), -0.025).into_any_element()
-        } else {
-            book.title.clone().into_any_element()
         };
         let mut panel = div()
             .child(
@@ -1103,7 +1066,7 @@ impl Bookshelf {
                     .line_height(relative(1.25))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(hex(if dark { NEUTRAL_50 } else { NEUTRAL_900 }))
-                    .child(title),
+                    .child(TrackedText::new(book.title.clone(), -0.025).wrap()),
             );
         if book.rating.is_some() || !book.tags.is_empty() {
             let mut row = div().mt(px(10.)).flex().flex_wrap().items_center().gap_x_3().gap_y_2();

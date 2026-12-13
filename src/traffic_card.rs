@@ -5,8 +5,8 @@
 //! - The SVG capsules are drawn on GPUI's `canvas`. Their entrance (`scaleY` from 0.9 at the bottom, and a fade) is
 //!   computed from the time the range was first shown, as React mounts the columns again for each range.
 //! - The number's `tracking-[-0.04em]`: GPUI 0.2.2 has no letter spacing, so it is drawn by `text::TrackedText`, which paints each glyph after the spacing of the characters before it. The unit is put on the number's
-//!   baseline with a top margin: GPUI's text gives taffy no baseline. The title's `tracking-[-0.01em]` (0.14px a
-//!   character) and the tooltip's `backdrop-blur` are left out.
+//!   baseline with a top margin: GPUI's text gives taffy no baseline. The title's `tracking-[-0.01em]` is drawn by `text::TrackedText` too,
+//!   cut with "…" at its box's width. The tooltip's `backdrop-blur` is left out.
 //! - `aria-label`, the live region, the table for screen readers and `className` are left out: GPUI 0.2.2 has no
 //!   accessibility tree.
 //! - The card is drawn from its second frame, once the chart's width is known: React measures it before the first
@@ -491,7 +491,7 @@ impl RenderOnce for TrafficCard {
                             .text_size(px(14.))
                             .font_weight(FontWeight::MEDIUM)
                             .text_color(strong(&theme))
-                            .child(TruncatedText::new(self.title.clone())),
+                            .child(text::TrackedText::new(self.title.clone(), -0.01).truncate()),
                     )
                     .children(range.and_then(|r| r.caption.clone()).map(|caption| {
                         div()
