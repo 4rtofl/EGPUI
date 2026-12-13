@@ -3,11 +3,14 @@
 //! - `EGPUI_SHOT=<file.png>` writes a picture of the window to the file and quits. `EGPUI_SHOT_DELAY_MS` (4000 by
 //!   default) lets the page's animations settle: the first frames of a build with `gpui/runtime_shaders` are slow, and
 //!   2000 caught some of them unfinished.
-//! - `EGPUI_SCRIPT` runs steps, separated by `;` or new lines, and quits: `wait <ms>`, `move <x> <y>`,
+//! - `EGPUI_SCRIPT` runs steps, separated by `;` or new lines, and quits: `wait <ms>`, `at <ms>` (waits until `ms`
+//!   after the script started), `move <x> <y>`,
 //!   `down <x> <y>`, `up <x> <y>`, `click <x> <y>`, `key <keystroke>` (GPUI's `Keystroke::parse`: `tab`, `enter`,
 //!   `shift-tab`, `cmd-k`) and `shot <file.png>`. `x` and `y` are in the window's pixels from the top left of its
 //!   content, under the title bar: the picture's pixels halved on a Retina screen, as the picture leaves the title bar
-//!   out. A `shot` a few frames after a `click` shows the motion it starts.
+//!   out. A `shot` a few frames after a `click` shows the motion it starts. A `shot` shows the page 50 to 75ms after
+//!   its time (the window server takes the frame a moment after it is drawn) and takes that long and more, so the
+//!   steps after it come later by as much: `at` keeps them at their times.
 //!
 //! macOS lets an app take a picture of its own windows without the Screen Recording permission, so this works where
 //! `screencapture` cannot. The pictures are sRGB, as the components are drawn.
@@ -42,6 +45,7 @@ pub fn script(window: AnyWindowHandle, script: &str, cx: &mut App) {
 
 enum Step {
     Wait(u64),
+    At(u64),
     Move(Point<gpui::Pixels>),
     Down(Point<gpui::Pixels>),
     Up(Point<gpui::Pixels>),
@@ -69,6 +73,7 @@ fn parse(script: &str) -> Result<Vec<Step>, String> {
             let words: Vec<&str> = step.split_whitespace().collect();
             match words.as_slice() {
                 ["wait", ms] => ms.parse().map(Step::Wait).map_err(|_| format!("not a number: {ms}")),
+                ["at", ms] => ms.parse().map(Step::At).map_err(|_| format!("not a number: {ms}")),
                 ["move", args @ ..] => at(args).map(Step::Move),
                 ["down", args @ ..] => at(args).map(Step::Down),
                 ["up", args @ ..] => at(args).map(Step::Up),
@@ -119,10 +124,16 @@ fn run(window: AnyWindowHandle, steps: Vec<Step>, cx: &mut App) {
         let mut pressed = false;
         // Writing a PNG takes about 250ms: on its own thread, it does not hold the next steps back.
         let mut saving = Vec::new();
+        let start = Instant::now();
         for step in steps {
             let result = match step {
                 Step::Wait(ms) => {
                     wait!(ms);
+                    Ok(())
+                }
+                Step::At(ms) => {
+                    let left = (start + Duration::from_millis(ms)).saturating_duration_since(Instant::now());
+                    wait!(left.as_millis() as u64);
                     Ok(())
                 }
                 Step::Move(at) => target.mouse(if pressed { input::DRAGGED } else { input::MOVED }, at),
