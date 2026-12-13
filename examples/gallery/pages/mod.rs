@@ -12,6 +12,7 @@ mod cursor_follower;
 mod meteors;
 mod morphing_blob;
 mod text_scramble_decoder;
+mod thinking_orb;
 
 /// A page: EasyUI's name of the component, its slug (easyui.site/components/<slug>), and how to build it.
 pub struct Page {
@@ -46,6 +47,11 @@ pub const PAGES: &[Page] = &[
         name: "Text Scramble Decoder",
         slug: "text-scramble-decoder",
         build: text_scramble_decoder::build,
+    },
+    Page {
+        name: "Thinking Orb",
+        slug: "thinking-orb",
+        build: thinking_orb::build,
     },
 ];
 

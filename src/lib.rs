@@ -35,6 +35,7 @@ pub mod cursor_follower;
 pub mod meteors;
 pub mod morphing_blob;
 pub mod text_scramble_decoder;
+pub mod thinking_orb;
 
 pub use assets::{Assets, init};
 pub use icon::{Icon, IconName};
@@ -45,3 +46,4 @@ pub use cursor_follower::CursorFollower;
 pub use meteors::Meteors;
 pub use morphing_blob::MorphingBlob;
 pub use text_scramble_decoder::{ScrambleTrigger, TextScrambleDecoder};
+pub use thinking_orb::{ThinkingOrb, ThinkingOrbState};
