@@ -1,3 +1,4 @@
+use egpui::TailwindText;
 use egpui::{ActiveTheme, Loader, LoaderVariant};
 use gpui::{AnyView, App, Context, FontWeight, Window, div, prelude::*, px, rgb};
 
@@ -31,7 +32,7 @@ impl Render for LoaderPage {
                 .px_2p5()
                 .py_1()
                 .rounded(theme.rounded_lg())
-                .text_xs()
+                .tw_text_xs()
                 .font_family(theme.font_mono.clone())
                 .cursor_pointer()
                 .when(selected, |button| {
@@ -124,7 +125,7 @@ impl Render for LoaderPage {
                                     .flex()
                                     .items_center()
                                     .gap_2()
-                                    .text_xs()
+                                    .tw_text_xs()
                                     .font_family(theme.font_mono.clone())
                                     .text_color(theme.text_subtle)
                                     .child("Size:")
@@ -134,7 +135,7 @@ impl Render for LoaderPage {
             )
             .child(
                 div()
-                    .text_xs()
+                    .tw_text_xs()
                     .text_color(theme.text_subtle)
                     .child("Calm, continuous motion indicators with zero visual stress"),
             )

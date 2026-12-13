@@ -28,6 +28,7 @@ use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Spring};
 use crate::overlay::{auto_height, child_id, icon_svg, tween};
 use crate::smooth_accordion::item_key;
+use crate::tailwind::TailwindText;
 use crate::tailwind::{ROSE_300, ROSE_400, ROSE_500, WHITE};
 use crate::theme::{ActiveTheme, Theme, shadow};
 
@@ -382,7 +383,7 @@ fn details(
                     )
                     .child(
                         div()
-                            .text_xs()
+                            .tw_text_xs()
                             .font_family(theme.font_mono.clone())
                             .font_weight(FontWeight::MEDIUM)
                             .text_color(theme.text_primary)
@@ -472,7 +473,7 @@ fn details(
         .gap_3()
         .children(item.description.clone().map(|description| {
             div()
-                .text_xs()
+                .tw_text_xs()
                 .text_color(theme.text_secondary)
                 .line_height(relative(1.625))
                 .child(description)
@@ -597,7 +598,7 @@ impl RenderOnce for InteractiveTimeline {
                                     .mb_1()
                                     .child(
                                         div()
-                                            .map(|title| if wide { title.text_sm() } else { title.text_xs() })
+                                            .map(|title| if wide { title.tw_text_sm() } else { title.tw_text_xs() })
                                             .font_weight(FontWeight::MEDIUM)
                                             .text_color(theme.text_primary)
                                             .truncate()

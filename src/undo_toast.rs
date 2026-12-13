@@ -19,6 +19,7 @@ use gpui::{
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Spring};
 use crate::overlay::{Countdown, EdgeAlign, child_id, edge_layer, icon_svg};
+use crate::tailwind::TailwindText;
 use crate::tailwind::{AMBER_400, EMERALD_400, ROSE_400, SKY_400};
 use crate::theme::{ActiveTheme, Theme};
 
@@ -333,7 +334,7 @@ impl RenderOnce for UndoToast {
                 .border_1()
                 .border_color(theme.border)
                 .hover(|style| style.bg(theme.surface).border_color(theme.border_hover))
-                .text_xs()
+                .tw_text_xs()
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(theme.text_primary)
                 .cursor_pointer()
@@ -379,7 +380,7 @@ impl RenderOnce for UndoToast {
             .pr_1()
             .child(
                 div()
-                    .text_xs()
+                    .tw_text_xs()
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(theme.text_primary)
                     .truncate()

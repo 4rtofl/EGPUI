@@ -2,6 +2,7 @@ use egpui::{ActiveTheme, IOSSearchBar};
 use gpui::{AnyView, App, Context, Entity, SharedString, Window, div, prelude::*, px};
 
 use super::{page, section};
+use egpui::TailwindText;
 
 pub fn build(window: &mut Window, cx: &mut App) -> AnyView {
     cx.new(|cx| IOSSearchBarPage::new(window, cx)).into()
@@ -75,7 +76,7 @@ impl Render for IOSSearchBarPage {
                         .child(self.search.clone())
                         .child(
                             div()
-                                .text_xs()
+                                .tw_text_xs()
                                 .line_height(px(16.))
                                 .font_family(theme.font_mono.clone())
                                 .text_color(theme.text_subtle)
@@ -86,7 +87,7 @@ impl Render for IOSSearchBarPage {
             .child(section("Disabled", cx, self.disabled.clone()))
             .children(self.submitted.clone().map(|query| {
                 div()
-                    .text_sm()
+                    .tw_text_sm()
                     .text_color(theme.text_secondary)
                     .child(format!("onSubmit: \"{query}\""))
             }))

@@ -1,3 +1,4 @@
+use egpui::TailwindText;
 use egpui::{ActiveTheme, TypewriterButton, TypewriterButtonVariant};
 use gpui::{AnyView, App, Context, Window, div, prelude::*};
 
@@ -44,7 +45,7 @@ impl Render for TypewriterButtonPage {
             )
             .child(
                 div()
-                    .text_xs()
+                    .tw_text_xs()
                     .text_color(theme.text_subtle)
                     .child("Click buttons to test typewriter text reveal + Web Audio mechanical clicks"),
             )

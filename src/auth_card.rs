@@ -17,6 +17,7 @@ use crate::icon::{Icon, IconName};
 use crate::motion::{self, Spring};
 use crate::overlay::{auto_height, child_id};
 use crate::pressable::{self, css_transition};
+use crate::tailwind::TailwindText;
 use crate::tailwind::{ROSE_400, ROSE_500, WHITE};
 use crate::theme::{ActiveTheme, Theme, shadow};
 use crate::vector::{self, Affine, P, Paint};
@@ -182,7 +183,7 @@ pub(crate) fn error_banner(
         .flex()
         .items_center()
         .gap_2()
-        .text_xs()
+        .tw_text_xs()
         .line_height(px(16.))
         .text_color(rgb(ROSE_400))
         .child(Icon::new(IconName::CircleAlert).size(px(16.)).color(rgb(ROSE_400)))

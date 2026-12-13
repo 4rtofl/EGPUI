@@ -20,6 +20,7 @@ use crate::dialog::Dialog;
 use crate::icon::IconName;
 use crate::motion::{self, Transition};
 use crate::overlay::{TRANSFORM_SPRING, VALUE_TWEEN, child_id, icon_svg};
+use crate::tailwind::TailwindText;
 use crate::theme::ActiveTheme;
 
 /// Opens a [`MorphingDialog`]: the trigger calls it from its click.
@@ -176,7 +177,7 @@ impl RenderOnce for MorphingDialog {
                                 .opacity(title_opacity)
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .text_color(theme.text_primary)
-                                .map(|title| if sm { title.text_xl() } else { title.text_lg() })
+                                .map(|title| if sm { title.tw_text_xl() } else { title.tw_text_lg() })
                                 .child(self.title),
                         )
                         .children(subtitle.map(|(subtitle, (opacity, y))| {
@@ -186,7 +187,13 @@ impl RenderOnce for MorphingDialog {
                                 .opacity(opacity)
                                 .mt_1()
                                 .text_color(theme.text_secondary)
-                                .map(|subtitle| if sm { subtitle.text_sm() } else { subtitle.text_xs() })
+                                .map(|subtitle| {
+                                    if sm {
+                                        subtitle.tw_text_sm()
+                                    } else {
+                                        subtitle.tw_text_xs()
+                                    }
+                                })
                                 .child(subtitle)
                         })),
                 )

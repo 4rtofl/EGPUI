@@ -19,6 +19,7 @@ use gpui::{
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Spring, Transition, Tween};
 use crate::showcase::{RemScaled, child_id, pointer, tailwind_transition};
+use crate::tailwind::TailwindText;
 use crate::tailwind::{ROSE_400, ROSE_500, WHITE};
 use crate::theme::{ActiveTheme, Theme, shadow};
 
@@ -303,7 +304,7 @@ impl RenderOnce for SelectionBasket {
             )
             .child(
                 div()
-                    .text_xs()
+                    .tw_text_xs()
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(theme.text_primary)
                     .whitespace_nowrap()
@@ -336,7 +337,7 @@ impl RenderOnce for SelectionBasket {
                     .px_3()
                     .py_1p5()
                     .rounded(theme.rounded_lg())
-                    .text_xs()
+                    .tw_text_xs()
                     .font_weight(FontWeight::MEDIUM)
                     .whitespace_nowrap()
                     .bg(motion::mix(bg, bg_hover, hover))

@@ -2,6 +2,7 @@ use egpui::{ActiveTheme, GlassNavbar, GlassNavbarVariant, NavItem};
 use gpui::{AnyView, App, Context, FontWeight, ScrollHandle, Window, div, prelude::*, px, rgb};
 
 use super::section;
+use egpui::TailwindText;
 
 pub fn build(_: &mut Window, cx: &mut App) -> AnyView {
     cx.new(|_| GlassNavbarPage {
@@ -34,7 +35,7 @@ impl Render for GlassNavbarPage {
                 .rounded(theme.rounded_lg())
                 .bg(rgb(0xfafafa))
                 .text_color(rgb(0x050505))
-                .text_xs()
+                .tw_text_xs()
                 .font_weight(FontWeight::MEDIUM)
                 .cursor_pointer()
                 .hover(|button| button.bg(rgb(0xffffff)))
@@ -92,7 +93,7 @@ impl Render for GlassNavbarPage {
                             .border_1()
                             .border_color(theme.border)
                             .p_4()
-                            .text_sm()
+                            .tw_text_sm()
                             .text_color(theme.text_secondary)
                             .child(format!("Section {n}"))
                     }))),

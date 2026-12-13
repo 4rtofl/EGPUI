@@ -2,6 +2,7 @@ use egpui::{ActiveTheme, GlyphMatrix};
 use gpui::{AnyView, App, BoxShadow, Context, FontWeight, Window, div, point, prelude::*, px, rgb};
 
 use super::effect_controls::round_corners;
+use egpui::TailwindText;
 
 pub fn build(_: &mut Window, cx: &mut App) -> AnyView {
     cx.new(|_| GlyphMatrixPage {
@@ -27,7 +28,7 @@ impl Render for GlyphMatrixPage {
         let mono = theme.font_mono.clone();
         let label = |text: &'static str| {
             div()
-                .text_xs()
+                .tw_text_xs()
                 .line_height(px(16.))
                 .text_color(theme.text_muted)
                 .font_family(mono.clone())
@@ -86,7 +87,7 @@ impl Render for GlyphMatrixPage {
                                             .bg(gpui::black().opacity(0.6))
                                             .border_1()
                                             .border_color(white.opacity(0.1))
-                                            .text_sm()
+                                            .tw_text_sm()
                                             .line_height(px(20.))
                                             .font_family(mono.clone())
                                             .text_color(white.opacity(0.8))
@@ -159,7 +160,7 @@ impl Render for GlyphMatrixPage {
                                     .bg(theme.surface)
                                     .border_1()
                                     .border_color(theme.border)
-                                    .text_xs()
+                                    .tw_text_xs()
                                     .line_height(px(16.))
                                     .font_family(mono.clone())
                                     .text_color(theme.text_primary)
@@ -179,7 +180,7 @@ impl Render for GlyphMatrixPage {
                                         .px_2()
                                         .py_0p5()
                                         .rounded(theme.rounded())
-                                        .text_xs()
+                                        .tw_text_xs()
                                         .line_height(px(16.))
                                         .font_family(mono.clone())
                                         .cursor_pointer()

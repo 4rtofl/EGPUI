@@ -4,6 +4,7 @@ use egpui::{ActiveTheme, Theme};
 use gpui::{AnyView, App, Context, FontWeight, Hsla, SharedString, Window, div, prelude::*, rgb};
 
 use super::{page, row, section};
+use egpui::TailwindText;
 
 pub fn build(_: &mut Window, cx: &mut App) -> AnyView {
     cx.new(|_| SheetPage {
@@ -31,7 +32,7 @@ fn field(label: &'static str, value: &'static str, lines: usize, theme: &Theme) 
         .gap_1p5()
         .child(
             div()
-                .text_xs()
+                .tw_text_xs()
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(hex(if dark { NEUTRAL_400 } else { NEUTRAL_600 }))
                 .child(label),
@@ -45,7 +46,7 @@ fn field(label: &'static str, value: &'static str, lines: usize, theme: &Theme) 
                 .border_1()
                 .border_color(hex(if dark { NEUTRAL_800 } else { NEUTRAL_200 }))
                 .px_3()
-                .text_sm()
+                .tw_text_sm()
                 .child(value),
         )
 }
@@ -76,7 +77,7 @@ impl Render for SheetPage {
                 .rounded(theme.rounded_lg())
                 .bg(theme.text_primary)
                 .px_4()
-                .text_xs()
+                .tw_text_xs()
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(theme.bg)
                 .cursor_pointer()
@@ -138,7 +139,7 @@ impl Render for SheetPage {
                                     .items_center()
                                     .rounded(theme.rounded_lg())
                                     .px_3()
-                                    .text_sm()
+                                    .tw_text_sm()
                                     .text_color(hex(NEUTRAL_500))
                                     .cursor_pointer()
                                     .hover(|style| style.text_color(hex(if dark { WHITE } else { NEUTRAL_900 })))
@@ -154,7 +155,7 @@ impl Render for SheetPage {
                                     .rounded(theme.rounded_lg())
                                     .bg(hex(if dark { WHITE } else { NEUTRAL_900 }))
                                     .px_4()
-                                    .text_sm()
+                                    .tw_text_sm()
                                     .text_color(hex(if dark { NEUTRAL_900 } else { WHITE }))
                                     .cursor_pointer()
                                     .on_click(cx.listener(|this, _, _, cx| this.close(cx)))

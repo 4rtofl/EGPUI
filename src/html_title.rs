@@ -5,6 +5,7 @@ use gpui::{
     AnyView, App, AppContext, Context, IntoElement, ParentElement, Render, SharedString, Styled, Window, div, px,
 };
 
+use crate::tailwind::TailwindText;
 use crate::theme::ActiveTheme;
 
 struct Title(SharedString);
@@ -19,7 +20,7 @@ impl Render for Title {
             .border_1()
             .border_color(theme.border)
             .bg(theme.surface_raised)
-            .text_xs()
+            .tw_text_xs()
             .line_height(px(16.))
             .text_color(theme.text_primary)
             .shadow_md()

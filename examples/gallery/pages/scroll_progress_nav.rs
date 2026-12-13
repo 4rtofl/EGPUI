@@ -1,3 +1,4 @@
+use egpui::TailwindText;
 use egpui::{ActiveTheme, NavSectionItem, ScrollProgressNav, ScrollProgressNavMode};
 use gpui::{AnyView, App, Context, FontWeight, ScrollHandle, Window, div, prelude::*, px, relative};
 
@@ -66,7 +67,7 @@ impl Render for ScrollProgressNavPage {
                     .items_center()
                     .justify_between()
                     .px_1()
-                    .text_xs()
+                    .tw_text_xs()
                     .text_color(theme.text_subtle)
                     .font_family(theme.font_mono.clone())
                     .child("Simulated Scroll Viewport")
@@ -129,14 +130,14 @@ impl Render for ScrollProgressNavPage {
                                     )
                                     .child(
                                         div()
-                                            .text_sm()
+                                            .tw_text_sm()
                                             .font_weight(FontWeight::SEMIBOLD)
                                             .text_color(theme.text_primary)
                                             .child(title),
                                     )
                                     .child(
                                         div()
-                                            .text_xs()
+                                            .tw_text_xs()
                                             .line_height(relative(1.625))
                                             .text_color(theme.text_secondary)
                                             .child(text),

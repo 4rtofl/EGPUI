@@ -1,3 +1,4 @@
+use egpui::TailwindText;
 use egpui::{ActiveTheme, HamburgerMenu};
 use gpui::{AnyView, App, Context, Window, div, prelude::*, px};
 
@@ -42,7 +43,7 @@ impl Render for HamburgerMenuPage {
                     )
                     .child(
                         div()
-                            .text_xs()
+                            .tw_text_xs()
                             .font_family(theme.font_mono.clone())
                             .text_color(theme.text_secondary)
                             .child(format!(

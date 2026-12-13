@@ -1,3 +1,4 @@
+use egpui::TailwindText;
 use egpui::{ActiveTheme, MorphingDialog};
 use gpui::{AnyView, App, Context, FontWeight, Window, div, prelude::*};
 
@@ -32,7 +33,7 @@ impl Render for MorphingDialogPage {
                                 .border_1()
                                 .border_color(theme.border)
                                 .hover(|style| style.border_color(theme.border_hover))
-                                .text_xs()
+                                .tw_text_xs()
                                 .font_weight(FontWeight::MEDIUM)
                                 .text_color(theme.text_primary)
                                 .cursor_pointer()
@@ -47,14 +48,14 @@ impl Render for MorphingDialogPage {
                             .bg(theme.surface_raised)
                             .border_1()
                             .border_color(theme.border)
-                            .text_xs()
+                            .tw_text_xs()
                             .text_color(theme.text_secondary)
                             .child("Continuous layoutId expansion without jarring modal popping."),
                     ),
             )
             .child(
                 div()
-                    .text_xs()
+                    .tw_text_xs()
                     .text_color(theme.text_subtle)
                     .child("Click trigger to see smooth shared layout transition"),
             )

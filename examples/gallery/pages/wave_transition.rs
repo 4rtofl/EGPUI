@@ -1,3 +1,4 @@
+use egpui::TailwindText;
 use egpui::{ActiveTheme, WavePalette, WaveSource, WaveTransition, WaveType};
 use gpui::{
     AnyView, App, BoxShadow, Context, Div, FontWeight, Hsla, SharedString, Window, div, hsla, point, prelude::*, px,
@@ -33,7 +34,7 @@ fn recipient(dark: bool) -> Div {
         .items_center()
         .justify_center()
         .rounded_full()
-        .text_sm()
+        .tw_text_sm()
         .font_weight(FontWeight::SEMIBOLD)
         .map(|badge| {
             if dark {
@@ -63,7 +64,7 @@ fn rows(dark: bool, padding: f32, rows: &[(&'static str, &'static str)]) -> Div 
                 .items_center()
                 .justify_between()
                 .py(px(padding))
-                .text_xs()
+                .tw_text_xs()
                 .when(index + 1 < rows.len(), |row| {
                     row.border_b_1().border_color(ink(dark, if dark { 0.08 } else { 0.07 }))
                 })
@@ -106,7 +107,7 @@ impl Render for WaveTransitionPage {
                 div()
                     .mt_3()
                     .flex()
-                    .text_xs()
+                    .tw_text_xs()
                     .text_color(ink(dark, 0.55))
                     .child("Purchasing\u{a0}")
                     .child(
@@ -131,7 +132,7 @@ impl Render for WaveTransitionPage {
             .child(
                 div()
                     .mt_3()
-                    .text_xs()
+                    .tw_text_xs()
                     .text_color(ink(dark, 0.55))
                     .child("EasyUI sponsorship"),
             )
@@ -152,7 +153,7 @@ impl Render for WaveTransitionPage {
             .rounded_full()
             .px_5()
             .py(px(13.))
-            .text_sm()
+            .tw_text_sm()
             .font_weight(FontWeight::MEDIUM)
             .cursor_pointer()
             .map(|button| {

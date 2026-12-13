@@ -5,7 +5,7 @@ mod palette;
 
 pub use palette::*;
 
-use gpui::{Pixels, Styled, px, relative};
+use gpui::{Pixels, Styled, px, relative, rems};
 
 /// `sm:`: 40rem.
 pub const BREAKPOINT_SM: Pixels = px(640.);
@@ -24,9 +24,11 @@ pub const BREAKPOINT_2XL: Pixels = px(1536.);
 ///
 /// A `leading-*` class after the size is a `line_height` after the call, as in CSS.
 pub trait TailwindText: Styled + Sized {
-    /// A font size and a line height, both in pixels.
+    /// A font size and a line height, both in pixels at a rem of 16px (the size scales with the window's rem, as
+    /// Tailwind's does with the page's).
     fn tw_text(self, size: f32, line_height: f32) -> Self {
-        self.text_size(px(size)).line_height(relative(line_height / size))
+        self.text_size(rems(size / 16.))
+            .line_height(relative(line_height / size))
     }
 
     /// `text-xs`: 12px, 16px.

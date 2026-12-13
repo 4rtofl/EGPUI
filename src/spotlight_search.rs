@@ -64,6 +64,7 @@ use crate::focus::focus_ring;
 use crate::icon::{Icon, IconName};
 use crate::ios_search_bar::COLORS_150;
 use crate::motion;
+use crate::tailwind::TailwindText;
 use crate::text_input::{TextInput, TextInputEvent};
 use crate::theme::ActiveTheme;
 
@@ -574,7 +575,7 @@ impl Render for SpotlightSearch {
                 .py_10()
                 .flex()
                 .justify_center()
-                .text_xs()
+                .tw_text_xs()
                 .line_height(relative(4. / 3.))
                 .text_color(theme.text_muted)
                 .child("No results found for ")
@@ -600,7 +601,7 @@ impl Render for SpotlightSearch {
                     .px_3p5()
                     .py_2p5()
                     .rounded(theme.rounded_xl())
-                    .text_sm()
+                    .tw_text_sm()
                     .line_height(relative(1.25 / 0.875))
                     .text_color(motion::mix(theme.text_secondary, theme.text_primary, lit))
                     .cursor_pointer()

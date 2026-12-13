@@ -87,6 +87,7 @@ pub use radio::{RadioGroup, RadioGroupItem, RadioOption};
 pub use select::{Select, SelectOption};
 pub use switch::Switch;
 
+use crate::tailwind::TailwindText;
 #[cfg(doc)]
 use crate::text_input::TextInput;
 
@@ -214,7 +215,7 @@ impl RenderOnce for FormLabel {
         let theme = cx.theme();
         div()
             .flex()
-            .text_xs()
+            .tw_text_xs()
             .line_height(px(16.))
             .font_weight(FontWeight::MEDIUM)
             .text_color(theme.text_primary)
@@ -383,7 +384,7 @@ fn choice_text(label: Option<AnyElement>, description: Option<SharedString>, cx:
             .flex_col()
             .children(label.map(|label| {
                 div()
-                    .text_xs()
+                    .tw_text_xs()
                     .line_height(px(15.))
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(theme.text_primary)

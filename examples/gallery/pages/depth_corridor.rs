@@ -1,3 +1,4 @@
+use egpui::TailwindText;
 use egpui::{ActiveTheme, DepthCorridor, DepthLayer, tailwind};
 use gpui::{AnyView, App, Context, Window, div, prelude::*, px, rgb};
 
@@ -14,7 +15,7 @@ impl Render for DepthCorridorPage {
             div()
                 .text_color(rgb(color))
                 .font_family(mono.clone())
-                .text_xs()
+                .tw_text_xs()
                 .child(text)
         };
         div().py_6().w_full().max_w(px(576.)).mx_auto().child(

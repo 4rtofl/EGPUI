@@ -33,6 +33,7 @@ use gpui::{
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Spring, Transition, Tween};
 use crate::showcase::{RemScaled, child_id};
+use crate::tailwind::TailwindText;
 use crate::tailwind::{NEUTRAL_200, NEUTRAL_400, NEUTRAL_600, NEUTRAL_800, WHITE};
 use crate::theme::{ActiveTheme, shadow};
 
@@ -548,7 +549,7 @@ impl RenderOnce for PullToRefresh {
                     Hsla::from(rgb(0x000000)).opacity(if dark { 0.45 } else { 0.08 }),
                 )])
                 .text_color(if dark { theme.text_primary } else { hex(NEUTRAL_800) })
-                .text_xs()
+                .tw_text_xs()
                 .font_weight(FontWeight::MEDIUM)
                 .child(icon)
                 .child(

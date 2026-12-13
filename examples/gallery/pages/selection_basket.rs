@@ -1,3 +1,4 @@
+use egpui::TailwindText;
 use egpui::{ActiveTheme, Icon, IconName, SelectionBasket, SelectionBasketMode};
 use gpui::{AnyView, App, Context, FontWeight, Hsla, Window, div, prelude::*, px, rgb};
 
@@ -94,7 +95,7 @@ impl Render for SelectionBasketPage {
                                     }
                                 }),
                         )
-                        .child(div().text_xs().font_family(theme.font_mono.clone()).child(name)),
+                        .child(div().tw_text_xs().font_family(theme.font_mono.clone()).child(name)),
                 )
                 .child(
                     div()
@@ -137,7 +138,7 @@ impl Render for SelectionBasketPage {
                                 .items_center()
                                 .justify_between()
                                 .px_1()
-                                .text_xs()
+                                .tw_text_xs()
                                 .text_color(theme.text_subtle)
                                 .font_family(theme.font_mono.clone())
                                 .child("Select items to trigger bottom toolbar")

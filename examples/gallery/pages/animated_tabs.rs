@@ -1,3 +1,4 @@
+use egpui::TailwindText;
 use egpui::{ActiveTheme, AnimatedTabs, TabItem};
 use gpui::{AnyView, App, Context, Window, div, prelude::*};
 
@@ -12,7 +13,7 @@ impl Render for AnimatedTabsPage {
         let theme = cx.theme().clone();
         let content = |text: &'static str| {
             div()
-                .text_xs()
+                .tw_text_xs()
                 .text_color(theme.text_secondary)
                 .p_4()
                 .bg(theme.surface_raised)

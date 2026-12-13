@@ -28,6 +28,7 @@ use crate::nav_layout::{
     Hover, TRANSITION_COLORS, animate_bounds, key, key_n, measure, measure_in, on_top, on_window_key, sticky_offset,
     use_measured,
 };
+use crate::tailwind::TailwindText;
 use crate::theme::ActiveTheme;
 
 type ClickHandler = Rc<dyn Fn(&mut Window, &mut App) + 'static>;
@@ -362,7 +363,7 @@ impl RenderOnce for GlassNavbar {
                         .rounded(theme.rounded_lg())
                         .bg(hover.mix(hsla(0xfafafa), hsla(0xffffff)))
                         .text_color(hsla(0x050505))
-                        .text_xs()
+                        .tw_text_xs()
                         .font_weight(FontWeight::MEDIUM)
                         .shadow_xs()
                         .cursor_pointer()
@@ -395,14 +396,14 @@ impl RenderOnce for GlassNavbar {
                         .items_center()
                         .justify_center()
                         .font_weight(FontWeight::BOLD)
-                        .text_xs()
+                        .tw_text_xs()
                         .text_color(theme.text_primary)
                         .child("E"),
                 )
                 .child(
                     div()
                         .font_weight(FontWeight::SEMIBOLD)
-                        .text_sm()
+                        .tw_text_sm()
                         .text_color(theme.text_primary)
                         .child("EasyUI"),
                 )
@@ -497,7 +498,7 @@ impl RenderOnce for GlassNavbar {
                         .gap_1p5()
                         .px_3()
                         .py_1p5()
-                        .text_xs()
+                        .tw_text_xs()
                         .font_weight(FontWeight::MEDIUM)
                         .rounded(theme.rounded_lg())
                         .text_color(color)
@@ -596,7 +597,7 @@ impl RenderOnce for GlassNavbar {
                             .px_3()
                             .py_2()
                             .rounded(theme.rounded_lg())
-                            .text_xs()
+                            .tw_text_xs()
                             .font_weight(FontWeight::MEDIUM)
                             .text_color(color)
                             .cursor_pointer()

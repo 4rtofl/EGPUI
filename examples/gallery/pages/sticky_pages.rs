@@ -1,3 +1,4 @@
+use egpui::TailwindText;
 use egpui::{ActiveTheme, Icon, IconName, StickyPageItem, StickyPages};
 use gpui::{AnyView, App, Context, FontWeight, Hsla, ScrollHandle, Window, div, prelude::*, px, rgb};
 
@@ -72,7 +73,7 @@ impl Render for StickyPagesPage {
                                 .justify_between()
                                 .child(
                                     div()
-                                        .text_xs()
+                                        .tw_text_xs()
                                         .font_family(mono.clone())
                                         .text_color(theme.text_primary)
                                         .px_2p5()
@@ -83,18 +84,24 @@ impl Render for StickyPagesPage {
                                         .border_color(if tag_bg == 0x363636 { theme.border_hover } else { edge })
                                         .child(tag),
                                 )
-                                .child(div().text_xs().font_family(mono.clone()).text_color(faint).child(kind)),
+                                .child(
+                                    div()
+                                        .tw_text_xs()
+                                        .font_family(mono.clone())
+                                        .text_color(faint)
+                                        .child(kind),
+                                ),
                         )
                         .child(
                             div()
                                 .child(
                                     div()
-                                        .text_2xl()
+                                        .tw_text_2xl()
                                         .font_weight(FontWeight::BOLD)
                                         .text_color(theme.text_primary)
                                         .child(title),
                                 )
-                                .child(div().text_sm().text_color(muted).mt_2().max_w(px(448.)).child(text)),
+                                .child(div().tw_text_sm().text_color(muted).mt_2().max_w(px(448.)).child(text)),
                         ),
                 ),
             )
@@ -112,7 +119,7 @@ impl Render for StickyPagesPage {
                     .bg(hsla(0x202020))
                     .border_1()
                     .border_color(edge)
-                    .text_xs()
+                    .tw_text_xs()
                     .flex()
                     .items_center()
                     .justify_between()
@@ -169,20 +176,20 @@ impl Render for StickyPagesPage {
                                     .text_center()
                                     .child(
                                         div()
-                                            .text_xs()
+                                            .tw_text_xs()
                                             .font_family(mono.clone())
                                             .text_color(faint)
                                             .child("SCROLL CONTAINER"),
                                     )
                                     .child(
                                         div()
-                                            .text_xl()
+                                            .tw_text_xl()
                                             .font_weight(FontWeight::BOLD)
                                             .text_color(theme.text_primary)
                                             .mt_1()
                                             .child("Scroll Down to Stack Pages"),
                                     )
-                                    .child(div().text_xs().text_color(muted).mt_1().max_w(px(384.)).child(
+                                    .child(div().tw_text_xs().text_color(muted).mt_1().max_w(px(384.)).child(
                                         "Each section locks at the top and stacks over the previous one with elevated top drop shadows.",
                                     )),
                             )
@@ -211,14 +218,14 @@ impl Render for StickyPagesPage {
                                     .text_center()
                                     .child(
                                         div()
-                                            .text_xs()
+                                            .tw_text_xs()
                                             .font_family(mono.clone())
                                             .text_color(theme.text_primary)
                                             .child("Natural Flow Resumes"),
                                     )
                                     .child(
                                         div()
-                                            .text_xs()
+                                            .tw_text_xs()
                                             .text_color(faint)
                                             .mt_1()
                                             .child("Normal page scrolling continues smoothly after stack release."),

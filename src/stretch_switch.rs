@@ -14,6 +14,7 @@ use gpui::{
 
 use crate::motion::{self, Spring};
 use crate::pressable::{self, child_id, css_transition};
+use crate::tailwind::TailwindText;
 use crate::theme::ActiveTheme;
 
 type ChangeHandler = Rc<dyn Fn(&bool, &mut Window, &mut App) + 'static>;
@@ -187,7 +188,7 @@ impl RenderOnce for StretchSwitch {
                 })
                 .children(self.label.map(|label| {
                     div()
-                        .text_xs()
+                        .tw_text_xs()
                         .line_height(relative(1.25))
                         .font_weight(gpui::FontWeight::MEDIUM)
                         .text_color(theme.text_primary)

@@ -8,6 +8,7 @@ use gpui::{
 };
 
 use super::{page, section};
+use egpui::TailwindText;
 
 pub fn build(window: &mut Window, cx: &mut App) -> AnyView {
     cx.new(|cx| FormPage::new(window, cx)).into()
@@ -93,7 +94,7 @@ impl Render for FormPage {
                         .gap_4()
                         .child(
                             div()
-                                .text_sm()
+                                .tw_text_sm()
                                 .line_height(px(20.))
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .text_color(theme.text_primary)
@@ -153,7 +154,7 @@ impl Render for FormPage {
             .when(self.submitted > 0, |page| {
                 page.child(
                     div()
-                        .text_sm()
+                        .tw_text_sm()
                         .text_color(theme.text_secondary)
                         .child(format!("Form submitted successfully! ({})", self.submitted)),
                 )
@@ -203,7 +204,7 @@ impl Render for FormPage {
                     )
                     .child(
                         div()
-                            .text_xs()
+                            .tw_text_xs()
                             .text_color(theme.text_muted)
                             .child(format!("Last TextInputEvent: {}", self.last_event)),
                     ),

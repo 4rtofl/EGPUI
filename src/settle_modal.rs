@@ -20,6 +20,7 @@ use crate::dialog::Dialog;
 use crate::icon::IconName;
 use crate::motion::{self, Easing, Tween};
 use crate::overlay::{child_id, icon_svg};
+use crate::tailwind::TailwindText;
 use crate::theme::ActiveTheme;
 
 /// The widest a [`SettleModal`] grows.
@@ -224,13 +225,13 @@ impl RenderOnce for SettleModal {
                     .pr_8()
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(theme.text_primary)
-                    .map(|title| if sm { title.text_xl() } else { title.text_lg() })
+                    .map(|title| if sm { title.tw_text_xl() } else { title.tw_text_lg() })
                     .child(title)
             }))
             .children(self.description.map(|description| {
                 div()
                     .mt_1p5()
-                    .text_sm()
+                    .tw_text_sm()
                     .line_height(relative(1.625))
                     .text_color(theme.text_secondary)
                     .child(description)

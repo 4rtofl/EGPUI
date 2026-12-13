@@ -1,3 +1,4 @@
+use egpui::TailwindText;
 use egpui::{ActiveTheme, OrbitalLoadingRing, OrbitalVariant};
 use gpui::{AnyView, App, Context, Window, div, prelude::*, px};
 
@@ -24,7 +25,7 @@ impl Render for OrbitalLoadingRingPage {
             )
             .child(
                 div()
-                    .text_xs()
+                    .tw_text_xs()
                     .text_color(theme.text_subtle)
                     .child("Layered orbital loading with reduced-motion fallback."),
             )

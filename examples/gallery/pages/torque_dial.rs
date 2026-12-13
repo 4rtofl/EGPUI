@@ -1,3 +1,4 @@
+use egpui::TailwindText;
 use egpui::{ActiveTheme, TorqueDial};
 use gpui::{AnyView, App, Context, Entity, Window, div, prelude::*};
 
@@ -41,7 +42,7 @@ impl Render for TorqueDialPage {
                     .child(self.dial.clone())
                     .child(
                         div()
-                            .text_xs()
+                            .tw_text_xs()
                             .text_color(theme.text_subtle)
                             .child("Click and drag or use mouse wheel to rotate dial with physical momentum"),
                     ),

@@ -63,6 +63,7 @@ use crate::icon::{Icon, IconName};
 use crate::ios_search_bar::COLORS_150;
 use crate::motion::{self, Easing, Spring, Tween};
 use crate::overlay::auto_height;
+use crate::tailwind::TailwindText;
 use crate::tailwind::{EMERALD_400, EMERALD_500};
 use crate::text_input::{TextInput, TextInputEvent};
 use crate::theme::{ActiveTheme, shadow};
@@ -460,7 +461,7 @@ impl SmartComparison {
                 .bg(theme.surface_raised)
                 .border_1()
                 .border_color(theme.border)
-                .text_xs()
+                .tw_text_xs()
                 .line_height(relative(LEADING_XS))
                 .text_color(theme.text_primary)
                 .cursor_text()
@@ -513,7 +514,7 @@ impl SmartComparison {
                 .border_1()
                 .border_color(border)
                 .bg(ground)
-                .text_xs()
+                .tw_text_xs()
                 .line_height(relative(LEADING_XS))
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(text)
@@ -553,7 +554,7 @@ impl SmartComparison {
                         .py_1p5()
                         .px_2()
                         .rounded(theme.rounded_lg())
-                        .text_xs()
+                        .tw_text_xs()
                         .line_height(relative(LEADING_XS))
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(motion::mix(rest, gpui::white(), on))
@@ -657,7 +658,7 @@ impl SmartComparison {
                         .flex()
                         .items_center()
                         .gap_1p5()
-                        .text_sm()
+                        .tw_text_sm()
                         .line_height(relative(LEADING_SM))
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(theme.text_primary)
@@ -696,7 +697,7 @@ impl SmartComparison {
             .py_2()
             .px_3()
             .rounded(theme.rounded_lg())
-            .text_xs()
+            .tw_text_xs()
             .line_height(relative(LEADING_XS))
             .font_weight(if plan.featured {
                 FontWeight::SEMIBOLD
@@ -739,7 +740,7 @@ impl SmartComparison {
                     .mb_3()
                     .child(
                         div()
-                            .text_xl()
+                            .tw_text_xl()
                             .line_height(relative(1.4))
                             .font_weight(FontWeight::BOLD)
                             .font_family(theme.font_mono.clone())
@@ -868,7 +869,7 @@ impl SmartComparison {
                     .flex()
                     .items_center()
                     .gap_2()
-                    .text_xs()
+                    .tw_text_xs()
                     .line_height(relative(LEADING_XS))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(motion::mix(theme.text_primary, gpui::white(), hover))
@@ -996,7 +997,7 @@ impl SmartComparison {
                 div()
                     .min_w_0()
                     .truncate()
-                    .text_xs()
+                    .tw_text_xs()
                     .line_height(relative(LEADING_XS))
                     .text_color(theme.text_primary)
                     .child(feature.name.clone()),
@@ -1046,7 +1047,7 @@ impl SmartComparison {
             .rounded(theme.rounded_lg())
             .bg(theme.surface_raised.opacity(hover))
             .items_center()
-            .text_xs()
+            .tw_text_xs()
             .line_height(relative(LEADING_XS))
             .on_hover(Self::track_hover(row_key, cx))
             .child(name)
@@ -1080,7 +1081,7 @@ fn value_cell(value: &ComparisonValue, window: &mut Window, cx: &mut App) -> Any
             .child(Icon::new(IconName::Minus).size(px(12.)).color(theme.text_subtle))
             .into_any_element(),
         ComparisonValue::Text(text) => div()
-            .text_xs()
+            .tw_text_xs()
             .line_height(relative(LEADING_XS))
             .font_family(theme.font_mono.clone())
             .text_color(theme.text_primary)
@@ -1131,7 +1132,7 @@ impl Render for SmartComparison {
                         .child(
                             div()
                                 .mt_0p5()
-                                .text_xs()
+                                .tw_text_xs()
                                 .line_height(relative(LEADING_XS))
                                 .text_color(theme.text_secondary)
                                 .child(format!("{total} specifications")),
@@ -1146,7 +1147,7 @@ impl Render for SmartComparison {
                 .py_12()
                 .flex()
                 .justify_center()
-                .text_xs()
+                .tw_text_xs()
                 .line_height(relative(LEADING_XS))
                 .text_color(theme.text_subtle)
                 .child("No features match your current search or difference filters.")

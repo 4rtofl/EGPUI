@@ -20,6 +20,7 @@ use gpui::{
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Spring};
 use crate::nav_layout::{Hover, TRANSITION_COLORS, animate_bounds, key, key_n, measure, use_focus, use_measured};
+use crate::tailwind::TailwindText;
 use crate::theme::ActiveTheme;
 
 /// The look of an [`AnimatedTabs`].
@@ -307,7 +308,7 @@ impl RenderOnce for AnimatedTabs {
                     .py_1p5()
                     .map(|tab| if glass { tab.px_4() } else { tab.px(px(14.)) })
                     .rounded(radius)
-                    .text_sm()
+                    .tw_text_sm()
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(color)
                     .cursor_pointer()
@@ -379,7 +380,7 @@ impl RenderOnce for AnimatedTabs {
                         .relative()
                         .top(px(offset * (1. - progress)))
                         .opacity(progress.clamp(0., 1.))
-                        .text_sm()
+                        .tw_text_sm()
                         .text_color(theme.text_secondary)
                         .child(content),
                 );

@@ -1,3 +1,4 @@
+use egpui::TailwindText;
 use egpui::tailwind::{RED_300, RED_400};
 use egpui::{ActiveTheme, GooeyMenu, GooeyMenuAlign, GooeyOptionColor, Icon, IconName};
 use gpui::{AnyView, App, Hsla, SharedString, Window, div, prelude::*, px, rgb, white};
@@ -76,7 +77,7 @@ impl Render for GooeyMenuPage {
                                     .items_center()
                                     .justify_between()
                                     .gap_2()
-                                    .text_sm()
+                                    .tw_text_sm()
                                     .text_color(white())
                                     .child(Icon::new(IconName::UserRound).size(px(18.)).color(white()))
                                     .child("My account")

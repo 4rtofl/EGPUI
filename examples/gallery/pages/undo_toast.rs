@@ -1,5 +1,6 @@
 use std::time::Duration;
 
+use egpui::TailwindText;
 use egpui::{ActiveTheme, UndoToast};
 use gpui::{AnyView, App, Context, FontWeight, Window, div, prelude::*};
 
@@ -28,7 +29,7 @@ impl Render for UndoToastPage {
                     .rounded(theme.rounded_lg())
                     .bg(theme.text_primary)
                     .text_color(theme.bg)
-                    .text_xs()
+                    .tw_text_xs()
                     .font_weight(FontWeight::MEDIUM)
                     .cursor_pointer()
                     .on_click(cx.listener(|this, _, _, cx| {

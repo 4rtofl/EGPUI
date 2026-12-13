@@ -1,3 +1,4 @@
+use egpui::TailwindText;
 use egpui::{ActiveTheme, DockItem, FloatingActionDock, IconName};
 use gpui::{AnyView, App, Context, Window, div, prelude::*};
 
@@ -28,7 +29,7 @@ impl Render for FloatingActionDockPage {
             )
             .child(
                 div()
-                    .text_xs()
+                    .tw_text_xs()
                     .text_color(cx.theme().text_subtle)
                     .child("Hover icons to test magnification curve"),
             )

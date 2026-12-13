@@ -26,6 +26,7 @@ use crate::nav_layout::{
     Hover, TRANSITION_COLORS, animate_bounds, key, key_n, measure, measure_in, on_top, scroll_smoothly, scroll_top,
     step_smooth_scroll, sticky_offset, use_measured, use_smooth_scroll,
 };
+use crate::tailwind::TailwindText;
 use crate::theme::ActiveTheme;
 
 /// A section of a [`ScrollProgressNav`].
@@ -348,7 +349,7 @@ impl RenderOnce for ScrollProgressNav {
                     .px_3()
                     .py_1p5()
                     .rounded_full()
-                    .text_xs()
+                    .tw_text_xs()
                     .font_weight(FontWeight::MEDIUM)
                     .whitespace_nowrap()
                     .text_color(color)
@@ -401,7 +402,7 @@ impl RenderOnce for ScrollProgressNav {
                 )
                 .child(
                     div()
-                        .text_xs()
+                        .tw_text_xs()
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(theme.text_primary)
                         .children(current.map(|section| section.label.clone())),

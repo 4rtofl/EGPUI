@@ -23,6 +23,7 @@ use gpui::{
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Spring, Tween};
 use crate::pressable::{self, child_id, css_transition};
+use crate::tailwind::TailwindText;
 use crate::tailwind::WHITE;
 use crate::theme::{ActiveTheme, Theme, shadow};
 
@@ -425,9 +426,9 @@ impl Render for SplitButton {
                     let on_click = self.on_click.clone();
                     let mut content = div().relative().flex().items_center().font_weight(FontWeight::MEDIUM);
                     content = match size {
-                        SplitButtonSize::Sm => content.gap_1p5().text_xs(),
-                        SplitButtonSize::Md => content.gap_2().text_sm(),
-                        SplitButtonSize::Lg => content.gap_2p5().text_base(),
+                        SplitButtonSize::Sm => content.gap_1p5().tw_text_xs(),
+                        SplitButtonSize::Md => content.gap_2().tw_text_sm(),
+                        SplitButtonSize::Lg => content.gap_2p5().tw_text_base(),
                     };
                     button
                         .when(enabled, |button| {
@@ -510,7 +511,13 @@ impl Render for SplitButton {
                     .px_3()
                     .py_2()
                     .font_weight(FontWeight::MEDIUM)
-                    .map(|item| if menu_text_xs { item.text_xs() } else { item.text_sm() })
+                    .map(|item| {
+                        if menu_text_xs {
+                            item.tw_text_xs()
+                        } else {
+                            item.tw_text_sm()
+                        }
+                    })
                     .text_color(text)
                     .when(active, |item| item.bg(theme.surface_hover))
                     .when(!disabled, |item| {

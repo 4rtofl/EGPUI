@@ -2,6 +2,7 @@ use egpui::{ActiveTheme, DrawCheckbox};
 use gpui::{AnyView, App, Context, SharedString, Window, div, prelude::*};
 
 use super::{page, row, section};
+use egpui::TailwindText;
 
 pub fn build(_: &mut Window, cx: &mut App) -> AnyView {
     cx.new(|_| DrawCheckboxPage {
@@ -70,7 +71,7 @@ impl Render for DrawCheckboxPage {
             .children(
                 self.changed
                     .clone()
-                    .map(|text| div().text_sm().text_color(muted).child(text)),
+                    .map(|text| div().tw_text_sm().text_color(muted).child(text)),
             )
     }
 }

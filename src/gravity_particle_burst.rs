@@ -20,6 +20,7 @@ use gpui::{
 use crate::canvas_2d::{self, FrameClock, Rng, rgba};
 use crate::icon::{Icon, IconName};
 use crate::tailwind::AMBER_300;
+use crate::tailwind::TailwindText;
 use crate::theme::ActiveTheme;
 
 const PALETTE: [u32; 5] = [0xffffff, 0xf4f4f5, 0xe4e4e7, 0xfde047, 0x93c5fd];
@@ -208,7 +209,7 @@ impl RenderOnce for GravityParticleBurst {
                     .bg(theme.surface)
                     .px_5()
                     .py_3()
-                    .text_sm()
+                    .tw_text_sm()
                     .line_height(px(20.))
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(theme.text_primary)

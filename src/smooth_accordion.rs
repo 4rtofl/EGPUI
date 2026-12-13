@@ -16,6 +16,7 @@ use gpui::{
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Spring};
 use crate::overlay::{auto_height, child_id};
+use crate::tailwind::TailwindText;
 use crate::theme::ActiveTheme;
 
 /// A section of a [`SmoothAccordion`].
@@ -149,7 +150,7 @@ impl RenderOnce for SmoothAccordion {
                         .px_4()
                         .pb_4()
                         .pt_1()
-                        .map(|body| if wide { body.text_sm() } else { body.text_xs() })
+                        .map(|body| if wide { body.tw_text_sm() } else { body.tw_text_xs() })
                         .text_color(theme.text_secondary)
                         .line_height(relative(1.625))
                         .child(item.content);
@@ -182,9 +183,13 @@ impl RenderOnce for SmoothAccordion {
                             .on_click(toggle_open)
                             .child(
                                 div()
-                                    .child(div().text_sm().child(item.title))
+                                    .child(div().tw_text_sm().child(item.title))
                                     .children(item.subtitle.map(|subtitle| {
-                                        div().mt_0p5().text_xs().text_color(theme.text_subtle).child(subtitle)
+                                        div()
+                                            .mt_0p5()
+                                            .tw_text_xs()
+                                            .text_color(theme.text_subtle)
+                                            .child(subtitle)
                                     })),
                             )
                             .child(

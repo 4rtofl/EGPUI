@@ -27,6 +27,7 @@ use gpui::{
 
 use crate::motion::{self, Spring};
 use crate::overlay::child_id;
+use crate::tailwind::TailwindText;
 use crate::theme::ActiveTheme;
 
 /// The side of its trigger a [`DirectionalTooltip`] shows on.
@@ -243,7 +244,7 @@ impl RenderOnce for DirectionalTooltip {
                 .shadow(theme.shadow_elevated.clone())
                 .px_2p5()
                 .py_1p5()
-                .text_xs()
+                .tw_text_xs()
                 .line_height(relative(1.625))
                 .children(self.content)
                 .children(arrow);

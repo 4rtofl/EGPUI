@@ -1,3 +1,4 @@
+use egpui::TailwindText;
 use egpui::tailwind::{NEUTRAL_900, WHITE};
 use egpui::{ActiveTheme, Breadcrumb, BreadcrumbItem, BreadcrumbSeparator};
 use gpui::{AnyView, App, Context, FontWeight, Window, div, prelude::*, px, rgb};
@@ -28,7 +29,7 @@ impl Render for BreadcrumbPage {
                 .px_2p5()
                 .py_1()
                 .rounded(theme.rounded_md())
-                .text_xs()
+                .tw_text_xs()
                 .font_weight(FontWeight::MEDIUM)
                 .cursor_pointer()
                 .map(|button| {
@@ -62,7 +63,7 @@ impl Render for BreadcrumbPage {
                     .flex()
                     .items_center()
                     .gap_2()
-                    .text_xs()
+                    .tw_text_xs()
                     .text_color(theme.text_muted)
                     .child("Separator style:")
                     .child(choice("Chevron", BreadcrumbSeparator::Chevron, cx))

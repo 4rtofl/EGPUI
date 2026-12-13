@@ -26,6 +26,7 @@ use gpui::{
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Spring};
 use crate::overlay::{SpringValue, VALUE_TWEEN, child_id, icon_svg, track_pointer};
+use crate::tailwind::TailwindText;
 use crate::theme::{ActiveTheme, Theme};
 
 /// The kind of a [`NotificationItem`] (EasyUI's `type`): the icon at its left.
@@ -463,7 +464,7 @@ impl RenderOnce for NotificationStack {
                                                     .gap_2()
                                                     .child(
                                                         div()
-                                                            .text_xs()
+                                                            .tw_text_xs()
                                                             .font_weight(FontWeight::SEMIBOLD)
                                                             .text_color(theme.text_primary)
                                                             .child(item.title.clone()),
@@ -601,7 +602,7 @@ impl RenderOnce for NotificationStack {
                 .bg(theme.surface)
                 .flex()
                 .justify_center()
-                .text_xs()
+                .tw_text_xs()
                 .text_color(theme.text_subtle)
                 .child("No pending notifications")
         });
@@ -676,7 +677,7 @@ fn header(id: &ElementId, state: &Entity<StackState>, count: usize, expanded: bo
                 .flex()
                 .items_center()
                 .gap_2()
-                .text_xs()
+                .tw_text_xs()
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(theme.text_secondary)
                 .child(Icon::new(IconName::Bell).size(px(14.)).color(theme.text_subtle))

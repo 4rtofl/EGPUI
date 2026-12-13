@@ -58,6 +58,7 @@ use crate::focus::{self, focus_visible, outline};
 use crate::icon::{Icon, IconName};
 use crate::ios_search_bar::COLORS_150;
 use crate::motion::{self, Easing, Spring, Tween};
+use crate::tailwind::TailwindText;
 use crate::tailwind::{
     NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500, NEUTRAL_600, NEUTRAL_700, NEUTRAL_800,
     NEUTRAL_900, NEUTRAL_950, WHITE,
@@ -551,7 +552,7 @@ impl Render for Combobox {
             .border_color(border)
             .bg(surface)
             .px_3()
-            .text_sm()
+            .tw_text_sm()
             .line_height(px(20.))
             .when(self.disabled, |button| button.opacity(0.5))
             .when(!self.disabled, |button| {
@@ -688,7 +689,7 @@ impl Render for Combobox {
                         .rounded(radius)
                         .px_2p5()
                         .py_2()
-                        .text_sm()
+                        .tw_text_sm()
                         .line_height(px(20.))
                         .text_color(color)
                         .map(|row| {
@@ -715,7 +716,7 @@ impl Render for Combobox {
                                 .children(option.description.clone().map(|description| {
                                     div()
                                         .truncate()
-                                        .text_xs()
+                                        .tw_text_xs()
                                         .line_height(px(16.))
                                         .text_color(pick(NEUTRAL_400, NEUTRAL_500))
                                         .child(description)
@@ -741,7 +742,7 @@ impl Render for Combobox {
                     .px_3()
                     .py_6()
                     .text_center()
-                    .text_sm()
+                    .tw_text_sm()
                     .line_height(px(20.))
                     .text_color(pick(NEUTRAL_400, NEUTRAL_500))
                     .child(self.empty_text.clone())
@@ -798,7 +799,7 @@ impl Render for Combobox {
                                     .h_10()
                                     .flex()
                                     .items_center()
-                                    .text_sm()
+                                    .tw_text_sm()
                                     .line_height(px(20.))
                                     .text_color(pick(NEUTRAL_900, NEUTRAL_100))
                                     // Home and End move the active row instead of the cursor.

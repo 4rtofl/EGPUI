@@ -3,6 +3,7 @@ use egpui::{ActiveTheme, ActivityFeed};
 use gpui::{AnyView, App, Context, Entity, SharedString, Window, div, prelude::*};
 
 use super::{page, section};
+use egpui::TailwindText;
 
 pub fn build(window: &mut Window, cx: &mut App) -> AnyView {
     cx.new(|cx| ActivityFeedPage::new(window, cx)).into()
@@ -113,7 +114,7 @@ impl Render for ActivityFeedPage {
                 .children(
                     self.replayed
                         .clone()
-                        .map(|title| div().text_sm().text_color(muted).child(format!("replayed: {title}"))),
+                        .map(|title| div().tw_text_sm().text_color(muted).child(format!("replayed: {title}"))),
                 ),
         ))
     }

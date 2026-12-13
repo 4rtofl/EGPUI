@@ -14,6 +14,7 @@ use gpui::{
 
 use crate::motion::{self, Spring};
 use crate::pressable::{self, child_id, css_transition};
+use crate::tailwind::TailwindText;
 use crate::tailwind::WHITE;
 use crate::theme::{ActiveTheme, Theme};
 
@@ -226,9 +227,9 @@ impl RenderOnce for MagneticButton {
         };
         button = button.px(px(padding_x + edge)).py(px(padding_y + edge));
         button = match self.size {
-            MagneticButtonSize::Sm => button.text_xs().gap_1p5(),
-            MagneticButtonSize::Md => button.text_sm().gap_2(),
-            MagneticButtonSize::Lg => button.text_base().gap_2p5(),
+            MagneticButtonSize::Sm => button.tw_text_xs().gap_1p5(),
+            MagneticButtonSize::Md => button.tw_text_sm().gap_2(),
+            MagneticButtonSize::Lg => button.tw_text_base().gap_2p5(),
         };
         let button = pressable::track_pointer(button, &pointer).on_mouse_move({
             let bounds = bounds.clone();

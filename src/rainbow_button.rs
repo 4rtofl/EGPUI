@@ -18,6 +18,7 @@ use gpui::{
 
 use crate::motion::{self, Easing, Tween};
 use crate::pressable::{self, child_id, css_transition};
+use crate::tailwind::TailwindText;
 use crate::tailwind::{SLATE_100, WHITE};
 use crate::theme::ActiveTheme;
 
@@ -269,7 +270,7 @@ impl RenderOnce for RainbowButton {
             .items_center()
             .justify_center()
             .whitespace_nowrap()
-            .text_sm()
+            .tw_text_sm()
             .font_weight(FontWeight::SEMIBOLD)
             .text_color(brighten(text, brightness));
         // The border is drawn by the canvas below; the padding makes room for it.
@@ -281,8 +282,8 @@ impl RenderOnce for RainbowButton {
         };
         element = element.h(px(height)).px(px(padding + border_width));
         element = match self.size {
-            RainbowButtonSize::Sm => element.text_xs().gap_1p5(),
-            RainbowButtonSize::Lg => element.text_base().gap_2p5(),
+            RainbowButtonSize::Sm => element.tw_text_xs().gap_1p5(),
+            RainbowButtonSize::Lg => element.tw_text_base().gap_2p5(),
             RainbowButtonSize::Icon => element.w(px(height)).gap_2(),
             RainbowButtonSize::Default => element.gap_2(),
         };

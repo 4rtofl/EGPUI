@@ -24,6 +24,7 @@ use gpui::{
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Spring, Transition, Tween};
 use crate::showcase::{child_id, pointer, tailwind_transition, tracked_text};
+use crate::tailwind::TailwindText;
 use crate::tailwind::WHITE;
 use crate::theme::{ActiveTheme, Theme, shadow};
 
@@ -278,7 +279,7 @@ impl RenderOnce for Pricing {
                 .children(self.eyebrow.as_ref().map(|eyebrow| {
                     div()
                         .mb_3()
-                        .text_xs()
+                        .tw_text_xs()
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(theme.text_muted)
                         .child(tracked_text(window, &eyebrow.to_uppercase(), eyebrow_font, 12., 0.18))
@@ -441,7 +442,7 @@ fn card(
                     .gap_1p5()
                     .child(
                         div()
-                            .text_base()
+                            .tw_text_base()
                             .font_weight(FontWeight::MEDIUM)
                             .text_color(strong)
                             .child(tier.name.clone()),
@@ -627,7 +628,7 @@ fn cta(
         .overflow_hidden()
         .rounded(radius)
         .px_5()
-        .text_sm()
+        .tw_text_sm()
         .font_weight(FontWeight::MEDIUM)
         .bg(bg)
         .text_color(text)

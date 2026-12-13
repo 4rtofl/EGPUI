@@ -10,6 +10,7 @@ use gpui::{
 use super::field::{look, rings};
 use crate::focus;
 use crate::icon::{Icon, IconName};
+use crate::tailwind::TailwindText;
 use crate::theme::ActiveTheme;
 
 type ChangeHandler = Rc<dyn Fn(&SharedString, &mut Window, &mut App) + 'static>;
@@ -281,7 +282,7 @@ impl RenderOnce for Select {
                             .justify_between()
                             .gap_2()
                             .rounded(theme.rounded_md())
-                            .text_xs()
+                            .tw_text_xs()
                             .line_height(px(16.))
                             .text_color(if enabled {
                                 theme.text_primary
@@ -330,7 +331,7 @@ impl RenderOnce for Select {
                     .rounded(radius)
                     .border_1()
                     .border_color(look.border)
-                    .text_xs()
+                    .tw_text_xs()
                     .line_height(px(16.))
                     .text_color(theme.text_primary)
                     .when(disabled, |field| field.opacity(0.3).cursor_not_allowed())

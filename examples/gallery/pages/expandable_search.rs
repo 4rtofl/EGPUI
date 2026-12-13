@@ -2,6 +2,7 @@ use egpui::{ActiveTheme, ExpandableSearch};
 use gpui::{AnyView, App, Context, Entity, SharedString, Window, div, prelude::*, px};
 
 use super::page;
+use egpui::TailwindText;
 
 pub fn build(window: &mut Window, cx: &mut App) -> AnyView {
     cx.new(|cx| ExpandableSearchPage::new(window, cx)).into()
@@ -49,7 +50,7 @@ impl Render for ExpandableSearchPage {
                     .child(self.search.clone())
                     .child(
                         div()
-                            .text_xs()
+                            .tw_text_xs()
                             .line_height(px(16.))
                             .text_color(subtle)
                             .child("Click input or focus to test smooth width expansion"),
@@ -57,7 +58,7 @@ impl Render for ExpandableSearchPage {
             )
             .child(
                 div()
-                    .text_sm()
+                    .tw_text_sm()
                     .text_color(cx.theme().text_secondary)
                     .child(format!("onSearch: \"{}\"", self.query)),
             )

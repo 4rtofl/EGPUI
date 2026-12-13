@@ -16,6 +16,7 @@ use gpui::{
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Tween};
 use crate::pressable::{self, child_id, css_transition};
+use crate::tailwind::TailwindText;
 use crate::tailwind::*;
 use crate::theme::ActiveTheme;
 
@@ -260,7 +261,7 @@ impl RenderOnce for Alert {
             .border_color(border)
             .bg(bg)
             .p_4()
-            .text_sm()
+            .tw_text_sm()
             .child(
                 canvas(
                     move |bounds, _, cx| {

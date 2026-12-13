@@ -28,6 +28,7 @@ use gpui::{
 
 use crate::motion::{self, Easing, Spring, Transition, Tween};
 use crate::nav_layout::{Hover, Measured, key, key_n, measure, use_focus, use_measured};
+use crate::tailwind::TailwindText;
 use crate::tailwind::{
     NEUTRAL_50, NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500, NEUTRAL_600, NEUTRAL_700, NEUTRAL_800,
     NEUTRAL_900, NEUTRAL_950,
@@ -197,7 +198,7 @@ impl RenderOnce for MenuLink {
                     .flex_col()
                     .child(
                         div()
-                            .text_sm()
+                            .tw_text_sm()
                             .font_weight(FontWeight::MEDIUM)
                             .text_color(hsla(if dark { NEUTRAL_100 } else { NEUTRAL_900 }))
                             .truncate()
@@ -325,7 +326,7 @@ impl RenderOnce for DefaultPanel {
                             .p(px(if sm { 16. } else { 10. }))
                             .child(
                                 div()
-                                    .map(|title| if sm { title.text_sm() } else { title.text_xs() })
+                                    .map(|title| if sm { title.tw_text_sm() } else { title.tw_text_xs() })
                                     .font_weight(FontWeight::MEDIUM)
                                     .text_color(hsla(if dark { NEUTRAL_100 } else { NEUTRAL_900 }))
                                     .child("Changelog"),
@@ -549,9 +550,9 @@ impl RenderOnce for MorphingMegaMenu {
                 .rounded_full()
                 .map(|trigger| {
                     if sm {
-                        trigger.px(px(14.)).py_1p5().text_sm()
+                        trigger.px(px(14.)).py_1p5().tw_text_sm()
                     } else {
-                        trigger.px_2p5().py_1().text_xs()
+                        trigger.px_2p5().py_1().tw_text_xs()
                     }
                 })
                 .font_weight(FontWeight::MEDIUM)

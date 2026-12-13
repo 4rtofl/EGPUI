@@ -2,6 +2,7 @@ use egpui::{ActiveTheme, SpeedWarp};
 use gpui::{AnyView, App, Context, FontWeight, SharedString, Window, div, prelude::*, px};
 
 use super::effect_controls::round_corners;
+use egpui::TailwindText;
 
 pub fn build(_: &mut Window, cx: &mut App) -> AnyView {
     cx.new(|_| SpeedWarpPage {
@@ -24,7 +25,7 @@ impl Render for SpeedWarpPage {
             div()
                 .id(id)
                 .rounded(theme.rounded_lg())
-                .text_xs()
+                .tw_text_xs()
                 .font_family(theme.font_mono.clone())
                 .cursor_pointer()
                 .when(selected, |chip| chip.bg(theme.text_primary).text_color(theme.bg))
@@ -84,7 +85,7 @@ impl Render for SpeedWarpPage {
                                     .bg(gpui::black().opacity(0.6))
                                     .border_1()
                                     .border_color(white.opacity(0.1))
-                                    .text_sm()
+                                    .tw_text_sm()
                                     .line_height(px(20.))
                                     .font_family(theme.font_mono.clone())
                                     .text_color(white.opacity(0.8))
@@ -115,7 +116,7 @@ impl Render for SpeedWarpPage {
                             .gap_2()
                             .child(
                                 div()
-                                    .text_xs()
+                                    .tw_text_xs()
                                     .text_color(theme.text_muted)
                                     .font_family(theme.font_mono.clone())
                                     .child("Warp Speed:"),
@@ -141,7 +142,7 @@ impl Render for SpeedWarpPage {
                             .gap_2()
                             .child(
                                 div()
-                                    .text_xs()
+                                    .tw_text_xs()
                                     .text_color(theme.text_muted)
                                     .font_family(theme.font_mono.clone())
                                     .child("Star Density:"),

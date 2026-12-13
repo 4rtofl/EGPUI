@@ -42,6 +42,7 @@ use gpui::{
 use crate::focus::outline;
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Spring, Tween};
+use crate::tailwind::TailwindText;
 use crate::text_input::{TextInput, TextInputEvent};
 use crate::theme::ActiveTheme;
 
@@ -214,9 +215,9 @@ impl Render for ExpandableSearch {
                         .min_w_0()
                         .map(|field| {
                             if sm {
-                                field.text_sm().line_height(px(20.))
+                                field.tw_text_sm().line_height(px(20.))
                             } else {
-                                field.text_xs().line_height(px(16.))
+                                field.tw_text_xs().line_height(px(16.))
                             }
                         })
                         .text_color(theme.text_primary)

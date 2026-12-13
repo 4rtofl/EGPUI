@@ -1,3 +1,4 @@
+use egpui::TailwindText;
 use egpui::tailwind::NEUTRAL_900;
 use egpui::{ActiveTheme, IconName, Sidebar, SidebarChild, SidebarItem, SidebarSection, SidebarTrigger};
 use gpui::{AnyView, App, Context, FontWeight, SharedString, Window, black, div, prelude::*, px, rgb, white};
@@ -55,13 +56,13 @@ impl Render for SidebarPage {
                         .justify_center()
                         .rounded(logo_radius)
                         .bg(if dark { white() } else { rgb(NEUTRAL_900).into() })
-                        .text_xs()
+                        .tw_text_xs()
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(if dark { rgb(NEUTRAL_900).into() } else { white() })
                         .child("e"),
                 )
                 .when(!collapsed, |row| {
-                    row.child(div().text_sm().font_weight(FontWeight::MEDIUM).child("easyui"))
+                    row.child(div().tw_text_sm().font_weight(FontWeight::MEDIUM).child("easyui"))
                 })
         };
         let kbd = div()
@@ -120,7 +121,7 @@ impl Render for SidebarPage {
                                 .flex_wrap()
                                 .items_center()
                                 .gap_1()
-                                .text_xs()
+                                .tw_text_xs()
                                 .text_color(theme.text_muted)
                                 .child("Press")
                                 .child(kbd)

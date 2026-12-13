@@ -21,6 +21,7 @@ use crate::icon::{Icon, IconName};
 use crate::motion::{self, Spring};
 use crate::pressable::{self, child_id, css_transition};
 use crate::tailwind::ROSE_400;
+use crate::tailwind::TailwindText;
 use crate::theme::ActiveTheme;
 
 /// The side of the trigger an [`OriginDropdown`]'s menu opens on.
@@ -265,7 +266,7 @@ impl RenderOnce for OriginDropdown {
             .gap_2()
             .px_3p5()
             .h_9()
-            .text_xs()
+            .tw_text_xs()
             .font_weight(FontWeight::MEDIUM)
             .rounded(theme.rounded_lg())
             .border_1()
@@ -318,7 +319,7 @@ impl RenderOnce for OriginDropdown {
                         .gap_2p5()
                         .px_3()
                         .py_2()
-                        .text_xs()
+                        .tw_text_xs()
                         .text_color(color)
                         .map(|row| {
                             if disabled {

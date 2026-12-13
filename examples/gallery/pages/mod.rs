@@ -4,6 +4,7 @@
 //! To add one: put `<module>.rs` here with `pub fn build(window: &mut Window, cx: &mut App) -> AnyView`, declare it
 //! below, and add it to [`PAGES`] where its name falls in alphabetical order.
 
+use egpui::TailwindText;
 use egpui::{ActiveTheme, Theme};
 use gpui::{AnyView, App, IntoElement, ParentElement, Styled, Window, div};
 
@@ -856,7 +857,7 @@ pub fn section(title: &'static str, cx: &App, content: impl IntoElement) -> impl
         .flex()
         .flex_col()
         .gap_3()
-        .child(div().text_sm().text_color(theme.text_muted).child(title))
+        .child(div().tw_text_sm().text_color(theme.text_muted).child(title))
         .child(content)
 }
 

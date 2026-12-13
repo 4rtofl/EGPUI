@@ -1,3 +1,4 @@
+use egpui::TailwindText;
 use egpui::tailwind::{EMERALD_400, EMERALD_600, NEUTRAL_50, NEUTRAL_100, NEUTRAL_800, NEUTRAL_900, WHITE};
 use egpui::{ActiveTheme, Step, StepPanels, Stepper, StepperOrientation};
 use gpui::{AnyView, App, Context, FontWeight, Hsla, Window, div, prelude::*, px, rgb};
@@ -37,7 +38,7 @@ impl Render for StepperPage {
                 .px_2p5()
                 .py_1()
                 .rounded(theme.rounded_md())
-                .text_xs()
+                .tw_text_xs()
                 .font_weight(FontWeight::MEDIUM)
                 .cursor_pointer()
                 .map(|button| {
@@ -64,12 +65,12 @@ impl Render for StepperPage {
                 .gap_1()
                 .child(
                     div()
-                        .text_sm()
+                        .tw_text_sm()
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(color)
                         .child(title),
                 )
-                .child(div().text_xs().text_color(theme.text_muted).child(text))
+                .child(div().tw_text_xs().text_color(theme.text_muted).child(text))
         };
         let done = hsla(if dark { EMERALD_400 } else { EMERALD_600 });
         let step = self.step;
@@ -88,7 +89,7 @@ impl Render for StepperPage {
                     .flex()
                     .items_center()
                     .gap_2()
-                    .text_xs()
+                    .tw_text_xs()
                     .text_color(theme.text_muted)
                     .child("Orientation:")
                     .child(choice("Horizontal", StepperOrientation::Horizontal, cx))
@@ -174,7 +175,7 @@ impl Render for StepperPage {
                                     .rounded(theme.rounded_lg())
                                     .border_1()
                                     .border_color(theme.border)
-                                    .text_xs()
+                                    .tw_text_xs()
                                     .font_weight(FontWeight::MEDIUM)
                                     .map(|button| {
                                         if step == 0 {
@@ -203,7 +204,7 @@ impl Render for StepperPage {
                                     .rounded(theme.rounded_lg())
                                     .bg(strong_bg)
                                     .text_color(strong_text)
-                                    .text_xs()
+                                    .tw_text_xs()
                                     .font_weight(FontWeight::MEDIUM)
                                     .map(|button| {
                                         if step == STEPS - 1 {

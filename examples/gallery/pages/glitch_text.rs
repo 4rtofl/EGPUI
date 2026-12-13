@@ -1,3 +1,4 @@
+use egpui::TailwindText;
 use egpui::{ActiveTheme, GlitchIntensity, GlitchText, GlitchTrigger, GlitchVariant, Icon, IconName, Theme};
 use gpui::{AnyView, App, Context, Div, FontWeight, Hsla, SharedString, Window, div, prelude::*, px, rgb};
 
@@ -136,7 +137,7 @@ impl Render for GlitchTextPage {
             .bg(hex(0x202020))
             .border_1()
             .border_color(hex(0x363636))
-            .text_xs()
+            .tw_text_xs()
             .child(variants)
             .child(div().flex().items_center().gap_3().child(triggers).child(intensities));
 
@@ -153,7 +154,7 @@ impl Render for GlitchTextPage {
                     .bg(hex(0x202020))
                     .border_1()
                     .border_color(hex(0x363636))
-                    .text_sm()
+                    .tw_text_sm()
                     .text_color(theme.text_primary)
                     .child(TEXT),
             )
@@ -170,7 +171,7 @@ impl Render for GlitchTextPage {
                     .bg(hex(0x202020))
                     .border_1()
                     .border_color(hex(0x363636))
-                    .text_xs()
+                    .tw_text_xs()
                     .text_color(hex(0xa3a3a3))
                     .cursor_pointer()
                     .hover(|button| button.text_color(hex(0xffffff)))
@@ -241,7 +242,7 @@ impl Render for GlitchTextPage {
                             .items_center()
                             .justify_center()
                             .gap_2()
-                            .text_xs()
+                            .tw_text_xs()
                             .font_family(theme.font_mono.clone())
                             .child(tag(format!("variant: {variant_name}"), &theme))
                             .child(tag(format!("trigger: {trigger_name}"), &theme))
@@ -249,7 +250,7 @@ impl Render for GlitchTextPage {
                     )
                     .children(hint.map(|hint| {
                         div()
-                            .text_xs()
+                            .tw_text_xs()
                             .text_color(hex(0x737373))
                             .font_family(theme.font_mono.clone())
                             .child(hint)

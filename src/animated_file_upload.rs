@@ -64,6 +64,7 @@ use crate::layout_motion::layout_motion;
 use crate::motion::{self, Easing, Spring, Tween};
 use crate::overlay::{self, child_id};
 use crate::pressable::{self, css_transition};
+use crate::tailwind::TailwindText;
 use crate::tailwind::{EMERALD_400, EMERALD_500, ROSE_400, ROSE_500, WHITE};
 use crate::theme::ActiveTheme;
 use crate::vector::{self, mix_srgb};
@@ -856,7 +857,7 @@ impl AnimatedFileUpload {
                     .gap_1()
                     .child(
                         div()
-                            .text_sm()
+                            .tw_text_sm()
                             .line_height(px(20.))
                             .font_weight(FontWeight::MEDIUM)
                             .text_color(theme.text_primary)
@@ -864,7 +865,7 @@ impl AnimatedFileUpload {
                     )
                     .child(
                         div()
-                            .text_xs()
+                            .tw_text_xs()
                             .line_height(px(16.))
                             .text_color(theme.text_secondary)
                             .child(subtitle),
@@ -1044,7 +1045,7 @@ impl AnimatedFileUpload {
                                         div()
                                             .min_w_0()
                                             .truncate()
-                                            .text_xs()
+                                            .tw_text_xs()
                                             .line_height(px(16.))
                                             .font_weight(FontWeight::MEDIUM)
                                             .text_color(theme.text_primary)

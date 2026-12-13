@@ -15,6 +15,7 @@ use gpui::{
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Spring, Tween};
 use crate::pressable::{self, child_id, css_transition};
+use crate::tailwind::TailwindText;
 use crate::tailwind::{EMERALD_400, ROSE_400, ROSE_500, WHITE};
 use crate::theme::{ActiveTheme, Theme};
 
@@ -358,7 +359,7 @@ impl RenderOnce for MorphingButton {
                     .py(px(9.))
                     .overflow_hidden()
                     .rounded(radius)
-                    .text_sm()
+                    .tw_text_sm()
                     .font_weight(FontWeight::MEDIUM)
                     .child(
                         div()

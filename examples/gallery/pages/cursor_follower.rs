@@ -1,5 +1,6 @@
 use std::time::Duration;
 
+use egpui::TailwindText;
 use egpui::{ActiveTheme, CursorFollower, motion::Easing, tailwind::EMERALD_400};
 use gpui::{Animation, AnimationExt, AnyView, App, Context, FontWeight, Window, div, prelude::*, rgb};
 
@@ -53,7 +54,7 @@ impl Render for CursorFollowerPage {
                             .bg(theme.surface_raised)
                             .border_1()
                             .border_color(theme.border)
-                            .text_xs()
+                            .tw_text_xs()
                             .text_color(theme.text_secondary)
                             .font_family(theme.font_mono.clone())
                             .child(pulse)
@@ -61,12 +62,12 @@ impl Render for CursorFollowerPage {
                     )
                     .child(
                         div()
-                            .text_xl()
+                            .tw_text_xl()
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(theme.text_primary)
                             .child("Interactive Follower Stage"),
                     )
-                    .child(div().text_xs().text_color(theme.text_muted).line_height(gpui::relative(1.625)).child(
+                    .child(div().tw_text_xs().text_color(theme.text_muted).line_height(gpui::relative(1.625)).child(
                         "Move your pointer across this page to experience fluid spring-damped momentum and velocity scaling.",
                     )),
             )

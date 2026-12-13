@@ -2,6 +2,7 @@ use egpui::{ActiveTheme, OTPInput};
 use gpui::{AnyView, App, Context, Entity, SharedString, Window, div, prelude::*, px};
 
 use super::{page, section};
+use egpui::TailwindText;
 
 pub fn build(window: &mut Window, cx: &mut App) -> AnyView {
     cx.new(|cx| OTPInputPage::new(window, cx)).into()
@@ -70,7 +71,7 @@ impl Render for OTPInputPage {
             )
             .child(
                 div()
-                    .text_sm()
+                    .tw_text_sm()
                     .text_color(muted)
                     .child(format!("onChange: \"{}\"", self.typed))
                     .children(self.completed.clone().map(|code| format!("  onComplete: \"{code}\""))),

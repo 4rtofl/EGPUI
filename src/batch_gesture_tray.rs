@@ -24,6 +24,7 @@ use gpui::{
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Spring};
 use crate::showcase::{child_id, pointer, scale_box, tailwind_transition};
+use crate::tailwind::TailwindText;
 use crate::tailwind::{ROSE_400, ROSE_500, WHITE};
 use crate::theme::{ActiveTheme, Theme, shadow};
 
@@ -389,7 +390,7 @@ fn item_row(
                 .min_w_0()
                 .child(
                     div()
-                        .text_xs()
+                        .tw_text_xs()
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(theme.text_primary)
                         .truncate()
@@ -559,7 +560,7 @@ fn tray(
                 .relative()
                 .flex_none()
                 .rounded(theme.rounded_xl())
-                .text_xs()
+                .tw_text_xs()
                 .font_weight(FontWeight::MEDIUM)
                 .flex()
                 .items_center()
@@ -633,7 +634,7 @@ fn tray(
                     )
                     .child(
                         div()
-                            .text_xs()
+                            .tw_text_xs()
                             .text_color(theme.text_secondary)
                             .whitespace_nowrap()
                             .child("selected"),

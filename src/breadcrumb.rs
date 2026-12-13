@@ -18,6 +18,7 @@ use gpui::{
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Spring};
 use crate::nav_layout::{Hover, animate_bounds, key, key_n, measure, use_measured};
+use crate::tailwind::TailwindText;
 use crate::tailwind::{
     NEUTRAL_100, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500, NEUTRAL_700, NEUTRAL_800, NEUTRAL_900, WHITE,
 };
@@ -191,7 +192,7 @@ impl RenderOnce for Breadcrumb {
         let separator = |separator: BreadcrumbSeparator| {
             let element = div().flex_none().text_color(separator_color);
             match separator {
-                BreadcrumbSeparator::Slash => element.text_sm().child("/"),
+                BreadcrumbSeparator::Slash => element.tw_text_sm().child("/"),
                 BreadcrumbSeparator::Chevron => {
                     element.child(Icon::new(IconName::ChevronRight).size(px(14.)).color(separator_color))
                 }
@@ -206,7 +207,7 @@ impl RenderOnce for Breadcrumb {
                 .gap_1p5()
                 .rounded(radius)
                 .px_2()
-                .text_sm()
+                .tw_text_sm()
         };
 
         let mut list = div()

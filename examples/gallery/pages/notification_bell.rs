@@ -1,5 +1,6 @@
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use egpui::TailwindText;
 use egpui::notification_bell::Notification;
 use egpui::{ActiveTheme, NotificationBell};
 use gpui::{AnyView, App, Context, FontWeight, SharedString, Window, div, prelude::*, px, rgb};
@@ -95,7 +96,7 @@ impl Render for NotificationBellPage {
                             .border_1()
                             .border_color(theme.border)
                             .hover(|style| style.bg(theme.surface).border_color(theme.border_hover))
-                            .text_xs()
+                            .tw_text_xs()
                             .font_weight(FontWeight::MEDIUM)
                             .text_color(rgb(0xffffff))
                             .cursor_pointer()

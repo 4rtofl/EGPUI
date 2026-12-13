@@ -20,6 +20,7 @@ use gpui::{
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Spring, Transition, Tween};
 use crate::pressable::{self, child_id, css_transition};
+use crate::tailwind::TailwindText;
 use crate::tailwind::WHITE;
 use crate::theme::{ActiveTheme, shadow};
 
@@ -319,7 +320,7 @@ impl Render for BranchingSubmenu {
                         .relative()
                         .child(
                             div()
-                                .text_xs()
+                                .tw_text_xs()
                                 .font_weight(FontWeight::MEDIUM)
                                 .child(item.label.clone()),
                         )
@@ -421,7 +422,7 @@ impl Render for BranchingSubmenu {
                             .min_w_0()
                             .child(
                                 div()
-                                    .text_xs()
+                                    .tw_text_xs()
                                     .font_weight(FontWeight::MEDIUM)
                                     .text_color(motion::mix(theme.text_primary, hsla(WHITE), hover))
                                     .child(child.label.clone()),
@@ -461,7 +462,7 @@ impl Render for BranchingSubmenu {
                         .items_center()
                         .gap_2()
                         .px_1()
-                        .text_xs()
+                        .tw_text_xs()
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(theme.text_primary)
                         .child(Icon::new(IconName::Layers).size(px(14.)).color(theme.text_subtle))

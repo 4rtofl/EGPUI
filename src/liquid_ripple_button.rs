@@ -20,6 +20,7 @@ use gpui::{
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Spring, Tween};
 use crate::pressable::{self, child_id, css_transition};
+use crate::tailwind::TailwindText;
 use crate::tailwind::{CYAN_300, SKY_400, WHITE};
 use crate::theme::{ActiveTheme, shadow};
 
@@ -271,7 +272,7 @@ impl RenderOnce for LiquidRippleButton {
             // The border is drawn by the ground below; the padding makes room for it.
             .px(px(if primary { 24. } else { 25. }))
             .py(px(if primary { 12. } else { 13. }))
-            .text_sm()
+            .tw_text_sm()
             .font_weight(FontWeight::MEDIUM)
             .text_color(text)
             .cursor_pointer()

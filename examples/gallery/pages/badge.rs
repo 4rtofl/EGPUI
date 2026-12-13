@@ -1,3 +1,4 @@
+use egpui::TailwindText;
 use egpui::motion::{self, Easing, Tween};
 use egpui::theme::shadow;
 use egpui::{ActiveTheme, Badge, BadgeTone, BadgeVariant, tailwind};
@@ -64,7 +65,7 @@ impl BadgePage {
             .flex()
             .items_center()
             .justify_center()
-            .text_sm()
+            .tw_text_sm()
             .font_weight(FontWeight::SEMIBOLD)
             .text_color(theme.text_muted)
             .hover(|button| button.text_color(theme.text_primary))
@@ -189,7 +190,7 @@ impl Render for BadgePage {
             div()
                 .id("reset-tags")
                 .mt_1()
-                .text_xs()
+                .tw_text_xs()
                 .text_color(hsla(tailwind::SKY_500))
                 .cursor_pointer()
                 .hover(|button| button.underline())
@@ -215,7 +216,7 @@ impl Render for BadgePage {
             .gap_2()
             .child(
                 div()
-                    .text_xs()
+                    .tw_text_xs()
                     .text_color(theme.text_muted)
                     .font_weight(FontWeight::MEDIUM)
                     .child("Removable Chips (with exit animations):"),

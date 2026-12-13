@@ -1,3 +1,4 @@
+use egpui::TailwindText;
 use egpui::{ActiveTheme, Butterfly, ButterflyBehavior, ButterflyVariant, Theme};
 use gpui::{AnyView, App, Div, Window, div, prelude::*};
 
@@ -11,7 +12,7 @@ fn caption(text: &'static str, theme: &Theme) -> Div {
     div()
         .text_center()
         .font_family(theme.font_mono.clone())
-        .text_xs()
+        .tw_text_xs()
         .text_color(theme.text_secondary)
         .child(text)
 }

@@ -12,6 +12,7 @@ use gpui::{
 
 use crate::motion::{self, Spring};
 use crate::pressable::{self, child_id, css_transition};
+use crate::tailwind::TailwindText;
 use crate::theme::{ActiveTheme, Theme};
 
 /// The look of a [`PressButton`].
@@ -224,9 +225,9 @@ impl RenderOnce for PressButton {
             .text_color(pick(colors.text));
         if sized {
             element = match self.size {
-                PressButtonSize::Sm => element.h_8().px(px(15.)).text_xs().gap_1p5(),
-                PressButtonSize::Md => element.h_10().px(px(19.)).text_sm().gap_2(),
-                PressButtonSize::Lg => element.h_12().px(px(25.)).text_base().gap_2p5(),
+                PressButtonSize::Sm => element.h_8().px(px(15.)).tw_text_xs().gap_1p5(),
+                PressButtonSize::Md => element.h_10().px(px(19.)).tw_text_sm().gap_2(),
+                PressButtonSize::Lg => element.h_12().px(px(25.)).tw_text_base().gap_2p5(),
                 PressButtonSize::Icon => element.size_10().flex_none(),
             };
         }

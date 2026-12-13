@@ -28,6 +28,7 @@ use gpui::{
 use crate::icon::IconName;
 use crate::motion::{self, Spring};
 use crate::overlay::{child_id, icon_svg, modal_focus, modal_keys, overlay, tween};
+use crate::tailwind::TailwindText;
 use crate::tailwind::{
     NEUTRAL_100, NEUTRAL_200, NEUTRAL_400, NEUTRAL_500, NEUTRAL_800, NEUTRAL_900, NEUTRAL_950, WHITE,
 };
@@ -523,7 +524,7 @@ impl RenderOnce for SheetHeader {
 
 impl RenderOnce for SheetTitle {
     fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
-        let title = div().text_base().font_weight(FontWeight::SEMIBOLD);
+        let title = div().tw_text_base().font_weight(FontWeight::SEMIBOLD);
         refined(title, &self.style).children(self.children)
     }
 }
@@ -531,7 +532,7 @@ impl RenderOnce for SheetTitle {
 impl RenderOnce for SheetDescription {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let color = if cx.theme().is_dark() { NEUTRAL_400 } else { NEUTRAL_500 };
-        let description = div().text_sm().text_color(hex(color));
+        let description = div().tw_text_sm().text_color(hex(color));
         refined(description, &self.style).children(self.children)
     }
 }

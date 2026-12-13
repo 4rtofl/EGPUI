@@ -1,3 +1,4 @@
+use egpui::TailwindText;
 use egpui::{ActiveTheme, IconName, SmallFloatingDock, SmallFloatingDockItem, SmallFloatingDockPosition};
 use gpui::{AnyView, App, Context, Window, div, prelude::*, px};
 
@@ -34,7 +35,7 @@ impl Render for SmallFloatingDockPage {
                     .shadow_md()
                     .child(
                         div()
-                            .text_xs()
+                            .tw_text_xs()
                             .text_color(theme.text_subtle)
                             .child("Hover proximity to expand actions"),
                     )

@@ -1,3 +1,4 @@
+use egpui::TailwindText;
 use egpui::{ActiveTheme, Appearance, Theme, ThinkingOrb, ThinkingOrbState};
 use gpui::{AnyView, App, Context, Div, FontWeight, Hsla, SharedString, Stateful, Window, div, prelude::*, px, rgb};
 
@@ -157,7 +158,7 @@ impl Render for ThinkingOrbPage {
                             .px_2p5()
                             .py_1()
                             .rounded(theme.rounded_lg())
-                            .text_xs()
+                            .tw_text_xs()
                             .font_weight(FontWeight::MEDIUM)
                             .cursor_pointer()
                             .on_click(cx.listener(move |this, _, _, cx| {

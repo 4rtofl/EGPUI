@@ -1,3 +1,4 @@
+use egpui::TailwindText;
 use egpui::{ActiveTheme, Skeleton, SkeletonAvatar, SkeletonReveal, SkeletonText, tailwind};
 use gpui::{
     AnyView, App, Context, FontWeight, Hsla, Window, div, linear_color_stop, linear_gradient, prelude::*, px, rgb,
@@ -29,7 +30,7 @@ impl Render for SkeletonPage {
             .rounded(theme.rounded_lg())
             .bg(hsla(if dark { tailwind::WHITE } else { tailwind::NEUTRAL_900 }))
             .text_color(hsla(if dark { tailwind::NEUTRAL_900 } else { tailwind::WHITE }))
-            .text_xs()
+            .tw_text_xs()
             .font_weight(FontWeight::MEDIUM)
             .cursor_pointer()
             .hover(|button| button.opacity(0.9))
@@ -77,7 +78,7 @@ impl Render for SkeletonPage {
                     .justify_center()
                     .text_color(hsla(tailwind::WHITE))
                     .font_weight(FontWeight::SEMIBOLD)
-                    .text_sm()
+                    .tw_text_sm()
                     .child("EU"),
             )
             .child(
@@ -86,20 +87,20 @@ impl Render for SkeletonPage {
                     .flex_1()
                     .child(
                         div()
-                            .text_sm()
+                            .tw_text_sm()
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(theme.text_primary)
                             .child("EasyUI Studio"),
                     )
                     .child(
                         div()
-                            .text_xs()
+                            .tw_text_xs()
                             .text_color(theme.text_muted)
                             .child("Lead Design Engineer • Batch 2"),
                     )
                     .child(
                         div()
-                            .text_xs()
+                            .tw_text_xs()
                             .text_color(theme.text_secondary)
                             .mt_1()
                             .child("Loaded state with gentle un-blur"),

@@ -17,6 +17,7 @@ use gpui::{
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Tween};
 use crate::pressable::{self, child_id, css_transition};
+use crate::tailwind::TailwindText;
 use crate::tailwind::WHITE;
 use crate::theme::{ActiveTheme, shadow};
 
@@ -117,7 +118,7 @@ impl RenderOnce for NeonEdgeButton {
             .flex_none()
             .p(px(1.))
             .rounded(px(RADIUS))
-            .text_sm()
+            .tw_text_sm()
             .font_weight(FontWeight::MEDIUM)
             .text_color(theme.text_primary)
             .cursor_pointer()

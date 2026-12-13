@@ -1,6 +1,7 @@
 //! EasyUI's `MorphingIconShowcase`. EGPUI's `IconName` has no `Bookmark`, `BookmarkCheck`, `Volume2`, `VolumeX`,
 //! `Sun`, `Moon` or `Play`: this page draws other icons in their place (see `docs/porting/buttons.md`).
 
+use egpui::TailwindText;
 use egpui::motion::{self, Easing, Tween};
 use egpui::{ActiveTheme, Icon, IconName, MorphingIcon, tailwind};
 use gpui::{
@@ -128,7 +129,7 @@ impl Render for MorphingIconPage {
             .flex()
             .items_center()
             .gap_2p5()
-            .text_xs()
+            .tw_text_xs()
             .font_weight(FontWeight::MEDIUM)
             .text_color(theme.text_primary)
             .cursor_pointer()

@@ -1,5 +1,6 @@
 use std::time::Instant;
 
+use egpui::TailwindText;
 use egpui::{ActiveTheme, Icon, IconName, ScrollVelocityText, motion::Easing};
 use gpui::{
     AnyView, App, Context, FontWeight, Hsla, ScrollHandle, SharedString, Window, div, point, prelude::*, px, rgb,
@@ -77,7 +78,7 @@ impl Render for ScrollVelocityTextPage {
                 .bg(hex(0x242424))
                 .border_1()
                 .border_color(hex(0x363636))
-                .text_xs()
+                .tw_text_xs()
                 .text_color(if primary { theme.text_primary } else { hex(0xa3a3a3) })
                 .cursor_pointer()
                 .hover(move |button| {
@@ -121,7 +122,7 @@ impl Render for ScrollVelocityTextPage {
             .bg(hex(0x202020))
             .border_1()
             .border_color(hex(0x363636))
-            .text_xs()
+            .tw_text_xs()
             .child(
                 div()
                     .flex()
@@ -206,7 +207,7 @@ impl Render for ScrollVelocityTextPage {
                         div()
                             .max_w(gpui::rems(24.))
                             .px_2()
-                            .text_sm()
+                            .tw_text_sm()
                             .text_center()
                             .text_color(hex(0xa3a3a3))
                             .child(
@@ -217,7 +218,7 @@ impl Render for ScrollVelocityTextPage {
             )
             .child(
                 div()
-                    .text_xs()
+                    .tw_text_xs()
                     .font_family(theme.font_mono.clone())
                     .text_color(hex(0x737373))
                     .child("End of velocity track · Scroll back up to restore rest state"),

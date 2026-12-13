@@ -3,6 +3,7 @@
 
 use std::rc::Rc;
 
+use egpui::TailwindText;
 use egpui::{Icon, IconName};
 use gpui::{
     App, BoxShadow, DispatchPhase, ElementId, Hsla, IntoElement, MouseButton, MouseDownEvent, MouseMoveEvent,
@@ -65,7 +66,7 @@ pub fn toolbar() -> gpui::Div {
         .bg(rgb(0x202020))
         .border_1()
         .border_color(rgb(0x363636))
-        .text_xs()
+        .tw_text_xs()
         .line_height(px(16.))
 }
 

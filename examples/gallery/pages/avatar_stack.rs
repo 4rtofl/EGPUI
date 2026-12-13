@@ -1,3 +1,4 @@
+use egpui::TailwindText;
 use egpui::{ActiveTheme, AvatarStack, AvatarStackItem, AvatarStackOverlap, AvatarStackSize};
 use gpui::{AnyView, App, Context, FontWeight, SharedString, Window, div, prelude::*, px};
 
@@ -154,7 +155,7 @@ impl Render for AvatarStackPage {
                         .items_center()
                         .justify_center()
                         .gap_4()
-                        .text_xs()
+                        .tw_text_xs()
                         .child(group("Size:").children(sizes))
                         .child(group("Overlap:").children(overlaps))
                         .child(group("Max:").children(maxes)),

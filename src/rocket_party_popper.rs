@@ -31,6 +31,7 @@ use crate::canvas_2d::{FrameClock, Mesh, Rng, Stop, faded, gradient_at, keyframe
 use crate::html_title;
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Spring, Tween};
+use crate::tailwind::TailwindText;
 use crate::tailwind::{AMBER_300, AMBER_400, ORANGE_500};
 use crate::theme::ActiveTheme;
 
@@ -481,7 +482,7 @@ impl RenderOnce for RocketPartyPopper {
                                 .rounded(theme.rounded_xl())
                                 .bg(rgb(0xfafafa))
                                 .text_color(rgb(0x050505))
-                                .text_xs()
+                                .tw_text_xs()
                                 .line_height(px(16.))
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .shadow_sm()
@@ -529,7 +530,7 @@ impl RenderOnce for RocketPartyPopper {
                             .bg(theme.surface)
                             .border_1()
                             .border_color(theme.border)
-                            .text_xs()
+                            .tw_text_xs()
                             .line_height(px(16.))
                             .font_weight(FontWeight::MEDIUM)
                             .text_color(theme.text_primary)

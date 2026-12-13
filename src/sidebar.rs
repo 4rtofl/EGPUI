@@ -31,6 +31,7 @@ use crate::motion::{self, Easing, Spring, Tween};
 use crate::nav_layout::{
     Hover, Measured, OPACITY_TWEEN, TRANSITION_COLORS, fixed, glide, key, key_n, measure, on_window_key, use_measured,
 };
+use crate::tailwind::TailwindText;
 use crate::tailwind::{
     NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500, NEUTRAL_600, NEUTRAL_800, NEUTRAL_900, NEUTRAL_950,
 };
@@ -732,7 +733,7 @@ fn panel(id: &ElementId, content: &Content, props: PanelProps, window: &mut Wind
                     .px_2p5()
                     .pb_1()
                     .pt_4()
-                    .text_xs()
+                    .tw_text_xs()
                     .text_color(colors.title)
                     .child(title.clone())
             });
@@ -806,7 +807,7 @@ fn panel(id: &ElementId, content: &Content, props: PanelProps, window: &mut Wind
             .gap_3()
             .rounded(theme.rounded_lg())
             .px_2p5()
-            .text_sm()
+            .tw_text_sm()
             .text_color(color)
             .bg(hover.mix(colors.hover_bg.alpha(0.), colors.hover_bg))
             .child(measure(&measured, TOGGLE))
@@ -884,7 +885,7 @@ fn panel(id: &ElementId, content: &Content, props: PanelProps, window: &mut Wind
                 .bg(bg)
                 .px_2()
                 .py_1()
-                .text_xs()
+                .tw_text_xs()
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(text)
                 .shadow_lg()
@@ -991,7 +992,7 @@ fn render_item(
         .gap_3()
         .rounded(theme.rounded_lg())
         .px_2p5()
-        .text_sm()
+        .tw_text_sm()
         .text_color(color)
         .child(measure(measured, slot))
         .children(pill)

@@ -65,6 +65,7 @@ use crate::layout_motion::layout_motion;
 use crate::motion::{self, Easing, Spring};
 use crate::overlay::{self, auto_height};
 use crate::pressable::{self, css_transition};
+use crate::tailwind::TailwindText;
 use crate::tailwind::{AMBER_400, EMERALD_400, EMERALD_500, ROSE_400, SKY_400, WHITE};
 use crate::text_input::{TextInput, TextInputEvent};
 use crate::theme::ActiveTheme;
@@ -720,7 +721,7 @@ impl ActivityFeed {
                     .bg(theme.surface_raised)
                     .border_1()
                     .border_color(theme.border)
-                    .text_xs()
+                    .tw_text_xs()
                     .line_height(px(16.))
                     .text_color(theme.text_primary)
                     .cursor_text()
@@ -789,7 +790,7 @@ impl ActivityFeed {
             .px_3()
             .py(px(6.))
             .rounded(theme.rounded_lg())
-            .text_xs()
+            .tw_text_xs()
             .line_height(px(16.))
             .font_family(theme.font_mono.clone())
             .border_1()
@@ -839,7 +840,7 @@ impl ActivityFeed {
                     .gap_1p5()
                     .px_3()
                     .py_1()
-                    .text_xs()
+                    .tw_text_xs()
                     .line_height(px(16.))
                     .rounded(theme.rounded_lg())
                     .font_weight(FontWeight::MEDIUM)
@@ -1095,7 +1096,7 @@ impl ActivityFeed {
                                                 div()
                                                     .min_w_0()
                                                     .truncate()
-                                                    .text_xs()
+                                                    .tw_text_xs()
                                                     .line_height(px(16.))
                                                     .font_weight(FontWeight::SEMIBOLD)
                                                     .text_color(rgb(WHITE))
@@ -1192,7 +1193,7 @@ impl Render for ActivityFeed {
             div()
                 .py_12()
                 .text_center()
-                .text_xs()
+                .tw_text_xs()
                 .line_height(px(16.))
                 .text_color(theme.text_subtle)
                 .rounded(theme.rounded_xl())

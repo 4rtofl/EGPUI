@@ -25,6 +25,7 @@ use gpui::{
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Spring, Tween};
 use crate::showcase::{child_id, pointer, tailwind_transition, tracked_mono};
+use crate::tailwind::TailwindText;
 use crate::tailwind::{AMBER_400, EMERALD_400, EMERALD_500, EMERALD_600};
 use crate::theme::{ActiveTheme, Theme, shadow};
 
@@ -743,7 +744,7 @@ impl RenderOnce for PaymentReceiptPrinter {
                                 .min_w_0()
                                 .child(
                                     div()
-                                        .text_xs()
+                                        .tw_text_xs()
                                         .font_weight(FontWeight::SEMIBOLD)
                                         .text_color(theme.text_primary)
                                         .truncate()
@@ -1174,7 +1175,7 @@ fn action_button(
         .bg(motion::mix(theme.surface, theme.surface_raised, hovered))
         .border_1()
         .border_color(motion::mix(theme.border, theme.border_hover, hovered))
-        .text_xs()
+        .tw_text_xs()
         .font_weight(FontWeight::MEDIUM)
         .text_color(motion::mix(theme.text_secondary, theme.text_primary, hovered))
         .opacity(opacity)
@@ -1256,7 +1257,7 @@ fn receipt(printer: &PaymentReceiptPrinter, theme: &Theme, ink: Hsla, logo: AnyE
                 )
                 .child(
                     tracked_mono(&printer.merchant.to_uppercase(), 12., 0.05)
-                        .text_xs()
+                        .tw_text_xs()
                         .font_weight(FontWeight::BOLD),
                 )
                 .children(
@@ -1386,13 +1387,13 @@ fn receipt(printer: &PaymentReceiptPrinter, theme: &Theme, ink: Hsla, logo: AnyE
                         .flex()
                         .justify_between()
                         .items_baseline()
-                        .text_xs()
+                        .tw_text_xs()
                         .font_weight(FontWeight::BOLD)
                         .pt_1()
                         .border_t_1()
                         .border_color(ink.opacity(0.15))
                         .child("TOTAL:")
-                        .child(div().text_sm().child(printer.total.format(&currency))),
+                        .child(div().tw_text_sm().child(printer.total.format(&currency))),
                 ),
         )
         .when(printer.show_barcode, |receipt| {

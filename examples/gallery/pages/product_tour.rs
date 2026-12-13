@@ -1,3 +1,4 @@
+use egpui::TailwindText;
 use egpui::tailwind::EMERALD_500;
 use egpui::{ActiveTheme, Icon, IconName, ProductTour, TourPlacement, TourStep, TourTarget};
 use gpui::{AnyView, App, BoxShadow, Context, FontWeight, Window, div, point, prelude::*, px, rgb};
@@ -65,7 +66,7 @@ impl Render for ProductTourPage {
                 .child(
                     div()
                         .mt_0p5()
-                        .map(|text| if sm { text.text_lg() } else { text.text_base() })
+                        .map(|text| if sm { text.tw_text_lg() } else { text.tw_text_base() })
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(theme.text_primary)
                         .child(value),
@@ -97,7 +98,7 @@ impl Render for ProductTourPage {
                             .border_color(theme.border)
                             .bg(theme.surface)
                             .px_3()
-                            .text_xs()
+                            .tw_text_xs()
                             .text_color(theme.text_muted)
                             .child(TourTarget::new("stage-search").radius(theme.rounded_xl()))
                             .child(Icon::new(IconName::Search).size(px(14.)).color(theme.text_muted))
@@ -121,7 +122,7 @@ impl Render for ProductTourPage {
                                     .bg(theme.surface)
                                     .hover(|button| button.bg(theme.surface_hover))
                                     .px(px(if sm { 14. } else { 12. }))
-                                    .text_xs()
+                                    .tw_text_xs()
                                     .font_weight(FontWeight::MEDIUM)
                                     .text_color(theme.text_primary)
                                     .shadow(shadow_2xs.clone())
@@ -142,7 +143,7 @@ impl Render for ProductTourPage {
                                     .rounded(theme.rounded_xl())
                                     .bg(theme.text_primary)
                                     .px(px(if sm { 14. } else { 12. }))
-                                    .text_xs()
+                                    .tw_text_xs()
                                     .font_weight(FontWeight::MEDIUM)
                                     .text_color(theme.bg)
                                     .shadow(shadow_2xs)
@@ -177,7 +178,7 @@ impl Render for ProductTourPage {
                             .border_color(theme.border)
                             .child(
                                 div()
-                                    .text_xs()
+                                    .tw_text_xs()
                                     .font_weight(FontWeight::MEDIUM)
                                     .text_color(theme.text_primary)
                                     .child("Recent Activity"),
@@ -193,15 +194,22 @@ impl Render for ProductTourPage {
                     .child(
                         div()
                             .mt_2()
-                            .text_xs()
+                            .tw_text_xs()
                             .text_color(theme.text_muted)
                             .child("Deployed release v2.4.0 to production · 2 minutes ago"),
                     ),
             )
-            .child(div().px_2().text_xs().text_color(theme.text_muted).text_center().child(
-                "Click \"Start tour\" to launch the spotlight walkthrough with spring physics and responsive \
+            .child(
+                div()
+                    .px_2()
+                    .tw_text_xs()
+                    .text_color(theme.text_muted)
+                    .text_center()
+                    .child(
+                        "Click \"Start tour\" to launch the spotlight walkthrough with spring physics and responsive \
                          card docking.",
-            ))
+                    ),
+            )
             // Out of the flow, so that the tour adds no gap under the page.
             .child(
                 div().absolute().child(

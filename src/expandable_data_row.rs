@@ -19,6 +19,7 @@ use gpui::{
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Spring};
 use crate::showcase::{child_id, pointer, pulse_opacity, tailwind_transition, tracked_mono};
+use crate::tailwind::TailwindText;
 use crate::tailwind::{AMBER_400, AMBER_500, EMERALD_400, EMERALD_500, NEUTRAL_500, ROSE_400, ROSE_500, WHITE};
 use crate::theme::{ActiveTheme, Theme};
 
@@ -579,7 +580,7 @@ fn wide_row(
                         .min_w_0()
                         .child(
                             div()
-                                .text_xs()
+                                .tw_text_xs()
                                 .font_weight(FontWeight::MEDIUM)
                                 .text_color(theme.text_primary)
                                 .truncate()
@@ -599,7 +600,7 @@ fn wide_row(
         .child(
             div()
                 .col_span(2)
-                .text_xs()
+                .tw_text_xs()
                 .font_family(theme.font_mono.clone())
                 .text_color(theme.text_primary)
                 .font_weight(FontWeight::MEDIUM)
@@ -608,7 +609,7 @@ fn wide_row(
         .child(
             div()
                 .col_span(2)
-                .text_xs()
+                .tw_text_xs()
                 .font_family(theme.font_mono.clone())
                 .text_color(theme.text_subtle)
                 .child(item.date.clone()),
@@ -640,7 +641,7 @@ fn narrow_row(item: &DataRowItem, rotation: f32, theme: &Theme) -> impl IntoElem
                                 .gap_2()
                                 .child(
                                     div()
-                                        .text_xs()
+                                        .tw_text_xs()
                                         .font_weight(FontWeight::MEDIUM)
                                         .text_color(theme.text_primary)
                                         .truncate()
@@ -734,7 +735,7 @@ fn details(
                 .flex()
                 .flex_col()
                 .gap_2()
-                .text_xs()
+                .tw_text_xs()
                 .child(pair(
                     "Plan Tier",
                     metadata.plan.unwrap_or("Standard".into()),
@@ -776,7 +777,7 @@ fn details(
                         .flex()
                         .items_start()
                         .gap_2p5()
-                        .text_xs()
+                        .tw_text_xs()
                         .child(div().flex_none().size_1p5().mt_1p5().rounded_full().bg(rgb(0x6b6b6b)))
                         .child(
                             div()
@@ -854,7 +855,7 @@ fn details(
                 })
                 .border_1()
                 .border_color(theme.border)
-                .text_xs()
+                .tw_text_xs()
                 .text_color(if pointer.hovered {
                     theme.text_primary
                 } else {

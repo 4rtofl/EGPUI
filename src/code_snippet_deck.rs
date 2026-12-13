@@ -59,6 +59,7 @@ use crate::expandable_search::SM;
 use crate::icon::{Icon, IconName};
 use crate::ios_search_bar::COLORS_150;
 use crate::motion;
+use crate::tailwind::TailwindText;
 use crate::text_input::{TextInput, TextInputEvent};
 use crate::theme::{ActiveTheme, shadow};
 
@@ -499,7 +500,7 @@ impl CodeSnippetDeck {
                             .border_color(theme.border)
                             .bg(theme.surface)
                             .shadow(vec![shadow(0., 10., 25., -8., gpui::black().opacity(0.4))])
-                            .text_xs()
+                            .tw_text_xs()
                             .line_height(relative(LEADING_XS))
                             .text_color(theme.text_primary)
                             .occlude()
@@ -625,7 +626,7 @@ impl Render for CodeSnippetDeck {
                             .flex()
                             .items_center()
                             .gap_1p5()
-                            .text_xs()
+                            .tw_text_xs()
                             .line_height(relative(LEADING_XS))
                             .font_family(theme.font_mono.clone())
                             .text_color(theme.text_secondary)
@@ -653,7 +654,7 @@ impl Render for CodeSnippetDeck {
                     .py_1()
                     .px_3()
                     .rounded(theme.rounded_lg())
-                    .text_xs()
+                    .tw_text_xs()
                     .line_height(relative(LEADING_XS))
                     .font_weight(FontWeight::MEDIUM)
                     .whitespace_nowrap()
@@ -697,7 +698,7 @@ impl Render for CodeSnippetDeck {
                 .border_1()
                 .border_color(motion::mix(theme.border, gpui::white(), params_on))
                 .bg(motion::mix(theme.surface, gpui::white(), params_on))
-                .text_xs()
+                .tw_text_xs()
                 .line_height(relative(LEADING_XS))
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(motion::mix(off_text, gpui::black(), params_on))
@@ -728,7 +729,7 @@ impl Render for CodeSnippetDeck {
             .border_1()
             .border_color(theme.border)
             .bg(motion::mix(theme.surface, hex(0x282828), copy_hover))
-            .text_xs()
+            .tw_text_xs()
             .line_height(relative(LEADING_XS))
             .font_family(theme.font_mono.clone())
             .text_color(copy_text)
@@ -777,7 +778,7 @@ impl Render for CodeSnippetDeck {
                 .flex_wrap()
                 .items_center()
                 .gap_4()
-                .text_xs()
+                .tw_text_xs()
                 .line_height(relative(LEADING_XS))
                 .child(
                     div()
@@ -837,7 +838,7 @@ impl Render for CodeSnippetDeck {
                 div()
                     .py_4()
                     .font_family(theme.font_mono.clone())
-                    .text_xs()
+                    .tw_text_xs()
                     .line_height(relative(1.625))
                     .text_color(theme.text_primary)
                     .children(rows),

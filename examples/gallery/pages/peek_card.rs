@@ -1,3 +1,4 @@
+use egpui::TailwindText;
 use egpui::{ActiveTheme, PeekCard};
 use gpui::{AnyView, App, Context, Window, div, prelude::*};
 
@@ -33,7 +34,7 @@ impl Render for PeekCardPage {
                         .border_1()
                         .border_color(theme.border)
                         .hover(|style| style.bg(theme.surface).border_color(theme.border_hover))
-                        .text_xs()
+                        .tw_text_xs()
                         .font_family(theme.font_mono.clone())
                         .text_color(theme.text_primary)
                         .child("Hover over: Payment #3948"),
@@ -41,7 +42,7 @@ impl Render for PeekCardPage {
             )
             .child(
                 div()
-                    .text_xs()
+                    .tw_text_xs()
                     .text_color(theme.text_subtle)
                     .child("Contextual preview card emerging smoothly from trigger element"),
             )

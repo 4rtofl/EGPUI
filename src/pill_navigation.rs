@@ -20,6 +20,7 @@ use gpui::{
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Spring, Tween};
 use crate::nav_layout::{Hover, animate_bounds, key, key_n, measure, presence_wait, use_focus, use_measured};
+use crate::tailwind::TailwindText;
 use crate::theme::ActiveTheme;
 
 /// An entry of a [`PillNavigationItem`]'s submenu.
@@ -333,7 +334,7 @@ impl RenderOnce for PillNavigation {
                     .rounded_full()
                     .px_4()
                     .py_1p5()
-                    .text_xs()
+                    .tw_text_xs()
                     .font_weight(if is_active {
                         FontWeight::SEMIBOLD
                     } else {

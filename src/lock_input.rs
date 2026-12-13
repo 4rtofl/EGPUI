@@ -47,6 +47,7 @@ use gpui::{
 use crate::focus::focus_visible;
 use crate::icon::Icon;
 use crate::motion::{self, Easing, Spring, Tween};
+use crate::tailwind::TailwindText;
 use crate::tailwind::{ROSE_400, ROSE_500};
 use crate::text_input::TextInput;
 use crate::theme::{ActiveTheme, shadow};
@@ -158,7 +159,7 @@ impl RenderOnce for LockInput {
             .gap_1p5()
             .children(self.label.map(|label| {
                 div()
-                    .text_sm()
+                    .tw_text_sm()
                     .line_height(px(20.))
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(theme.text_primary)
@@ -183,7 +184,7 @@ impl RenderOnce for LockInput {
                             .rounded(radius)
                             .border_1()
                             .border_color(border)
-                            .text_base()
+                            .tw_text_base()
                             .line_height(px(24.))
                             .text_color(theme.text_primary)
                             .when(disabled, |field| field.opacity(0.3).cursor_not_allowed())
@@ -239,7 +240,7 @@ impl RenderOnce for LockInput {
             .when_some(self.description.filter(|_| !error), |column, description| {
                 column.child(
                     div()
-                        .text_xs()
+                        .tw_text_xs()
                         .line_height(px(19.5))
                         .text_color(theme.text_muted)
                         .child(description),
@@ -249,7 +250,7 @@ impl RenderOnce for LockInput {
                 column.child(
                     div()
                         .relative()
-                        .text_xs()
+                        .tw_text_xs()
                         .line_height(px(16.))
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(hsla(ROSE_400))

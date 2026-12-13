@@ -22,6 +22,7 @@ use crate::card_canvas::{
 };
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Spring, Transition, Tween};
+use crate::tailwind::TailwindText;
 use crate::theme::{ActiveTheme, Theme};
 
 /// One card in a [`MacOSFolderCards`] folder.
@@ -424,7 +425,7 @@ impl MacOSFolderCards {
             .border_color(theme.border.opacity(close_light))
             .bg(theme.surface.opacity(close_light))
             .cursor_pointer()
-            .text_xs()
+            .tw_text_xs()
             .font_family(theme.font_mono.clone())
             .text_color(motion::mix(theme.text_subtle, theme.text_primary, close_light))
             .on_hover(move |hovered, _, cx| close_hover.set(*hovered, cx))
@@ -444,14 +445,14 @@ impl MacOSFolderCards {
                     .gap(px(10.))
                     .child(
                         div()
-                            .text_sm()
+                            .tw_text_sm()
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(theme.text_primary)
                             .child(self.folder_title.clone()),
                     )
                     .child(
                         div()
-                            .text_xs()
+                            .tw_text_xs()
                             .text_color(theme.text_subtle)
                             .font_family(theme.font_mono.clone())
                             .child(format!("• {count} items")),
@@ -544,7 +545,7 @@ fn grid_card(
         )
         .child(
             div()
-                .text_sm()
+                .tw_text_sm()
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(motion::mix(theme.text_primary, hex(0xffffff), light))
                 .child(item.title),
@@ -552,7 +553,7 @@ fn grid_card(
         .child(
             div()
                 .mt_1()
-                .text_xs()
+                .tw_text_xs()
                 .line_height(relative(1.625))
                 .text_color(motion::mix(theme.text_secondary, hex(ZINC_300), light))
                 .child(item.description),

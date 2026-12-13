@@ -19,6 +19,7 @@ use gpui::{
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Spring};
 use crate::pressable::{child_id, css_transition};
+use crate::tailwind::TailwindText;
 use crate::tailwind::{ROSE_400, ROSE_500};
 use crate::theme::ActiveTheme;
 
@@ -302,7 +303,7 @@ impl Render for SpringSelect {
             .flex()
             .items_center()
             .justify_between()
-            .text_xs()
+            .tw_text_xs()
             .rounded(theme.rounded_lg())
             .border_1()
             .border_color(border)
@@ -372,7 +373,7 @@ impl Render for SpringSelect {
                     .px_3()
                     .py_2()
                     .rounded(theme.rounded_md())
-                    .text_xs()
+                    .tw_text_xs()
                     .flex()
                     .items_center()
                     .justify_between()
@@ -491,7 +492,7 @@ impl Render for SpringSelect {
                         }))
                     })
                     .mb_1p5()
-                    .text_xs()
+                    .tw_text_xs()
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(theme.text_primary)
                     .child(label)

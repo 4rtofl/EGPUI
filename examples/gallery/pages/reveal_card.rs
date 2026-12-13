@@ -1,3 +1,4 @@
+use egpui::TailwindText;
 use egpui::{ActiveTheme, RevealCard};
 use gpui::{AnyView, App, Context, FontWeight, Window, div, prelude::*, px};
 
@@ -17,7 +18,7 @@ impl Render for RevealCardPage {
                         .flex()
                         .flex_col()
                         .gap_1()
-                        .text_xs()
+                        .tw_text_xs()
                         .text_color(theme.text_primary)
                         .child("✓ Latency: 0.12ms")
                         .child("✓ Region: us-east-1"),
@@ -26,7 +27,7 @@ impl Render for RevealCardPage {
                 .w_full()
                 .child(
                     div()
-                        .text_sm()
+                        .tw_text_sm()
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(theme.text_primary)
                         .mb_1()
@@ -34,7 +35,7 @@ impl Render for RevealCardPage {
                 )
                 .child(
                     div()
-                        .text_xs()
+                        .tw_text_xs()
                         .text_color(theme.text_secondary)
                         .child("Hover cursor to rotate perspective and reveal telemetry."),
                 ),

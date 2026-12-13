@@ -1,3 +1,4 @@
+use egpui::TailwindText;
 use egpui::{ActiveTheme, Alert, AlertDescription, AlertTitle, AlertTone, tailwind};
 use gpui::{AnyView, App, Context, ElementId, FontWeight, Hsla, Window, div, prelude::*, px, rgb};
 
@@ -62,7 +63,7 @@ impl Render for AlertPage {
                     hsla(tailwind::AMBER_300)
                 })
                 .px_2p5()
-                .text_xs()
+                .tw_text_xs()
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(hsla(if dark { tailwind::AMBER_200 } else { tailwind::AMBER_900 }))
                 .cursor_pointer()
@@ -108,7 +109,7 @@ impl Render for AlertPage {
                 .rounded(theme.rounded_lg())
                 .bg(hsla(if dark { tailwind::WHITE } else { tailwind::NEUTRAL_900 }))
                 .text_color(hsla(if dark { tailwind::NEUTRAL_900 } else { tailwind::WHITE }))
-                .text_xs()
+                .tw_text_xs()
                 .font_weight(FontWeight::MEDIUM)
                 .cursor_pointer()
                 .hover(|button| button.opacity(0.9))

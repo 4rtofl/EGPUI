@@ -3,6 +3,7 @@
 
 mod pages;
 
+use egpui::TailwindText;
 use egpui::{ActiveTheme, Appearance, Button, ButtonSize, ButtonVariant, Theme};
 use gpui::{
     AnyView, App, Application, Bounds, Context, FontWeight, SharedString, Window, WindowBounds, WindowOptions, div,
@@ -68,7 +69,7 @@ impl Render for Gallery {
                             .px_2()
                             .py_1()
                             .rounded(theme.rounded_md())
-                            .text_sm()
+                            .tw_text_sm()
                             .cursor_pointer()
                             .text_color(if selected {
                                 theme.text_primary
@@ -101,7 +102,7 @@ impl Render for Gallery {
                             .py_4()
                             .border_b_1()
                             .border_color(theme.border)
-                            .child(div().text_xl().font_weight(FontWeight::SEMIBOLD).child(page.name))
+                            .child(div().tw_text_xl().font_weight(FontWeight::SEMIBOLD).child(page.name))
                             .child(
                                 Button::new("appearance")
                                     .label(other)

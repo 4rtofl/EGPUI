@@ -1,3 +1,4 @@
+use egpui::TailwindText;
 use egpui::{ActiveTheme, PhotoBox};
 use gpui::{AnyView, App, Context, Window, div, prelude::*, px};
 
@@ -31,7 +32,7 @@ impl Render for PhotoBoxPage {
             .child(
                 div()
                     .px_2()
-                    .text_xs()
+                    .tw_text_xs()
                     .text_center()
                     .text_color(theme.text_muted)
                     .child("Hover to open the box · Click any print to view it large · Click anywhere to return"),

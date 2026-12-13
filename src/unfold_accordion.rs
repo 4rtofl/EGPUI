@@ -18,6 +18,7 @@ use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Spring, Tween};
 use crate::overlay::{auto_height, child_id};
 use crate::smooth_accordion::{item_key, toggle};
+use crate::tailwind::TailwindText;
 use crate::theme::ActiveTheme;
 
 /// A section of an [`UnfoldAccordion`].
@@ -130,7 +131,7 @@ impl RenderOnce for UnfoldAccordion {
                         .opacity(slid.clamp(0., 1.))
                         .px_4()
                         .pb_4()
-                        .map(|body| if wide { body.text_sm() } else { body.text_xs() })
+                        .map(|body| if wide { body.tw_text_sm() } else { body.tw_text_xs() })
                         .text_color(theme.text_secondary)
                         .line_height(relative(1.625))
                         .child(item.content);
@@ -161,11 +162,13 @@ impl RenderOnce for UnfoldAccordion {
                             .hover(|style| style.bg(theme.surface_raised))
                             .cursor_pointer()
                             .on_click(toggle_open)
-                            .child(div().child(div().text_sm().child(item.title)).children(
-                                item.subtitle.map(|subtitle| {
-                                    div().mt_0p5().text_xs().text_color(theme.text_muted).child(subtitle)
-                                }),
-                            ))
+                            .child(
+                                div()
+                                    .child(div().tw_text_sm().child(item.title))
+                                    .children(item.subtitle.map(|subtitle| {
+                                        div().mt_0p5().tw_text_xs().text_color(theme.text_muted).child(subtitle)
+                                    })),
+                            )
                             .child(
                                 div().ml_2().flex_none().child(
                                     Icon::new(IconName::ChevronDown)

@@ -27,6 +27,7 @@ use gpui::{
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Spring, Transition, Tween, lerp};
 use crate::overlay::{arc_points, child_id};
+use crate::tailwind::TailwindText;
 use crate::tailwind::{EMERALD_400, EMERALD_500, ROSE_400, ROSE_500, SKY_400, WHITE};
 use crate::theme::{ActiveTheme, Theme, shadow};
 
@@ -491,7 +492,7 @@ fn secondary_button(id: ElementId, theme: &Theme) -> gpui::Stateful<gpui::Div> {
                 .border_color(theme.border_hover)
                 .text_color(theme.text_primary)
         })
-        .text_xs()
+        .tw_text_xs()
         .font_weight(FontWeight::MEDIUM)
         .text_color(theme.text_secondary)
         .cursor_pointer()
@@ -685,7 +686,7 @@ impl PaymentStatus {
                         .flex()
                         .items_center()
                         .justify_between()
-                        .text_xs()
+                        .tw_text_xs()
                         .text_color(theme.text_secondary)
                         .child(format!("{quantity}{}", item.name))
                         .child(
@@ -724,7 +725,7 @@ impl PaymentStatus {
                             .flex()
                             .justify_between()
                             .font_weight(FontWeight::MEDIUM)
-                            .text_xs()
+                            .tw_text_xs()
                             .text_color(theme.text_primary)
                             .child("Total Paid")
                             .child(div().font_family(theme.font_mono.clone()).child(amount.to_string())),
@@ -745,7 +746,7 @@ impl PaymentStatus {
             .flex()
             .flex_col()
             .gap_2p5()
-            .text_xs()
+            .tw_text_xs()
             .child(row("Transaction ID").child(copy_button))
             .child(
                 row("Date & Time").child(
@@ -792,7 +793,7 @@ impl PaymentStatus {
                     .hover(|style| style.bg(hex(WHITE)))
                     .text_color(hex(0x050505))
                     .font_weight(FontWeight::MEDIUM)
-                    .map(|button| if wide { button.text_sm() } else { button.text_xs() })
+                    .map(|button| if wide { button.tw_text_sm() } else { button.tw_text_xs() })
                     .shadow_xs()
                     .cursor_pointer()
                     .on_click(move |_, window, cx| {
@@ -907,7 +908,7 @@ impl RenderOnce for PaymentStatus {
                 .child(div().mb_5().child(badge(status, &id, &theme, window, cx)))
                 .child(
                     div()
-                        .map(|title| if wide { title.text_xl() } else { title.text_lg() })
+                        .map(|title| if wide { title.tw_text_xl() } else { title.tw_text_lg() })
                         .line_height(px(28.))
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(theme.text_primary)
@@ -917,7 +918,7 @@ impl RenderOnce for PaymentStatus {
                     div()
                         .mt_1()
                         .max_w(px(320.))
-                        .map(|text| if wide { text.text_sm() } else { text.text_xs() })
+                        .map(|text| if wide { text.tw_text_sm() } else { text.tw_text_xs() })
                         .text_color(theme.text_secondary)
                         .child(text),
                 )
@@ -942,7 +943,7 @@ impl RenderOnce for PaymentStatus {
                         )
                         .child(
                             div()
-                                .text_sm()
+                                .tw_text_sm()
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .font_family(theme.font_mono.clone())
                                 .text_color(theme.text_primary)

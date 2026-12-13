@@ -1,3 +1,4 @@
+use egpui::TailwindText;
 use egpui::theme::shadow;
 use egpui::{ActiveTheme, SpotlightSearch};
 use gpui::{AnyView, App, Context, Entity, Subscription, Window, black, div, prelude::*, px, relative, white};
@@ -68,7 +69,7 @@ impl Render for SpotlightSearchPage {
                         .flex()
                         .items_center()
                         .gap_3()
-                        .text_xs()
+                        .tw_text_xs()
                         .line_height(relative(4. / 3.))
                         .font_family(theme.font_mono.clone())
                         .text_color(theme.text_primary)
@@ -90,7 +91,7 @@ impl Render for SpotlightSearchPage {
                 )
                 .child(
                     div()
-                        .text_xs()
+                        .tw_text_xs()
                         .line_height(relative(4. / 3.))
                         .font_family(theme.font_mono.clone())
                         .text_color(theme.text_subtle)

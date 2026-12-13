@@ -1,3 +1,4 @@
+use egpui::TailwindText;
 use egpui::{Icon, IconName, MagneticButton, MagneticButtonSize, MagneticButtonVariant};
 use gpui::{AnyView, App, Context, Window, div, prelude::*, rgb};
 
@@ -26,7 +27,7 @@ impl Render for MagneticButtonPage {
             )
             .child(
                 div()
-                    .text_xs()
+                    .tw_text_xs()
                     .text_color(rgb(0x6f6f6f))
                     .child("Hover cursor around button to test magnetic pull"),
             )

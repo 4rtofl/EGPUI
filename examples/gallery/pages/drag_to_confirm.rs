@@ -1,3 +1,4 @@
+use egpui::TailwindText;
 use egpui::{ActiveTheme, DragConfirmActionType, DragConfirmSize, DragToConfirm, tailwind};
 use gpui::{AnyView, App, Context, Entity, FontWeight, SharedString, Window, div, prelude::*, px, rgb};
 
@@ -205,7 +206,7 @@ impl Render for DragToConfirmPage {
             })
             .border_1()
             .border_color(theme.border)
-            .text_xs()
+            .tw_text_xs()
             .child(div().flex().items_center().gap_1().p_0p5().children(actions))
             .child(
                 div()
@@ -256,7 +257,7 @@ impl Render for DragToConfirmPage {
                     .items_center()
                     .gap_2()
                     .pt_1()
-                    .text_xs()
+                    .tw_text_xs()
                     .font_family(theme.font_mono.clone())
                     .text_color(theme.text_muted)
                     .child(status),
@@ -267,7 +268,7 @@ impl Render for DragToConfirmPage {
             .items_center()
             .justify_between()
             .px_1()
-            .text_xs()
+            .tw_text_xs()
             .font_family(theme.font_mono.clone())
             .text_color(theme.text_muted)
             .child(div().min_w_0().truncate().pr_2().child(preset.desc))

@@ -1,3 +1,4 @@
+use egpui::TailwindText;
 use egpui::{ActiveTheme, Icon, IconName, RainbowButton, RainbowButtonSize, RainbowButtonVariant};
 use gpui::{
     AnyView, App, Bounds, Context, FontWeight, MouseButton, Pixels, SharedString, Window, canvas, div, prelude::*, px,
@@ -98,7 +99,7 @@ impl Render for RainbowButtonPage {
             .bg(rgb(0x202020))
             .border_1()
             .border_color(rgb(0x363636))
-            .text_xs()
+            .tw_text_xs()
             .child(
                 div()
                     .flex()
@@ -218,7 +219,7 @@ impl Render for RainbowButtonPage {
         let count = (self.clicks > 0).then(|| {
             let times = if self.clicks == 1 { "time" } else { "times" };
             div()
-                .text_xs()
+                .tw_text_xs()
                 .font_family(theme.font_mono.clone())
                 .text_color(theme.text_primary)
                 .bg(rgb(0x242424))

@@ -17,6 +17,7 @@ use gpui::{
 
 use crate::motion::{self, Easing, Spring, Tween};
 use crate::nav_layout::{animate_bounds, capsule, key, key_n, measure, presence_wait_from, use_measured};
+use crate::tailwind::TailwindText;
 use crate::tailwind::{
     NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500, NEUTRAL_700, NEUTRAL_800, NEUTRAL_900, WHITE,
 };
@@ -283,7 +284,7 @@ impl RenderOnce for Stepper {
                 .border_1()
                 .border_color(border)
                 .bg(bg)
-                .text_xs()
+                .tw_text_xs()
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(text)
                 .child(measure(&measured, index))
@@ -305,7 +306,7 @@ impl RenderOnce for Stepper {
                     .child(
                         div()
                             .truncate()
-                            .text_sm()
+                            .tw_text_sm()
                             .text_color(title_color)
                             .when(state != StepState::Upcoming, |title| {
                                 title.font_weight(FontWeight::MEDIUM)
@@ -315,7 +316,7 @@ impl RenderOnce for Stepper {
                     .children(step.description.clone().map(|description| {
                         div()
                             .truncate()
-                            .text_xs()
+                            .tw_text_xs()
                             .text_color(pick(NEUTRAL_400, NEUTRAL_500))
                             .child(description)
                     }))

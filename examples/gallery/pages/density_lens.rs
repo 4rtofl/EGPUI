@@ -1,3 +1,4 @@
+use egpui::TailwindText;
 use egpui::{ActiveTheme, DensityLens, tailwind};
 use gpui::{AnyElement, AnyView, App, Context, FontWeight, Window, div, prelude::*, px, relative, rems, rgb};
 
@@ -42,7 +43,7 @@ fn topology(_: &mut Window, cx: &mut App) -> AnyElement {
                 .pb_2p5()
                 .child(
                     div()
-                        .text_xs()
+                        .tw_text_xs()
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(theme.text_primary)
                         .font_family(theme.font_mono.clone())
@@ -60,7 +61,7 @@ fn topology(_: &mut Window, cx: &mut App) -> AnyElement {
         )
         .child(
             div()
-                .text_xs()
+                .tw_text_xs()
                 .text_color(theme.text_secondary)
                 .line_height(relative(1.625))
                 .child(

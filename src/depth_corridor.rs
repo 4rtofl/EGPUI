@@ -21,6 +21,7 @@ use gpui::{
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Spring};
 use crate::showcase::{Pointer, RemScaled, child_id, pointer, tailwind_transition};
+use crate::tailwind::TailwindText;
 use crate::theme::{ActiveTheme, Theme, shadow};
 
 /// A card of the corridor.
@@ -384,7 +385,7 @@ fn layer_card(
                     .mb_2()
                     .child(
                         div()
-                            .text_xs()
+                            .tw_text_xs()
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(theme.text_primary)
                             .child(title),
@@ -407,7 +408,7 @@ fn layer_card(
                     .child(subtitle),
             )
         })
-        .child(div().text_xs().text_color(theme.text_primary).child(layer.content))
+        .child(div().tw_text_xs().text_color(theme.text_primary).child(layer.content))
 }
 
 /// The arrows and the dots under the cards.

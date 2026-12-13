@@ -65,6 +65,7 @@ use crate::icon::{Icon, IconName};
 use crate::ios_search_bar::COLORS_150;
 use crate::motion;
 use crate::path_icon::PathIcon;
+use crate::tailwind::TailwindText;
 use crate::text_input::{TextInput, TextInputEvent};
 use crate::theme::{ActiveTheme, shadow};
 
@@ -418,7 +419,7 @@ impl Render for CommandMenu {
             div()
                 .py_8()
                 .text_center()
-                .text_xs()
+                .tw_text_xs()
                 .line_height(relative(LEADING_XS))
                 .text_color(theme.text_subtle)
                 .child(format!("No commands or documentation matching \"{query_text}\""))
@@ -455,7 +456,7 @@ impl Render for CommandMenu {
                     .px_3()
                     .py_2()
                     .rounded(theme.rounded_md())
-                    .text_xs()
+                    .tw_text_xs()
                     .line_height(relative(LEADING_XS))
                     .text_color(text)
                     .bg(ground)

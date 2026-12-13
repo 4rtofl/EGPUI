@@ -1,3 +1,4 @@
+use egpui::TailwindText;
 use egpui::{ActiveTheme, MorphingButton, MorphingButtonStatus, MorphingButtonVariant};
 use gpui::{AnyView, App, Context, Window, div, prelude::*};
 
@@ -48,7 +49,7 @@ impl Render for MorphingButtonPage {
             )
             .child(
                 div()
-                    .text_xs()
+                    .tw_text_xs()
                     .text_color(cx.theme().text_subtle)
                     .child("Maintains physical shape & size across asynchronous state morphs"),
             )

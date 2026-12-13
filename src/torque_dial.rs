@@ -22,6 +22,7 @@ use gpui::{
 
 use crate::motion::{self, Easing, Spring, Transition, Tween};
 use crate::pressable::{self, child_id};
+use crate::tailwind::TailwindText;
 use crate::theme::{ActiveTheme, shadow};
 
 type ChangeHandler = Rc<dyn Fn(&f32, &mut Window, &mut App) + 'static>;
@@ -517,7 +518,7 @@ impl Render for TorqueDial {
                 .font_family(theme.font_mono.clone())
                 .child(
                     div()
-                        .text_sm()
+                        .tw_text_sm()
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(theme.text_primary)
                         .child(format!("{}{}", format_value(self.value), self.unit)),

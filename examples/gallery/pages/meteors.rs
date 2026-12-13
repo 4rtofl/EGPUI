@@ -1,3 +1,4 @@
+use egpui::TailwindText;
 use egpui::{ActiveTheme, Meteors, motion::Easing};
 use gpui::{
     Animation, AnimationExt, AnyView, App, Context, FontWeight, Hsla, SharedString, Window, div, prelude::*, px, rgb,
@@ -57,7 +58,7 @@ impl Render for MeteorsPage {
             .gap_2()
             .child(
                 div()
-                    .text_xs()
+                    .tw_text_xs()
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(hex(0xa3a3a3))
                     .child("Palette:"),
@@ -124,7 +125,7 @@ impl Render for MeteorsPage {
             .flex()
             .items_center()
             .gap_1p5()
-            .text_xs()
+            .tw_text_xs()
             .text_color(hex(0xa3a3a3))
             .child("Count:")
             .child(step("fewer", "−", -5, cx))
@@ -215,7 +216,7 @@ impl Render for MeteorsPage {
                             .border_color(hex(0x363636))
                             .bg(hex(0x242424).opacity(0.9))
                             .font_family(theme.font_mono.clone())
-                            .text_xs()
+                            .tw_text_xs()
                             .text_color(hex(0xa3a3a3))
                             .child("METEORS STREAM"),
                     )
@@ -227,12 +228,12 @@ impl Render for MeteorsPage {
                     .mt_6()
                     .child(
                         div()
-                            .text_2xl()
+                            .tw_text_2xl()
                             .font_weight(FontWeight::BOLD)
                             .text_color(theme.text_primary)
                             .child("Meteor Stream Engine"),
                     )
-                    .child(div().mt_2().text_sm().text_color(hex(0xa3a3a3)).child(
+                    .child(div().mt_2().tw_text_sm().text_color(hex(0xa3a3a3)).child(
                         "Hardware-accelerated CSS keyframe streaks streaming seamlessly across cards and hero containers.",
                     )),
             );
@@ -252,19 +253,19 @@ impl Render for MeteorsPage {
                     .child(
                         div()
                             .font_family(theme.font_mono.clone())
-                            .text_xs()
+                            .tw_text_xs()
                             .text_color(hex(0x737373))
                             .child("CARD MICRO-MOTION"),
                     )
                     .child(
                         div()
                             .mt_1()
-                            .text_xl()
+                            .tw_text_xl()
                             .font_weight(FontWeight::BOLD)
                             .text_color(theme.text_primary)
                             .child("Zero JavaScript Runtime"),
                     )
-                    .child(div().mt_2().text_xs().text_color(hex(0xa3a3a3)).child(
+                    .child(div().mt_2().tw_text_xs().text_color(hex(0xa3a3a3)).child(
                         "Pure CSS keyframe transforms with randomized distribution and automatic prefers-reduced-motion support.",
                     )),
             )
@@ -275,7 +276,7 @@ impl Render for MeteorsPage {
                         .px_4()
                         .py_2()
                         .rounded(theme.rounded_xl())
-                        .text_xs()
+                        .tw_text_xs()
                         .font_weight(FontWeight::SEMIBOLD)
                         .bg(hex(0xffffff))
                         .text_color(hex(0x000000))

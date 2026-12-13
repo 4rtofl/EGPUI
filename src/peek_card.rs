@@ -25,6 +25,7 @@ use gpui::{
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Spring, Transition};
 use crate::overlay::{child_id, icon_svg, keyframes, tween};
+use crate::tailwind::TailwindText;
 use crate::tailwind::{EMERALD_400, WHITE};
 use crate::theme::{ActiveTheme, Theme};
 
@@ -411,7 +412,7 @@ fn details(
             div()
                 .child(
                     div()
-                        .text_sm()
+                        .tw_text_sm()
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(theme.text_primary)
                         .child(data.title.clone()),
@@ -425,7 +426,7 @@ fn details(
         .children(data.amount.clone().map(|amount| {
             div()
                 .font_family(theme.font_mono.clone())
-                .text_sm()
+                .tw_text_sm()
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(theme.text_primary)
                 .bg(theme.surface_raised)
@@ -582,7 +583,7 @@ fn details(
         .flex()
         .flex_col()
         .gap_3()
-        .text_xs()
+        .tw_text_xs()
         .child(header)
         .children(customer)
         .children(metadata)

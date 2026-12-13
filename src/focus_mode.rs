@@ -29,6 +29,7 @@ use gpui::{
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Spring};
 use crate::overlay::{child_id, icon_svg, keyframes};
+use crate::tailwind::TailwindText;
 use crate::tailwind::{EMERALD_400, WHITE};
 use crate::theme::{ActiveTheme, Theme, shadow};
 
@@ -91,7 +92,7 @@ fn hex(color: u32) -> Hsla {
 }
 
 fn note(text: &'static str, cx: &App) -> impl IntoElement {
-    div().text_xs().text_color(cx.theme().text_secondary).child(text)
+    div().tw_text_xs().text_color(cx.theme().text_secondary).child(text)
 }
 
 /// EasyUI's three cards: revenue, API throughput and developers.
@@ -375,7 +376,7 @@ impl RenderOnce for FocusMode {
                     .bg(theme.surface_raised)
                     .border_1()
                     .border_color(theme.border)
-                    .text_xs()
+                    .tw_text_xs()
                     .child(measure(&state, |state| &mut state.banner_height))
                     .child(
                         div()
@@ -433,7 +434,7 @@ impl RenderOnce for FocusMode {
                                     .bg(theme.surface)
                                     .hover(|style| style.bg(hex(0x171717)))
                                     .text_color(theme.text_primary)
-                                    .text_xs()
+                                    .tw_text_xs()
                                     .font_weight(FontWeight::MEDIUM)
                                     .border_1()
                                     .border_color(theme.border)
@@ -595,7 +596,7 @@ fn card(
                 .child(
                     div()
                         .mt_0p5()
-                        .text_sm()
+                        .tw_text_sm()
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(theme.text_primary)
                         .child(item.title.clone()),
@@ -608,7 +609,7 @@ fn card(
             .mb_4()
             .child(
                 div()
-                    .text_2xl()
+                    .tw_text_2xl()
                     .font_weight(FontWeight::BOLD)
                     .font_family(theme.font_mono.clone())
                     .text_color(theme.text_primary)

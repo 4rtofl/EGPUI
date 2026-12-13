@@ -2,6 +2,7 @@ use egpui::{ActiveTheme, ShootingStars};
 use gpui::{AnyView, App, Context, FontWeight, Hsla, Window, div, prelude::*, px, rgb};
 
 use super::effect_controls::{Slider, checkbox, muted, round_corners, swatch, toolbar};
+use egpui::TailwindText;
 
 pub fn build(_: &mut Window, cx: &mut App) -> AnyView {
     cx.new(|_| ShootingStarsPage {
@@ -156,7 +157,7 @@ impl Render for ShootingStarsPage {
                                         div()
                                             .mt_3()
                                             .max_w(px(448.))
-                                            .text_sm()
+                                            .tw_text_sm()
                                             .line_height(px(20.))
                                             .text_center()
                                             .text_color(rgb(0xa3a3a3))

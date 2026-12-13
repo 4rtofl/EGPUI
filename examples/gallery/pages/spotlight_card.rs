@@ -1,3 +1,4 @@
+use egpui::TailwindText;
 use egpui::{ActiveTheme, SpotlightCard};
 use gpui::{AnyView, App, Context, FontWeight, Window, div, prelude::*, px, relative, rgb};
 
@@ -23,7 +24,7 @@ impl Render for SpotlightCardPage {
                         .child(div().size_2().rounded_full().bg(rgb(0xffffff)))
                         .child(
                             div()
-                                .text_sm()
+                                .tw_text_sm()
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .text_color(theme.text_primary)
                                 .child("Spotlight Shader"),
@@ -31,7 +32,7 @@ impl Render for SpotlightCardPage {
                 )
                 .child(
                     div()
-                        .text_xs()
+                        .tw_text_xs()
                         .line_height(relative(1.625))
                         .text_color(theme.text_secondary)
                         .mb_4()
@@ -44,7 +45,7 @@ impl Render for SpotlightCardPage {
                         .bg(theme.surface_raised)
                         .border_1()
                         .border_color(theme.border)
-                        .text_xs()
+                        .tw_text_xs()
                         .font_family(theme.font_mono.clone())
                         .text_color(theme.text_secondary)
                         .child("Coordinates: Hardware Accelerated"),

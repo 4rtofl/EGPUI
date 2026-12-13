@@ -16,6 +16,7 @@ use gpui::{
 };
 
 use crate::nav_layout::{key, measure_in, use_measured};
+use crate::tailwind::TailwindText;
 use crate::tailwind::{SKY_400, SKY_800, SKY_950, SLATE_400, WHITE};
 use crate::theme::ActiveTheme;
 
@@ -223,7 +224,7 @@ fn default_content(page: StickyPageItem, index: usize, total: usize, mono: Share
                 .py_1()
                 .mb_6()
                 .rounded_full()
-                .text_xs()
+                .tw_text_xs()
                 .font_family(mono.clone())
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(hsla(SKY_400))
@@ -235,7 +236,7 @@ fn default_content(page: StickyPageItem, index: usize, total: usize, mono: Share
         .children(page.subtitle.map(|subtitle| {
             div()
                 .mb_2()
-                .text_xs()
+                .tw_text_xs()
                 .font_family(mono.clone())
                 .text_color(hsla(SLATE_400))
                 .child(format!("{} • 0{} / 0{total}", subtitle.to_uppercase(), index + 1))
@@ -251,7 +252,7 @@ fn default_content(page: StickyPageItem, index: usize, total: usize, mono: Share
         .children(page.description.map(|description| {
             div()
                 .mt_4()
-                .text_lg()
+                .tw_text_lg()
                 .max_w(px(576.))
                 .text_color(hsla(SLATE_400))
                 .child(description)

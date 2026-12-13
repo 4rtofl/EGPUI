@@ -12,6 +12,7 @@ use gpui::{App, ElementId, FontWeight, IntoElement, ParentElement, RenderOnce, S
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Spring};
 use crate::nav_layout::{Hover, TRANSITION_COLORS, animate_bounds, key, key_n, measure, use_measured};
+use crate::tailwind::TailwindText;
 use crate::theme::ActiveTheme;
 
 type ChangeHandler = Rc<dyn Fn(&usize, &mut Window, &mut App) + 'static>;
@@ -226,7 +227,7 @@ impl RenderOnce for SlidePagination {
                         .size_8()
                         .items_center()
                         .justify_center()
-                        .text_xs()
+                        .tw_text_xs()
                         .text_color(theme.text_muted)
                         .child("…"),
                 );
@@ -252,7 +253,7 @@ impl RenderOnce for SlidePagination {
                     .items_center()
                     .justify_center()
                     .rounded(theme.rounded_md())
-                    .text_xs()
+                    .tw_text_xs()
                     .font_weight(FontWeight::MEDIUM)
                     .cursor_pointer()
                     .text_color(motion::mix(

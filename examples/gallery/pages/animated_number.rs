@@ -1,5 +1,6 @@
 use std::time::Duration;
 
+use egpui::TailwindText;
 use egpui::{ActiveTheme, AnimatedNumber, motion::Easing, tailwind};
 use gpui::{
     Animation, AnimationExt, AnyView, App, Context, FontWeight, SharedString, Task, Window, div, prelude::*, px, rems,
@@ -78,7 +79,7 @@ impl Render for AnimatedNumberPage {
                 .bg(theme.surface)
                 .border_1()
                 .border_color(theme.border)
-                .text_xs()
+                .tw_text_xs()
                 .font_family(theme.font_mono.clone())
                 .text_color(if muted { theme.text_subtle } else { theme.text_primary })
                 .text_center()
@@ -156,7 +157,7 @@ impl Render for AnimatedNumberPage {
                             .items_center()
                             .justify_center()
                             .gap_2()
-                            .text_xs()
+                            .tw_text_xs()
                             .font_family(theme.font_mono.clone())
                             .text_color(rgb(tailwind::EMERALD_400))
                             .child("+")

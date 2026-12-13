@@ -25,6 +25,7 @@ use gpui::{
 
 use crate::motion::{self, Easing, Spring, Transition, Tween};
 use crate::nav_layout::{Hover, fixed, key, key_n, measure, on_window_key, use_measured};
+use crate::tailwind::TailwindText;
 use crate::tailwind::{
     NEUTRAL_50, NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500, NEUTRAL_600, NEUTRAL_700, NEUTRAL_800,
     NEUTRAL_900, NEUTRAL_950,
@@ -747,7 +748,7 @@ impl RenderOnce for ProductTour {
                 .rounded(theme.rounded_lg())
                 .map(|button| {
                     if small {
-                        button.px_4().py_2p5().text_sm()
+                        button.px_4().py_2p5().tw_text_sm()
                     } else {
                         button.px_3().py_1p5().text_size(px(13.))
                     }

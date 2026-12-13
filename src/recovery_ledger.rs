@@ -18,6 +18,7 @@ use gpui::{
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Spring, Transition, Tween};
 use crate::showcase::{child_id, pointer, tailwind_transition};
+use crate::tailwind::TailwindText;
 use crate::tailwind::{EMERALD_400, EMERALD_500, WHITE};
 use crate::theme::{ActiveTheme, Theme};
 
@@ -233,7 +234,7 @@ impl RenderOnce for RecoveryLedger {
                             .child(Icon::new(IconName::Clock).size(px(16.)).color(theme.text_subtle))
                             .child(
                                 div()
-                                    .text_xs()
+                                    .tw_text_xs()
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .text_color(theme.text_primary)
                                     .child("Recovery Ledger"),
@@ -524,7 +525,7 @@ fn ledger_entry(
                                 .gap_2()
                                 .child(
                                     div()
-                                        .text_xs()
+                                        .tw_text_xs()
                                         .font_weight(FontWeight::SEMIBOLD)
                                         .text_color(theme.text_primary)
                                         .child(entry.action.clone()),
@@ -644,11 +645,13 @@ fn details(
                     })
                 }))
         }))
-        .children(
-            details
-                .preview
-                .map(|preview| div().text_xs().text_color(theme.text_secondary).mt_2().child(preview)),
-        )
+        .children(details.preview.map(|preview| {
+            div()
+                .tw_text_xs()
+                .text_color(theme.text_secondary)
+                .mt_2()
+                .child(preview)
+        }))
         .child(measure);
     Some(
         div()

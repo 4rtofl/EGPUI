@@ -60,6 +60,7 @@ use crate::ios_search_bar::COLORS_150;
 use crate::lock_input::COLORS_200;
 use crate::motion::{self, Spring};
 use crate::overlay::auto_height;
+use crate::tailwind::TailwindText;
 use crate::text_input::{TextInput, TextInputEvent};
 use crate::theme::{ActiveTheme, shadow};
 
@@ -435,7 +436,7 @@ impl Render for FAQ {
                     .border_1()
                     .border_color(motion::mix(theme.border, theme.border_hover, lit))
                     .bg(theme.surface_raised)
-                    .text_xs()
+                    .tw_text_xs()
                     .line_height(relative(LEADING_XS))
                     .text_color(theme.text_primary)
                     .cursor_text()
@@ -473,7 +474,7 @@ impl Render for FAQ {
                     .px_3()
                     .py_1p5()
                     .rounded(theme.rounded_lg())
-                    .text_xs()
+                    .tw_text_xs()
                     .line_height(relative(LEADING_XS))
                     .font_weight(FontWeight::MEDIUM)
                     .cursor_pointer()
@@ -527,7 +528,7 @@ impl Render for FAQ {
                     )
                     .child(
                         div()
-                            .text_xs()
+                            .tw_text_xs()
                             .line_height(relative(LEADING_XS))
                             .text_color(theme.text_subtle)
                             .child("No matching questions found."),
@@ -563,9 +564,9 @@ impl Render for FAQ {
                         div()
                             .map(|text| {
                                 if wide {
-                                    text.text_sm().line_height(relative(LEADING_SM))
+                                    text.tw_text_sm().line_height(relative(LEADING_SM))
                                 } else {
-                                    text.text_xs().line_height(relative(LEADING_XS))
+                                    text.tw_text_xs().line_height(relative(LEADING_XS))
                                 }
                             })
                             .font_weight(FontWeight::MEDIUM)
@@ -645,7 +646,7 @@ impl Render for FAQ {
                                 body.pt_1()
                             }
                         })
-                        .map(|body| if wide { body.text_sm() } else { body.text_xs() })
+                        .map(|body| if wide { body.tw_text_sm() } else { body.tw_text_xs() })
                         .line_height(relative(1.625))
                         .text_color(theme.text_secondary)
                         .child(answer);

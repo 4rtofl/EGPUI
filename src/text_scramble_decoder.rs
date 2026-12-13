@@ -17,6 +17,7 @@ use gpui::{
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Tween};
 use crate::tailwind::EMERALD_400;
+use crate::tailwind::TailwindText;
 use crate::theme::ActiveTheme;
 use crate::vector;
 
@@ -222,7 +223,7 @@ impl RenderOnce for TextScrambleDecoder {
         let mut text = div()
             .id(self.id.clone())
             .font_family(theme.font_mono.clone())
-            .text_sm()
+            .tw_text_sm()
             .font_weight(FontWeight::MEDIUM)
             .whitespace_nowrap()
             .text_color(motion::mix(theme.text_primary, emerald, tint))

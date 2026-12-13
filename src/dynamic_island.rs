@@ -30,6 +30,7 @@ use gpui::{
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Spring, Tween};
 use crate::nav_layout::{Hover, Measured, animate_bounds, key, key_n, measure, on_window_key, use_measured};
+use crate::tailwind::TailwindText;
 use crate::tailwind::{
     EMERALD_400, EMERALD_500, EMERALD_600, NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500,
     NEUTRAL_600, NEUTRAL_700, NEUTRAL_800, NEUTRAL_900, NEUTRAL_950,
@@ -706,7 +707,7 @@ impl DynamicIsland {
                     .child(
                         div().flex().items_center().min_w_0().pr_1().child(
                             div()
-                                .map(|text| if sm { text.text_sm() } else { text.text_xs() })
+                                .map(|text| if sm { text.tw_text_sm() } else { text.tw_text_xs() })
                                 .font_weight(FontWeight::MEDIUM)
                                 .truncate()
                                 .max_w(px(if sm { 210. } else { 140. }))
@@ -837,7 +838,7 @@ impl DynamicIsland {
                                 .gap_1p5()
                                 .children(self.name.clone().map(|name| {
                                     div()
-                                        .text_sm()
+                                        .tw_text_sm()
                                         .font_weight(FontWeight::SEMIBOLD)
                                         .text_color(colors.strong)
                                         .truncate()
@@ -847,7 +848,7 @@ impl DynamicIsland {
                         )
                         .children(self.role.clone().map(|role| {
                             div()
-                                .text_xs()
+                                .tw_text_xs()
                                 .text_color(hsla(if dark { NEUTRAL_400 } else { NEUTRAL_500 }))
                                 .truncate()
                                 .mt_0p5()
@@ -866,7 +867,7 @@ impl DynamicIsland {
             ));
         let description = self.description.clone().map(|description| {
             div()
-                .text_xs()
+                .tw_text_xs()
                 .line_height(px(12. * 1.625))
                 .text_color(hsla(if dark { NEUTRAL_300 } else { NEUTRAL_600 }))
                 .child(description)
@@ -921,7 +922,7 @@ impl DynamicIsland {
                     .id(button_id)
                     .flex()
                     .items_center()
-                    .text_xs()
+                    .tw_text_xs()
                     .py_1()
                     .px_1p5()
                     .rounded(theme.rounded())
@@ -992,7 +993,7 @@ impl DynamicIsland {
         if socials.is_empty() {
             links = links.child(
                 div()
-                    .text_xs()
+                    .tw_text_xs()
                     .text_color(hsla(NEUTRAL_500))
                     .px_2()
                     .child("No links configured"),

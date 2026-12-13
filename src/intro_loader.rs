@@ -31,6 +31,7 @@ use gpui::{
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Spring, Transition};
 use crate::overlay::{child_id, icon_svg, overlay, tween};
+use crate::tailwind::TailwindText;
 use crate::tailwind::WHITE;
 use crate::theme::{ActiveTheme, shadow};
 
@@ -337,7 +338,7 @@ impl RenderOnce for IntroLoader {
                         .bg(theme.surface)
                         .px_4()
                         .py_2p5()
-                        .text_xs()
+                        .tw_text_xs()
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(hex(WHITE))
                         .border_1()

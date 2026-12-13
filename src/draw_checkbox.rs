@@ -21,6 +21,7 @@ use gpui::{
 
 use crate::focus;
 use crate::motion::{self, Easing, Spring, Tween};
+use crate::tailwind::TailwindText;
 use crate::theme::{ActiveTheme, shadow};
 
 /// The box's and the checkmark's settle: `duration: 0.32` (0.36 for the checkmark's scale), `ease: [0.16, 1, 0.3, 1]`.
@@ -362,7 +363,7 @@ impl RenderOnce for DrawCheckbox {
                         .on_click(move |_, window, cx| label_toggle(window, cx))
                         .children(self.label.map(|label| {
                             div()
-                                .text_xs()
+                                .tw_text_xs()
                                 .line_height(px(15.))
                                 .font_weight(FontWeight::MEDIUM)
                                 .text_color(theme.text_primary)

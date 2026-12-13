@@ -12,6 +12,7 @@ use gpui::{
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Spring, Tween};
 use crate::showcase::{child_id, pointer, tailwind_transition, tracked_text};
+use crate::tailwind::TailwindText;
 use crate::tailwind::{
     NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500, NEUTRAL_800, NEUTRAL_900, WHITE,
 };
@@ -995,7 +996,7 @@ fn action_button(
         .my(-grow)
         .px_3()
         .rounded(theme.rounded_xl())
-        .text_xs()
+        .tw_text_xs()
         .font_weight(FontWeight::SEMIBOLD)
         .bg(motion::mix(rest, hover, hovered))
         .text_color(text)

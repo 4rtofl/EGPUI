@@ -17,6 +17,7 @@ use gpui::{
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Spring, Tween};
 use crate::pressable::{self, child_id, css_transition};
+use crate::tailwind::TailwindText;
 use crate::tailwind::*;
 use crate::theme::ActiveTheme;
 
@@ -362,7 +363,7 @@ impl RenderOnce for Badge {
             .when_some(bg, |badge, bg| badge.bg(bg))
             .pl_2p5()
             .pr(px(if removable { 6. } else { 10. }))
-            .text_xs()
+            .tw_text_xs()
             .font_family(theme.font_sans.clone())
             .font_weight(FontWeight::MEDIUM)
             .text_color(text_color)

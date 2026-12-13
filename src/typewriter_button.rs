@@ -17,6 +17,7 @@ use gpui::{
 
 use crate::motion::{self, Easing, Spring, Tween};
 use crate::pressable::{self, child_id, css_transition};
+use crate::tailwind::TailwindText;
 use crate::tailwind::WHITE;
 use crate::theme::{ActiveTheme, Theme};
 
@@ -275,7 +276,7 @@ impl RenderOnce for TypewriterButton {
             // The 1px border is drawn by the ground below; the padding makes room for it.
             .px(px(17.))
             .py(px(11.))
-            .text_xs()
+            .tw_text_xs()
             .line_height(px(16.))
             .font_family(theme.font_mono.clone())
             .font_weight(FontWeight::MEDIUM)

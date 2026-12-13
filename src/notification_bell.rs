@@ -22,6 +22,7 @@ use gpui::{
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Spring};
 use crate::overlay::{VALUE_TWEEN, child_id, icon_svg, keyframes, popover};
+use crate::tailwind::TailwindText;
 use crate::tailwind::{ROSE_400, ROSE_500, WHITE};
 use crate::theme::{ActiveTheme, Theme};
 
@@ -411,7 +412,7 @@ impl NotificationBell {
                     .gap_2()
                     .child(
                         div()
-                            .text_xs()
+                            .tw_text_xs()
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(theme.text_primary)
                             .child("Notifications"),
@@ -498,7 +499,7 @@ impl NotificationBell {
                             .min_w_0()
                             .child(
                                 div()
-                                    .text_xs()
+                                    .tw_text_xs()
                                     .line_height(relative(1.625))
                                     .map(|text| {
                                         if item.read {
@@ -540,7 +541,7 @@ impl NotificationBell {
                             .child(
                                 div()
                                     .mt_2()
-                                    .text_xs()
+                                    .tw_text_xs()
                                     .text_color(theme.text_subtle)
                                     .child("No notifications right now"),
                             ),

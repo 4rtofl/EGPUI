@@ -21,6 +21,7 @@ use crate::icon::IconName;
 use crate::motion::{self, Spring};
 use crate::overlay::{auto_height, child_id, icon_svg};
 use crate::smooth_accordion::item_key;
+use crate::tailwind::TailwindText;
 use crate::tailwind::WHITE;
 use crate::theme::ActiveTheme;
 
@@ -190,7 +191,7 @@ impl RenderOnce for StackUnfoldPanel {
                         .px_4()
                         .pb_4()
                         .pt_1()
-                        .text_xs()
+                        .tw_text_xs()
                         .text_color(theme.text_secondary)
                         .line_height(relative(1.625))
                         .border_t_1()
@@ -246,7 +247,7 @@ impl RenderOnce for StackUnfoldPanel {
                                     .child(
                                         div()
                                             .id(item_key(&id, "title", &card.id))
-                                            .text_xs()
+                                            .tw_text_xs()
                                             .font_weight(FontWeight::SEMIBOLD)
                                             .text_color(theme.text_primary)
                                             .hover(|style| style.text_color(rgb(WHITE)))

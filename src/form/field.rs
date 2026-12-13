@@ -10,6 +10,7 @@ use crate::icon::{Icon, IconName};
 use crate::ios_search_bar::COLORS_150;
 use crate::motion;
 use crate::tailwind::ROSE_500;
+use crate::tailwind::TailwindText;
 use crate::text_input::TextInput;
 use crate::theme::{ActiveTheme, Theme};
 
@@ -201,7 +202,7 @@ impl RenderOnce for Input {
                     .rounded(radius)
                     .border_1()
                     .border_color(look.border)
-                    .text_xs()
+                    .tw_text_xs()
                     .line_height(px(16.))
                     .text_color(theme.text_primary)
                     .when(disabled, |field| field.opacity(0.3).cursor_not_allowed())
@@ -286,7 +287,7 @@ impl RenderOnce for Textarea {
                     .rounded(radius)
                     .border_1()
                     .border_color(look.border)
-                    .text_xs()
+                    .tw_text_xs()
                     .line_height(px(12. * 1.625))
                     .text_color(theme.text_primary)
                     .when(disabled, |field| field.opacity(0.3).cursor_not_allowed())

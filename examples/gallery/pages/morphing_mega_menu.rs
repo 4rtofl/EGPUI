@@ -1,3 +1,4 @@
+use egpui::TailwindText;
 use egpui::{ActiveTheme, MorphingMegaMenu};
 use gpui::{AnyView, App, Window, div, prelude::*, px};
 
@@ -30,7 +31,7 @@ impl Render for MorphingMegaMenuPage {
                         div()
                             .mt(px(if sm { 112. } else { 320. }))
                             .px_2()
-                            .text_xs()
+                            .tw_text_xs()
                             .text_color(cx.theme().text_muted)
                             .child("Hover over or click any trigger to open."),
                     ),

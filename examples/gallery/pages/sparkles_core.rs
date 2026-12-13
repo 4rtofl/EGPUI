@@ -2,6 +2,7 @@ use egpui::{ActiveTheme, SparkleCursorMode, SparkleShape, SparklesCore};
 use gpui::{AnyView, App, Context, FontWeight, SharedString, Window, div, prelude::*, px, rgb};
 
 use super::effect_controls::{Slider, muted, round_corners, toolbar};
+use egpui::TailwindText;
 
 pub fn build(_: &mut Window, cx: &mut App) -> AnyView {
     cx.new(|_| SparklesCorePage {
@@ -193,7 +194,7 @@ impl Render for SparklesCorePage {
                                         div()
                                             .mt_3()
                                             .max_w(px(384.))
-                                            .text_sm()
+                                            .tw_text_sm()
                                             .line_height(px(20.))
                                             .text_center()
                                             .text_color(rgb(0xa3a3a3))

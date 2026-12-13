@@ -1,3 +1,4 @@
+use egpui::TailwindText;
 use egpui::{ActiveTheme, SettleModal, SettleModalSize};
 use gpui::{AnyView, App, Context, FontWeight, Window, div, prelude::*};
 
@@ -34,7 +35,7 @@ impl Render for SettleModalPage {
                     .rounded(theme.rounded_lg())
                     .bg(theme.text_primary)
                     .text_color(theme.bg)
-                    .text_xs()
+                    .tw_text_xs()
                     .font_weight(FontWeight::MEDIUM)
                     .cursor_pointer()
                     .on_click(cx.listener(|this, _, _, cx| this.set_open(true, cx)))
@@ -53,7 +54,7 @@ impl Render for SettleModalPage {
                             .px_3()
                             .py_1p5()
                             .rounded(theme.rounded_lg())
-                            .text_xs()
+                            .tw_text_xs()
                             .text_color(theme.text_secondary)
                             .cursor_pointer()
                             .hover(|style| style.text_color(theme.text_primary).bg(theme.surface_raised))
@@ -68,7 +69,7 @@ impl Render for SettleModalPage {
                             .rounded(theme.rounded_lg())
                             .bg(theme.text_primary)
                             .text_color(theme.bg)
-                            .text_xs()
+                            .tw_text_xs()
                             .font_weight(FontWeight::MEDIUM)
                             .cursor_pointer()
                             .on_click(cx.listener(|this, _, _, cx| this.set_open(false, cx)))

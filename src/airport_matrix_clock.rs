@@ -25,6 +25,7 @@ use gpui::{
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Spring, Transition, Tween};
 use crate::showcase::{child_id, tracked_mono};
+use crate::tailwind::TailwindText;
 use crate::theme::{ActiveTheme, Theme};
 
 /// A country the clock has cities in.
@@ -742,7 +743,7 @@ impl RenderOnce for AirportMatrixClock {
                         .items_center()
                         .justify_center()
                         .rounded(theme.rounded())
-                        .text_sm()
+                        .tw_text_sm()
                         .line_height(relative_one())
                         .text_color(palette.muted)
                         .child("×")

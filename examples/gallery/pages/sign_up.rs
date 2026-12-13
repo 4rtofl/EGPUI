@@ -2,6 +2,7 @@ use egpui::{ActiveTheme, Button, ButtonSize, ButtonVariant, SignUp, SocialProvid
 use gpui::{AnyView, App, Context, Entity, SharedString, Window, div, prelude::*};
 
 use super::{page, row, section};
+use egpui::TailwindText;
 
 pub fn build(window: &mut Window, cx: &mut App) -> AnyView {
     cx.new(|cx| SignUpPage::new(window, cx)).into()
@@ -73,7 +74,7 @@ impl Render for SignUpPage {
             .children(
                 self.alert
                     .clone()
-                    .map(|alert| div().text_sm().text_color(muted).child(format!("alert: {alert}"))),
+                    .map(|alert| div().tw_text_sm().text_color(muted).child(format!("alert: {alert}"))),
             )
             .child(section(
                 "The props the demo leaves out: error and isLoading",

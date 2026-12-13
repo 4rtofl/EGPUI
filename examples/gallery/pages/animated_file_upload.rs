@@ -6,6 +6,7 @@ use egpui::animated_file_upload::{FileUploadStatus, FileUploadVariant, UploadFil
 use gpui::{AnyView, App, Context, Entity, SharedString, Window, div, prelude::*, px};
 
 use super::{page, section};
+use egpui::TailwindText;
 
 pub fn build(window: &mut Window, cx: &mut App) -> AnyView {
     cx.new(|cx| AnimatedFileUploadPage::new(window, cx)).into()
@@ -114,13 +115,12 @@ impl Render for AnimatedFileUploadPage {
                     .items_center()
                     .gap_2()
                     .child(narrow(self.demo.clone()))
-                    .children(
-                        self.log
-                            .iter()
-                            .rev()
-                            .take(4)
-                            .map(|line| div().text_sm().text_color(muted).child(format!("console.log: {line}"))),
-                    ),
+                    .children(self.log.iter().rev().take(4).map(|line| {
+                        div()
+                            .tw_text_sm()
+                            .text_color(muted)
+                            .child(format!("console.log: {line}"))
+                    })),
             )
             .child(section(
                 "The props the demo leaves out: variant=\"compact\" and initialFiles",

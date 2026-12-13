@@ -1,3 +1,4 @@
+use egpui::TailwindText;
 use egpui::{ActiveTheme, ScrambleTrigger, TextScrambleDecoder};
 use gpui::{AnyView, App, Context, Window, div, prelude::*};
 
@@ -22,7 +23,7 @@ impl Render for TextScrambleDecoderPage {
             )
             .child(
                 div()
-                    .text_xs()
+                    .tw_text_xs()
                     .text_color(cx.theme().text_subtle)
                     .child("Replay the controlled decode sequence."),
             )
