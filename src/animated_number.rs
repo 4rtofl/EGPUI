@@ -2,18 +2,22 @@
 //!
 //! ## EasyUI との違い
 //!
-//! - A digit's column is as wide as a `0` of the font (0.6em in JetBrains Mono), where EasyUI sets `w-[0.58em]`:
-//!   GPUI has no `em` length, and the `0` gives the column the font size it is drawn at.
-//! - `tracking-tight` (letter-spacing) is not drawn: GPUI has no letter-spacing.
+//! - `tracking-tight` (letter-spacing) is drawn by `text::TrackedText`, which paints each glyph after the spacing of
+//!   the characters before it: GPUI has no letter-spacing. The `em` lengths are worked out from the size of the text
+//!   the number is drawn in.
 //! - `aria-label` is not set: GPUI has no accessibility tree.
 
 use gpui::{
-    AnyElement, App, ElementId, IntoElement, ParentElement, RenderOnce, SharedString, Styled, Window, div, prelude::*,
-    px, relative,
+    AnyElement, App, ElementId, IntoElement, ParentElement, Pixels, RenderOnce, SharedString, Styled, Window, div,
+    prelude::*, px, relative,
 };
 
 use crate::motion::{self, Spring};
+use crate::text::TrackedText;
 use crate::theme::ActiveTheme;
+
+/// `tracking-tight`, in em.
+const TRACKING: f32 = -0.025;
 
 /// A number whose digits roll to a new value, each in a column of its own, as on a split-flap board.
 ///
@@ -188,6 +192,8 @@ impl RenderOnce for AnimatedNumber {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let text = format_number(self.value, self.decimals, self.use_grouping, self.compact);
         let spring = Spring::new(self.stiffness, self.damping, self.mass);
+        // The size of the text the caller draws the number in, which EasyUI's `em` lengths are relative to.
+        let font_size = window.text_style().font_size.to_pixels(window.rem_size());
         let columns: Vec<AnyElement> = text
             .chars()
             .enumerate()
@@ -203,9 +209,12 @@ impl RenderOnce for AnimatedNumber {
                 match char.to_digit(10) {
                     Some(digit) => {
                         let current = motion::animate(window, cx, key, digit as f32, spring);
-                        digit_column(current).into_any_element()
+                        digit_column(current, font_size).into_any_element()
                     }
-                    None => div().flex_none().child(char.to_string()).into_any_element(),
+                    None => div()
+                        .flex_none()
+                        .child(TrackedText::new(char.to_string(), TRACKING))
+                        .into_any_element(),
                 }
             })
             .collect();
@@ -216,30 +225,32 @@ impl RenderOnce for AnimatedNumber {
             .font_family(cx.theme().font_mono.clone())
             .text_color(cx.theme().text_primary)
             .when(!self.prefix.is_empty(), |number| {
-                number.child(div().mr(px(2.)).child(self.prefix.clone()))
+                number.child(div().mr(px(2.)).child(TrackedText::new(self.prefix.clone(), TRACKING)))
             })
             .child(div().flex().items_center().overflow_hidden().children(columns))
             .when(!self.suffix.is_empty(), |number| {
-                number.child(div().ml(px(2.)).child(self.suffix.clone()))
+                number.child(div().ml(px(2.)).child(TrackedText::new(self.suffix.clone(), TRACKING)))
             })
     }
 }
 
-/// A column of the digits 0 to 9, moved up by `current` digits and cut to one of them.
-fn digit_column(current: f32) -> impl IntoElement {
+/// A column of the digits 0 to 9 (`w-[0.58em] h-[1.15em]` of text `font_size` high), moved up by `current` digits
+/// and cut to one of them.
+fn digit_column(current: f32, font_size: Pixels) -> impl IntoElement {
     let cell = |digit: usize| {
         div()
             .flex()
             .justify_center()
+            .h(font_size * 1.15)
             .line_height(relative(1.15))
-            .child(digit.to_string())
+            .child(TrackedText::new(digit.to_string(), TRACKING))
     };
     div()
         .relative()
         .flex_none()
+        .w(font_size * 0.58)
+        .h(font_size * 1.15)
         .overflow_hidden()
-        // An unseen 0 sizes the column to one digit of the font it is drawn in.
-        .child(cell(0).invisible())
         .child(
             div()
                 .absolute()
