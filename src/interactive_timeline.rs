@@ -247,34 +247,39 @@ fn status_node(item: &TimelineItem, selected: bool, focus_visible: bool, id: &El
         .items_center()
         .justify_center()
         .border_1();
-    let ring = |width: f32, color: Hsla| shadow(0., 0., 0., width, color);
-    let node = match item.status {
-        TimelineStatus::Completed => node
-            .bg(theme.surface_raised)
-            .border_color(hex(BLUE))
-            .shadow(vec![ring(1., hex(BLUE).opacity(0.2))]),
-        TimelineStatus::InProgress => {
-            let mut shadows = vec![ring(2., hex(BLUE).opacity(0.3))];
-            shadows.extend(theme_shadow_xs());
-            node.bg(theme.surface_raised).border_color(hex(BLUE)).shadow(shadows)
-        }
-        TimelineStatus::Failed => node
-            .bg(hex(ROSE_500).opacity(0.1))
-            .border_color(hex(ROSE_500))
-            .shadow(vec![ring(1., hex(ROSE_500).opacity(0.3))]),
-        TimelineStatus::Pending if selected => node.bg(theme.surface_raised).border_color(theme.border_hover),
-        TimelineStatus::Pending => node.bg(theme.surface).border_color(theme.border),
+    // Tailwind's `ring-*` as lines just outside the border: a `BoxShadow` in GPUI would also fill under the node, whose
+    // background is see-through when it failed.
+    let (node, ring) = match item.status {
+        TimelineStatus::Completed => (
+            node.bg(theme.surface_raised).border_color(hex(BLUE)),
+            Some(Ring::tailwind(1., hex(BLUE).opacity(0.2))),
+        ),
+        TimelineStatus::InProgress => (
+            node.bg(theme.surface_raised)
+                .border_color(hex(BLUE))
+                .shadow(theme_shadow_xs()),
+            Some(Ring::tailwind(2., hex(BLUE).opacity(0.3))),
+        ),
+        TimelineStatus::Failed => (
+            node.bg(hex(ROSE_500).opacity(0.1)).border_color(hex(ROSE_500)),
+            Some(Ring::tailwind(1., hex(ROSE_500).opacity(0.3))),
+        ),
+        TimelineStatus::Pending if selected => (node.bg(theme.surface_raised).border_color(theme.border_hover), None),
+        TimelineStatus::Pending => (node.bg(theme.surface).border_color(theme.border), None),
     };
     // `focus-visible:ring-2 focus-visible:ring-white` in place of the status's ring.
-    let node = if focus_visible {
-        let mut shadows = vec![ring(2., hex(WHITE))];
-        if item.status == TimelineStatus::InProgress {
-            shadows.extend(theme_shadow_xs());
-        }
-        node.shadow(shadows)
+    let ring = if focus_visible {
+        Some(Ring::tailwind(2., hex(WHITE)))
     } else {
-        node
+        ring
     };
+    // Drawn first, under the ping and the icon, as a ring is under the element's content.
+    let node = node.children(focus_rings(
+        ring.is_some(),
+        px(18.),
+        1.,
+        &ring.into_iter().collect::<Vec<_>>(),
+    ));
     // `animate-ping`, drawn under the icon.
     let node = node.when(item.status == TimelineStatus::InProgress, |node| {
         node.child(
