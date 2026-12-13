@@ -42,9 +42,6 @@
 //!   Escape closes it, wherever the focus is.
 //! - An item's `icon` is an [`IconName`], as the crate's other items take theirs. As in EasyUI, neither the icon nor
 //!   the `shortcut` is drawn, and `recentSearches` is taken and not used.
-//! - Enter picks an item and closes the search on its press, as in EasyUI; the [`Dialog`] then gives the focus back to
-//!   what had it before. GPUI clicks a focused button when Enter comes up, where a browser clicks on the press: if the
-//!   focus goes back to a button, Enter's release clicks it.
 //! - The `role`, `aria-*` and `id` attributes and `className` are left out. The dialog's differences are
 //!   [`Dialog`]'s (no backdrop blur).
 //! - As in EasyUI, the highlight under the selected row shows at once (its `motion.div` has a transition and nothing
@@ -54,14 +51,14 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use gpui::{
-    App, Context, ElementId, Entity, FocusHandle, FontWeight, IntoElement, ParentElement, Render, SharedString, Styled,
-    Subscription, Window, div, prelude::*, px, relative,
+    App, ClickEvent, Context, ElementId, Entity, FocusHandle, FontWeight, IntoElement, ParentElement, Render,
+    SharedString, Styled, Subscription, Window, div, prelude::*, px, relative,
 };
 
 use crate::catalog;
-use crate::command_menu::{GITHUB_URL, focus_after_tab};
+use crate::command_menu::GITHUB_URL;
 use crate::dialog::{Dialog, DialogPlacement};
-use crate::focus::{focus_ring, is_focus_visible};
+use crate::focus::{accepts_click, focus_ring, is_focus_visible};
 use crate::icon::{Icon, IconName};
 use crate::motion;
 use crate::motion::Tween;
@@ -455,7 +452,6 @@ impl SpotlightSearch {
                 }
             }
             TextInputEvent::Enter => self.pick(self.selected, window, cx),
-            TextInputEvent::Tab { .. } => focus_after_tab(window, cx),
             _ => {}
         }
     }
@@ -538,7 +534,11 @@ impl Render for SpotlightSearch {
                 this.esc_hovered = *hovered;
                 cx.notify();
             }))
-            .on_click(cx.listener(|this, _, window, cx| this.close(window, cx)))
+            .on_click(cx.listener(|this, event: &ClickEvent, window, cx| {
+                if accepts_click(&this.esc, event, cx) {
+                    this.close(window, cx);
+                }
+            }))
             .child("ESC")
             // `.focus-ring:focus-visible`.
             .when(esc_ring, |button| {
