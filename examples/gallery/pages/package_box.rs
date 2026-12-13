@@ -1,8 +1,15 @@
+use egpui::focus::is_focus_visible;
 use egpui::{ActiveTheme, PackageBox, PackageBoxColors};
-use gpui::{AnyView, App, BoxShadow, Context, FontWeight, Hsla, Rgba, Window, div, point, prelude::*, px, relative};
+use gpui::{
+    AnyView, App, BoxShadow, Context, FocusHandle, FontWeight, Hsla, Rgba, Window, div, point, prelude::*, px, relative,
+};
 
 pub fn build(_: &mut Window, cx: &mut App) -> AnyView {
-    cx.new(|_| PackageBoxPage { mode: 0 }).into()
+    cx.new(|cx| PackageBoxPage {
+        mode: 0,
+        focus: [(); 3].map(|_| cx.focus_handle().tab_stop(true)),
+    })
+    .into()
 }
 
 const MODES: [&str; 3] = ["Cardboard", "Cream", "Dark"];
@@ -39,10 +46,12 @@ fn colors(mode: usize) -> PackageBoxColors {
 
 struct PackageBoxPage {
     mode: usize,
+    /// The theme `<button>`s, each a tab stop.
+    focus: [FocusHandle; 3],
 }
 
 impl Render for PackageBoxPage {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme().clone();
         let pills = div()
             .flex()
@@ -56,8 +65,11 @@ impl Render for PackageBoxPage {
             .text_size(px(11.))
             .line_height(relative(1.5))
             .children(MODES.iter().enumerate().map(|(i, name)| {
+                let ring = is_focus_visible(&self.focus[i], window, cx);
                 let pill = div()
                     .id(("package-box-mode", i))
+                    .track_focus(&self.focus[i])
+                    .relative()
                     .px_3()
                     .py_1()
                     .rounded_full()
@@ -67,7 +79,21 @@ impl Render for PackageBoxPage {
                         page.mode = i;
                         cx.notify();
                     }))
-                    .child(*name);
+                    .child(*name)
+                    // The page's `:focus-visible` outline: 2px of `--indicator-active`, 2px out.
+                    .when(ring, |pill| {
+                        pill.child(
+                            div()
+                                .absolute()
+                                .top(px(-4.))
+                                .left(px(-4.))
+                                .right(px(-4.))
+                                .bottom(px(-4.))
+                                .rounded_full()
+                                .border_2()
+                                .border_color(theme.indicator_active),
+                        )
+                    });
                 if self.mode == i {
                     pill.bg(theme.text_primary).text_color(theme.bg).shadow(vec![BoxShadow {
                         color: gpui::hsla(0., 0., 0., 0.05),

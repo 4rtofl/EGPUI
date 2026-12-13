@@ -18,21 +18,20 @@
 //!   paper is drawn, as the paper comes to face the viewer; the paper is blank while it turns. `label` and
 //!   `symbols` can be hidden ([`PackageBox::label`], [`PackageBox::symbols`]) and not replaced. `className`,
 //!   `paperClassName` and `prefers-reduced-motion` are not offered.
-//! - The hint button changes color at once on hover (no 150ms transition), and its `active:scale-[0.97]` is its
-//!   text drawn 0.97 times as large.
+//! - The hint button's `active:scale-[0.97]` is its text drawn 0.97 times as large.
 
 use std::{cell::RefCell, rc::Rc};
 
 use gpui::{
-    AnyElement, App, BoxShadow, ElementId, FontWeight, Hsla, IntoElement, KeyDownEvent, MouseButton, MouseMoveEvent,
-    ParentElement, RenderOnce, SharedString, Styled, Subscription, Window, canvas, div, point, prelude::*, px,
-    relative,
+    AnyElement, App, ElementId, FontWeight, Hsla, IntoElement, MouseButton, MouseMoveEvent, ParentElement, RenderOnce,
+    SharedString, Styled, Subscription, Window, canvas, div, prelude::*, px, relative,
 };
 
 use crate::card_canvas::{
-    Align, Camera, Face, P2, Scene3, Text, Transform3, V3, clip_convex, cubic, ellipse, gradient_at, gradient_strips,
-    hex, hexa, key, measure, mix_srgb, rounded_rect, text_width, truncate, v3,
+    Align, Camera, Face, P2, Scene3, Text, Transform3, V3, clip_convex, cubic, ellipse, flag, gradient_at,
+    gradient_strips, hex, hexa, key, measure, rounded_rect, text_width, truncate, v3,
 };
+use crate::focus::{focus_visible, is_focus_visible, outline};
 use crate::motion::Spring;
 use crate::motion::{self, Easing, Tween};
 use crate::theme::ActiveTheme;
@@ -664,42 +663,51 @@ impl RenderOnce for PackageBox {
             scene_area = scene_area.cursor_pointer();
         }
 
-        let hint = self.hint.then(|| {
-            let (click, keys) = (toggle.clone(), toggle);
-            div().mt_1().flex().justify_center().child(
-                div()
-                    .id(key(&id, "hint"))
-                    .track_focus(&focus)
-                    .flex()
-                    .items_center()
-                    .h_9()
-                    .px_4()
-                    .rounded_full()
-                    .text_size(px(12.5))
-                    .line_height(relative(1.5))
-                    .font_weight(FontWeight::MEDIUM)
-                    .text_color(hex(0x737373))
-                    .cursor_pointer()
-                    .hover(|s| s.bg(hexa(0x000000, 0.04)).text_color(hex(0x262626)))
-                    .active(|s| s.text_size(px(12.5 * 0.97)))
-                    .focus(|s| {
-                        s.shadow(vec![BoxShadow {
-                            color: hex(0xa1a1a1),
-                            offset: point(px(0.), px(0.)),
-                            blur_radius: px(0.),
-                            spread_radius: px(2.),
-                        }])
-                    })
-                    .on_click(move |_, window, cx| click(window, cx))
-                    .on_key_down(move |event: &KeyDownEvent, window, cx| {
-                        if matches!(event.keystroke.key.as_str(), "enter" | "space") {
-                            keys(window, cx);
-                            cx.stop_propagation();
-                        }
-                    })
-                    .child(if is_open { self.close_label } else { self.open_label }),
-            )
-        });
+        // The `<button>` under the box. With `hint` off it is `sr-only`: unseen, and still a tab stop.
+        let ring = is_focus_visible(&focus, window, cx);
+        let indicator = cx.theme().indicator_active;
+        let (hint_hovered, hint_hover) = flag(window, cx, key(&id, "hint-hover"));
+        // `transition-[color,background-color,transform] duration-150`
+        let light = motion::animate(
+            window,
+            cx,
+            key(&id, "hint-light"),
+            if hint_hovered { 1. } else { 0. },
+            Tween::TAILWIND,
+        );
+        let button = div()
+            .id(key(&id, "hint"))
+            .track_focus(&focus)
+            .relative()
+            .on_click(move |_, window, cx| toggle(window, cx));
+        let button = if self.hint {
+            let radius = px(18.);
+            button
+                .flex()
+                .items_center()
+                .h_9()
+                .px_4()
+                .rounded(radius)
+                .bg(hexa(0x000000, 0.04 * light))
+                .text_size(px(12.5))
+                .line_height(relative(1.5))
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(motion::mix_css(hex(0x737373), hex(0x262626), light))
+                .cursor_pointer()
+                .on_hover(move |hovered, _, cx| hint_hover.set(*hovered, cx))
+                .active(|s| s.text_size(px(12.5 * 0.97)))
+                .child(if is_open { self.close_label } else { self.open_label })
+                // `focus-visible:ring-2 focus-visible:ring-neutral-400`, and the page's outline, which `outline-none`
+                // does not take away.
+                .when(ring, |button| {
+                    button
+                        .child(outline(radius, 2., 0., hex(0xa1a1a1)))
+                        .child(focus_visible(radius, indicator))
+                })
+        } else {
+            button.absolute().size(px(1.)).overflow_hidden().opacity(0.)
+        };
+        let hint = div().mt_1().flex().justify_center().child(button);
 
         div()
             .id(id)
@@ -715,7 +723,7 @@ impl RenderOnce for PackageBox {
                     .child(probe)
                     .child(scene_area),
             )
-            .children(hint)
+            .child(hint)
     }
 }
 
@@ -735,7 +743,7 @@ struct Look {
 
 /// `color-mix(in srgb, a, b pct%)`
 fn mix(a: Hsla, b: Hsla, pct: f32) -> Hsla {
-    mix_srgb(a, b, pct / 100.)
+    motion::mix_css(a, b, pct / 100.)
 }
 
 fn with_alpha(color: Hsla, alpha: f32) -> Hsla {
@@ -1202,7 +1210,7 @@ fn slip_marks(window: &mut Window, slip: &PackageSlip, look: &Look) -> Vec<Mark>
             b: accent.b * paper.b,
             a: 1.,
         };
-        let stamp = mix_srgb(look.colors.paper, multiplied.into(), 0.85);
+        let stamp = motion::mix_css(look.colors.paper, Hsla::from(multiplied), 0.85);
         let center = (right - 23., bottom + 23.);
         let mut ring = ellipse(center, 22.25, 22.25, 0., 40);
         ring.push(ring[0]);
