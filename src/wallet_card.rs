@@ -10,8 +10,9 @@
 //!   is a linear one from its top left; the inset shadows of the toggle and the button go.
 //! - The cyan bloom under the surface is not drawn: in EasyUI it sits under the surface's opaque gradient, which
 //!   hides it.
-//! - The button's `brightness-110` on hover is its colors made 10% lighter. The tracking of the text goes, and
-//!   `className` and `prefers-reduced-motion` are not taken.
+//! - The button's `brightness-110` on hover is its colors made 10% lighter. The letter-spacing of the texts is drawn
+//!   by `text::TrackedText`, which paints each glyph after the spacing of the characters before it. `className` and
+//!   `prefers-reduced-motion` are not taken.
 //! - As in EasyUI, the shine is drawn at the pointer's place in the card, measured from the surface's corner, so it
 //!   sits 84px under the pointer.
 
@@ -28,6 +29,7 @@ use crate::focus::{is_focus_visible, keyed_focus, outline};
 use crate::motion::{self, Easing, Spring, Tween};
 use crate::pointer::Pointer;
 use crate::showcase::child_id;
+use crate::text::TrackedText;
 use crate::theme::shadow;
 use {crate::layout, crate::layout::Measured};
 
@@ -381,7 +383,7 @@ impl RenderOnce for WalletCard {
                         }
                     })
             })
-            .child(self.button_label.clone())
+            .child(TrackedText::new(self.button_label.clone(), -0.01))
             // `focus-visible:outline-2 outline-white outline-offset-3`, in place of the page's outline.
             .when(focus_shown, |button| {
                 button.child(outline(size.height.max(px(35.)) / 2., 2., 3., white(1.)))
@@ -435,7 +437,7 @@ impl RenderOnce for WalletCard {
                     .font_weight(FontWeight::LIGHT)
                     .line_height(relative(0.95))
                     .text_color(white(0.85))
-                    .child(self.balance.clone()),
+                    .child(TrackedText::new(self.balance.clone(), -0.045)),
             )
             .child(
                 div()
@@ -443,7 +445,7 @@ impl RenderOnce for WalletCard {
                     .text_size(px(12.))
                     .line_height(relative(1.))
                     .text_color(white(0.4))
-                    .child(self.balance_label.clone()),
+                    .child(TrackedText::new(self.balance_label.clone(), -0.01)),
             );
         let surface = div()
             .absolute()
@@ -471,7 +473,7 @@ impl RenderOnce for WalletCard {
                             .text_size(px(22.))
                             .line_height(relative(1.05))
                             .text_color(white(0.9))
-                            .child("Wallet"),
+                            .child(TrackedText::new("Wallet", -0.025)),
                     )
                     .child(
                         div()
@@ -479,7 +481,10 @@ impl RenderOnce for WalletCard {
                             .text_size(px(12.))
                             .line_height(relative(1.2))
                             .text_color(white(0.4))
-                            .child(format!("{} Ending with {}", self.card_type, self.card_last_four)),
+                            .child(TrackedText::new(
+                                format!("{} Ending with {}", self.card_type, self.card_last_four),
+                                -0.01,
+                            )),
                     ),
             )
             .child(use_wallet);
