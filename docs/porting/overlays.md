@@ -59,6 +59,89 @@
 | Stack Unfold Panel | 開いた card 124.5、閉じた card 64.5、間 10、幅 512、色 | — | 本文の折り返しの位置（字間） |
 | Interactive Timeline | 段の高さ 75.5・間 16、タグ 21、輪の色 | 数値の欄が 52 だったのを見本の 61 にした（数値は inline の span で、欄の 16px/24px の行に載る）。状態の輪を、地の下を塗らない枠で描くようにした | 幅（ページの欄の幅の違い）、In Progress の badge の光りが 15% の地を明るくする |
 
+## 5 回目のセッション: 共通の部分をまとめたあとの比較
+
+`feat/easyui-all`（`63deb53`）まで進めてから、共通の部分をまとめたあとの build で、19 部品をもう一度 easyui.site の見本と比べました。途中で、統合のセッションの知らせに合わせて `feat/easyui-all` を 4 回取り込みました（`136ce8f` と `0d02144` の `TrackedText::wrap`・`truncate`、`6b50ae3` の `EGPUI_SCRIPT` の画像を書くスレッド、`9f1bd08` の `at <ms>`。最後は `86f92c0`）。19 部品を比べ、3 つのことを直しました。
+
+最後の commit で 4 つのコマンドが通ります。19 部品のページを、暗い表示と明るい表示で 1 回ずつ起動し、`EGPUI_SCRIPT` で Tab・Shift+Tab・Enter・Space・Escape と、欄の真ん中と部品の上の click を送って動かしました。38 回とも落ちずに終わり、log に panic はありません。
+
+### 比べ方
+
+- gallery: `EGPUI_SHOT`（4000ms）で最初の形を、`EGPUI_SCRIPT` で押した・pointer を載せたあとの形と動きの途中を写しました。一時的にコードを書き換えて開く形にするやり方は、今回は使っていません。
+- 見本: Chrome で部品のページを開き、Preview の欄（`min-h-[440px] p-8` の箱）の左上からの位置で、要素の位置・大きさ・色・文の幅（`Range.getClientRects()`）を読みました。gallery の欄（x 220〜1200、y 65 から）の真ん中に、見本の欄の真ん中を重ねて比べました。
+- 明るさ: サイトは明るい表示でした。暗い表示は、自分の tab の `html` にだけ `dark` の class を足して読みました（ほかのセッションと共有する localStorage の `easyui-theme` は変えていません）。
+- 動き: 手順書の `matchMedia` を差し替えた tab で、毎フレームの位置と opacity を記録し、ばねと tween の式で計算した値と比べました。
+
+| 部品 | 動き | 見本と計算の比べ |
+|---|---|---|
+| Sheet | panel の位置（ばね 380・38・0.9） | 16ms 遅らせると 4px 以内 |
+| Notification Bell | panel の opacity（`Spring::SNAPPY`） | 8ms 遅らせると 0.05 以内 |
+| SettleModal | panel の opacity（cubic-bezier(0.16, 1, 0.3, 1)・420ms） | 8ms 遅らせると 0.02 以内 |
+| Stack Unfold Panel | 開く card の高さ（`Spring::SMOOTH`） | 8ms 遅らせると 1px 以内 |
+
+  gallery は、`9f1bd08` の `at <ms>` で、押した手を離してから 60ms と 260ms に写しました（`click` は pointer を動かして 50ms 後に押し、その 80ms 後に離すので、130ms を足した時刻にしました。1 枚を写すのに 100〜160ms かかるので、間は 200ms 空けました）。1 枚目の位置から、写した形が書いた時刻より何 ms 後かを決め、2 枚目の位置を式で計算して比べました。
+
+| 部品 | 1 枚目（60ms） | 2 枚目（260ms）の画像 | 2 枚目の計算 |
+|---|---|---|---|
+| Sheet（3 回） | 残り 235.5・206・231px（式の 72・83・73ms） | 残り 14・8・14px | 10.6・9.9・10.3px |
+| Stack Unfold Panel（2 回） | 残り 38.5・41px（式の 84・77ms） | 残り 6.5・6px | 5.6・6.0px |
+
+  Sheet は動く幅 416px のうち 4px 以内、Stack Unfold Panel は 60px のうち 1px 以内で合い、gallery の曲線は見本と同じ形です。Notification Bell の panel は、60ms と 120ms の画像で上の端の残りが 2px と 1px で、`Spring::SNAPPY` の曲線の上の位置でした（動く幅が 8px なので、細かくは比べていません）。
+
+### 欄の中の置き方
+
+gallery のページが見本の Preview の欄と同じ置き方になり、19 部品とも、見本と同じく欄の真ん中（中身が欄より高いものは、欄の上から 32px と中身の余白）に来ました。見本の欄の中の位置と、gallery の欄の中の位置の差は、高さで 1.5px 以内です（Morphing Shape Loader と Orbital Loading Ring は、動いている形の外形で測るので、写した時刻で変わります）。
+
+### 直したこと
+
+1. **Notification Stack の card の文**: 見本の欄では、stack が header の幅（213px）に縮み、card の題・時刻・説明がそれぞれ 2 行に折り返します。gallery は文が縮まずに 1 行のままはみ出し、card が 63px でした。文の箱に `min_w_0()` を付けて、card が 94px（見本 94.3）、後ろの card ののぞく幅が 24.5px（見本 24.8）になりました。
+2. **Sheet のページの見出し**: gallery のページだけにあった「Demo」の見出しを外し、button を見本と同じく 1 つだけ欄の真ん中に置きました。左・上・下から出す button の節は残しています（上下の sheet を取っ手で引く動きを確かめるため）。
+3. **`tracking-*` の字間**: 群の 10 か所の `tracking-tight`（-0.025em）と `tracking-wider`（0.05em）の文を `TrackedText` で描きました。折り返す見出しは `wrap()` です。SheetTitle と SettleModal の題は子を受け取る形なので、gallery のページで `TrackedText` を渡し、部品の doc にその渡し方を書きました。
+
+| 文 | gallery（字の外形） | 見本（文の幅） |
+|---|---|---|
+| Focus Mode の題「Edge API Throughput」 | 132.5px・1 行 | 133.40px・1 行 |
+| Focus Mode の題「Active Developers」 | 116.0px・1 行 | 116.05px・1 行 |
+| Focus Mode の題「Monthly Recurring Revenue」 | 2 行（115.5px と 54.5px） | 2 行（117.13px と 55.48px） |
+| Focus Mode の数値「42.8M req/s」 | 149.5px | 151.80px |
+| Focus Mode の分類「INFRASTRUCTURE」 | 89.0px | 91.00px |
+| Morphing Dialog の題 | 216.0px | 216.00px |
+| SettleModal の題 | 143.5px | 144.09px |
+| Sheet の題 | 77.5px | 78.34px |
+| Payment Status の題 | 185.5px | 186.84px |
+| Payment Status の「ITEMIZED BREAKDOWN」 | 115.0px | 117.00px |
+| Interactive Timeline の状態の badge | COMPLETED 76.5・IN-PROGRESS 89.5・PENDING 63.5px | 76.5・89.5・63.5px |
+
+  見本の文の幅は、最後の字の後ろの字間と字の両端の余白を含むので、字の外形より 0.5〜2.5px 広くなります。Focus Mode の題は、字間を付ける前は「Edge API Throughput」が 2 行でしたが、見本と同じ 1 行になりました。Intro Loader の挨拶は、動いている間だけ出て、写す時刻が回ごとに違うので、幅は比べていません。
+
+  `136ce8f` の `wrap()` では、Focus Mode の題が 1 行の高さで並び、2 行目が下の数値に重なりました。`0d02144` を取り込んで、上の表の形になりました。
+
+### 部品ごと
+
+| 部品 | 同じだったこと | 残る違いと理由 |
+|---|---|---|
+| Sheet | panel 416 の幅・題・欄、題の色 #f2f2f3、開く動き | 左・上・下の button の節（gallery だけ）、body の字間 |
+| SettleModal | button、panel 384×197.5、題の幅、明るい表示の色 | 背景の `backdrop-blur`、説明の文の幅（240.5、見本 234.8。行の数は同じ） |
+| Morphing Dialog | trigger と説明の位置、dialog の位置（窓の真ん中）、題の幅、明るい表示の色 | trigger の幅（body の字間） |
+| Undo Toast | 高さ 68.5、文が「…」で切れないこと、明るい表示の色 | 幅 384（見本 377.9、body の字間） |
+| VelocityToast | 340×68.5 | — |
+| Notification Stack | card の幅と高さ、重ね方、明るい表示の色 | stack の幅 220（見本 213、header の字間） |
+| Notification Bell | card 384×162、panel 384×239.5、header 48、bell の 8px 下で右に揃うこと、数の印の枠の色 #0e0e0e（明るい表示でも）、trigger の白い字（明るい表示でも、元の class のまま） | panel の影が 95% の地を少し暗くする |
+| DirectionalTooltip | button と tooltip の位置、明るい表示の色 | 幅（body の字間） |
+| Peek Card | card 320×240、trigger との間 8、中の線の位置、上下の置き方（上に 220px あれば上） | — |
+| Loader | 4 つの形のカードの高さ（arc・rings 194、dots 172、line 161）、説明との間 24、切り替えの欄の色 | カードの幅（body の字間） |
+| Orbital Loading Ring | 内の輪 29・中心 12 | — |
+| Morphing Shape Loader | 形の大きさ、真ん中の位置 | — |
+| Intro Loader | 672×432、Replay の button の高さ 38（見本で測った 36.1 は、38 に `initial` の `scale: 0.95` を掛けた大きさ）、明るい表示の白い字（元の class のまま） | Skip の影が 90% の地を少し暗くする |
+| Payment Status | カード 448×436、上からの位置、View Receipt で開く明細、題の幅 | — |
+| Focus Mode | 3 列、題の折り返し、Focus View を押した形（帯・選んだ card・薄くした card） | 本文が 1 行多く card が 373（見本 357、body の字間） |
+| Smooth Accordion | 448×172.5、2 つめを開いた形 149.5（見本 149.8） | — |
+| UnfoldAccordion | 閉じた 160、開いた 221.5 | — |
+| Stack Unfold Panel | 273.5 の高さ、開く動き、明るい表示の色（開いた card の地 #f1f1f2・枠 #d4d4d8） | 本文の折り返しの位置（body の字間） |
+| Interactive Timeline | 高さ 560、上からの位置、badge の大きさ | 幅 916（見本 828。欄の幅の違いで、部品は欄の幅いっぱいに広がる） |
+
+残る違いのうち「body の字間」は、easyui.site の html の `letter-spacing: -0.011em` です。統合の決めで、`tracking-*` の無い文には字間を付けていません（`docs/porting/merge.md` の merge-text の 4）。
+
 ## 決めたことと理由
 
 ### gallery の中身は、部品のページの demo に合わせた
@@ -96,15 +179,18 @@ demo から足したのは 1 つだけです。Sheet のページに、左・上
 
 前の提案のうち、framer-motion の既定の transition・`keyframes`・`presence` の `initial`・`Icon` の hover の色・文字の行の高さは、統合で共通の部分に入りました。残りと、今回見つけたものです。
 
+5 回目のセッションの時点で、4（`layout::auto_height`）、7 と 8（`AGENTS.md` の「GPUI 0.2.2 に無いもの」の表）、9（`EGPUI_SHOT_DELAY_MS` の既定の 4000）は統合で入りました。1 のうちマウスで移したフォーカスは、`focus.rs` がマウスを押したときに印を外すようになりました。6 は `text::TrackedText` で `tracking-*` を写せるようになりました。
+
 1. **`focus` の `KeyboardFocus` が、マウスやコードで移したフォーカスで消えない**: `focus::tab` か `focus_from_key` で一度キーで移すと、その後にクリックや `handle.focus()` で移した先も、前の印のまま `is_focus_visible` が true になることがあります（クリックで開いた modal の最初の button に枠が出る）。この群では、`overlay::move_focus` で、使い捨ての handle に `focus_from_key` を呼んで印を外してからフォーカスを移しています。`focus` に、マウスのフォーカスで印を外す仕組みか、印を外す関数があるとよいです。
 2. **`TextInput` の Tab が `KeyboardFocus` を付けない**（群 `inputs`）: `tab_navigation` が on の Tab は `window.focus_next()` を呼ぶだけなので、入力欄から Tab で移った button に枠が出ません。`focus::tab` で移すとよいです。Sheet のページの欄は `tab_navigation(false)` にして、Tab を Sheet に渡しています。
 3. **後回しにした描画（`deferred`）の tab stop は、Tab の並びの最後に入る**（GPUI）: Notification Bell と Peek Card の panel は trigger の後ろに描くので、`overlay::popover_tab` で、trigger からの Tab を panel に、panel の最後からの Tab を trigger の次に送っています。trigger の次の要素から Shift+Tab で戻ると、panel ではなく trigger に止まります。
 4. **`auto_height()`**: `height: 0` から `"auto"` への動きです。Activity Feed・Auth Card・Chat も `overlay` から使っています。共通の部分（`motion`）に移すとよいです。
 5. **`delayed()`**: `repeat: Infinity` に `delay` を付けた繰り返しの位置です。`motion` に置けます。
-6. **字間**（GPUI）: GPUI 0.2.2 の文字には `letter-spacing` が無く、easyui.site の `-0.011em` と `tracking-*` を写せません。文の幅が 1〜6px 広く、長い文は折り返しの位置がずれます。直すには GPUI の文字の描き方に手を入れることになるので、crate の説明か README に、残る違いとして書くとよいです。
+6. **字間**（GPUI）: `tracking-*` は `TrackedText` で写しました。html の `-0.011em` は付けないので、文の幅が 2〜3% 広く、長い文は折り返しの位置がずれます（Focus Mode の本文、Stack Unfold Panel の本文）。
 7. **文の最小の幅**（GPUI）: GPUI の文は、min-content の幅を測られると折り返さない 1 行の幅を返します。そのため flex の行の中の文は縮まず、折り返さずにはみ出し、隣の点や icon が押しつぶされます（Focus Mode で起きました）。文の要素に `min_w_0()` を付け、隣は `flex_none()` にすると、ブラウザーと同じに折り返します。crate の説明の、幅を決めておく決まりの隣に書くとよいです。
 8. **枠は子の後に描かれる**（GPUI）: GPUI は要素の枠を子の後に描くので、枠に重なる子（Notification Bell の数の印）は枠の線に横切られます。枠の上に出す子は、枠のある要素の外の兄弟にします。
 9. **gallery の画像の時刻**: `runtime_shaders` を付けた gallery は、起動してからしばらく描くのが遅く、最初から動く部品は 2 秒ほど遅れて動き出します。`EGPUI_SHOT_DELAY_MS` の既定の 2000 では、開いた状態の opacity が 0.98 のことがありました。動き終えた形を写すときは 4000 ほどにするとよいです。
+10. **続けて写す画像の間隔**（gallery の `shot.rs`）: `6b50ae3` の build で、`wait 40; shot a; wait 40; shot b` と写すと、1 枚ごとに 130〜170ms 空きました。統合が `9f1bd08` で `at <ms>` を足し、上の「5 回目のセッション」の動きの比べ方で使いました。`shot` 1 回に 100〜160ms かかるので、`at` の間を 200ms より短くすると、2 枚目からは書いた時刻より遅れます。
 
 この群の中の関数で、ほかの群が使うもの（`trap_tab`・`modal_focus`・`Dialog`）は、形を変えていません。動きは次のように変わりました。
 
