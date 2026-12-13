@@ -17,6 +17,7 @@ mod gooey_menu;
 mod hamburger_menu;
 mod morphing_mega_menu;
 mod pill_navigation;
+mod product_tour;
 mod scroll_progress_nav;
 mod sidebar;
 mod slide_pagination;
@@ -82,6 +83,11 @@ pub const PAGES: &[Page] = &[
         name: "Pill Navigation",
         slug: "pill-navigation",
         build: pill_navigation::build,
+    },
+    Page {
+        name: "Product Tour",
+        slug: "product-tour",
+        build: product_tour::build,
     },
     Page {
         name: "Scroll Progress Navigation",
