@@ -130,10 +130,16 @@ impl Render for Gallery {
                         // A definite width: taffy 0.9 lays out the items of a flex container whose width is not known at
                         // the width it may take, before its `max_w` narrows it, and caches the height it found then (a
                         // `max_w` page's wrapped rows would be cut).
+                        // The ground of easyui.site's Preview panel (`bg-[#F1F1F2] dark:bg-[#18181B]`), which the demos
+                        // sit on there.
                         div()
                             .id("page")
                             .w_full()
                             .flex_1()
+                            .bg(match theme.appearance {
+                                Appearance::Dark => gpui::rgb(0x18181b),
+                                Appearance::Light => gpui::rgb(0xf1f1f2),
+                            })
                             .min_h_0()
                             .overflow_y_scroll()
                             .p_8()

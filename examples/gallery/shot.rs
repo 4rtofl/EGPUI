@@ -30,6 +30,9 @@ pub fn after_delay(window: AnyWindowHandle, path: PathBuf, cx: &mut App) {
 // objc 0.2's `msg_send!` checks `feature = "cargo-clippy"`, which this crate does not declare.
 #[allow(unexpected_cfgs)]
 fn capture(window: &gpui::Window, path: &std::path::Path) -> Result<(), Box<dyn std::error::Error>> {
+    use core_graphics::base::{kCGBitmapByteOrder32Big, kCGImageAlphaPremultipliedLast};
+    use core_graphics::color_space::{CGColorSpace, kCGColorSpaceSRGB};
+    use core_graphics::context::CGContext;
     use core_graphics::display::{
         CGDisplay, CGPoint, CGRect, CGSize, kCGWindowImageBestResolution, kCGWindowImageBoundsIgnoreFraming,
         kCGWindowListOptionIncludingWindow,
@@ -57,19 +60,23 @@ fn capture(window: &gpui::Window, path: &std::path::Path) -> Result<(), Box<dyn 
         kCGWindowImageBoundsIgnoreFraming | kCGWindowImageBestResolution,
     )
     .ok_or("CGWindowListCreateImage returned no image")?;
-    if image.bits_per_pixel() != 32 {
-        return Err(format!("{} bits a pixel", image.bits_per_pixel()).into());
-    }
-    let (width, height, stride) = (image.width(), image.height(), image.bytes_per_row());
-    let data = image.data();
-    let bytes = data.bytes();
-    // The window server hands BGRA with premultiplied alpha; the window is opaque, so only the order changes.
-    let mut rgba = Vec::with_capacity(width * height * 4);
-    for row in 0..height {
-        for pixel in bytes[row * stride..][..width * 4].chunks_exact(4) {
-            rgba.extend_from_slice(&[pixel[2], pixel[1], pixel[0], 255]);
-        }
-    }
+    // The window server hands the pixels in the display's color space (Display P3 on recent Macs). Drawing them into
+    // an sRGB bitmap converts them back to the sRGB the components are drawn in and the browser's screenshots use.
+    let (width, height) = (image.width(), image.height());
+    let srgb = CGColorSpace::create_with_name(unsafe { kCGColorSpaceSRGB }).ok_or("no sRGB color space")?;
+    let mut context = CGContext::create_bitmap_context(
+        None,
+        width,
+        height,
+        8,
+        width * 4,
+        &srgb,
+        kCGImageAlphaPremultipliedLast | kCGBitmapByteOrder32Big,
+    );
+    let rect = CGRect::new(&CGPoint::new(0., 0.), &CGSize::new(width as f64, height as f64));
+    context.draw_image(rect, &image);
+    // The window is opaque, so the premultiplied alpha is all 255.
+    let rgba = context.data().to_vec();
     image::save_buffer(
         path,
         &rgba,
