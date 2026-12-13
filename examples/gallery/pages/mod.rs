@@ -14,6 +14,7 @@ mod floating_action_dock;
 mod glass_navbar;
 mod gooey_menu;
 mod hamburger_menu;
+mod morphing_mega_menu;
 mod pill_navigation;
 mod scroll_progress_nav;
 mod sidebar;
@@ -65,6 +66,11 @@ pub const PAGES: &[Page] = &[
         name: "Hamburger Menu",
         slug: "hamburger-menu",
         build: hamburger_menu::build,
+    },
+    Page {
+        name: "Morphing Mega Menu",
+        slug: "morphing-mega-menu",
+        build: morphing_mega_menu::build,
     },
     Page {
         name: "Pill Navigation",
