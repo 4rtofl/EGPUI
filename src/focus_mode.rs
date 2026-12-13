@@ -15,7 +15,7 @@
 //! - The shadow changes at once when the focus does, as framer-motion does with two shadows it cannot mix.
 //! - A card's border does not lighten on hover: in EasyUI the animated `borderColor` is an inline style, which wins
 //!   over `hover:border-border-hover`.
-//! - No focus ring (`focus-ring`) and no `title` tooltips.
+//! - No `title` tooltips.
 
 use std::rc::Rc;
 use std::time::Duration;
@@ -26,9 +26,10 @@ use gpui::{
     rgb, rgba,
 };
 
+use crate::focus::is_focus_visible;
 use crate::icon::{Icon, IconName};
-use crate::motion::{self, Easing, Spring};
-use crate::overlay::{child_id, icon_svg};
+use crate::motion::{self, Spring};
+use crate::overlay::{Ring, child_id, focus_rings, pulse, tab_stop};
 use crate::tailwind::TailwindText;
 use crate::tailwind::{EMERALD_400, WHITE};
 use crate::theme::{ActiveTheme, Theme, shadow};
@@ -190,13 +191,7 @@ pub fn default_items() -> Vec<FocusModeItem> {
                             div().size_2().rounded_full().bg(hex(EMERALD_400)).with_animation(
                                 "focus-mode-live",
                                 Animation::new(Duration::from_secs(2)).repeat(),
-                                |dot, t| {
-                                    dot.opacity(motion::keyframes(
-                                        &[1., 0.5, 1.],
-                                        t,
-                                        Easing::CubicBezier(0.4, 0., 0.6, 1.),
-                                    ))
-                                },
+                                |dot, t| dot.opacity(pulse(t)),
                             ),
                         )
                         .child(
@@ -354,6 +349,8 @@ impl RenderOnce for FocusMode {
         let wide = window.viewport_size().width >= px(640.);
         let columns = if window.viewport_size().width >= px(768.) { 3 } else { 1 };
 
+        let exit_focus = tab_stop(window, cx, child_id(&id, "exit-focus"));
+        let exit_visible = is_focus_visible(&exit_focus, window, cx);
         let banner =
             motion::presence(window, cx, child_id(&id, "banner"), active.is_some(), Spring::SNAPPY).map(|shown| {
                 let title = active
@@ -429,6 +426,7 @@ impl RenderOnce for FocusMode {
                             .child(
                                 div()
                                     .id(child_id(&id, "exit"))
+                                    .track_focus(&exit_focus)
                                     .flex()
                                     .items_center()
                                     .gap_1()
@@ -445,7 +443,14 @@ impl RenderOnce for FocusMode {
                                     .cursor_pointer()
                                     .on_click(exit)
                                     .child(Icon::new(IconName::X).size(px(12.)).color(theme.text_primary))
-                                    .child("Exit"),
+                                    .child("Exit")
+                                    // `focus-ring`
+                                    .children(focus_rings(
+                                        exit_visible,
+                                        theme.rounded_md(),
+                                        1.,
+                                        &[Ring::focus_ring(&theme)],
+                                    )),
                             ),
                     )
             });
@@ -500,6 +505,7 @@ impl RenderOnce for FocusMode {
                         lit,
                         quick,
                         quick_height: button_height * quick_space.max(0.),
+                        quick_settled: quick_space >= 1.,
                     },
                     &state,
                     &theme,
@@ -528,6 +534,8 @@ struct Card {
     lit: f32,
     quick: bool,
     quick_height: Pixels,
+    /// Whether the Focus View button's space is all there, not growing or shrinking.
+    quick_settled: bool,
 }
 
 fn card(
@@ -547,8 +555,12 @@ fn card(
         let state = state.clone();
         let item_id = item_id.clone();
         let focused = look.focused;
+        let dimmed = look.dimmed;
+        let focus = tab_stop(window, cx, card_key(id, "toggle-focus", &item.id));
+        let focus_visible = is_focus_visible(&focus, window, cx);
         div()
             .id(card_key(id, "toggle", &item.id))
+            .track_focus(&focus)
             .group(toggle_group.clone())
             .flex_none()
             .p_1p5()
@@ -564,20 +576,31 @@ fn card(
             .when(!look.dimmed && !focused, |button| {
                 button.hover(|style| style.bg(hex(0x171717)))
             })
-            .when(!look.dimmed, |button| {
-                button.cursor_pointer().on_click(move |_, window, cx| {
-                    let next = (!focused).then(|| item_id.clone());
-                    set_focus(&state, next, window, cx)
-                })
+            .when(!look.dimmed, |button| button.cursor_pointer())
+            // A dimmed card's `pointer-events-none` stops the mouse, not the keys: its button still takes Tab, Enter
+            // and Space.
+            .on_click(move |event, window, cx| {
+                if dimmed && !event.is_keyboard() {
+                    return;
+                }
+                let next = (!focused).then(|| item_id.clone());
+                set_focus(&state, next, window, cx)
             })
+            // `focus-ring`
+            .children(focus_rings(
+                focus_visible,
+                theme.rounded_lg(),
+                1.,
+                &[Ring::focus_ring(theme)],
+            ))
             .child(if focused {
-                icon_svg(IconName::X).size(px(14.)).text_color(hex(0x050505))
+                Icon::new(IconName::X).size(px(14.)).color(hex(0x050505))
             } else {
-                icon_svg(IconName::Focus)
+                Icon::new(IconName::Focus)
                     .size(px(14.))
-                    .text_color(theme.text_subtle)
+                    .color(theme.text_subtle)
                     .when(!look.dimmed, |icon| {
-                        icon.group_hover(toggle_group.clone(), |style| style.text_color(hex(WHITE)))
+                        icon.group_hover_color(toggle_group.clone(), hex(WHITE))
                     })
             })
     };
@@ -633,6 +656,8 @@ fn card(
     let quick = {
         let state = state.clone();
         let item_id = item_id.clone();
+        let quick_focus = tab_stop(window, cx, card_key(id, "quick-focus", &item.id));
+        let quick_visible = is_focus_visible(&quick_focus, window, cx);
         let button = look.quick.then(|| {
             div()
                 .absolute()
@@ -644,6 +669,7 @@ fn card(
                 .child(
                     div()
                         .id(card_key(id, "quick", &item.id))
+                        .track_focus(&quick_focus)
                         .group(quick_group.clone())
                         .w_full()
                         .py_1p5()
@@ -662,15 +688,27 @@ fn card(
                         .cursor_pointer()
                         .on_click(move |_, window, cx| set_focus(&state, Some(item_id.clone()), window, cx))
                         .child(
-                            icon_svg(IconName::Focus)
+                            Icon::new(IconName::Focus)
                                 .size(px(12.))
-                                .text_color(theme.text_secondary)
-                                .group_hover(quick_group.clone(), |style| style.text_color(theme.text_primary)),
+                                .color(theme.text_secondary)
+                                .group_hover_color(quick_group.clone(), theme.text_primary),
                         )
-                        .child("Focus View"),
+                        .child("Focus View")
+                        // `focus-ring`
+                        .children(focus_rings(
+                            quick_visible,
+                            theme.rounded_lg(),
+                            1.,
+                            &[Ring::focus_ring(theme)],
+                        )),
                 )
         });
-        div().relative().overflow_hidden().h(look.quick_height).children(button)
+        // Clipped only while the space grows or shrinks, so that the button's ring shows around it.
+        div()
+            .relative()
+            .when(!look.quick_settled, |space| space.overflow_hidden())
+            .h(look.quick_height)
+            .children(button)
     };
 
     let border = motion::mix(hex(0x1f1f1f), hex(0x4a4a4a), look.lit);
