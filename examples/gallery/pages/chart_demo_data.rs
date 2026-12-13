@@ -115,3 +115,37 @@ pub fn dashboard_funnel() -> Vec<egpui::FunnelStage> {
         FunnelStage::new("Started paid plan", 1380.),
     ]
 }
+
+/// `DASHBOARD_LIVE_SOURCE`: a random walk with a slow wobble, one reading a second.
+pub fn dashboard_live_source(
+    push: egpui::LivePush,
+    _: &mut gpui::Window,
+    cx: &mut gpui::App,
+) -> Option<gpui::Task<()>> {
+    Some(cx.spawn(async move |cx| {
+        let mut r = rng(99);
+        let mut v: f64 = 1240.;
+        loop {
+            cx.background_executor().timer(std::time::Duration::from_secs(1)).await;
+            let now = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0., |d| d.as_secs_f64() * 1000.);
+            v = (v + (r() - 0.5) * 110. + (now / 6000.).sin() * 22.).clamp(700., 1900.);
+            if cx.update(|cx| push.push(js_round(v), None, cx)).is_err() {
+                break;
+            }
+        }
+    }))
+}
+
+/// `DASHBOARD_LIVE_INITIAL`: the last 60 readings.
+pub fn dashboard_live_initial() -> Vec<f64> {
+    let mut r = rng(77);
+    let mut v: f64 = 1200.;
+    (0..60)
+        .map(|i| {
+            v = (v + (r() - 0.5) * 90. + (i as f64 / 7.).sin() * 18.).clamp(700., 1900.);
+            js_round(v)
+        })
+        .collect()
+}

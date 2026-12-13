@@ -13,6 +13,7 @@ mod button;
 mod chart_demo_data;
 mod donut_chart;
 mod funnel_chart;
+mod live_line_chart;
 
 /// A page: EasyUI's name of the component, its slug (easyui.site/components/<slug>), and how to build it.
 pub struct Page {
@@ -47,6 +48,11 @@ pub const PAGES: &[Page] = &[
         name: "Funnel Chart",
         slug: "funnel-chart",
         build: funnel_chart::build,
+    },
+    Page {
+        name: "Live Line Chart",
+        slug: "live-line-chart",
+        build: live_line_chart::build,
     },
 ];
 
