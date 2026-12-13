@@ -46,6 +46,8 @@
 //!   [`Dialog`]'s (no backdrop blur).
 //! - As in EasyUI, the highlight under the selected row shows at once (its `motion.div` has a transition and nothing
 //!   to animate), and the list does not scroll to the selected row as ↑ and ↓ move it.
+//! - The list draws no scrollbar, where easyui.site shows its 6px one while the list overflows.
+//! - The panel keeps `shadow-elevated`, which easyui.site's stylesheet leaves without a shadow.
 
 use std::rc::Rc;
 use std::time::Duration;
@@ -58,7 +60,7 @@ use gpui::{
 use crate::catalog;
 use crate::command_menu::GITHUB_URL;
 use crate::dialog::{Dialog, DialogPlacement};
-use crate::focus::{accepts_click, focus_ring, is_focus_visible};
+use crate::focus::{accepts_click, is_focus_visible, outline_with_border};
 use crate::icon::{Icon, IconName};
 use crate::motion;
 use crate::motion::Tween;
@@ -542,7 +544,7 @@ impl Render for SpotlightSearch {
             .child("ESC")
             // `.focus-ring:focus-visible`.
             .when(esc_ring, |button| {
-                button.child(focus_ring(theme.rounded(), theme.accent_ring))
+                button.child(outline_with_border(theme.rounded(), 1., 1., 1., theme.accent_ring))
             });
 
         let search = div()

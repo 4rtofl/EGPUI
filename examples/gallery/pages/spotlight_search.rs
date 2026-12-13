@@ -1,5 +1,5 @@
 use egpui::TailwindText;
-use egpui::focus::{accepts_click, focus_visible, is_focus_visible};
+use egpui::focus::{accepts_click, is_focus_visible, outline_with_border};
 use egpui::theme::shadow;
 use egpui::{ActiveTheme, SpotlightSearch};
 use gpui::{
@@ -99,7 +99,13 @@ impl Render for SpotlightSearchPage {
                         .child("or click to open Spotlight Search")
                         // The page's `:focus-visible` outline.
                         .when(ring, |button| {
-                            button.child(focus_visible(theme.rounded_xl(), theme.indicator_active))
+                            button.child(outline_with_border(
+                                theme.rounded_xl(),
+                                1.,
+                                2.,
+                                2.,
+                                theme.indicator_active,
+                            ))
                         }),
                 )
                 .child(
