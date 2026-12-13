@@ -12,17 +12,14 @@
 //! - `object-cover` は、読んだ画像の真ん中の正方形を切り出して描いています。GPUI の `ObjectFit::Cover` は画像全体を
 //!   丸より大きな四角に描き、丸で切らないので、縦長の写真が丸の上下にはみ出します
 
-use std::sync::Arc;
-
 use gpui::{
-    App, ElementId, FontWeight, Hsla, Image, ImageFormat, ImageSource, ImgResourceLoader, IntoElement, ObjectFit,
-    ParentElement, PathBuilder, RenderOnce, SharedString, Styled, StyledImage, Window, canvas, div, img, point,
-    prelude::*, px, rgb,
+    App, ElementId, FontWeight, Hsla, IntoElement, ObjectFit, ParentElement, PathBuilder, RenderOnce, SharedString,
+    Styled, StyledImage, Window, canvas, div, img, point, prelude::*, px, rgb,
 };
 
-use crate::canvas_2d;
 use crate::focus;
 use crate::motion::{self, Spring};
+use crate::photo;
 use crate::pressable::{border_box, child_id};
 use crate::tailwind::{ShadowSize, TailwindShadow};
 use crate::theme::ActiveTheme;
@@ -318,7 +315,7 @@ impl RenderOnce for AvatarStack {
             let photo = avatar
                 .src
                 .as_ref()
-                .and_then(|src| square_photo(child_id(&key, "photo"), src, window, cx));
+                .and_then(|src| photo::square_photo(child_id(&key, "photo"), src.clone(), window, cx));
             let face = match photo {
                 Some(photo) => img(photo)
                     .size_full()
@@ -460,70 +457,14 @@ fn tooltip_arrow(k: f32) -> impl IntoElement {
     .size_full()
 }
 
-/// The middle square of the image at `src` once it has loaded, as a BMP for `img` to decode: what `object-cover` shows
-/// in a circle. The square is cut once for each `src` and kept under `key`.
-fn square_photo(key: ElementId, src: &SharedString, window: &mut Window, cx: &mut App) -> Option<Arc<Image>> {
-    let kept = window.use_keyed_state(key, cx, |_, _| None::<(SharedString, Arc<Image>)>);
-    if let Some((kept_src, photo)) = kept.read(cx)
-        && kept_src == src
-    {
-        return Some(photo.clone());
-    }
-    let ImageSource::Resource(resource) = ImageSource::from(src.clone()) else {
-        return None;
-    };
-    let loaded = window.use_asset::<ImgResourceLoader>(&resource, cx)?.ok()?;
-    let size = loaded.size(0);
-    let (width, height) = (size.width.0 as usize, size.height.0 as usize);
-    let side = width.min(height);
-    let photo = Arc::new(Image::from_bytes(
-        ImageFormat::Bmp,
-        square_bmp(
-            loaded.as_bytes(0)?,
-            width,
-            side,
-            (width - side) / 2,
-            (height - side) / 2,
-        ),
-    ));
-    kept.update(cx, |kept, _| *kept = Some((src.clone(), photo.clone())));
-    Some(photo)
-}
-
-/// A 32-bit BMP of the `side` × `side` square at (`left`, `top`) of BGRA pixels `width` wide, made by
-/// [`canvas_2d::bmp`].
-fn square_bmp(bgra: &[u8], width: usize, side: usize, left: usize, top: usize) -> Vec<u8> {
-    let mut out = Vec::new();
-    let pixels = canvas_2d::bmp(&mut out, side, side);
-    for (row, line) in pixels.chunks_exact_mut(side * 4).enumerate() {
-        let start = ((top + row) * width + left) * 4;
-        line.copy_from_slice(&bgra[start..start + side * 4]);
-    }
-    out
-}
-
 #[cfg(test)]
 mod tests {
-    use super::{initials, square_bmp};
-    use crate::canvas_2d::BMP_HEADER;
+    use super::initials;
 
     #[test]
     fn initials_take_the_first_two_words() {
         assert_eq!(initials(Some("Elena")), "E");
         assert_eq!(initials(Some("  marcus  chen lee ")), "MC");
         assert_eq!(initials(None), "?");
-    }
-
-    #[test]
-    fn square_bmp_keeps_the_middle_square_top_row_first() {
-        // A 2 × 3 image whose pixels are numbered row by row: the square from row 0 holds pixels 0 to 3, the one
-        // from row 1 pixels 2 to 5.
-        let bgra: Vec<u8> = (0..6u8).flat_map(|pixel| [pixel; 4]).collect();
-        let bmp = square_bmp(&bgra, 2, 2, 0, 0);
-        assert_eq!(&bmp[..2], b"BM");
-        assert_eq!(i32::from_le_bytes(bmp[22..26].try_into().unwrap()), -2);
-        assert_eq!(&bmp[BMP_HEADER..], &bgra[..16]);
-        let lower = square_bmp(&bgra, 2, 2, 0, 1);
-        assert_eq!(&lower[BMP_HEADER..], &bgra[8..24]);
     }
 }

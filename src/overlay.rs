@@ -4,9 +4,8 @@
 use std::time::{Duration, Instant};
 
 use gpui::{
-    App, Corner, Deferred, DispatchPhase, Div, ElementId, FocusHandle, Hsla, IntoElement, KeyDownEvent, Keystroke,
-    Modifiers, MouseMoveEvent, MouseUpEvent, ParentElement, Pixels, Point, Styled, Window, anchored, canvas, deferred,
-    div, point, prelude::*, px,
+    App, Corner, Deferred, Div, ElementId, FocusHandle, Hsla, IntoElement, KeyDownEvent, Keystroke, Modifiers,
+    ParentElement, Pixels, Point, Styled, Window, anchored, deferred, div, point, prelude::*, px,
 };
 
 use crate::focus;
@@ -356,31 +355,6 @@ impl Countdown {
     }
 }
 
-/// Follows the pointer anywhere in the window, for a drag that began on an element: `on_move` for each move and
-/// `on_up` when a button is released. Draw it only while dragging.
-pub(crate) fn track_pointer(
-    on_move: impl Fn(&MouseMoveEvent, &mut Window, &mut App) + 'static,
-    on_up: impl Fn(&MouseUpEvent, &mut Window, &mut App) + 'static,
-) -> impl IntoElement {
-    canvas(
-        |_, _, _| {},
-        move |_, _, window, _| {
-            window.on_mouse_event(move |event: &MouseMoveEvent, phase, window, cx| {
-                if phase == DispatchPhase::Bubble {
-                    on_move(event, window, cx);
-                }
-            });
-            window.on_mouse_event(move |event: &MouseUpEvent, phase, window, cx| {
-                if phase == DispatchPhase::Bubble {
-                    on_up(event, window, cx);
-                }
-            });
-        },
-    )
-    .absolute()
-    .size_0()
-}
-
 /// A value that a drag sets as it goes, and that springs to a target when let go (framer-motion's motion value under
 /// `drag`).
 pub(crate) struct SpringValue {
@@ -434,43 +408,6 @@ impl SpringValue {
         let moving = self.spring.is_some() && ((value - self.to).abs() > 0.5 || velocity.abs() > 2.);
         (if moving { value } else { self.to }, moving)
     }
-}
-
-/// framer-motion's `height: 0` to `"auto"`: `content` at its own height, inside a box `progress` (0 to 1) as tall. The
-/// height is measured while drawing and kept under `key`.
-pub(crate) fn auto_height(
-    window: &mut Window,
-    cx: &mut App,
-    key: impl Into<ElementId>,
-    progress: f32,
-    content: impl IntoElement,
-) -> Div {
-    let height = window.use_keyed_state(key, cx, |_, _| px(0.));
-    let measured = *height.read(cx);
-    let measure = canvas(
-        move |bounds, window, cx| {
-            let changed = height.update(cx, |height, _| {
-                let changed = *height != bounds.size.height;
-                *height = bounds.size.height;
-                changed
-            });
-            if changed {
-                window.request_animation_frame();
-            }
-        },
-        |_, _, _, _| {},
-    )
-    .absolute()
-    .size_full();
-    div().relative().overflow_hidden().h(measured * progress.max(0.)).child(
-        div()
-            .absolute()
-            .top_0()
-            .left_0()
-            .right_0()
-            .child(measure)
-            .child(content),
-    )
 }
 
 /// Where a repeating animation of `period` seconds is, at `t` (0 to 1) of a GPUI animation of the same period, when it

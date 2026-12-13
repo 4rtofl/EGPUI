@@ -279,7 +279,7 @@ impl RenderOnce for ProfileCard {
             .child(
                 canvas(|_, _, _| {}, |bounds, _, window, _| paint_cover(window, bounds))
                     .absolute()
-                    .size_full(),
+                    .inset_0(),
             )
             .child(
                 div()

@@ -21,6 +21,7 @@ use gpui::{
 use crate::card_canvas::{flag, hex, hexa, indexed_key, key};
 use crate::focus::{focus_visible, is_focus_visible, outline};
 use crate::icon::{Icon, IconName};
+use crate::layout;
 use crate::motion::{self, Spring, Tween};
 use crate::tailwind::{
     NEUTRAL_100, NEUTRAL_200, NEUTRAL_400, NEUTRAL_500, NEUTRAL_600, NEUTRAL_700, NEUTRAL_800, NEUTRAL_900,
@@ -878,15 +879,14 @@ impl MonthLook<'_> {
         for day in days.iter() {
             let Some(name) = day.picked else { continue };
             let (x, y) = place(day);
-            let pill_key =
-                |axis: &str| ElementId::NamedChild(Box::new(month_id.clone()), format!("{name}-{axis}").into());
-            let x = motion::animate(window, cx, pill_key("x"), x, SPRING);
-            let y = motion::animate(window, cx, pill_key("y"), y, SPRING);
+            let pill_key = ElementId::NamedChild(Box::new(month_id.clone()), name.into());
+            let target = gpui::Bounds::new(gpui::point(px(x), px(y)), gpui::size(px(CELL), px(CELL)));
+            let pill = layout::animate_bounds(window, cx, &pill_key, target, SPRING);
             pills.push(
                 div()
                     .absolute()
-                    .left(px(x))
-                    .top(px(y))
+                    .left(pill.left())
+                    .top(pill.top())
                     .size(px(CELL))
                     .rounded(px(LG))
                     .bg(hex(if dark { 0xffffff } else { NEUTRAL_900 }))

@@ -13,11 +13,12 @@ use std::rc::Rc;
 use gpui::{
     App, Bounds, ClickEvent, Context, ElementId, FocusHandle, Focusable, FontWeight, Hsla, IntoElement, KeyDownEvent,
     KeyboardButton, KeyboardClickEvent, MouseDownEvent, ParentElement, Pixels, Render, SharedString, Styled,
-    Subscription, Window, canvas, deferred, div, prelude::*, px, radians, relative, rgb,
+    Subscription, Window, deferred, div, prelude::*, px, radians, relative, rgb,
 };
 
 use crate::focus;
 use crate::icon::{Icon, IconName};
+use crate::layout;
 use crate::motion::Tween;
 use crate::motion::{self, Spring};
 use crate::pressable::{self, OutlineTransition, child_id};
@@ -547,18 +548,9 @@ impl Render for SpringSelect {
                             .py(px(5.))
                             .children(items),
                     )
-                    .child(
-                        canvas(
-                            move |bounds, _, cx| {
-                                this.update(cx, |this, _| this.list = bounds).ok();
-                            },
-                            |_, _, _, _| {},
-                        )
-                        .absolute()
-                        .top_0()
-                        .left_0()
-                        .size_full(),
-                    ),
+                    .child(layout::on_bounds(move |bounds, _, cx| {
+                        this.update(cx, |this, _| this.list = bounds).ok();
+                    })),
             )
             .with_priority(1)
         });

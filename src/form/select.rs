@@ -4,13 +4,14 @@ use std::rc::Rc;
 
 use gpui::{
     App, Bounds, ElementId, FocusHandle, IntoElement, KeyDownEvent, MouseButton, ParentElement, Pixels, RenderOnce,
-    SharedString, Styled, Window, canvas, deferred, div, prelude::*, px,
+    SharedString, Styled, Window, deferred, div, prelude::*, px,
 };
 
 use super::field::{look, rings};
 use super::submit;
 use crate::focus;
 use crate::icon::{Icon, IconName};
+use crate::layout;
 use crate::tailwind::TailwindShadow;
 use crate::tailwind::TailwindText;
 use crate::theme::ActiveTheme;
@@ -364,12 +365,7 @@ impl RenderOnce for Select {
                     .child(div().flex_1().min_w_0().truncate().child(label))
                     .child({
                         let state = state.clone();
-                        canvas(
-                            move |bounds, _, cx| state.update(cx, |state, _| state.field = bounds),
-                            |_, _, _, _| {},
-                        )
-                        .absolute()
-                        .size_full()
+                        layout::on_bounds(move |bounds, _, cx| state.update(cx, |state, _| state.field = bounds))
                     }),
             )
             .child(

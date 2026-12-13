@@ -32,14 +32,15 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use gpui::{
-    Animation, AnimationExt, AnyElement, App, DispatchPhase, ElementId, Entity, FocusHandle, FontWeight, Hsla,
-    IntoElement, MouseButton, MouseMoveEvent, MouseUpEvent, ParentElement, PathBuilder, Pixels, Point, RenderOnce,
-    Result, SharedString, Styled, Task, Window, canvas, div, percentage, point, prelude::*, px, rems, rgb, size,
+    Animation, AnimationExt, AnyElement, App, ElementId, Entity, FocusHandle, FontWeight, Hsla, IntoElement,
+    MouseButton, ParentElement, PathBuilder, Pixels, Point, RenderOnce, Result, SharedString, Styled, Task, Window,
+    canvas, div, percentage, point, prelude::*, px, rems, rgb, size,
 };
 
 use crate::focus::{focus_visible, is_focus_visible};
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Spring, Transition, Tween};
+use crate::pointer;
 use crate::showcase::{RemScaled, child_id, tab_stop};
 use crate::tailwind::TailwindText;
 use crate::tailwind::{NEUTRAL_200, NEUTRAL_400, NEUTRAL_600, NEUTRAL_800, WHITE};
@@ -608,27 +609,12 @@ impl RenderOnce for PullToRefresh {
         let listeners = {
             let state = state.clone();
             let settings = settings.clone();
-            canvas(
-                |_, _, _| {},
-                move |_, _, window, _| {
-                    let moved = state.clone();
-                    let move_settings = settings.clone();
-                    window.on_mouse_event(move |event: &MouseMoveEvent, phase, _, cx| {
-                        if phase == DispatchPhase::Bubble {
-                            pull_moved(&moved, &move_settings, event.position, cx);
-                        }
-                    });
-                    let released = state.clone();
-                    let up_settings = settings.clone();
-                    window.on_mouse_event(move |_: &MouseUpEvent, phase, window, cx| {
-                        if phase == DispatchPhase::Bubble {
-                            pull_released(&released, &up_settings, window, cx);
-                        }
-                    });
-                },
+            let moved = state.clone();
+            let move_settings = settings.clone();
+            pointer::follow(
+                move |event, _, cx| pull_moved(&moved, &move_settings, event.position, cx),
+                move |_, window, cx| pull_released(&state, &settings, window, cx),
             )
-            .absolute()
-            .size_0()
         };
 
         let disabled = self.disabled;

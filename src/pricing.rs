@@ -24,9 +24,10 @@ use gpui::{
 use crate::focus::{is_focus_visible, outline_with_border};
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Spring, Transition, Tween};
-use crate::showcase::{child_id, pointer, tab_stop};
-use crate::tailwind::TailwindText;
+use crate::pointer::Pointer;
+use crate::showcase::{child_id, tab_stop};
 use crate::tailwind::WHITE;
+use crate::tailwind::{BREAKPOINT_MD, BREAKPOINT_SM, TailwindText};
 use crate::text::{self, TrackedText};
 use crate::theme::{ActiveTheme, Theme, shadow};
 
@@ -259,8 +260,8 @@ impl RenderOnce for Pricing {
         let theme = cx.theme().clone();
         let width = window.viewport_size().width;
         let at = Breakpoints {
-            sm: width >= px(640.),
-            md: width >= px(768.),
+            sm: width >= BREAKPOINT_SM,
+            md: width >= BREAKPOINT_MD,
         };
         let dark = theme.is_dark();
         let strong = if dark { rgb(WHITE).into() } else { theme.text_primary };
@@ -362,7 +363,7 @@ fn card(
         1.,
         Transition::from(Spring::SMOOTH).delay(if featured { 0.05 } else { 0. }),
     );
-    let pointer = pointer(window, cx, child_id(&key, "pointer"));
+    let pointer = Pointer::new(window, cx, child_id(&key, "pointer"));
     let hovered = motion::animate(
         window,
         cx,
@@ -566,7 +567,7 @@ fn cta(
 ) -> gpui::Div {
     let dark = theme.is_dark();
     let hex = |value: u32| Hsla::from(rgb(value));
-    let pointer = pointer(window, cx, child_id(key, "cta-pointer"));
+    let pointer = Pointer::new(window, cx, child_id(key, "cta-pointer"));
     let focus_shown = is_focus_visible(focus, window, cx);
     let scale = pointer.scale(
         window,

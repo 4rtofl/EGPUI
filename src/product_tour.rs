@@ -24,19 +24,21 @@ use gpui::{
 };
 
 use crate::focus;
+use crate::layout;
+use crate::layout::{slot_probe, use_slots};
 use crate::motion::{self, Easing, Spring, Transition, Tween};
-use crate::nav_layout::{Hover, fixed, key, key_n, measure, on_window_key, ring, use_measured, use_tab_stop};
+use crate::nav_layout::{fixed, key, key_n, on_window_key, ring, use_tab_stop};
+use crate::pointer::Hover;
 use crate::tailwind::ShadowSize;
 use crate::tailwind::TailwindText;
 use crate::tailwind::{
-    NEUTRAL_50, NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500, NEUTRAL_600, NEUTRAL_700, NEUTRAL_800,
-    NEUTRAL_900, NEUTRAL_950,
+    BREAKPOINT_SM, NEUTRAL_50, NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500, NEUTRAL_600,
+    NEUTRAL_700, NEUTRAL_800, NEUTRAL_900, NEUTRAL_950,
 };
 use crate::theme::ActiveTheme;
 
 const CARD_W: f32 = 340.;
 const SHEET_W: f32 = 440.;
-const SMALL: f32 = 640.;
 const EASE_OUT: Easing = Easing::CubicBezier(0.23, 1., 0.32, 1.);
 const SPOT: Spring = Spring::new(380., 38., 0.9);
 const CARD: Spring = Spring::new(320., 34., 0.9);
@@ -51,7 +53,7 @@ fn hsla(color: u32) -> Hsla {
 }
 
 fn card_width(viewport_width: f32) -> f32 {
-    if viewport_width < SMALL {
+    if px(viewport_width) < BREAKPOINT_SM {
         SHEET_W.min(viewport_width - 24.)
     } else {
         CARD_W
@@ -167,20 +169,13 @@ impl TourTarget {
 impl RenderOnce for TourTarget {
     fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
         let (name, radius) = (self.name, self.radius);
-        canvas(
-            move |bounds, window, cx| {
-                let targets = &mut cx.default_global::<TourTargets>().0;
-                if targets.get(&name) != Some(&(bounds, radius)) {
-                    targets.insert(name, (bounds, radius));
-                    window.request_animation_frame();
-                }
-            },
-            |_, _, _, _| {},
-        )
-        .absolute()
-        .top_0()
-        .left_0()
-        .size_full()
+        layout::on_bounds(move |bounds, window, cx| {
+            let targets = &mut cx.default_global::<TourTargets>().0;
+            if targets.get(&name) != Some(&(bounds, radius)) {
+                targets.insert(name, (bounds, radius));
+                window.request_animation_frame();
+            }
+        })
     }
 }
 
@@ -387,7 +382,7 @@ impl RenderOnce for ProductTour {
         let count = self.steps.len();
         let viewport = window.viewport_size();
         let (vw, vh) = (f32::from(viewport.width), f32::from(viewport.height));
-        let small = vw < SMALL;
+        let small = viewport.width < BREAKPOINT_SM;
         let now = Instant::now();
         let state = window.use_keyed_state(key(&id, "state"), cx, |_, _| State {
             was_open: false,
@@ -617,7 +612,7 @@ impl RenderOnce for ProductTour {
         .size_full();
 
         // The card: its region takes the height of the step's content (scrolled when long).
-        let measured = use_measured(window, cx, key(&id, "bounds"));
+        let measured = use_slots(window, cx, key(&id, "bounds"));
         let content_height = match measured.read(cx).get(index) {
             Some(content) => {
                 let height = f32::from(content.size.height);
@@ -698,7 +693,7 @@ impl RenderOnce for ProductTour {
                 .px_4()
                 .pb_1()
                 .pt_2()
-                .child(measure(&measured, i))
+                .child(slot_probe(&measured, i))
                 .child(
                     div()
                         .text_size(px(15.))
@@ -783,7 +778,7 @@ impl RenderOnce for ProductTour {
             .flex()
             .flex_col()
             .overflow_y_scroll()
-            .child(measure(&measured, REGION))
+            .child(slot_probe(&measured, REGION))
             // `flex_none` keeps the content at its own height, which the region springs to.
             .child(div().relative().flex_none().children(contents));
 
@@ -933,7 +928,7 @@ impl RenderOnce for ProductTour {
                     }
                 }
             })
-            .child(measure(&measured, CARD_SLOT))
+            .child(slot_probe(&measured, CARD_SLOT))
             .child(header)
             .child(region)
             .child(footer);

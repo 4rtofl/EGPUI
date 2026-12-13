@@ -17,6 +17,7 @@ use gpui::{
 use crate::focus;
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Spring, Tween};
+use crate::pointer::Pointer;
 use crate::pressable::{self, OutlineTransition, child_id};
 use crate::tailwind::TailwindText;
 use crate::tailwind::*;
@@ -318,8 +319,8 @@ impl RenderOnce for Badge {
 
         let remove = self.on_remove.map(|on_remove| {
             let key = child_id(&id, "remove");
-            let pointer = pressable::pointer(window, cx, &key);
-            let hovered = pointer.read(cx).hovered;
+            let pointer = Pointer::of(window, cx, &key);
+            let hovered = pointer.hovered;
             let hover = motion::animate(
                 window,
                 cx,
@@ -374,7 +375,7 @@ impl RenderOnce for Badge {
                 .children(ring)
                 .children(outline)
                 .on_click(move |event, window, cx| on_remove(event, window, cx));
-            pressable::track_pointer(button, &pointer)
+            pointer.track(button)
         });
         let removable = remove.is_some();
 

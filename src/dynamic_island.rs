@@ -31,15 +31,16 @@ use gpui::{
 
 use crate::focus::{self, focus_ring};
 use crate::icon::{Icon, IconName};
+use crate::layout::{Slots, animate_bounds, slot_probe, use_slots};
 use crate::motion::{self, Easing, Spring, Tween};
-use crate::nav_layout::{
-    Hover, Measured, animate_bounds, is_link_click, key, key_n, measure, on_window_key, use_measured, use_tab_stop,
-};
+use crate::nav_layout::{is_link_click, key, key_n, on_window_key, use_tab_stop};
+use crate::photo;
+use crate::pointer::Hover;
 use crate::tailwind::TailwindShadow;
 use crate::tailwind::TailwindText;
 use crate::tailwind::{
-    EMERALD_400, EMERALD_500, EMERALD_600, NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500,
-    NEUTRAL_600, NEUTRAL_700, NEUTRAL_800, NEUTRAL_900, NEUTRAL_950,
+    BREAKPOINT_SM, EMERALD_400, EMERALD_500, EMERALD_600, NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_400,
+    NEUTRAL_500, NEUTRAL_600, NEUTRAL_700, NEUTRAL_800, NEUTRAL_900, NEUTRAL_950,
 };
 use crate::theme::ActiveTheme;
 
@@ -497,7 +498,7 @@ impl RenderOnce for DynamicIsland {
                 }
             })
         };
-        let measured = use_measured(window, cx, key(&id, "bounds"));
+        let measured = use_slots(window, cx, key(&id, "bounds"));
 
         // Esc and a press outside collapse the island.
         if current != DynamicIslandState::Collapsed {
@@ -551,7 +552,7 @@ impl RenderOnce for DynamicIsland {
                 .relative()
                 .flex_none()
                 .opacity(shown.clamp(0., 1.))
-                .child(measure(&measured, CONTENTS + island_state.index()))
+                .child(slot_probe(&measured, CONTENTS + island_state.index()))
                 .child(content);
             if island_state.has_avatar() && (island_state == current || avatar_opacity.is_none()) {
                 avatar_opacity = Some((island_state, shown));
@@ -619,6 +620,11 @@ impl RenderOnce for DynamicIsland {
         let avatar = avatar_opacity.zip(avatar_target).map(|((_, opacity), target)| {
             let bounds = animate_bounds(window, cx, &key(&id, "avatar"), target, SPRING);
             let side = f32::from(bounds.size.width);
+            // `rounded-full overflow-hidden` with the photo: its middle square, drawn round.
+            let photo = self.avatar.clone().map(|source| {
+                photo::square_photo(key(&id, "avatar-photo"), source.clone(), window, cx)
+                    .map_or(source, ImageSource::from)
+            });
             let fill = hsla(if colors.dark { NEUTRAL_800 } else { NEUTRAL_200 });
             let person = hsla(if colors.dark { NEUTRAL_300 } else { NEUTRAL_600 });
             div()
@@ -640,8 +646,8 @@ impl RenderOnce for DynamicIsland {
                 .flex()
                 .items_center()
                 .justify_center()
-                .map(|avatar| match self.avatar.clone() {
-                    Some(source) => avatar.child(img(source).size_full()),
+                .map(|avatar| match photo {
+                    Some(photo) => avatar.child(img(photo).size_full().rounded_full()),
                     None => avatar.child(
                         Icon::new(IconName::User)
                             .size(px(side / 2.))
@@ -690,7 +696,7 @@ impl RenderOnce for DynamicIsland {
                             .text_color(text)
                             .shadow(vec![shadow])
                             .rounded(radius)
-                            .child(measure(&measured, ISLAND))
+                            .child(slot_probe(&measured, ISLAND))
                             .children(entering)
                             .children(leaving)
                             .children(avatar),
@@ -710,19 +716,19 @@ impl DynamicIsland {
         island_state: DynamicIslandState,
         colors: &Colors,
         set_state: &SetState,
-        measured: &Entity<Measured>,
+        measured: &Entity<Slots>,
         window: &mut Window,
         cx: &mut App,
     ) -> AnyElement {
         let id = self.id.clone();
-        let sm = window.viewport_size().width >= px(640.);
+        let sm = window.viewport_size().width >= BREAKPOINT_SM;
         let max_width = window.viewport_size().width - px(32.);
         let avatar_place = |side: f32| {
             div()
                 .relative()
                 .size(px(side))
                 .flex_none()
-                .child(measure(measured, AVATARS + island_state.index()))
+                .child(slot_probe(measured, AVATARS + island_state.index()))
         };
         let go = |next: DynamicIslandState| {
             let set_state = set_state.clone();
@@ -1083,13 +1089,8 @@ impl DynamicIsland {
                     Some(svg) => div()
                         .relative()
                         .size(px(size))
-                        .child(
-                            img(brand_image(svg, rest))
-                                .absolute()
-                                .size_full()
-                                .opacity(1. - progress),
-                        )
-                        .child(img(brand_image(svg, hover)).absolute().size_full().opacity(progress))
+                        .child(img(brand_image(svg, rest)).absolute().inset_0().opacity(1. - progress))
+                        .child(img(brand_image(svg, hover)).absolute().inset_0().opacity(progress))
                         .into_any_element(),
                     None => Icon::new(match item.platform {
                         DynamicIslandSocialPlatform::Email => IconName::Mail,

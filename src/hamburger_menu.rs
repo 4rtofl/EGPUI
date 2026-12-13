@@ -15,7 +15,8 @@ use gpui::{
 
 use crate::focus;
 use crate::motion::{self, Spring};
-use crate::nav_layout::{Hover, capsule, key, ring, use_tab_stop};
+use crate::nav_layout::{capsule, key, ring, use_tab_stop};
+use crate::pointer::Hover;
 use crate::tailwind::WHITE;
 use crate::theme::ActiveTheme;
 

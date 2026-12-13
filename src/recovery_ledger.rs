@@ -12,13 +12,15 @@ use std::time::Duration;
 
 use gpui::{
     Animation, AnimationExt, AnyElement, App, ElementId, Entity, FontWeight, Hsla, IntoElement, ParentElement, Pixels,
-    RenderOnce, Result, SharedString, Styled, Task, Window, canvas, div, percentage, prelude::*, px, relative, rgb,
+    RenderOnce, Result, SharedString, Styled, Task, Window, div, percentage, prelude::*, px, relative, rgb,
 };
 
 use crate::focus::{focus_ring, is_focus_visible, outline_with_border};
 use crate::icon::{Icon, IconName};
+use crate::layout;
 use crate::motion::{self, Spring, Transition, Tween};
-use crate::showcase::{child_id, pointer, tab_stop};
+use crate::pointer::Pointer;
+use crate::showcase::{child_id, tab_stop};
 use crate::tailwind::TailwindShadow;
 use crate::tailwind::TailwindText;
 use crate::tailwind::{EMERALD_400, EMERALD_500, WHITE};
@@ -313,7 +315,7 @@ fn ledger_entry(
     let is_current = ledger.current_entry_id.as_ref() == Some(&entry.id);
     let is_restoring = restoring.as_ref() == Some(&entry.id);
 
-    let pip_pointer = pointer(window, cx, child_id(&key, "pip"));
+    let pip_pointer = Pointer::new(window, cx, child_id(&key, "pip"));
     let pip_hover = motion::animate(
         window,
         cx,
@@ -343,7 +345,7 @@ fn ledger_entry(
         });
     let pip = pip_pointer.track(pip);
 
-    let card_pointer = pointer(window, cx, child_id(&key, "card"));
+    let card_pointer = Pointer::new(window, cx, child_id(&key, "card"));
     let card_hover = motion::animate(
         window,
         cx,
@@ -367,7 +369,7 @@ fn ledger_entry(
     };
 
     let revert = (!is_current && entry.restorable && ledger.on_restore.is_some()).then(|| {
-        let button = pointer(window, cx, child_id(&key, "revert"));
+        let button = Pointer::new(window, cx, child_id(&key, "revert"));
         let hover = motion::animate(
             window,
             cx,
@@ -463,7 +465,7 @@ fn ledger_entry(
         button.track(element)
     });
 
-    let chevron_pointer = pointer(window, cx, child_id(&key, "chevron"));
+    let chevron_pointer = Pointer::new(window, cx, child_id(&key, "chevron"));
     let chevron_focus = tab_stop(window, cx, child_id(&key, "toggle-focus"));
     let chevron_focus_shown = is_focus_visible(&chevron_focus, window, cx);
     let turned = motion::animate(
@@ -628,19 +630,9 @@ fn details(
     let shown = motion::presence(window, cx, child_id(key, "details"), is_expanded, Spring::SMOOTH)?;
     let measured = window.use_keyed_state(child_id(key, "measured"), cx, |_, _| Measured::default());
     let height = measured.read(cx).height;
-    let measure = canvas(
-        move |bounds, window, cx| {
-            measured.update(cx, |measured, _| {
-                if measured.height != bounds.size.height {
-                    measured.height = bounds.size.height;
-                    window.refresh();
-                }
-            })
-        },
-        |_, _, _, _| {},
-    )
-    .absolute()
-    .inset_0();
+    let measure = layout::write_bounds(&measured, |measured, bounds| {
+        layout::set(&mut measured.height, bounds.size.height)
+    });
     let content = div()
         .relative()
         .children(details.diff.map(|diff| {

@@ -23,7 +23,10 @@ use gpui::{
 use crate::card_canvas::{self, P2, flag, hex, hexa, key, place, stroke_round};
 use crate::focus::{is_focus_visible, outline};
 use crate::motion::{self, Tween};
-use crate::tailwind::{TailwindText, ZINC_200, ZINC_300, ZINC_400, ZINC_600, ZINC_800, ZINC_900, ZINC_950};
+use crate::tailwind::{
+    BREAKPOINT_LG, BREAKPOINT_MD, BREAKPOINT_SM, TailwindText, ZINC_200, ZINC_300, ZINC_400, ZINC_600, ZINC_800,
+    ZINC_900, ZINC_950,
+};
 use crate::theme::{ActiveTheme, shadow};
 
 /// One card in [`StackedCards`] (`StackedCard`).
@@ -171,10 +174,10 @@ enum Screen {
 
 impl Screen {
     fn of(window: &Window) -> Self {
-        match f32::from(window.viewport_size().width) {
-            width if width >= 1024. => Self::Lg,
-            width if width >= 768. => Self::Md,
-            width if width >= 640. => Self::Sm,
+        match window.viewport_size().width {
+            width if width >= BREAKPOINT_LG => Self::Lg,
+            width if width >= BREAKPOINT_MD => Self::Md,
+            width if width >= BREAKPOINT_SM => Self::Sm,
             _ => Self::Base,
         }
     }
@@ -505,7 +508,7 @@ fn card_image(card: &StackedCard, index: usize, radii: [f32; 4], window: &mut Wi
             let (top, bottom) = FALLBACKS[index % FALLBACKS.len()];
             div()
                 .absolute()
-                .size_full()
+                .inset_0()
                 .rounded_tl(px(radii[0]))
                 .rounded_tr(px(radii[1]))
                 .rounded_br(px(radii[2]))

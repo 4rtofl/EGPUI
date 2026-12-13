@@ -30,6 +30,7 @@ use crate::chart::{
     self, Anchor, Baseline, Frame, TextStyle, TimestampedPoint, Tooltip, card_ground, chart_color, key, muted, pct_text,
 };
 use crate::focus;
+use crate::layout::Measured;
 use crate::motion::Tween;
 use crate::motion::{self, Easing};
 use crate::tailwind::TailwindText;
@@ -308,9 +309,9 @@ impl RenderOnce for LiveLineChart {
                 _feed: feed,
             }
         });
-        let size_state = chart::measured(window, cx, key(&id, "size"));
-        let measured = size_state.read(cx).is_measured();
-        let width = size_state.read(cx).width(640.);
+        let size_state = Measured::new(window, cx, key(&id, "size"));
+        let measured = size_state.is_measured(cx);
+        let width = size_state.width(cx, 640.);
         let height = self.height;
         let iw = (width - ML - MR).max(10.);
         let ih = (height - MT - MB).max(10.);
@@ -698,7 +699,7 @@ impl RenderOnce for LiveLineChart {
             .relative()
             .w_full()
             .line_height(relative(1.5))
-            .child(chart::measure(&size_state))
+            .child(size_state.probe())
             .children(readout)
             .child(div().relative().h(px(height)).child(plot).child(tooltip))
     }

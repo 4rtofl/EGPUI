@@ -59,12 +59,14 @@ use gpui::{
 
 use crate::canvas_2d::{Mix, gradient_at};
 use crate::data::{self, ButtonLook, Ground, PathIcon, child_id, transition_color};
+use crate::layout;
 use crate::motion::Spring;
 use crate::motion::{self, Easing, Tween};
+use crate::pointer::Pointer;
 use crate::tailwind::TailwindText;
 use crate::tailwind::{
-    AMBER_400, EMERALD_500, NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500, NEUTRAL_600, NEUTRAL_700,
-    NEUTRAL_800, NEUTRAL_900, NEUTRAL_950, ROSE_500,
+    AMBER_400, BREAKPOINT_SM, EMERALD_500, NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500,
+    NEUTRAL_600, NEUTRAL_700, NEUTRAL_800, NEUTRAL_900, NEUTRAL_950, ROSE_500,
 };
 use crate::text;
 use crate::theme::{ActiveTheme, Theme};
@@ -934,7 +936,7 @@ impl RenderOnce for AIResponse {
         let ink = Ink {
             dark: cx.theme().is_dark(),
         };
-        let sm = window.viewport_size().width >= px(640.);
+        let sm = window.viewport_size().width >= BREAKPOINT_SM;
         let copied = window.use_keyed_state(child_id(&self.id, "copy"), cx, |_, _| Copied::default());
         let feedback = window.use_keyed_state(child_id(&self.id, "feedback"), cx, |_, _| None::<Feedback>);
         let has_sources = !self.sources.is_empty();
@@ -1183,7 +1185,7 @@ fn orb(id: ElementId, active: bool, accent: Option<Hsla>, window: &mut Window, c
         },
     )
     .absolute()
-    .size_full();
+    .inset_0();
     div()
         .relative()
         .flex_none()
@@ -1437,8 +1439,8 @@ impl Flow<'_> {
         cx: &mut App,
     ) -> AnyElement {
         let id = child_id(self.key, format!("link-{path}"));
-        let pointer = crate::pressable::pointer(window, cx, &id);
-        let hovered = pointer.read(cx).hovered;
+        let pointer = Pointer::of(window, cx, &id);
+        let hovered = pointer.hovered;
         let strong = self.ink.strong();
         let decoration = transition_color(
             window,
@@ -1519,7 +1521,7 @@ impl Flow<'_> {
                     cx.open_url(&open)
                 }
             });
-        data::tab_button(crate::pressable::track_pointer(element, &pointer), &focus).into_any_element()
+        data::tab_button(pointer.track(element), &focus).into_any_element()
     }
 }
 
@@ -1847,18 +1849,11 @@ fn md_table(
             .flex_none()
             .items_center()
             .children(flow.boxes(tokens))
-            .child(
-                canvas(
-                    move |bounds, _, _| {
-                        let width = f32::from(bounds.size.width) + 28.;
-                        let mut measuring = measuring.borrow_mut();
-                        measuring[column] = measuring[column].max(width);
-                    },
-                    |_, _, _, _| {},
-                )
-                .absolute()
-                .size_full(),
-            );
+            .child(layout::on_bounds(move |bounds, _, _| {
+                let width = f32::from(bounds.size.width) + 28.;
+                let mut measuring = measuring.borrow_mut();
+                measuring[column] = measuring[column].max(width);
+            }));
         div()
             .w(px(widths[column]))
             .flex_none()
@@ -1892,26 +1887,21 @@ fn md_table(
                 }))
         })
         .collect();
-    let commit = canvas(
-        move |bounds, window, cx| {
-            let room = f32::from(bounds.size.width);
-            let measured = measuring.borrow().clone();
-            let changed = state.update(cx, |state, _| {
-                let changed = (state.room - room).abs() > 0.5
-                    || state.natural.len() != measured.len()
-                    || state.natural.iter().zip(&measured).any(|(a, b)| (a - b).abs() > 0.5);
-                state.room = room;
-                state.natural = measured;
-                changed
-            });
-            if changed {
-                window.request_animation_frame();
-            }
-        },
-        |_, _, _, _| {},
-    )
-    .absolute()
-    .size_full();
+    let commit = layout::on_bounds(move |bounds, window, cx| {
+        let room = f32::from(bounds.size.width);
+        let measured = measuring.borrow().clone();
+        let changed = state.update(cx, |state, _| {
+            let changed = (state.room - room).abs() > 0.5
+                || state.natural.len() != measured.len()
+                || state.natural.iter().zip(&measured).any(|(a, b)| (a - b).abs() > 0.5);
+            state.room = room;
+            state.natural = measured;
+            changed
+        });
+        if changed {
+            window.request_animation_frame();
+        }
+    });
     // The ring goes outside the box that scrolls, which would clip it.
     div()
         .relative()
@@ -2206,7 +2196,7 @@ impl AIResponseSources {
                     )
                 })
                 .collect();
-            crate::overlay::auto_height(
+            crate::layout::auto_height(
                 window,
                 cx,
                 child_id(&key, "list-height"),
@@ -2300,7 +2290,7 @@ fn source_row(
     let arrow = external.then(|| div().mt(px(2.)).child(ico(EXTERNAL, 12., 1.7, ink.faint())));
     match href {
         Some(href) => {
-            let hovered = crate::pressable::pointer(window, cx, &id).read(cx).hovered;
+            let hovered = Pointer::of(window, cx, &id).hovered;
             let bg = transition_color(
                 window,
                 cx,
@@ -2475,7 +2465,7 @@ impl AIResponseToolsSummary {
                         .into_any_element()
                 })
                 .collect();
-            crate::overlay::auto_height(
+            crate::layout::auto_height(
                 window,
                 cx,
                 child_id(&key, "list-height"),
@@ -2534,7 +2524,7 @@ fn icon_button(
 ) -> Stateful<Div> {
     let ink = ctx.ink;
     let theme = cx.theme().clone();
-    let hovered = enabled && crate::pressable::pointer(window, cx, &id).read(cx).hovered;
+    let hovered = enabled && Pointer::of(window, cx, &id).hovered;
     let bg = transition_color(
         window,
         cx,

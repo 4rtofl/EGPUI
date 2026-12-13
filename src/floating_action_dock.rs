@@ -18,8 +18,10 @@ use gpui::{
 
 use crate::focus;
 use crate::icon::{Icon, IconName};
+use crate::layout::{slot_probe, use_slots};
 use crate::motion::{self, Spring};
-use crate::nav_layout::{Hover, Press, key, key_n, measure, use_measured, use_tab_stop};
+use crate::nav_layout::{key, key_n, use_tab_stop};
+use crate::pointer::{Hover, Pointer};
 use crate::tailwind::TailwindShadow;
 use crate::theme::ActiveTheme;
 
@@ -107,7 +109,7 @@ impl RenderOnce for FloatingActionDock {
         let theme = cx.theme().clone();
         let id = self.id;
         let mouse_x = window.use_keyed_state(key(&id, "mouse-x"), cx, |_, _| None::<Pixels>);
-        let measured = use_measured(window, cx, key(&id, "bounds"));
+        let measured = use_slots(window, cx, key(&id, "bounds"));
         let pointer = *mouse_x.read(cx);
         let hovered_bg = rgb(0x171717);
 
@@ -157,7 +159,7 @@ impl RenderOnce for FloatingActionDock {
                 WIDTH_SPRING,
             );
             let hover = Hover::colors(window, cx, key_n(&id, "hover", index));
-            let press = Press::new(window, cx, key_n(&id, "press", index));
+            let press = Pointer::new(window, cx, key_n(&id, "press", index));
             // A `<button>`: a tab stop.
             let focus = use_tab_stop(window, cx, key_n(&id, "focus", index));
             let focus_visible = focus::is_focus_visible(&focus, window, cx);
@@ -240,7 +242,7 @@ impl RenderOnce for FloatingActionDock {
             });
 
             let on_click = item.on_click.clone();
-            let slot = press.listen(
+            let slot = press.track_press(
                 div()
                     .id(key_n(&id, "item", index))
                     .track_focus(&focus)
@@ -250,7 +252,7 @@ impl RenderOnce for FloatingActionDock {
                     .cursor_pointer(),
             );
             dock = dock.child(
-                slot.child(measure(&measured, index))
+                slot.child(slot_probe(&measured, index))
                     .on_hover(hover.listener())
                     .on_click(move |_, window, cx| {
                         if let Some(on_click) = &on_click {

@@ -21,6 +21,7 @@ use crate::chart::{
     self, Anchor, Baseline, Dot, EASE_OUT, TextStyle, Tooltip, chart_color, chart_spring, key, key_at, muted, strong,
 };
 use crate::focus;
+use crate::layout::Measured;
 use crate::motion::Spring;
 use crate::motion::{self, Transition, Tween};
 use crate::tailwind::NEUTRAL_400;
@@ -255,13 +256,13 @@ impl RenderOnce for BarChart {
                 cx.notify();
             }
         });
-        let size = chart::measured(window, cx, key(&id, "size"));
+        let size = Measured::new(window, cx, key(&id, "size"));
         let n = self.data.len();
         if n == 0 {
             return chart::no_data();
         }
-        let measured = size.read(cx).bounds.is_some();
-        let width = size.read(cx).width(640.);
+        let measured = size.is_measured(cx);
+        let width = size.width(cx, 640.);
         let height = self.height;
         let anim = self.animated;
         let (hidden, active, mounted, focus) = {
@@ -647,7 +648,7 @@ impl RenderOnce for BarChart {
                             cx.stop_propagation();
                         }
                     })
-                    .child(chart::measure(&size))
+                    .child(size.probe())
                     .child(plot)
                     .child(tooltip)
                     .children(chart::focus_outlines(

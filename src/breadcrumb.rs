@@ -17,10 +17,10 @@ use gpui::{
 
 use crate::focus;
 use crate::icon::{Icon, IconName};
+use crate::layout::{animate_bounds, slot_probe, use_slots};
 use crate::motion::{self, Spring};
-use crate::nav_layout::{
-    Hover, animate_bounds, focus_after_click, is_link_click, key, key_n, measure, ring, use_measured, use_tab_stop,
-};
+use crate::nav_layout::{focus_after_click, is_link_click, key, key_n, ring, use_tab_stop};
+use crate::pointer::Hover;
 use crate::tailwind::TailwindText;
 use crate::tailwind::{
     NEUTRAL_100, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500, NEUTRAL_600, NEUTRAL_700, NEUTRAL_800, NEUTRAL_900, WHITE,
@@ -182,7 +182,7 @@ impl RenderOnce for Breadcrumb {
 
         let id = self.id;
         let state = window.use_keyed_state(key(&id, "state"), cx, |_, _| State::default());
-        let measured = use_measured(window, cx, key(&id, "bounds"));
+        let measured = use_slots(window, cx, key(&id, "bounds"));
         // Each crumb's `<a href>` and the "…" `<button>` are tab stops.
         let focus: Vec<_> = (0..self.items.len())
             .map(|index| use_tab_stop(window, cx, key_n(&id, "link-focus", index)))
@@ -255,7 +255,7 @@ impl RenderOnce for Breadcrumb {
             .gap_x_0p5()
             .gap_y_1()
             .text_color(text)
-            .child(measure(&measured, LIST))
+            .child(slot_probe(&measured, LIST))
             .on_hover({
                 let state = state.clone();
                 move |hovered, _, cx| {
@@ -371,7 +371,7 @@ impl RenderOnce for Breadcrumb {
                 crumb = crumb
                     .track_focus(&focus[index])
                     .cursor_pointer()
-                    .child(measure(&measured, index))
+                    .child(slot_probe(&measured, index))
                     .on_hover(move |hovered, window, cx| {
                         on_hover(hovered, window, cx);
                         if *hovered {

@@ -72,9 +72,10 @@ use gpui::{
 
 use crate::focus::{accepts_click, is_focus_visible, outline, outline_with_border};
 use crate::icon::{Icon, IconName};
+use crate::layout::auto_height;
 use crate::motion::Tween;
 use crate::motion::{self, Easing, Spring};
-use crate::overlay::{auto_height, overlay};
+use crate::overlay::overlay;
 use crate::prompt_input::{mime_of, to_fixed};
 use crate::tailwind::TailwindShadow;
 use crate::tailwind::{

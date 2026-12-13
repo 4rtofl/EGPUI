@@ -37,9 +37,6 @@ struct FaqPage {
 impl Render for FaqPage {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         // The page's demo (`faq.demo.tsx`): `py-4 w-full max-w-2xl mx-auto`.
-        div()
-            .flex()
-            .justify_center()
-            .child(div().py_4().w_full().max_w(px(672.)).child(self.faq.clone()))
+        div().py_4().w_full().max_w(px(672.)).child(self.faq.clone())
     }
 }

@@ -26,10 +26,10 @@ use gpui::{
 use crate::canvas_2d::{Mix, gradient_at};
 use crate::card_canvas::{
     Align, Lettering, P2, Text, cubic, ellipse, fill, fill_clipped, fill_outside, hex, hexa, indexed_key, key,
-    lettered_line, measure, paint_linear_gradient, paint_turned, quadratic, rounded_rect, soft_shadow, stroke,
-    stroke_round,
+    lettered_line, paint_linear_gradient, paint_turned, quadratic, rounded_rect, soft_shadow, stroke, stroke_round,
 };
 use crate::focus::{focus_from_key, focus_visible, is_focus_visible};
+use crate::layout::measure;
 use crate::motion::Spring;
 use crate::motion::{self, Easing, Transition, Tween};
 use crate::theme::{ActiveTheme, shadow};
@@ -437,7 +437,7 @@ impl RenderOnce for PhotoBox {
                         },
                     )
                     .absolute()
-                    .size_full(),
+                    .inset_0(),
                 )
                 // Its style's `boxShadow` takes the place of `focus-visible:ring-2`, so only the page's outline shows.
                 .when(cover_ring, |cover| cover.child(focus_visible(px(14. * k), indicator)))
@@ -480,7 +480,7 @@ impl RenderOnce for PhotoBox {
                 },
             )
             .absolute()
-            .size_full()
+            .inset_0()
         };
         let on_top = selected.or(lifted);
 
@@ -507,7 +507,7 @@ impl RenderOnce for PhotoBox {
             );
             let top = (exp_cy + PRINT_H * s_exp / 2. + 16.) * k;
             stage = stage.child(
-                div().absolute().size_full().opacity(layer.clamp(0., 1.)).child(
+                div().absolute().inset_0().opacity(layer.clamp(0., 1.)).child(
                     div()
                         .absolute()
                         .left_0()

@@ -18,14 +18,15 @@ use gpui::{
 
 use crate::Calendar;
 use crate::calendar::{CalendarDate, CalendarMode, CalendarOptions, DateRange, calendar_options, format_medium};
-use crate::card_canvas::{flag, hex, hexa, key, measure};
+use crate::card_canvas::{flag, hex, hexa, key};
 use crate::focus::{focus_from_key, is_focus_visible, outline_with_border};
 use crate::icon::{Icon, IconName};
+use crate::layout::measure;
 use crate::motion::{self, Spring, Tween};
 use crate::tailwind::ShadowSize;
 use crate::tailwind::{
-    NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500, NEUTRAL_600, NEUTRAL_700, NEUTRAL_800,
-    NEUTRAL_900, NEUTRAL_950, TailwindText,
+    BREAKPOINT_SM, NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500, NEUTRAL_600, NEUTRAL_700,
+    NEUTRAL_800, NEUTRAL_900, NEUTRAL_950, TailwindText,
 };
 use crate::theme::ActiveTheme;
 
@@ -432,7 +433,7 @@ fn render_shell(
                     let top = match preferred {
                         DatePickerSide::Top => true,
                         DatePickerSide::Bottom => false,
-                        _ if f32::from(viewport.width) < 640. => false,
+                        _ if viewport.width < BREAKPOINT_SM => false,
                         _ => root_bounds.is_some_and(|bounds| {
                             let below = f32::from(viewport.height - bounds.bottom());
                             below < POPOVER_H && f32::from(bounds.top()) >= POPOVER_H

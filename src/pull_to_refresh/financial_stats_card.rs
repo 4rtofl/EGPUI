@@ -12,12 +12,15 @@ use gpui::{
 use crate::canvas_2d;
 use crate::focus::{focus_ring, focus_visible, is_focus_visible};
 use crate::icon::{Icon, IconName};
+use crate::layout;
+use crate::layout::Measured;
 use crate::motion::{self, Easing, Spring, Tween};
-use crate::showcase::{child_id, pointer, tab_stop};
+use crate::pointer::Pointer;
+use crate::showcase::{child_id, tab_stop};
 use crate::tailwind::TailwindShadow;
 use crate::tailwind::TailwindText;
 use crate::tailwind::{
-    NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500, NEUTRAL_800, NEUTRAL_900, WHITE,
+    BREAKPOINT_SM, NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500, NEUTRAL_800, NEUTRAL_900, WHITE,
 };
 use crate::text::{TrackedText, baseline, baseline_margins};
 use crate::theme::{ActiveTheme, Theme, shadow};
@@ -367,7 +370,7 @@ impl RenderOnce for FinancialStatsCard {
         let theme = cx.theme().clone();
         let dark = theme.is_dark();
         let id = self.id.clone();
-        let sm = window.viewport_size().width >= px(640.);
+        let sm = window.viewport_size().width >= BREAKPOINT_SM;
         let state = window.use_keyed_state(id.clone(), cx, |_, _| CardState::default());
         let active: SharedString = self
             .selected_time_range
@@ -719,7 +722,7 @@ impl RenderOnce for FinancialStatsCard {
             .iter()
             .map(|range| {
                 let key = child_id(&id, format!("tab-{range}"));
-                let pointer = pointer(window, cx, child_id(&key, "pointer"));
+                let pointer = Pointer::new(window, cx, child_id(&key, "pointer"));
                 let focus = tab_stop(window, cx, child_id(&key, "focus"));
                 let focus_shown = is_focus_visible(&focus, window, cx);
                 let is_selected = *range == active;
@@ -810,21 +813,9 @@ impl RenderOnce for FinancialStatsCard {
                     .gap(gap)
                     .children(pill)
                     .children(tabs)
-                    .child(
-                        canvas(
-                            move |bounds, window, cx| {
-                                measure.update(cx, |state, _| {
-                                    if state.tabs_width != bounds.size.width {
-                                        state.tabs_width = bounds.size.width;
-                                        window.refresh();
-                                    }
-                                })
-                            },
-                            |_, _, _, _| {},
-                        )
-                        .absolute()
-                        .inset_0(),
-                    ),
+                    .child(layout::write_bounds(&measure, |state, bounds| {
+                        layout::set(&mut state.tabs_width, bounds.size.width)
+                    })),
             );
 
         let metrics = self.show_metrics.then(|| {
@@ -948,7 +939,8 @@ fn action_button(
 ) -> gpui::Stateful<gpui::Div> {
     let dark = theme.is_dark();
     let hex = |value: u32| Hsla::from(rgb(value));
-    let pointer = pointer(window, cx, child_id(&key, "pointer"));
+    let pointer = Pointer::new(window, cx, child_id(&key, "pointer"));
+    let ground = Measured::new(window, cx, child_id(&key, "size"));
     let focus = tab_stop(window, cx, child_id(&key, "focus"));
     let focus_shown = is_focus_visible(&focus, window, cx);
     let hovered = motion::animate(
@@ -993,7 +985,7 @@ fn action_button(
             "Transfer",
         ),
     };
-    let grow = pointer.size.height * (scale - 1.) / 2.;
+    let grow = ground.bounds_or_default(cx).size.height * (scale - 1.) / 2.;
     let button = div()
         .id(key)
         .relative()
@@ -1033,7 +1025,7 @@ fn action_button(
         .when(focus_shown, |button| {
             button.child(focus_visible(theme.rounded_xl(), theme.indicator_active))
         });
-    pointer.track(button)
+    pointer.track(button).child(ground.probe())
 }
 
 #[cfg(test)]

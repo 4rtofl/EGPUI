@@ -52,33 +52,6 @@ impl Flag {
     }
 }
 
-/// The bounds an element was laid out at in the previous frame (`None` before its first), and the probe to put in
-/// it as its child: the probe fills it and draws it again whenever its bounds change.
-pub(crate) fn measure(
-    window: &mut Window,
-    cx: &mut App,
-    key: ElementId,
-) -> (Option<Bounds<Pixels>>, impl IntoElement + use<>) {
-    let state = window.use_keyed_state(key, cx, |_, _| None::<Bounds<Pixels>>);
-    let bounds = *state.read(cx);
-    let probe = canvas(
-        move |laid_out, _, cx| {
-            state.update(cx, |bounds, cx| {
-                if *bounds != Some(laid_out) {
-                    *bounds = Some(laid_out);
-                    cx.notify();
-                }
-            });
-        },
-        |_, _, _, _| {},
-    )
-    .absolute()
-    .top_0()
-    .left_0()
-    .size_full();
-    (bounds, probe)
-}
-
 /* ---------------------------------- Colors ---------------------------------- */
 
 /* --------------------------------- Polygons --------------------------------- */
@@ -510,13 +483,13 @@ pub(crate) fn load_picture(
 pub(crate) fn cover_picture(picture: Arc<RenderImage>, radii: [f32; 4]) -> impl IntoElement {
     canvas(
         |_, _, _| {},
-        move |bounds, _, window, cx| paint_cover(window, cx, &picture, bounds, radii),
+        move |bounds, _, window, _| paint_cover(window, &picture, bounds, radii),
     )
     .absolute()
-    .size_full()
+    .inset_0()
 }
 
-fn paint_cover(window: &mut Window, cx: &App, picture: &Arc<RenderImage>, bounds: Bounds<Pixels>, radii: [f32; 4]) {
+fn paint_cover(window: &mut Window, picture: &Arc<RenderImage>, bounds: Bounds<Pixels>, radii: [f32; 4]) {
     let picture_size = picture.size(0);
     let (pw, ph) = (u32::from(picture_size.width), u32::from(picture_size.height));
     let (x, y) = (f32::from(bounds.origin.x), f32::from(bounds.origin.y));
@@ -589,7 +562,7 @@ fn paint_cover(window: &mut Window, cx: &App, picture: &Arc<RenderImage>, bounds
         if x1 <= x0 || y1 <= y0 {
             continue;
         }
-        let Some(cut) = corner_cut(picture, [x0, y0, x1 - x0, y1 - y0], window, cx) else {
+        let Some(cut) = corner_cut(picture, [x0, y0, x1 - x0, y1 - y0], window) else {
             continue;
         };
         let mut corners = Corners::default();
@@ -615,7 +588,7 @@ thread_local! {
 
 /// The part of `picture` at `[x, y, width, height]` (its own pixels), as a picture of its own. A cut that was not
 /// painted for a second is in no frame on screen, and is dropped from GPUI's atlas when another is made.
-fn corner_cut(picture: &Arc<RenderImage>, rect: [u32; 4], window: &mut Window, cx: &App) -> Option<Arc<RenderImage>> {
+fn corner_cut(picture: &Arc<RenderImage>, rect: [u32; 4], window: &mut Window) -> Option<Arc<RenderImage>> {
     CORNER_CUTS.with(|cuts| {
         let mut cuts = cuts.borrow_mut();
         let now = Instant::now();
@@ -633,18 +606,7 @@ fn corner_cut(picture: &Arc<RenderImage>, rect: [u32; 4], window: &mut Window, c
                 window.drop_image(cut).ok();
             }
         }
-        let [x0, y0, cw, ch] = rect;
-        let pw = u32::from(picture.size(0).width);
-        let bytes = picture.as_bytes(0)?;
-        // A BMP's pixels are in the order GPUI keeps an image's (BGRA), so the rows are copied as they are.
-        let mut file = Vec::new();
-        let pixels = crate::canvas_2d::bmp(&mut file, cw as usize, ch as usize);
-        let row_bytes = (cw * 4) as usize;
-        for (y, row) in (y0..y0 + ch).zip(pixels.chunks_exact_mut(row_bytes)) {
-            let from = ((y * pw + x0) * 4) as usize;
-            row.copy_from_slice(bytes.get(from..from + row_bytes)?);
-        }
-        let cut = crate::canvas_2d::bmp_image(file, cx)?;
+        let cut = crate::photo::cut(picture, rect)?;
         cuts.insert((picture.id, rect), (cut.clone(), now));
         Some(cut)
     })

@@ -27,14 +27,13 @@ use gpui::{
 
 use crate::focus::{self, focus_ring};
 use crate::icon::{Icon, IconName};
+use crate::layout::{animate_bounds, slot_probe, slot_probe_in, use_slots};
 use crate::motion::Tween;
 use crate::motion::{self, Spring};
-use crate::nav_layout::{
-    Hover, animate_bounds, is_link_click, key, key_n, measure, measure_in, on_top, on_window_key, sticky_offset,
-    use_measured, use_tab_stop,
-};
-use crate::tailwind::TailwindShadow;
+use crate::nav_layout::{is_link_click, key, key_n, on_top, on_window_key, sticky_offset, use_tab_stop};
+use crate::pointer::Hover;
 use crate::tailwind::TailwindText;
+use crate::tailwind::{BREAKPOINT_MD, BREAKPOINT_SM, TailwindShadow};
 use crate::theme::ActiveTheme;
 
 type ClickHandler = Rc<dyn Fn(&mut Window, &mut App) + 'static>;
@@ -311,9 +310,9 @@ impl RenderOnce for GlassNavbar {
             let state = state.read(cx);
             (state.menu_open, state.hovered, state.active.clone())
         };
-        let measured = use_measured(window, cx, key(&id, "bounds"));
+        let measured = use_slots(window, cx, key(&id, "bounds"));
         let width = window.viewport_size().width;
-        let (md, sm) = (width >= px(768.), width >= px(640.));
+        let (md, sm) = (width >= BREAKPOINT_MD, width >= BREAKPOINT_SM);
         let floating = self.variant == GlassNavbarVariant::Floating;
 
         let (on_navigate, on_item_select) = (self.on_navigate.clone(), self.on_item_select.clone());
@@ -462,7 +461,7 @@ impl RenderOnce for GlassNavbar {
                 .flex()
                 .items_center()
                 .gap_1()
-                .child(measure(&measured, LINKS))
+                .child(slot_probe(&measured, LINKS))
                 .on_hover({
                     let state = state.clone();
                     move |hovered, _, cx| {
@@ -531,7 +530,7 @@ impl RenderOnce for GlassNavbar {
                         .rounded(theme.rounded_lg())
                         .text_color(color)
                         .cursor_pointer()
-                        .child(measure(&measured, index))
+                        .child(slot_probe(&measured, index))
                         .on_hover(move |hovered, window, cx| {
                             on_hover(hovered, window, cx);
                             if *hovered {
@@ -727,7 +726,7 @@ impl RenderOnce for GlassNavbar {
                         div()
                             .relative()
                             .flex_none()
-                            .child(measure(&measured, MENU))
+                            .child(slot_probe(&measured, MENU))
                             .child(entries),
                     )
             });
@@ -781,7 +780,7 @@ impl RenderOnce for GlassNavbar {
                 div()
                     .relative()
                     .w_full()
-                    .child(measure_in(&measured, PLACE, &scroll))
+                    .child(slot_probe_in(&measured, PLACE, &scroll))
                     .child(on_top(
                         scroll.bounds(),
                         div().relative().top(px(shift)).w_full().child(header),

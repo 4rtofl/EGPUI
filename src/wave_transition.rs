@@ -27,6 +27,7 @@ use gpui::{
 };
 
 use crate::focus;
+use crate::layout;
 use crate::motion::{Easing, lerp};
 use crate::vector::{self, P, Paint};
 
@@ -115,9 +116,7 @@ impl WaveSource {
     /// An element covering its parent that records where the parent is. Put it in the element the wave opens from.
     pub fn marker(&self) -> impl IntoElement + use<> {
         let cell = self.0.clone();
-        canvas(move |bounds, _, _| cell.set(Some(bounds)), |_, _, _, _| {})
-            .absolute()
-            .inset_0()
+        layout::on_bounds(move |bounds, _, _| cell.set(Some(bounds)))
     }
 }
 

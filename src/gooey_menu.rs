@@ -24,8 +24,10 @@ use gpui::{
 
 use crate::focus;
 use crate::icon::{Icon, IconName};
+use crate::layout::{slot_probe, use_slots};
 use crate::motion::{self, Easing, Spring, Transition, Tween};
-use crate::nav_layout::{Hover, key, key_n, measure, ring, use_focus, use_measured, use_tab_stop};
+use crate::nav_layout::{key, key_n, ring, use_focus, use_tab_stop};
+use crate::pointer::Hover;
 use crate::theme::ActiveTheme;
 
 const W: f32 = 306.;
@@ -400,7 +402,7 @@ impl RenderOnce for GooeyMenu {
             })
         };
 
-        let measured = use_measured(window, cx, key(&id, "bounds"));
+        let measured = use_slots(window, cx, key(&id, "bounds"));
         // The size and corners of the trigger: EasyUI's pill, or the trigger given once it is measured.
         let geometry = if custom {
             measured.read(cx).get(TRIGGER).map(|bounds| {
@@ -516,7 +518,7 @@ impl RenderOnce for GooeyMenu {
                 .items_center()
                 .justify_between()
                 .cursor_pointer()
-                .child(measure(&measured, TRIGGER))
+                .child(slot_probe(&measured, TRIGGER))
                 .child(trigger)
                 .on_click(toggle)
                 .when(trigger_visible, |trigger| {
@@ -576,7 +578,7 @@ impl RenderOnce for GooeyMenu {
             .py(px(PANEL_PAD))
             .flex()
             .flex_col()
-            .child(measure(&measured, LIST));
+            .child(slot_probe(&measured, LIST));
         for (index, option) in options.iter().enumerate() {
             let delay = if open {
                 0.12 + index as f32 * 0.035
@@ -749,7 +751,7 @@ impl RenderOnce for GooeyMenu {
             .items_center()
             .when(!custom, |menu| menu.w(px(width)))
             .on_key_down(on_key)
-            .child(measure(&measured, CONTAINER))
+            .child(slot_probe(&measured, CONTAINER))
             .child(
                 div()
                     .relative()

@@ -51,22 +51,23 @@ use std::rc::Rc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use gpui::{
-    Animation, AnimationExt, App, ClickEvent, Context, Div, ElementId, Entity, ExternalPaths, FocusHandle, FontWeight,
+    Animation, AnimationExt, App, ClickEvent, Context, Div, ElementId, ExternalPaths, FocusHandle, FontWeight,
     HighlightStyle, Hsla, IntoElement, KeyDownEvent, ParentElement, PathPromptOptions, Render, SharedString, Stateful,
     Styled, StyledText, Task, WeakEntity, Window, div, prelude::*, px, rgb,
 };
 
 use crate::auth_card;
 use crate::canvas_2d;
-use crate::expandable_search::SM;
 use crate::focus;
 use crate::icon::{Icon, IconName};
+use crate::layout::Measured;
 use crate::layout_motion::layout_motion;
 use crate::motion::{self, Easing, Spring, Tween};
 use crate::overlay::child_id;
+use crate::pointer::Pointer;
 use crate::pressable::{self};
 use crate::tailwind::TailwindText;
-use crate::tailwind::{EMERALD_400, EMERALD_500, ROSE_400, ROSE_500, WHITE};
+use crate::tailwind::{BREAKPOINT_SM, EMERALD_400, EMERALD_500, ROSE_400, ROSE_500, WHITE};
 use crate::theme::ActiveTheme;
 
 /// Where a file's upload is.
@@ -659,9 +660,9 @@ fn hsla(color: u32) -> Hsla {
 }
 
 /// How far the pointer over the element `id` has turned it to its hover look (`transition-colors`).
-fn hover(window: &mut Window, cx: &mut App, id: &ElementId) -> (Entity<pressable::Pointer>, f32) {
-    let pointer = pressable::pointer(window, cx, id);
-    let target = if pointer.read(cx).hovered { 1. } else { 0. };
+fn hover(window: &mut Window, cx: &mut App, id: &ElementId) -> (Pointer, f32) {
+    let pointer = Pointer::of(window, cx, id);
+    let target = if pointer.hovered { 1. } else { 0. };
     let amount = motion::animate(window, cx, child_id(id, "hover"), target, Tween::tailwind(0.15));
     (pointer, amount)
 }
@@ -674,7 +675,8 @@ fn file_button(window: &mut Window, cx: &mut App, id: ElementId, icon: IconName,
     let (pointer, hovered) = hover(window, cx, &id);
     let focus = auth_card::tab_stop(window, cx, &id);
     let focus_shown = focus::is_focus_visible(&focus, window, cx);
-    pressable::track_pointer(div().id(id), &pointer)
+    pointer
+        .track(div().id(id))
         .track_focus(&focus)
         .relative()
         .flex()
@@ -699,7 +701,7 @@ fn file_button(window: &mut Window, cx: &mut App, id: ElementId, icon: IconName,
 impl AnimatedFileUpload {
     fn drop_zone(&mut self, window: &mut Window, cx: &mut Context<Self>, key: &ElementId) -> Stateful<Div> {
         let theme = cx.theme().clone();
-        let sm = window.viewport_size().width >= px(SM);
+        let sm = window.viewport_size().width >= BREAKPOINT_SM;
         let disabled = self.disabled;
         if !cx.has_active_drag() {
             // The files' drag left the window, which sends no move.
@@ -707,8 +709,8 @@ impl AnimatedFileUpload {
         }
         let drag_over = self.is_drag_over;
         let id = child_id(key, "zone");
-        let pointer = pressable::pointer(window, cx, &id);
-        let hovered = pointer.read(cx).hovered && !disabled;
+        let pointer = Pointer::of(window, cx, &id);
+        let hovered = pointer.hovered && !disabled;
 
         let lift = motion::animate(
             window,
@@ -792,7 +794,8 @@ impl AnimatedFileUpload {
         // `tabIndex={disabled ? -1 : 0}` and `focus-ring`: the ring shows when a key moved the focus here.
         let focused = !disabled && focus::is_focus_visible(&self.focus_handle, window, cx);
 
-        pressable::track_pointer(div().id(id), &pointer)
+        pointer
+            .track(div().id(id))
             .track_focus(&self.focus_handle.clone().tab_stop(!disabled))
             .relative()
             .flex()
@@ -1084,7 +1087,7 @@ impl AnimatedFileUpload {
         leaving: bool,
     ) -> Div {
         let theme = cx.theme().clone();
-        let sm = window.viewport_size().width >= px(SM);
+        let sm = window.viewport_size().width >= BREAKPOINT_SM;
         // As the list goes, its files fade with it (`exit` with `duration: 0.15`).
         let fade = if leaving {
             motion::animate_from(
@@ -1108,7 +1111,8 @@ impl AnimatedFileUpload {
                 // `focus-ring rounded`
                 let focus = auth_card::tab_stop(window, cx, &id);
                 let focus_shown = focus::is_focus_visible(&focus, window, cx);
-                pressable::track_pointer(div().id(id), &pointer)
+                pointer
+                    .track(div().id(id))
                     .track_focus(&focus)
                     .relative()
                     .rounded(theme.rounded())
@@ -1181,8 +1185,8 @@ impl Render for AnimatedFileUpload {
         // `AnimatePresence mode="popLayout"`: the list comes in and goes with `springGentle`; as it goes, it is taken
         // out of the layout where it was.
         let progress = motion::presence(window, cx, child_id(&key, "list"), !leaving, Spring::GENTLE);
-        let list_bounds = pressable::bounds(window, cx, &child_id(&key, "list"));
-        let root_bounds = pressable::bounds(window, cx, &key);
+        let list_bounds = Measured::new(window, cx, child_id(&child_id(&key, "list"), "bounds"));
+        let root_bounds = Measured::new(window, cx, child_id(&key, "bounds"));
         let list = match progress {
             None => {
                 self.shown_files.clear();
@@ -1196,7 +1200,7 @@ impl Render for AnimatedFileUpload {
                     .top(px(8. * (1. - progress)))
                     .opacity(progress.clamp(0., 1.));
                 Some(if leaving {
-                    let (list_at, root_at) = (*list_bounds.read(cx), *root_bounds.read(cx));
+                    let (list_at, root_at) = (list_bounds.bounds_or_default(cx), root_bounds.bounds_or_default(cx));
                     div()
                         .absolute()
                         .top(list_at.origin.y - root_at.origin.y)
@@ -1204,11 +1208,7 @@ impl Render for AnimatedFileUpload {
                         .w(list_at.size.width)
                         .child(list)
                 } else {
-                    div()
-                        .mt_4()
-                        .relative()
-                        .child(pressable::measure(&list_bounds))
-                        .child(list)
+                    div().mt_4().relative().child(list_bounds.probe()).child(list)
                 })
             }
         };
@@ -1217,7 +1217,7 @@ impl Render for AnimatedFileUpload {
             .relative()
             .w_full()
             .font_family(cx.theme().font_sans.clone())
-            .child(pressable::measure(&root_bounds))
+            .child(root_bounds.probe())
             .child(zone)
             .children(list)
     }

@@ -11,9 +11,11 @@ use gpui::{App, ElementId, FontWeight, IntoElement, ParentElement, RenderOnce, S
 
 use crate::focus::{self, focus_ring};
 use crate::icon::{Icon, IconName};
+use crate::layout::{animate_bounds, slot_probe, use_slots};
 use crate::motion::Tween;
 use crate::motion::{self, Spring};
-use crate::nav_layout::{Hover, animate_bounds, key, key_n, measure, use_measured, use_tab_stop};
+use crate::nav_layout::{key, key_n, use_tab_stop};
+use crate::pointer::Hover;
 use crate::tailwind::TailwindShadow;
 use crate::tailwind::TailwindText;
 use crate::theme::ActiveTheme;
@@ -130,7 +132,7 @@ impl RenderOnce for SlidePagination {
         let state = window.use_keyed_state(key(&id, "page"), cx, |_, _| default_page);
         let controlled = self.page.is_some();
         let current = self.page.unwrap_or(*state.read(cx));
-        let measured = use_measured(window, cx, key(&id, "bounds"));
+        let measured = use_slots(window, cx, key(&id, "bounds"));
 
         let set = {
             let (state, on_change) = (state.clone(), self.on_change.clone());
@@ -225,7 +227,7 @@ impl RenderOnce for SlidePagination {
             .flex()
             .items_center()
             .gap_1()
-            .child(measure(&measured, LIST));
+            .child(slot_probe(&measured, LIST));
         if let Some(target) = measured.read(cx).relative(current, LIST) {
             let bounds = animate_bounds(window, cx, &key(&id, "indicator"), target, Spring::SNAPPY);
             list = list.child(
@@ -288,7 +290,7 @@ impl RenderOnce for SlidePagination {
                         activeness,
                     ))
                     .bg(theme.surface_raised.alpha(hover.progress * idle))
-                    .child(measure(&measured, page))
+                    .child(slot_probe(&measured, page))
                     .on_hover(hover.listener())
                     .on_click(move |_, window, cx| set(page, window, cx))
                     .child(div().relative().child(page.to_string()))

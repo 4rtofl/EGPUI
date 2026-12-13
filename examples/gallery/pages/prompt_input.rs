@@ -191,61 +191,59 @@ impl Render for PromptInputPage {
             }
         });
 
-        div().flex().justify_center().child(
-            div()
-                .flex()
-                .h(px(520.))
-                .w_full()
-                .max_w(px(768.))
-                .flex_col()
-                .overflow_hidden()
-                .rounded(px(24.))
-                .border_1()
-                .border_color(if dark {
-                    gpui::white().opacity(0.08)
-                } else {
-                    gpui::black().opacity(0.06)
-                })
-                .bg(tone(dark, NEUTRAL_100, gpui::black()))
-                .text_color(tone(dark, NEUTRAL_800, rgb(NEUTRAL_200)))
-                .child(
-                    div()
-                        .id("prompt-input-messages")
-                        .min_h_0()
-                        .flex_1()
-                        .overflow_y_scroll()
-                        .track_scroll(&self.scroll)
-                        .px(px(if wide { 24. } else { 12. }))
-                        .pt_6()
-                        .child(
-                            div()
-                                .mx_auto()
-                                .flex()
-                                .max_w(px(768.))
-                                .flex_col()
-                                .gap_5()
-                                .pb_6()
-                                .when(self.messages.is_empty(), |list| {
-                                    list.child(
-                                        div()
-                                            .py_16()
-                                            .flex()
-                                            .justify_center()
-                                            .text_size(px(14.))
-                                            .text_color(rgb(NEUTRAL_500))
-                                            .child("Say something to start. Your message streams back a reply."),
-                                    )
-                                })
-                                .children(messages),
-                        ),
-                )
-                .child(
-                    div()
-                        .px(px(if wide { 24. } else { 12. }))
-                        .pb_3()
-                        .pt_1()
-                        .child(div().mx_auto().max_w(px(768.)).child(self.input.clone())),
-                ),
-        )
+        div()
+            .flex()
+            .h(px(520.))
+            .w_full()
+            .max_w(px(768.))
+            .flex_col()
+            .overflow_hidden()
+            .rounded(px(24.))
+            .border_1()
+            .border_color(if dark {
+                gpui::white().opacity(0.08)
+            } else {
+                gpui::black().opacity(0.06)
+            })
+            .bg(tone(dark, NEUTRAL_100, gpui::black()))
+            .text_color(tone(dark, NEUTRAL_800, rgb(NEUTRAL_200)))
+            .child(
+                div()
+                    .id("prompt-input-messages")
+                    .min_h_0()
+                    .flex_1()
+                    .overflow_y_scroll()
+                    .track_scroll(&self.scroll)
+                    .px(px(if wide { 24. } else { 12. }))
+                    .pt_6()
+                    .child(
+                        div()
+                            .mx_auto()
+                            .flex()
+                            .max_w(px(768.))
+                            .flex_col()
+                            .gap_5()
+                            .pb_6()
+                            .when(self.messages.is_empty(), |list| {
+                                list.child(
+                                    div()
+                                        .py_16()
+                                        .flex()
+                                        .justify_center()
+                                        .text_size(px(14.))
+                                        .text_color(rgb(NEUTRAL_500))
+                                        .child("Say something to start. Your message streams back a reply."),
+                                )
+                            })
+                            .children(messages),
+                    ),
+            )
+            .child(
+                div()
+                    .px(px(if wide { 24. } else { 12. }))
+                    .pb_3()
+                    .pt_1()
+                    .child(div().mx_auto().max_w(px(768.)).child(self.input.clone())),
+            )
     }
 }

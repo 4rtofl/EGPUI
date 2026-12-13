@@ -22,21 +22,22 @@ use std::rc::Rc;
 use std::time::Instant;
 
 use gpui::{
-    AnyElement, App, ClickEvent, DispatchPhase, ElementId, Entity, FontWeight, Hsla, IntoElement, MouseButton,
-    MouseMoveEvent, MouseUpEvent, ParentElement, Pixels, Refineable, RenderOnce, SharedString, StyleRefinement, Styled,
-    Window, canvas, div, point, prelude::*, px, rgb,
+    AnyElement, App, ClickEvent, ElementId, Entity, FontWeight, Hsla, IntoElement, MouseButton, MouseMoveEvent,
+    MouseUpEvent, ParentElement, Pixels, Refineable, RenderOnce, SharedString, StyleRefinement, Styled, Window, div,
+    point, prelude::*, px, rgb,
 };
 
 use crate::focus;
 use crate::icon::{Icon, IconName};
+use crate::layout::{Slots, glide, slot_probe, use_slots};
 use crate::motion::{self, Easing, Spring, Tween};
-use crate::nav_layout::{
-    Hover, Measured, fixed, glide, key, key_n, measure, on_window_key, ring, use_measured, use_tab_stop,
-};
+use crate::nav_layout::{fixed, key, key_n, on_window_key, ring, use_tab_stop};
+use crate::pointer::{self, Hover};
 use crate::tailwind::TailwindShadow;
 use crate::tailwind::TailwindText;
 use crate::tailwind::{
-    NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500, NEUTRAL_600, NEUTRAL_800, NEUTRAL_900, NEUTRAL_950,
+    BREAKPOINT_MD, NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500, NEUTRAL_600, NEUTRAL_800,
+    NEUTRAL_900, NEUTRAL_950,
 };
 use crate::theme::ActiveTheme;
 
@@ -418,12 +419,12 @@ impl RenderOnce for Sidebar {
                 }
             })
         };
-        let md = window.viewport_size().width >= px(768.);
+        let md = window.viewport_size().width >= BREAKPOINT_MD;
 
         on_window_key(window, cx, key(&id, "keys"), {
             let (set_collapsed, set_mobile_open) = (set_collapsed.clone(), set_mobile_open.clone());
             move |keystroke, window, cx| {
-                let wide = window.viewport_size().width >= px(768.);
+                let wide = window.viewport_size().width >= BREAKPOINT_MD;
                 let modifiers = &keystroke.modifiers;
                 if (modifiers.platform || modifiers.control) && keystroke.key.eq_ignore_ascii_case("b") {
                     if wide {
@@ -481,54 +482,42 @@ impl RenderOnce for Sidebar {
             let dragging = state.read(cx).drag.is_some();
             let drag_listeners = dragging.then(|| {
                 let (state, close) = (state.clone(), set_mobile_open.clone());
-                canvas(
-                    |_, _, _| {},
-                    move |_, _, window, _| {
-                        let moved = state.clone();
-                        window.on_mouse_event(move |event: &MouseMoveEvent, phase, _, cx| {
-                            if phase != DispatchPhase::Bubble {
-                                return;
-                            }
-                            moved.update(cx, |state, cx| {
-                                if let Some(drag) = &mut state.drag {
-                                    let now = Instant::now();
-                                    drag.dx = f32::from(event.position.x - drag.origin);
-                                    drag.active |= drag.dx.abs() >= 3.;
-                                    drag.samples.push((now, drag.dx));
-                                    drag.samples
-                                        .retain(|(at, _)| now.duration_since(*at).as_secs_f32() < 0.25);
-                                    cx.notify();
-                                }
-                            });
-                        });
-                        let (released, close) = (state.clone(), close.clone());
-                        window.on_mouse_event(move |_: &MouseUpEvent, phase, window, cx| {
-                            if phase != DispatchPhase::Bubble {
-                                return;
-                            }
-                            let closing = released.update(cx, |state, cx| {
-                                let drag = state.drag.take()?;
-                                cx.notify();
-                                if !drag.active {
-                                    return Some(false);
-                                }
-                                let offset = elastic(drag.dx);
-                                if drag.dx < -80. || drag.velocity() < -400. {
-                                    state.exit_offset = offset;
-                                    Some(true)
-                                } else {
-                                    state.released = Some((offset, Instant::now()));
-                                    Some(false)
-                                }
-                            });
-                            if closing == Some(true) {
-                                close(false, window, cx);
-                            }
-                        });
-                    },
-                )
-                .absolute()
-                .size_0()
+                let moved = state.clone();
+                let on_move = move |event: &MouseMoveEvent, _: &mut Window, cx: &mut App| {
+                    moved.update(cx, |state, cx| {
+                        if let Some(drag) = &mut state.drag {
+                            let now = Instant::now();
+                            drag.dx = f32::from(event.position.x - drag.origin);
+                            drag.active |= drag.dx.abs() >= 3.;
+                            drag.samples.push((now, drag.dx));
+                            drag.samples
+                                .retain(|(at, _)| now.duration_since(*at).as_secs_f32() < 0.25);
+                            cx.notify();
+                        }
+                    });
+                };
+                let (released, close) = (state.clone(), close.clone());
+                let on_up = move |_: &MouseUpEvent, window: &mut Window, cx: &mut App| {
+                    let closing = released.update(cx, |state, cx| {
+                        let drag = state.drag.take()?;
+                        cx.notify();
+                        if !drag.active {
+                            return Some(false);
+                        }
+                        let offset = elastic(drag.dx);
+                        if drag.dx < -80. || drag.velocity() < -400. {
+                            state.exit_offset = offset;
+                            Some(true)
+                        } else {
+                            state.released = Some((offset, Instant::now()));
+                            Some(false)
+                        }
+                    });
+                    if closing == Some(true) {
+                        close(false, window, cx);
+                    }
+                };
+                pointer::follow(on_move, on_up)
             });
             let panel = panel(
                 &key(&id, "drawer-panel"),
@@ -687,7 +676,7 @@ const CONTENT: usize = usize::MAX;
 const TOGGLE: usize = usize::MAX - 1;
 
 /// The tooltip to the right of the element measured in `slot`, as EasyUI places it.
-fn tip_at(measured: &Entity<Measured>, slot: usize, label: SharedString, cx: &App) -> Option<Tip> {
+fn tip_at(measured: &Entity<Slots>, slot: usize, label: SharedString, cx: &App) -> Option<Tip> {
     let bounds = measured.read(cx).get(slot)?;
     Some(Tip {
         label,
@@ -715,7 +704,7 @@ fn panel(id: &ElementId, content: &Content, props: PanelProps, window: &mut Wind
             .map(|item| item.id.clone())
             .collect(),
     });
-    let measured = use_measured(window, cx, key(id, "bounds"));
+    let measured = use_slots(window, cx, key(id, "bounds"));
     let (hovered, hovering, tip, last_tip) = {
         let state = state.read(cx);
         (state.hovered, state.hovering, state.tip.clone(), state.last_tip.clone())
@@ -744,7 +733,7 @@ fn panel(id: &ElementId, content: &Content, props: PanelProps, window: &mut Wind
         .flex()
         .flex_col()
         .gap_1()
-        .child(measure(&measured, CONTENT))
+        .child(slot_probe(&measured, CONTENT))
         .children(hover_box);
     let (mut slot, mut child_slot) = (0, CHILDREN);
     for (section_index, section) in content.sections.iter().enumerate() {
@@ -844,7 +833,7 @@ fn panel(id: &ElementId, content: &Content, props: PanelProps, window: &mut Wind
             .tw_text_sm()
             .text_color(color)
             .bg(hover.mix(colors.hover_bg.alpha(0.), colors.hover_bg))
-            .child(measure(&measured, TOGGLE))
+            .child(slot_probe(&measured, TOGGLE))
             .on_hover(move |hovered, window, cx| {
                 on_hover(hovered, window, cx);
                 let tip = (*hovered && collapsed)
@@ -945,7 +934,7 @@ fn render_item(
     content: &Content,
     props: &PanelProps,
     state: &Entity<PanelState>,
-    measured: &Entity<Measured>,
+    measured: &Entity<Slots>,
     item: &SidebarItem,
     slot: usize,
     first_child_slot: usize,
@@ -1051,7 +1040,7 @@ fn render_item(
         .px_2p5()
         .tw_text_sm()
         .text_color(color)
-        .child(measure(measured, slot))
+        .child(slot_probe(measured, slot))
         .children(pill)
         .child(
             div()
@@ -1178,7 +1167,7 @@ fn render_item(
                     .px_2()
                     .text_size(px(13.))
                     .text_color(color)
-                    .child(measure(measured, child_slot))
+                    .child(slot_probe(measured, child_slot))
                     .children(dot)
                     .child(div().flex_1().min_w_0().truncate().child(child.label.clone()))
                     .children(
@@ -1221,7 +1210,7 @@ fn render_item(
                         .relative()
                         .flex_none()
                         .pt_0p5()
-                        .child(measure(measured, LISTS + slot))
+                        .child(slot_probe(measured, LISTS + slot))
                         .child(children),
                 )
         });
@@ -1264,7 +1253,7 @@ impl Styled for SidebarTrigger {
 
 impl RenderOnce for SidebarTrigger {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        if window.viewport_size().width >= px(768.) {
+        if window.viewport_size().width >= BREAKPOINT_MD {
             return div().hidden().into_any_element();
         }
         let theme = cx.theme().clone();

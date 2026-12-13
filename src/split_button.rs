@@ -19,13 +19,15 @@ use std::rc::Rc;
 
 use gpui::{
     AnyElement, App, Bounds, ClickEvent, Context, ElementId, FocusHandle, Focusable, FontWeight, Hsla, IntoElement,
-    KeyDownEvent, ParentElement, Pixels, Render, SharedString, Styled, Window, canvas, deferred, div, prelude::*, px,
-    radians, relative, rgb, rgba,
+    KeyDownEvent, ParentElement, Pixels, Render, SharedString, Styled, Window, deferred, div, prelude::*, px, radians,
+    relative, rgb, rgba,
 };
 
 use crate::focus;
 use crate::icon::{Icon, IconName};
+use crate::layout;
 use crate::motion::{self, Easing, Spring, Tween};
+use crate::pointer::Pointer;
 use crate::pressable::{self, ACTIVE_KEYS, CLICK_KEYS, child_id};
 use crate::tailwind::TailwindText;
 use crate::tailwind::WHITE;
@@ -436,8 +438,8 @@ impl Render for SplitButton {
                 Half::Chevron => self.chevron_focus.clone(),
             }
             .tab_stop(enabled);
-            let pointer = pressable::pointer(window, cx, &key);
-            let now = *pointer.read(cx);
+            let pointer = Pointer::of(window, cx, &key);
+            let now = pointer.clone();
             let active_key = pressable::key_press(window, cx, &key, "active-key", &focus);
             let click_key = pressable::key_press(window, cx, &key, "click-key", &focus);
             let active = now.pressed || *active_key.read(cx);
@@ -488,7 +490,7 @@ impl Render for SplitButton {
                 .py(px(padding_y + edge))
                 .text_color(colors.text)
                 .child(ground);
-            button = pressable::track_pointer(button, &pointer);
+            button = pointer.track(button);
             if enabled {
                 button = pressable::track_key_press(button, &active_key, ACTIVE_KEYS);
                 button = pressable::track_key_press(button, &click_key, CLICK_KEYS);
@@ -538,16 +540,9 @@ impl Render for SplitButton {
                     )
                     .child({
                         let this = cx.entity().downgrade();
-                        canvas(
-                            move |bounds, _, cx| {
-                                this.update(cx, |this, _| this.chevron = bounds).ok();
-                            },
-                            |_, _, _, _| {},
-                        )
-                        .absolute()
-                        .top_0()
-                        .left_0()
-                        .size_full()
+                        layout::on_bounds(move |bounds, _, cx| {
+                            this.update(cx, |this, _| this.chevron = bounds).ok();
+                        })
                     })
                     .into_any_element(),
             }
@@ -666,18 +661,9 @@ impl Render for SplitButton {
                         }),
                 )
                 .child(div().relative().flex().flex_col().children(items))
-                .child(
-                    canvas(
-                        move |bounds, _, cx| {
-                            this.update(cx, |this, _| this.menu = bounds).ok();
-                        },
-                        |_, _, _, _| {},
-                    )
-                    .absolute()
-                    .top_0()
-                    .left_0()
-                    .size_full(),
-                );
+                .child(layout::on_bounds(move |bounds, _, cx| {
+                    this.update(cx, |this, _| this.menu = bounds).ok();
+                }));
             deferred(placed).with_priority(1)
         });
 

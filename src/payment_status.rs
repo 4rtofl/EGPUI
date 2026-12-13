@@ -26,11 +26,12 @@ use gpui::{
 
 use crate::focus::is_focus_visible;
 use crate::icon::{Icon, IconName};
+use crate::layout;
 use crate::motion::{self, Easing, Spring, Transition, Tween, lerp};
 use crate::overlay::{Ring, arc_points, child_id, focus_rings, tab_stop};
 use crate::tailwind::TailwindShadow;
 use crate::tailwind::TailwindText;
-use crate::tailwind::{EMERALD_400, EMERALD_500, ROSE_400, ROSE_500, SKY_400, WHITE};
+use crate::tailwind::{BREAKPOINT_SM, EMERALD_400, EMERALD_500, ROSE_400, ROSE_500, SKY_400, WHITE};
 use crate::theme::{ActiveTheme, Theme, shadow};
 
 /// Where a payment stands.
@@ -681,25 +682,9 @@ impl PaymentStatus {
         // `height: 0` to `auto`; the padding and the border stay (22px) when the height is below them.
         let receipt =
             motion::presence(window, cx, child_id(id, "receipt"), receipt_open, Spring::GENTLE).map(|shown| {
-                let measure = {
-                    let state = state.clone();
-                    canvas(
-                        move |bounds, window, cx| {
-                            let height = bounds.size.height + px(2.);
-                            let changed = state.update(cx, |state, _| {
-                                let changed = state.receipt_height != height;
-                                state.receipt_height = height;
-                                changed
-                            });
-                            if changed {
-                                window.request_animation_frame();
-                            }
-                        },
-                        |_, _, _, _| {},
-                    )
-                    .absolute()
-                    .size_full()
-                };
+                let measure = layout::write_bounds(state, |state, bounds| {
+                    layout::set(&mut state.receipt_height, bounds.size.height + px(2.))
+                });
                 let item_rows = self.items.iter().map(|item| {
                     let quantity = item
                         .quantity
@@ -844,7 +829,7 @@ impl RenderOnce for PaymentStatus {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.theme().clone();
         let id = self.id.clone();
-        let wide = window.viewport_size().width >= px(640.);
+        let wide = window.viewport_size().width >= BREAKPOINT_SM;
         let amount = format_amount(&self.amount, &self.currency);
         let status = self.status;
         let state = window.use_keyed_state(child_id(&id, "state"), cx, |_, _| PaymentState::default());

@@ -41,8 +41,8 @@ use crate::canvas_2d::{self, Ellipse, Gradient, Mesh, Mix, Rng, Stop, gradient_a
 use crate::focus::{focus_ring, is_focus_visible};
 use crate::motion::Easing;
 use crate::pressable::child_id;
-use crate::tailwind::TailwindShadow;
 use crate::tailwind::TailwindText;
+use crate::tailwind::{BREAKPOINT_LG, BREAKPOINT_SM, TailwindShadow};
 use crate::theme::ActiveTheme;
 
 const MAX_SMOKE_PARTICLES: usize = 160;
@@ -123,9 +123,9 @@ fn car_dimensions(car_size: CarSize, viewport_width: f32) -> (f32, f32) {
         CarSize::Md => 310.,
         CarSize::Lg => 420.,
     };
-    let scale = if viewport_width < 640. {
+    let scale = if px(viewport_width) < BREAKPOINT_SM {
         0.55
-    } else if viewport_width < 1024. {
+    } else if px(viewport_width) < BREAKPOINT_LG {
         0.8
     } else {
         1.
@@ -943,7 +943,7 @@ impl RenderOnce for CarSmokePageTransition {
         let running = state.read(cx).run.is_some();
 
         let trigger = if self.children.is_empty() {
-            let small = viewport.0 >= 640.;
+            let small = px(viewport.0) >= BREAKPOINT_SM;
             div()
                 .flex()
                 .items_center()

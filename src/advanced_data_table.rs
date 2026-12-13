@@ -68,16 +68,18 @@ use std::time::Duration;
 use gpui::{
     Animation, AnimationExt, AnyElement, App, ClickEvent, Context, Corner, Div, ElementId, Entity, FocusHandle,
     FontWeight, Hsla, IntoElement, KeyDownEvent, KeyboardButton, MouseButton, ParentElement, Pixels, Render,
-    SharedString, Stateful, Styled, Subscription, Window, canvas, div, point, prelude::*, px, relative,
+    SharedString, Stateful, Styled, Subscription, Window, div, point, prelude::*, px, relative,
 };
 
 use crate::data::{self, ButtonLook, Ground, NativeSelect, PathIcon, child_id, transition_color};
 use crate::data_table::CellValue;
 use crate::icon::{Icon, IconName};
+use crate::layout;
 use crate::motion::Tween;
 use crate::motion::{self, Easing, Spring};
-use crate::tailwind::ROSE_500;
+use crate::pointer::Pointer;
 use crate::tailwind::TailwindText;
+use crate::tailwind::{BREAKPOINT_SM, ROSE_500};
 use crate::text_input::{TextInput, TextInputEvent};
 use crate::theme::{ActiveTheme, Theme};
 
@@ -603,7 +605,7 @@ impl<T: AdvancedDataTableRow> AdvancedDataTable<T> {
 
     fn view_mode(&mut self, window: &Window) -> ViewMode {
         let width = window.viewport_size().width;
-        let mobile = width < px(640.);
+        let mobile = width < BREAKPOINT_SM;
         match self.view_mode {
             None => {
                 let mode = match self.default_view_mode {
@@ -838,7 +840,7 @@ impl<T: AdvancedDataTableRow> AdvancedDataTable<T> {
         let shown = count > 0;
         let bar = motion::presence(window, cx, child_id(&self.id, "bulk"), shown, SPRING).map(|progress| {
             let content = self.bulk_bar(self.bulk_count, colors, sizes, window, cx);
-            grow(window, cx, child_id(&self.id, "bulk-height"), progress, px(0.), content)
+            layout::auto_height(window, cx, child_id(&self.id, "bulk-height"), progress, content)
                 .opacity(progress.clamp(0., 1.))
         });
 
@@ -879,12 +881,8 @@ impl<T: AdvancedDataTableRow> AdvancedDataTable<T> {
         );
         let input = self.search.clone();
         let clear = (!self.search_term.is_empty()).then(|| {
-            let hovered = crate::pressable::pointer(window, cx, &child_id(&self.id, "search-clear"));
-            let color = if hovered.read(cx).hovered {
-                colors.fg
-            } else {
-                colors.muted
-            };
+            let hovered = Pointer::of(window, cx, &child_id(&self.id, "search-clear"));
+            let color = if hovered.hovered { colors.fg } else { colors.muted };
             // A `<button>` with no focus classes: the page's outline, square, after Tab.
             let focus = data::tab_focus(window, cx, child_id(&self.id, "search-clear-focus"), true);
             let focused = crate::focus::is_focus_visible(&focus, window, cx);
@@ -910,7 +908,7 @@ impl<T: AdvancedDataTableRow> AdvancedDataTable<T> {
                 .right(sizes.pick(8., 10.))
                 .flex()
                 .items_center()
-                .child(crate::pressable::track_pointer(button, &hovered))
+                .child(hovered.track(button))
         });
         div()
             .relative()
@@ -968,7 +966,7 @@ impl<T: AdvancedDataTableRow> AdvancedDataTable<T> {
     ) -> (Stateful<Div>, bool) {
         let radius = cx.theme().rounded_lg();
         let id = child_id(&self.id, name);
-        let hovered = *crate::pressable::pointer(window, cx, &id).read(cx);
+        let hovered = Pointer::of(window, cx, &id);
         let border = transition_color(
             window,
             cx,
@@ -990,7 +988,7 @@ impl<T: AdvancedDataTableRow> AdvancedDataTable<T> {
 
     fn tool_icon(&self, name: &'static str, icon: IconName, colors: Colors, window: &mut Window, cx: &mut App) -> Icon {
         let id = child_id(&self.id, name);
-        let hovered = crate::pressable::pointer(window, cx, &id).read(cx).hovered;
+        let hovered = Pointer::of(window, cx, &id).hovered;
         let color = transition_color(
             window,
             cx,
@@ -1010,8 +1008,8 @@ impl<T: AdvancedDataTableRow> AdvancedDataTable<T> {
             .map(|(index, column)| {
                 let visible = !self.hidden.contains(&column.id);
                 let id = child_id(&self.id, format!("picker-{}", column.id));
-                let pointer = crate::pressable::pointer(window, cx, &id);
-                let hovered = pointer.read(cx).hovered;
+                let pointer = Pointer::of(window, cx, &id);
+                let hovered = pointer.hovered;
                 let key = column.id.clone();
                 let toggle = {
                     let key = key.clone();
@@ -1053,7 +1051,7 @@ impl<T: AdvancedDataTableRow> AdvancedDataTable<T> {
                         }
                         cx.notify();
                     }));
-                crate::pressable::track_pointer(row, &pointer).into_any_element()
+                pointer.track(row).into_any_element()
             })
             .collect();
         let panel = div()
@@ -1214,7 +1212,7 @@ impl<T: AdvancedDataTableRow> AdvancedDataTable<T> {
             for option in &column.filter_options {
                 let on = selected.contains(&option.value);
                 let id = child_id(&self.id, format!("filter-{}-{}", column.id, option.value));
-                let pointer = *crate::pressable::pointer(window, cx, &id).read(cx);
+                let pointer = Pointer::of(window, cx, &id);
                 let bg = transition_color(
                     window,
                     cx,
@@ -1541,14 +1539,15 @@ impl<T: AdvancedDataTableRow> AdvancedDataTable<T> {
         cx: &mut App,
     ) -> Div {
         let progress = motion::animate_from(window, cx, child_id(&self.id, format!("drawer-{id}")), 0., 1., SPRING);
-        grow(
+        layout::auto_height(
             window,
             cx,
             child_id(&self.id, format!("drawer-height-{id}")),
             progress,
-            floor,
             content,
         )
+        // `height: 0` cannot take away the padding and border of a `box-sizing: border-box` box.
+        .min_h(floor)
         .opacity(progress.clamp(0., 1.))
     }
 
@@ -1563,19 +1562,12 @@ impl<T: AdvancedDataTableRow> AdvancedDataTable<T> {
             .items_center()
             .whitespace_nowrap()
             .child(content)
-            .child(
-                canvas(
-                    move |bounds, _, _| {
-                        let width = f32::from(bounds.size.width);
-                        let mut measuring = measuring.borrow_mut();
-                        let widest = measuring.entry(column).or_insert(0.);
-                        *widest = widest.max(width);
-                    },
-                    |_, _, _, _| {},
-                )
-                .absolute()
-                .size_full(),
-            )
+            .child(layout::on_bounds(move |bounds, _, _| {
+                let width = f32::from(bounds.size.width);
+                let mut measuring = measuring.borrow_mut();
+                let widest = measuring.entry(column).or_insert(0.);
+                *widest = widest.max(width);
+            }))
     }
 
     /// The table's column widths (the select and drawer columns, then the data columns), and its width.
@@ -1684,17 +1676,17 @@ impl<T: AdvancedDataTableRow> AdvancedDataTable<T> {
                     .into_any_element(),
                     _ => {
                         let icon_id = child_id(&id, "icon");
-                        let icon_pointer = crate::pressable::pointer(window, cx, &icon_id);
-                        let lit = icon_pointer.read(cx).hovered;
-                        crate::pressable::track_pointer(
-                            div().id(icon_id).flex().child(
-                                Icon::new(IconName::ChevronsUpDown)
-                                    .size(px(12.))
-                                    .color(color.opacity(if lit { 1. } else { 0.3 })),
-                            ),
-                            &icon_pointer,
-                        )
-                        .into_any_element()
+                        let icon_pointer = Pointer::of(window, cx, &icon_id);
+                        let lit = icon_pointer.hovered;
+                        icon_pointer
+                            .track(
+                                div().id(icon_id).flex().child(
+                                    Icon::new(IconName::ChevronsUpDown)
+                                        .size(px(12.))
+                                        .color(color.opacity(if lit { 1. } else { 0.3 })),
+                                ),
+                            )
+                            .into_any_element()
                     }
                 };
                 let key = column.id.clone();
@@ -1811,29 +1803,24 @@ impl<T: AdvancedDataTableRow> AdvancedDataTable<T> {
 
         let entity = cx.entity().downgrade();
         let measuring = self.measuring.clone();
-        let commit = canvas(
-            move |bounds, window, cx| {
-                let width = f32::from(bounds.size.width);
-                let measured = std::mem::take(&mut *measuring.borrow_mut());
-                let changed = entity
-                    .update(cx, |this, _| {
-                        let changed = (this.table_width - width).abs() > 0.5
-                            || measured
-                                .iter()
-                                .any(|(column, w)| this.natural.get(column).is_none_or(|old| (old - w).abs() > 0.5));
-                        this.table_width = width;
-                        this.natural.extend(measured);
-                        changed
-                    })
-                    .unwrap_or(false);
-                if changed {
-                    window.request_animation_frame();
-                }
-            },
-            |_, _, _, _| {},
-        )
-        .absolute()
-        .size_full();
+        let commit = layout::on_bounds(move |bounds, window, cx| {
+            let width = f32::from(bounds.size.width);
+            let measured = std::mem::take(&mut *measuring.borrow_mut());
+            let changed = entity
+                .update(cx, |this, _| {
+                    let changed = (this.table_width - width).abs() > 0.5
+                        || measured
+                            .iter()
+                            .any(|(column, w)| this.natural.get(column).is_none_or(|old| (old - w).abs() > 0.5));
+                    this.table_width = width;
+                    this.natural.extend(measured);
+                    changed
+                })
+                .unwrap_or(false);
+            if changed {
+                window.request_animation_frame();
+            }
+        });
         div()
             .id(child_id(&self.id, "table"))
             .relative()
@@ -2068,7 +2055,7 @@ impl<T: AdvancedDataTableRow> AdvancedDataTable<T> {
                    window: &mut Window,
                    cx: &mut Context<Self>| {
             let id = child_id(&this.id, name);
-            let hovered = *crate::pressable::pointer(window, cx, &id).read(cx);
+            let hovered = Pointer::of(window, cx, &id);
             let lit = enabled && hovered.hovered;
             let border = transition_color(
                 window,
@@ -2190,7 +2177,7 @@ impl<T: AdvancedDataTableRow> Render for AdvancedDataTable<T> {
         let theme = cx.theme().clone();
         let colors = Colors::of(&theme);
         let sizes = Sizes {
-            sm: window.viewport_size().width >= px(640.),
+            sm: window.viewport_size().width >= BREAKPOINT_SM,
         };
         let view = self.view_mode(window);
         let filtered = self.filtered();
@@ -2224,53 +2211,10 @@ fn js_display(value: Option<&CellValue>, fallback: &str) -> String {
     }
 }
 
-/// framer-motion's `height: 0` to `"auto"`: `content` at its own height, inside a box `progress` (0 to 1) as tall,
-/// and never shorter than `floor`, the padding and border of a `box-sizing: border-box` box, which `height: 0` cannot
-/// take away. The height is measured while drawing and kept under `key`.
-fn grow(
-    window: &mut Window,
-    cx: &mut App,
-    key: ElementId,
-    progress: f32,
-    floor: Pixels,
-    content: impl IntoElement,
-) -> Div {
-    let height = window.use_keyed_state(key, cx, |_, _| px(0.));
-    let measured = *height.read(cx);
-    let measure = canvas(
-        move |bounds, window, cx| {
-            let changed = height.update(cx, |height, _| {
-                let changed = *height != bounds.size.height;
-                *height = bounds.size.height;
-                changed
-            });
-            if changed {
-                window.request_animation_frame();
-            }
-        },
-        |_, _, _, _| {},
-    )
-    .absolute()
-    .size_full();
-    div()
-        .relative()
-        .overflow_hidden()
-        .h((measured * progress.max(0.)).max(floor))
-        .child(
-            div()
-                .absolute()
-                .top_0()
-                .left_0()
-                .right_0()
-                .child(measure)
-                .child(content),
-        )
-}
-
 /// A color that moves from `idle` to `hover` over 150ms while the pointer is over the element `id`
 /// (`transition-colors hover:…`).
 fn hover_color(window: &mut Window, cx: &mut App, id: &ElementId, idle: Hsla, hover: Hsla) -> Hsla {
-    let hovered = crate::pressable::pointer(window, cx, id).read(cx).hovered;
+    let hovered = Pointer::of(window, cx, id).hovered;
     transition_color(
         window,
         cx,
@@ -2301,8 +2245,8 @@ fn native_checkbox(
     let on = checked || indeterminate;
     let focus = checkbox_focus(window, cx, &id);
     let focused = crate::focus::is_focus_visible(&focus, window, cx);
-    let pointer = crate::pressable::pointer(window, cx, &id);
-    let hovered = label_hovered || pointer.read(cx).hovered;
+    let pointer = Pointer::of(window, cx, &id);
+    let hovered = label_hovered || pointer.hovered;
     // Chromium's colors for a checkbox in the light and the dark scheme.
     let (ground, edge) = match (colors.dark, hovered) {
         (false, false) => (0xffffff, 0x767676),
@@ -2357,7 +2301,7 @@ fn native_checkbox(
                 theme.indicator_active,
             ))
         });
-    let element = crate::pressable::track_pointer(element, &pointer);
+    let element = pointer.track(element);
     data::tab_button(element, &focus).on_click(move |event, window, cx| {
         if data::clicked_by(event, KeyboardButton::Space) {
             cx.stop_propagation();

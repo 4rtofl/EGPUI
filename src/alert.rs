@@ -9,13 +9,15 @@
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, ElementId, FontWeight, Hsla, IntoElement, ParentElement, RenderOnce, Styled, Window, canvas, div,
+    AnyElement, App, ElementId, FontWeight, Hsla, IntoElement, ParentElement, RenderOnce, Styled, Window, div,
     prelude::*, px, rgb,
 };
 
 use crate::focus;
 use crate::icon::{Icon, IconName};
+use crate::layout;
 use crate::motion::{self, Easing, Tween};
+use crate::pointer::Pointer;
 use crate::pressable::{self, ACTIVE_KEYS, OutlineTransition, child_id};
 use crate::tailwind::TailwindText;
 use crate::tailwind::*;
@@ -199,8 +201,8 @@ impl RenderOnce for Alert {
 
         let dismiss = self.dismissible.then(|| {
             let key = child_id(&id, "dismiss");
-            let pointer = pressable::pointer(window, cx, &key);
-            let now = *pointer.read(cx);
+            let pointer = Pointer::of(window, cx, &key);
+            let now = pointer.clone();
             // A `<button>`: Space holds `:active`.
             let focus = pressable::focus_handle(window, cx, &key, "focus").tab_stop(true);
             let key_press = pressable::key_press(window, cx, &key, "key-press", &focus);
@@ -279,7 +281,7 @@ impl RenderOnce for Alert {
                         cx.notify();
                     })
                 });
-            pressable::track_key_press(pressable::track_pointer(button, &pointer), &key_press, ACTIVE_KEYS)
+            pressable::track_key_press(pointer.track(button), &key_press, ACTIVE_KEYS)
         });
 
         let measured = state.clone();
@@ -294,22 +296,13 @@ impl RenderOnce for Alert {
             .bg(bg)
             .p_4()
             .tw_text_sm()
-            .child(
-                canvas(
-                    move |bounds, _, cx| {
-                        measured.update(cx, |shown, _| {
-                            if !shown.dismissed {
-                                shown.height = f32::from(bounds.size.height);
-                            }
-                        })
-                    },
-                    |_, _, _, _| {},
-                )
-                .absolute()
-                .top_0()
-                .left_0()
-                .size_full(),
-            )
+            .child(layout::on_bounds(move |bounds, _, cx| {
+                measured.update(cx, |shown, _| {
+                    if !shown.dismissed {
+                        shown.height = f32::from(bounds.size.height);
+                    }
+                })
+            }))
             .children(icon.map(|icon| {
                 div()
                     .mt_0p5()

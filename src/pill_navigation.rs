@@ -21,10 +21,10 @@ use gpui::{
 
 use crate::focus::{self, focus_ring};
 use crate::icon::{Icon, IconName};
+use crate::layout::{animate_bounds, slot_probe, use_slots};
 use crate::motion::{self, Spring, Tween};
-use crate::nav_layout::{
-    Hover, animate_bounds, key, key_n, measure, presence_wait, use_focus, use_measured, use_tab_stop,
-};
+use crate::nav_layout::{key, key_n, presence_wait, use_focus, use_tab_stop};
+use crate::pointer::Hover;
 use crate::tailwind::TailwindShadow;
 use crate::tailwind::TailwindText;
 use crate::theme::ActiveTheme;
@@ -253,7 +253,7 @@ impl RenderOnce for PillNavigation {
             active_sub: default_sub_value,
             submenu_open: true,
         });
-        let measured = use_measured(window, cx, key(&id, "bounds"));
+        let measured = use_slots(window, cx, key(&id, "bounds"));
         // The `tabIndex={0}` root, which takes the arrow keys and Escape from the items too.
         let focus = use_tab_stop(window, cx, key(&id, "focus"));
         let focus_visible = focus::is_focus_visible(&focus, window, cx);
@@ -290,7 +290,7 @@ impl RenderOnce for PillNavigation {
             .border_color(theme.border)
             .bg(theme.bg)
             .p_1()
-            .child(measure(&measured, MAIN));
+            .child(slot_probe(&measured, MAIN));
         let active_index = items.iter().position(|item| item.id == active);
         if let Some(target) = active_index.and_then(|index| measured.read(cx).relative(index, MAIN)) {
             let bounds = animate_bounds(window, cx, &key(&id, "main-indicator"), target, Spring::MORPH);
@@ -349,7 +349,7 @@ impl RenderOnce for PillNavigation {
                     })
                     .text_color(color)
                     .cursor_pointer()
-                    .child(measure(&measured, index))
+                    .child(slot_probe(&measured, index))
                     .on_hover(hover.listener())
                     .on_click(move |_, window, cx| {
                         let change = state.update(cx, |state, cx| {
@@ -402,7 +402,7 @@ impl RenderOnce for PillNavigation {
                 .bg(theme.bg.alpha(0.9))
                 .p_1()
                 .shadow(vec![crate::theme::shadow(0., 8., 20., 0., gpui::black().alpha(0.35))])
-                .child(measure(&measured, sub_slot(item_index, None)));
+                .child(slot_probe(&measured, sub_slot(item_index, None)));
             let sub_index = item
                 .children
                 .iter()
@@ -464,7 +464,7 @@ impl RenderOnce for PillNavigation {
                         })
                         .text_color(color)
                         .cursor_pointer()
-                        .child(measure(&measured, sub_slot(item_index, Some(index))))
+                        .child(slot_probe(&measured, sub_slot(item_index, Some(index))))
                         .on_hover(hover.listener())
                         .on_click(move |_, window, cx| {
                             let change = state.update(cx, |state, cx| {

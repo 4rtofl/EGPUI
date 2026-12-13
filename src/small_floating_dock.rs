@@ -22,7 +22,8 @@ use gpui::{
 use crate::focus;
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Spring, Tween};
-use crate::nav_layout::{Hover, Press, key, key_n, use_tab_stop};
+use crate::nav_layout::{key, key_n, use_tab_stop};
+use crate::pointer::{Hover, Pointer};
 use crate::tailwind::TailwindShadow;
 use crate::tailwind::{ROSE_500, WHITE};
 use crate::theme::ActiveTheme;
@@ -301,7 +302,7 @@ impl RenderOnce for SmallFloatingDock {
         for (index, item) in self.items.into_iter().enumerate() {
             let active = self.active_id.as_ref() == Some(&item.id);
             let hover = Hover::colors(window, cx, key_n(&id, "hover", index));
-            let press = Press::new(window, cx, key_n(&id, "press", index));
+            let press = Pointer::new(window, cx, key_n(&id, "press", index));
             let lifted = hover.hovered && !item.disabled;
             let button_scale = motion::animate(
                 window,
@@ -459,7 +460,7 @@ impl RenderOnce for SmallFloatingDock {
             let action = item.action.clone();
             let disabled = item.disabled;
             let slot_element = press
-                .listen(div().id(key_n(&id, "item", index)))
+                .track_press(div().id(key_n(&id, "item", index)))
                 .relative()
                 .flex_none()
                 .size(px(slot))

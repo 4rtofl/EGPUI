@@ -1,13 +1,12 @@
-//! What the showcase components share: ids for their parts, framer-motion's `whileHover` and `whileTap` scales and
-//! CSS's `ease`.
+//! What the showcase components share: ids for their parts, a CSS `scale` drawn with padding and margin, and CSS's
+//! `ease`. framer-motion's `whileHover` and `whileTap` scales are [`crate::pointer::Pointer::scale`].
 
 use gpui::{
-    AnyElement, App, Bounds, Div, Element, ElementId, Entity, FocusHandle, GlobalElementId, InspectorElementId,
-    InteractiveElement, IntoElement, LayoutId, MouseButton, ParentElement, Pixels, SharedString, Size, Stateful,
-    StatefulInteractiveElement, Styled, Window, canvas, px,
+    AnyElement, App, Bounds, Element, ElementId, FocusHandle, GlobalElementId, InspectorElementId, IntoElement,
+    LayoutId, Pixels, SharedString, Size, Styled, Window, px,
 };
 
-use crate::motion::{self, Easing, Transition};
+use crate::motion::Easing;
 
 /// The id of a part of the element `id`.
 pub(crate) fn child_id(id: &ElementId, name: impl Into<SharedString>) -> ElementId {
@@ -21,102 +20,6 @@ pub(crate) fn tab_stop(window: &mut Window, cx: &mut App, key: ElementId) -> Foc
         .use_keyed_state(key, cx, |_, cx| cx.focus_handle().tab_stop(true))
         .read(cx)
         .clone()
-}
-
-#[derive(Clone, Copy, Default)]
-pub(crate) struct PointerState {
-    hovered: bool,
-    pressed: bool,
-    size: Size<Pixels>,
-}
-
-/// Whether the pointer is over an element and pressing it, and the element's size, as of the last frame.
-#[derive(Clone)]
-pub(crate) struct Pointer {
-    state: Entity<PointerState>,
-    pub hovered: bool,
-    pub pressed: bool,
-    pub size: Size<Pixels>,
-}
-
-/// The [`Pointer`] kept under `key`.
-pub(crate) fn pointer(window: &mut Window, cx: &mut App, key: ElementId) -> Pointer {
-    let state = window.use_keyed_state(key, cx, |_, _| PointerState::default());
-    let PointerState { hovered, pressed, size } = *state.read(cx);
-    Pointer {
-        state,
-        hovered,
-        pressed,
-        size,
-    }
-}
-
-impl Pointer {
-    /// Follows the pointer over `element` (which must be `relative` or `absolute`): hovered while over it, pressed
-    /// while the left button went down on it and is not yet up. Also measures it. This sets `element`'s hover
-    /// listener.
-    pub fn track(&self, element: Stateful<Div>) -> Stateful<Div> {
-        let (hover, down, up, up_out, measure) = (
-            self.state.clone(),
-            self.state.clone(),
-            self.state.clone(),
-            self.state.clone(),
-            self.state.clone(),
-        );
-        element
-            .on_hover(move |hovered, _, cx| {
-                hover.update(cx, |state, cx| {
-                    state.hovered = *hovered;
-                    cx.notify();
-                })
-            })
-            .on_mouse_down(MouseButton::Left, move |_, _, cx| {
-                down.update(cx, |state, cx| {
-                    state.pressed = true;
-                    cx.notify();
-                })
-            })
-            .on_mouse_up(MouseButton::Left, move |_, _, cx| release(&up, cx))
-            .on_mouse_up_out(MouseButton::Left, move |_, _, cx| release(&up_out, cx))
-            .child(
-                canvas(
-                    move |bounds, _, cx| measure.update(cx, |state, _| state.size = bounds.size),
-                    |_, _, _, _| {},
-                )
-                .absolute()
-                .inset_0(),
-            )
-    }
-
-    /// framer-motion's `whileHover` and `whileTap` scales: `tap` while pressed, `hover` while hovered, otherwise 1,
-    /// moving there with `transition`.
-    pub fn scale(
-        &self,
-        window: &mut Window,
-        cx: &mut App,
-        key: ElementId,
-        hover: f32,
-        tap: f32,
-        transition: impl Into<Transition>,
-    ) -> f32 {
-        let target = if self.pressed {
-            tap
-        } else if self.hovered {
-            hover
-        } else {
-            1.
-        };
-        motion::animate(window, cx, key, target, transition)
-    }
-}
-
-fn release(state: &Entity<PointerState>, cx: &mut App) {
-    state.update(cx, |state, cx| {
-        if state.pressed {
-            state.pressed = false;
-            cx.notify();
-        }
-    });
 }
 
 /// Draws `element` (of `size`, and `padding` inside its border) `scale` times as large about its center, as a CSS

@@ -20,15 +20,17 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use gpui::{
-    AnyElement, App, CursorStyle, DispatchPhase, ElementId, FontWeight, Hsla, IntoElement, MouseButton, MouseMoveEvent,
-    MouseUpEvent, ParentElement, Pixels, Point, Refineable, RenderOnce, StyleRefinement, Styled, Window, black, canvas,
-    div, prelude::*, px, rgb,
+    AnyElement, App, CursorStyle, ElementId, FontWeight, Hsla, IntoElement, MouseButton, MouseMoveEvent, MouseUpEvent,
+    ParentElement, Pixels, Point, Refineable, RenderOnce, StyleRefinement, Styled, Window, black, div, prelude::*, px,
+    rgb,
 };
 
 use crate::focus::is_focus_visible;
 use crate::icon::{Icon, IconName};
+use crate::layout;
 use crate::motion::{self, Spring, Tween};
 use crate::overlay::{Ring, child_id, focus_rings, modal_focus, modal_keys, overlay, tab_stop};
+use crate::pointer;
 use crate::tailwind::TailwindShadow;
 use crate::tailwind::TailwindText;
 use crate::tailwind::{
@@ -371,14 +373,9 @@ impl RenderOnce for Sheet {
         // The panel's height, for how far a sheet from the top or the bottom moves.
         let measure = {
             let height = height.clone();
-            canvas(
-                move |bounds, _, cx| {
-                    height.update(cx, |height, _| *height = bounds.size.height);
-                },
-                |_, _, _, _| {},
-            )
-            .absolute()
-            .size_full()
+            layout::on_bounds(move |bounds, _, cx| {
+                height.update(cx, |height, _| *height = bounds.size.height);
+            })
         };
 
         let panel = panel
@@ -393,63 +390,51 @@ impl RenderOnce for Sheet {
         let drag_listener = dragging.then(|| {
             let drag = drag.clone();
             let close = close.clone();
-            canvas(
-                |_, _, _| {},
-                move |_, _, window, _| {
-                    let toward_closing = move |position: Point<Pixels>, start: Point<Pixels>| -> f32 {
-                        match side {
-                            SheetSide::Bottom => f32::from(position.y - start.y),
-                            SheetSide::Top => f32::from(start.y - position.y),
-                            SheetSide::Right => f32::from(position.x - start.x),
-                            SheetSide::Left => f32::from(start.x - position.x),
-                        }
-                    };
-                    let moved = drag.clone();
-                    window.on_mouse_event(move |event: &MouseMoveEvent, phase, _, cx| {
-                        if phase != DispatchPhase::Bubble {
-                            return;
-                        }
-                        moved.update(cx, |drag, cx| {
-                            let Some(start) = drag.start else { return };
-                            let now = Instant::now();
-                            drag.offset = toward_closing(event.position, start);
-                            drag.samples.push_back((now, drag.offset));
-                            while drag
-                                .samples
-                                .front()
-                                .is_some_and(|(at, _)| now.duration_since(*at) > Duration::from_millis(100))
-                            {
-                                drag.samples.pop_front();
-                            }
-                            cx.notify();
-                        });
-                    });
-                    window.on_mouse_event(move |event: &MouseUpEvent, phase, window, cx| {
-                        if phase != DispatchPhase::Bubble {
-                            return;
-                        }
-                        let dismissed = drag.update(cx, |drag, cx| {
-                            let start = drag.start.take()?;
-                            drag.offset = toward_closing(event.position, start);
-                            let velocity = drag.velocity();
-                            let displacement = elastic(drag.offset);
-                            let dismissed = drag.offset > DISMISS_OFFSET || velocity > DISMISS_VELOCITY;
-                            if dismissed {
-                                drag.closed_at = displacement;
-                            } else {
-                                drag.release = Some((displacement, Instant::now()));
-                            }
-                            cx.notify();
-                            Some(dismissed)
-                        });
-                        if dismissed == Some(true) {
-                            close(window, cx);
-                        }
-                    });
-                },
-            )
-            .absolute()
-            .size_0()
+            let toward_closing = move |position: Point<Pixels>, start: Point<Pixels>| -> f32 {
+                match side {
+                    SheetSide::Bottom => f32::from(position.y - start.y),
+                    SheetSide::Top => f32::from(start.y - position.y),
+                    SheetSide::Right => f32::from(position.x - start.x),
+                    SheetSide::Left => f32::from(start.x - position.x),
+                }
+            };
+            let moved = drag.clone();
+            let on_move = move |event: &MouseMoveEvent, _: &mut Window, cx: &mut App| {
+                moved.update(cx, |drag, cx| {
+                    let Some(start) = drag.start else { return };
+                    let now = Instant::now();
+                    drag.offset = toward_closing(event.position, start);
+                    drag.samples.push_back((now, drag.offset));
+                    while drag
+                        .samples
+                        .front()
+                        .is_some_and(|(at, _)| now.duration_since(*at) > Duration::from_millis(100))
+                    {
+                        drag.samples.pop_front();
+                    }
+                    cx.notify();
+                });
+            };
+            let on_up = move |event: &MouseUpEvent, window: &mut Window, cx: &mut App| {
+                let dismissed = drag.update(cx, |drag, cx| {
+                    let start = drag.start.take()?;
+                    drag.offset = toward_closing(event.position, start);
+                    let velocity = drag.velocity();
+                    let displacement = elastic(drag.offset);
+                    let dismissed = drag.offset > DISMISS_OFFSET || velocity > DISMISS_VELOCITY;
+                    if dismissed {
+                        drag.closed_at = displacement;
+                    } else {
+                        drag.release = Some((displacement, Instant::now()));
+                    }
+                    cx.notify();
+                    Some(dismissed)
+                });
+                if dismissed == Some(true) {
+                    close(window, cx);
+                }
+            };
+            pointer::follow(on_move, on_up)
         });
 
         let backdrop = div()

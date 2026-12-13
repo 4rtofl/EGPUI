@@ -20,15 +20,16 @@ use std::time::Duration;
 use gpui::{
     AnimationExt, AnyElement, App, Bounds, ClipboardItem, ElementId, Entity, FocusHandle, FontWeight, Hsla,
     IntoElement, ParentElement, Pixels, Refineable, RenderOnce, SharedString, StyleRefinement, Styled, Task, Window,
-    canvas, deferred, div, prelude::*, px, relative, rgb, rgba,
+    deferred, div, prelude::*, px, relative, rgb, rgba,
 };
 
 use crate::focus::is_focus_visible;
 use crate::icon::{Icon, IconName};
+use crate::layout;
 use crate::motion::{self, Spring, Transition, Tween};
 use crate::overlay::{Ring, child_id, focus_rings, popover_tab, pulse, tab_stop};
 use crate::tailwind::TailwindText;
-use crate::tailwind::{EMERALD_400, WHITE};
+use crate::tailwind::{BREAKPOINT_SM, EMERALD_400, WHITE};
 use crate::theme::{ActiveTheme, Theme, shadow};
 
 /// The customer of a [`PeekCardData`].
@@ -297,7 +298,7 @@ impl RenderOnce for PeekCard {
         let card = motion::presence(window, cx, child_id(&id, "presence"), open, transition).map(|shown| {
             let travel = (1. - shown) * if open { 6. } else { 4. };
             let y = if below { -travel } else { travel };
-            let width = if window.viewport_size().width >= px(640.) {
+            let width = if window.viewport_size().width >= BREAKPOINT_SM {
                 px(320.)
             } else {
                 px(288.)
@@ -353,12 +354,7 @@ impl RenderOnce for PeekCard {
 
         let measure = {
             let state = state.clone();
-            canvas(
-                move |bounds, _, cx| state.update(cx, |state, _| state.bounds = bounds),
-                |_, _, _, _| {},
-            )
-            .absolute()
-            .size_full()
+            layout::on_bounds(move |bounds, _, cx| state.update(cx, |state, _| state.bounds = bounds))
         };
 
         let toggle = {

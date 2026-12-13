@@ -12,17 +12,17 @@ use gpui::{
 };
 
 use crate::button::{Button, ButtonSize, ButtonVariant};
-use crate::expandable_search::SM;
 use crate::focus::{focus_ring, is_focus_visible};
 use crate::icon::{Icon, IconName};
+use crate::layout::auto_height;
 use crate::motion::Tween;
 use crate::motion::{self, Spring};
-use crate::overlay::{auto_height, child_id};
-use crate::pressable::{self};
+use crate::overlay::child_id;
+use crate::pointer::Pointer;
 use crate::svg_path::{self, Flatness};
 use crate::tailwind::TailwindShadow;
 use crate::tailwind::TailwindText;
-use crate::tailwind::{ROSE_400, ROSE_500, WHITE};
+use crate::tailwind::{BREAKPOINT_SM, ROSE_400, ROSE_500, WHITE};
 use crate::theme::{ActiveTheme, Theme, gaussian_shadow, shadow};
 use crate::vector::{self, Affine, P, Paint};
 
@@ -62,7 +62,7 @@ impl Logo {
 
 /// Whether the window is at Tailwind's `sm:` (640px and wider).
 pub(crate) fn is_sm(window: &Window) -> bool {
-    window.viewport_size().width >= px(SM)
+    window.viewport_size().width >= BREAKPOINT_SM
 }
 
 /// `w-full max-w-md mx-auto rounded-2xl border border-border bg-surface p-6 sm:p-8
@@ -297,8 +297,8 @@ pub(crate) fn text_button(
     let theme = cx.theme().clone();
     let focus = tab_stop(window, cx, &id);
     let focus_shown = is_focus_visible(&focus, window, cx);
-    let pointer = pressable::pointer(window, cx, &id);
-    let hovered = pointer.read(cx).hovered;
+    let pointer = Pointer::of(window, cx, &id);
+    let hovered = pointer.hovered;
     let hover = motion::animate(
         window,
         cx,
@@ -306,7 +306,8 @@ pub(crate) fn text_button(
         if hovered { 1. } else { 0. },
         Tween::tailwind(0.15),
     );
-    pressable::track_pointer(div().id(id), &pointer)
+    pointer
+        .track(div().id(id))
         .track_focus(&focus)
         .relative()
         .rounded(theme.rounded())

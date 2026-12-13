@@ -30,14 +30,14 @@ use gpui::{
 };
 
 use crate::focus;
+use crate::layout::{Slots, slot_probe, use_slots};
 use crate::motion::{self, Easing, Spring, Transition, Tween};
-use crate::nav_layout::{
-    Hover, Measured, is_link_click, key, key_n, measure, ring, use_focus, use_measured, use_tab_stop,
-};
+use crate::nav_layout::{is_link_click, key, key_n, ring, use_focus, use_tab_stop};
+use crate::pointer::Hover;
 use crate::tailwind::TailwindText;
 use crate::tailwind::{
-    NEUTRAL_50, NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500, NEUTRAL_600, NEUTRAL_700, NEUTRAL_800,
-    NEUTRAL_900, NEUTRAL_950,
+    BREAKPOINT_SM, NEUTRAL_50, NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500, NEUTRAL_600,
+    NEUTRAL_700, NEUTRAL_800, NEUTRAL_900, NEUTRAL_950,
 };
 use crate::theme::ActiveTheme;
 
@@ -158,7 +158,7 @@ impl RenderOnce for MenuLink {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.theme().clone();
         let dark = theme.is_dark();
-        let sm = window.viewport_size().width >= px(640.);
+        let sm = window.viewport_size().width >= BREAKPOINT_SM;
         let hover = Hover::colors(
             window,
             cx,
@@ -290,7 +290,7 @@ enum DefaultPanel {
 
 impl RenderOnce for DefaultPanel {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let sm = window.viewport_size().width >= px(640.);
+        let sm = window.viewport_size().width >= BREAKPOINT_SM;
         let padding = px(if sm { 8. } else { 6. });
         match self {
             DefaultPanel::Products => div()
@@ -474,7 +474,7 @@ const ROOT: usize = usize::MAX;
 const PANEL: usize = usize::MAX - 1;
 
 /// The width and left edge of the panel of item `index`, and the center of its trigger, from the last frame.
-fn geometry(measured: &Measured, index: usize) -> Option<((f32, f32), f32)> {
+fn geometry(measured: &Slots, index: usize) -> Option<((f32, f32), f32)> {
     let (root, trigger) = (measured.get(ROOT)?, measured.get(index)?);
     let panel = measured
         .get(PANELS + index)
@@ -483,7 +483,7 @@ fn geometry(measured: &Measured, index: usize) -> Option<((f32, f32), f32)> {
     Some((place(center, panel, f32::from(root.size.width)), center))
 }
 
-fn show(state: &Entity<State>, measured: &Entity<Measured>, index: usize, cx: &mut App) {
+fn show(state: &Entity<State>, measured: &Entity<Slots>, index: usize, cx: &mut App) {
     if state.read(cx).just_dismissed {
         state.update(cx, |state, _| state.just_dismissed = false);
         return;
@@ -563,7 +563,7 @@ impl RenderOnce for MorphingMegaMenu {
         let dark = theme.is_dark();
         let id = self.id.clone();
         let items = self.items.unwrap_or_else(default_items);
-        let sm = window.viewport_size().width >= px(640.);
+        let sm = window.viewport_size().width >= BREAKPOINT_SM;
         let state = window.use_keyed_state(key(&id, "state"), cx, |_, _| State {
             open: false,
             index: 0,
@@ -577,7 +577,7 @@ impl RenderOnce for MorphingMegaMenu {
             focus_within: false,
             just_dismissed: false,
         });
-        let measured = use_measured(window, cx, key(&id, "bounds"));
+        let measured = use_slots(window, cx, key(&id, "bounds"));
         // The menu's handle tells whether the focus is inside it (`onBlur`); a content's, where its tab stops start.
         let root_focus = use_focus(window, cx, key(&id, "root-focus"));
         let content_focus: Vec<FocusHandle> = (0..items.len())
@@ -634,7 +634,7 @@ impl RenderOnce for MorphingMegaMenu {
                 .whitespace_nowrap()
                 .text_color(text)
                 .bg(bg.alpha(hover.progress.max(activeness).clamp(0., 1.)))
-                .child(measure(&measured, i))
+                .child(slot_probe(&measured, i))
                 .child(item.label.clone())
                 .when(focus_visible, |trigger| {
                     trigger
@@ -793,7 +793,7 @@ impl RenderOnce for MorphingMegaMenu {
                 .top_0()
                 .left(px(offset))
                 .opacity(opacity.clamp(0., 1.))
-                .child(measure(&measured, PANELS + i))
+                .child(slot_probe(&measured, PANELS + i))
                 .child(content);
             // The panel shown takes the pointer from the ones fading behind it.
             if active {
@@ -811,7 +811,7 @@ impl RenderOnce for MorphingMegaMenu {
             .top(relative(1.))
             .pt(px(GAP))
             .opacity(shown.clamp(0., 1.))
-            .child(measure(&measured, PANEL))
+            .child(slot_probe(&measured, PANEL))
             .when(open, |panel| {
                 let state = state.clone();
                 panel.on_hover(move |hovered, _, cx| {
@@ -915,7 +915,7 @@ impl RenderOnce for MorphingMegaMenu {
             .mx_auto()
             .w_full()
             .max_w(px(768.))
-            .child(measure(&measured, ROOT))
+            .child(slot_probe(&measured, ROOT))
             .on_hover({
                 let state = state.clone();
                 move |hovered, _, cx| {

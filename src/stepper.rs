@@ -16,14 +16,13 @@ use gpui::{
 };
 
 use crate::focus;
+use crate::layout::{animate_bounds, slot_probe, use_slots};
 use crate::motion::{self, Easing, Spring, Tween};
-use crate::nav_layout::{
-    animate_bounds, capsule, key, key_n, measure, presence_wait_from, ring, use_measured, use_tab_stop,
-};
+use crate::nav_layout::{capsule, key, key_n, presence_wait_from, ring, use_tab_stop};
 use crate::tailwind::TailwindText;
 use crate::tailwind::{
-    NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500, NEUTRAL_600, NEUTRAL_700, NEUTRAL_800,
-    NEUTRAL_900, WHITE,
+    BREAKPOINT_SM, NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500, NEUTRAL_600, NEUTRAL_700,
+    NEUTRAL_800, NEUTRAL_900, WHITE,
 };
 use crate::theme::ActiveTheme;
 
@@ -177,8 +176,8 @@ impl RenderOnce for Stepper {
         let vertical = self.orientation == StepperOrientation::Vertical;
         let count = self.steps.len();
         let current = self.current;
-        let wide = window.viewport_size().width >= px(640.);
-        let measured = use_measured(window, cx, key(&id, "bounds"));
+        let wide = window.viewport_size().width >= BREAKPOINT_SM;
+        let measured = use_slots(window, cx, key(&id, "bounds"));
         // The checks of the steps already done when first drawn are not drawn again.
         let ready_state = window.use_keyed_state(key(&id, "ready"), cx, |_, _| false);
         let ready = *ready_state.read(cx);
@@ -189,7 +188,7 @@ impl RenderOnce for Stepper {
             .flex()
             .when(vertical, |list| list.flex_col())
             .when(!vertical, |list| list.w_full().items_center())
-            .child(measure(&measured, LIST));
+            .child(slot_probe(&measured, LIST));
 
         // The ring around the current step, drawn first so the steps are drawn over it.
         if let Some(target) = measured.read(cx).relative(current, LIST) {
@@ -298,7 +297,7 @@ impl RenderOnce for Stepper {
                 .tw_text_xs()
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(text)
-                .child(measure(&measured, index))
+                .child(slot_probe(&measured, index))
                 .child(match check {
                     Some(progress) => canvas(
                         |_, _, _| {},

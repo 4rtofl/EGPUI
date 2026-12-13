@@ -13,10 +13,11 @@
 use std::time::Instant;
 
 use gpui::{
-    App, ElementId, FontWeight, IntoElement, ObjectFit, ParentElement, RenderOnce, SharedString, Window, canvas, div,
-    hsla, img, prelude::*, px, relative,
+    App, ElementId, FontWeight, IntoElement, ObjectFit, ParentElement, RenderOnce, SharedString, Window, div, hsla,
+    img, prelude::*, px, relative,
 };
 
+use crate::layout;
 use crate::tailwind::{self, BREAKPOINT_MD, BREAKPOINT_SM};
 use crate::text::TrackedText;
 use crate::theme::{self, ActiveTheme};
@@ -359,15 +360,10 @@ impl RenderOnce for CircularOrbit {
 
         let measure = {
             let state = state.clone();
-            canvas(
-                move |bounds, _, cx| {
-                    let width = f32::from(bounds.size.width);
-                    state.update(cx, |orbit, _| orbit.width = Some(width));
-                },
-                |_, _, _, _| {},
-            )
-            .absolute()
-            .inset_0()
+            layout::on_bounds(move |bounds, _, cx| {
+                let width = f32::from(bounds.size.width);
+                state.update(cx, |orbit, _| orbit.width = Some(width));
+            })
         };
 
         let mut orbit = div().relative().w_full().max_w(px(760.)).max_h(px(760.));

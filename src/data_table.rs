@@ -93,11 +93,12 @@ use gpui::{
 
 use crate::canvas_2d;
 use crate::data::{self, EASE_OUT, NativeSelect, PathIcon, child_id, hex, transition_color};
+use crate::layout;
 use crate::motion::{self, Spring, Tween};
 use crate::tailwind::TailwindText;
 use crate::tailwind::{
-    EMERALD_400, EMERALD_500, EMERALD_600, NEUTRAL_50, NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500,
-    NEUTRAL_600, NEUTRAL_700, NEUTRAL_800, NEUTRAL_900, ROSE_400, ROSE_500, ROSE_600,
+    BREAKPOINT_SM, EMERALD_400, EMERALD_500, EMERALD_600, NEUTRAL_50, NEUTRAL_100, NEUTRAL_200, NEUTRAL_300,
+    NEUTRAL_400, NEUTRAL_500, NEUTRAL_600, NEUTRAL_700, NEUTRAL_800, NEUTRAL_900, ROSE_400, ROSE_500, ROSE_600,
 };
 use crate::text_input::{TextInput, TextInputEvent};
 use crate::theme::{ActiveTheme, Theme};
@@ -1674,18 +1675,13 @@ impl<T: DataTableRow> DataTable<T> {
         let measure = {
             let entity = cx.entity().downgrade();
             let id = id.clone();
-            canvas(
-                move |bounds, _, cx| {
-                    entity
-                        .update(cx, |this, _| {
-                            this.motion.heights.insert(id, f32::from(bounds.size.height));
-                        })
-                        .ok();
-                },
-                |_, _, _, _| {},
-            )
-            .absolute()
-            .size_full()
+            layout::on_bounds(move |bounds, _, cx| {
+                entity
+                    .update(cx, |this, _| {
+                        this.motion.heights.insert(id, f32::from(bounds.size.height));
+                    })
+                    .ok();
+            })
         };
         let mut card = div()
             .id(child_id(&self.id, format!("card-{key}")))
@@ -1840,7 +1836,7 @@ impl<T: DataTableRow> DataTable<T> {
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
         let theme = cx.theme().clone();
-        let sm = window.viewport_size().width >= px(640.);
+        let sm = window.viewport_size().width >= BREAKPOINT_SM;
         let rows = format!("{processed} rows");
         let left = if self.searchable {
             if self.placeholder_shown != self.search_placeholder {
@@ -2267,23 +2263,18 @@ impl<T: DataTableRow> Render for DataTable<T> {
 
         let measure = {
             let entity = cx.entity().downgrade();
-            canvas(
-                move |bounds, _, cx| {
-                    let width = f32::from(bounds.size.width).round();
-                    entity
-                        .update(cx, |this, cx| {
-                            let width = if width > 0. { width } else { 960. };
-                            if (this.width - width).abs() > 0.5 {
-                                this.width = width;
-                                cx.notify();
-                            }
-                        })
-                        .ok();
-                },
-                |_, _, _, _| {},
-            )
-            .absolute()
-            .size_full()
+            layout::on_bounds(move |bounds, _, cx| {
+                let width = f32::from(bounds.size.width).round();
+                entity
+                    .update(cx, |this, cx| {
+                        let width = if width > 0. { width } else { 960. };
+                        if (this.width - width).abs() > 0.5 {
+                            this.width = width;
+                            cx.notify();
+                        }
+                    })
+                    .ok();
+            })
         };
         div()
             .relative()

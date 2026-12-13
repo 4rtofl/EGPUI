@@ -46,9 +46,6 @@ use crate::tailwind::{BREAKPOINT_SM, TailwindText};
 use crate::text_input::{TextInput, TextInputEvent};
 use crate::theme::ActiveTheme;
 
-/// Tailwind's `sm:` breakpoint in px: [`BREAKPOINT_SM`] as a number.
-pub(crate) const SM: f32 = 640.;
-
 type SearchHandler = Rc<dyn Fn(&str, &mut Window, &mut App) + 'static>;
 
 /// A search pill that widens while it is in use.

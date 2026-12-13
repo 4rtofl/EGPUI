@@ -68,9 +68,11 @@ use gpui::{
 
 use crate::focus::{self, accepts_click, focus_visible, is_focus_visible, outline};
 use crate::icon::{Icon, IconName};
+use crate::layout;
+use crate::layout::auto_height;
 use crate::motion::Spring;
 use crate::motion::{self, Easing, Tween};
-use crate::overlay::{arc_points, auto_height, overlay};
+use crate::overlay::{arc_points, overlay};
 use crate::path_icon::PathIcon;
 use crate::tailwind::TailwindShadow;
 use crate::tailwind::{
@@ -1267,16 +1269,9 @@ impl PromptInput {
             Tween::tailwind(0.2),
         );
         let this = cx.entity().downgrade();
-        let measure = canvas(
-            move |bounds, _, cx| {
-                this.update(cx, |this, _| this.picker_bounds = bounds).ok();
-            },
-            |_, _, _, _| {},
-        )
-        .absolute()
-        .top_0()
-        .left_0()
-        .size_full();
+        let measure = layout::on_bounds(move |bounds, _, cx| {
+            this.update(cx, |this, _| this.picker_bounds = bounds).ok();
+        });
         let button = div()
             .id(self.key("picker-button"))
             .relative()
@@ -1745,22 +1740,15 @@ impl Render for PromptInput {
             None => px(40.),
         };
         let this = cx.entity().downgrade();
-        let measure = canvas(
-            move |bounds, window, cx| {
-                this.update(cx, |this, _| {
-                    if this.measured != Some(bounds.size.height) {
-                        this.measured = Some(bounds.size.height);
-                        window.request_animation_frame();
-                    }
-                })
-                .ok();
-            },
-            |_, _, _, _| {},
-        )
-        .absolute()
-        .top_0()
-        .left_0()
-        .size_full();
+        let measure = layout::on_bounds(move |bounds, window, cx| {
+            this.update(cx, |this, _| {
+                if this.measured != Some(bounds.size.height) {
+                    this.measured = Some(bounds.size.height);
+                    window.request_animation_frame();
+                }
+            })
+            .ok();
+        });
         let input = self.input.clone();
         let field = div()
             .relative()

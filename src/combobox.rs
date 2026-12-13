@@ -56,12 +56,13 @@ use std::rc::Rc;
 use gpui::{
     AnimationExt, App, Bounds, ClickEvent, Context, ElementId, Entity, FocusHandle, Focusable, HighlightStyle, Hsla,
     IntoElement, KeyDownEvent, ParentElement, Pixels, Render, ScrollHandle, SharedString, StyledText, Subscription,
-    UnderlineStyle, Window, canvas, deferred, div, point, prelude::*, px, rgb, rgba,
+    UnderlineStyle, Window, deferred, div, point, prelude::*, px, rgb, rgba,
 };
 
 use crate::focus::{self, focus_visible, is_focus_visible, outline};
 use crate::form::keep_from_submitting;
 use crate::icon::{Icon, IconName};
+use crate::layout;
 use crate::motion::{self, Easing, Spring, Tween, WithMotion};
 use crate::tailwind::ShadowSize;
 use crate::tailwind::TailwindText;
@@ -638,19 +639,12 @@ impl Render for Combobox {
                     .size(px(16.))
                     .color(hex(NEUTRAL_400)),
             )
-            .child(
-                canvas(
-                    {
-                        let this = cx.entity().downgrade();
-                        move |bounds, _, cx| {
-                            this.update(cx, |this, _| this.trigger_bounds = bounds).ok();
-                        }
-                    },
-                    |_, _, _, _| {},
-                )
-                .absolute()
-                .size_full(),
-            );
+            .child(layout::on_bounds({
+                let this = cx.entity().downgrade();
+                move |bounds, _, cx| {
+                    this.update(cx, |this, _| this.trigger_bounds = bounds).ok();
+                }
+            }));
 
         let shown = motion::presence(
             window,

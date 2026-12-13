@@ -15,8 +15,9 @@ use gpui::{
 };
 
 use crate::icon::{Icon, IconName};
+use crate::layout;
 use crate::motion::{Easing, Spring, Transition, Tween};
-use crate::pressable::Pointer;
+use crate::pointer::Pointer;
 use crate::svg_path::{self, P};
 use crate::tailwind::{ShadowSize, TailwindShadow};
 use crate::theme::{ActiveTheme, Theme};
@@ -425,7 +426,7 @@ pub(crate) fn truncated(id: ElementId, text: impl Into<SharedString>, window: &m
                 |_, _, _, _| {},
             )
             .absolute()
-            .size_full(),
+            .inset_0(),
         )
         .child(match known {
             Some(width) => div().w(width).truncate().child(text),
@@ -813,8 +814,8 @@ impl ButtonLook {
         id: ElementId,
         ground: impl FnOnce(Pointer) -> Ground,
     ) -> (Stateful<Div>, Pointer, f32) {
-        let state = crate::pressable::pointer(window, cx, &id);
-        let pointer = *state.read(cx);
+        let state = Pointer::of(window, cx, &id);
+        let pointer = state.clone();
         let focus = tab_focus(window, cx, child_id(&id, "focus"), self.enabled);
         let focused = self.enabled && crate::focus::is_focus_visible(&focus, window, cx);
         let scale = crate::motion::animate(
@@ -829,7 +830,7 @@ impl ButtonLook {
             self.press,
         );
         let theme = cx.theme().clone();
-        let Ground { bg, border, ring } = ground(pointer);
+        let Ground { bg, border, ring } = ground(pointer.clone());
         let radius = self.radius;
         let element = div()
             .id(id)
@@ -866,7 +867,7 @@ impl ButtonLook {
                         element.child(crate::focus::focus_visible(radius, theme.indicator_active))
                     })
             });
-        let element = crate::pressable::track_pointer(element, &state);
+        let element = state.track(element);
         // A disabled button takes no focus, from Tab or from a press.
         let element = if self.enabled {
             tab_button(element, &focus)
@@ -1175,14 +1176,7 @@ impl RenderOnce for NativeSelect {
         });
         let measure = {
             let state = state.clone();
-            canvas(
-                move |bounds, _, cx| state.update(cx, |state, _| state.field = bounds),
-                |_, _, _, _| {},
-            )
-            .absolute()
-            .top_0()
-            .left_0()
-            .size_full()
+            layout::on_bounds(move |bounds, _, cx| state.update(cx, |state, _| state.field = bounds))
         };
         let toggle = set_open.clone();
         let mut field_box = div()

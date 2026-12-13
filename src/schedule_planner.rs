@@ -53,9 +53,11 @@ use gpui::{
 
 use crate::data::{self, ButtonLook, Ground, child_id, hex, transition_color};
 use crate::icon::{Icon, IconName};
+use crate::layout;
 use crate::motion::{self, Easing, Spring, Tween};
 use crate::overlay::{self, SpringValue};
-use crate::pressable::{self, Pointer};
+use crate::pointer::{self, Pointer};
+use crate::pressable;
 use crate::tailwind::{self as tw, ShadowSize, TailwindShadow, TailwindText};
 use crate::text::{baseline, baseline_margins};
 use crate::text_input::{TextInput, TextInputEvent};
@@ -1526,16 +1528,12 @@ fn new_task_id() -> SharedString {
 /// A `<button>` without a press scale: the pointer over it, and whether it shows `:focus-visible` (a key moved the
 /// focus to it). Style it and add the focus outline then.
 fn plain_button(window: &mut Window, cx: &mut App, id: &ElementId) -> (Stateful<Div>, Pointer, bool) {
-    let state = pressable::pointer(window, cx, id);
-    let pointer = *state.read(cx);
+    let state = Pointer::of(window, cx, id);
+    let pointer = state.clone();
     let focus = button_focus(window, cx, id);
     let focused = crate::focus::is_focus_visible(&focus, window, cx);
     let element = div().id(id.clone()).relative().cursor_pointer();
-    (
-        data::tab_button(pressable::track_pointer(element, &state), &focus),
-        pointer,
-        focused,
-    )
+    (data::tab_button(state.track(element), &focus), pointer, focused)
 }
 
 /// The focus handle of the [`plain_button`] `id`.
@@ -1544,28 +1542,7 @@ fn button_focus(window: &mut Window, cx: &mut App, id: &ElementId) -> FocusHandl
 }
 
 fn hovered(window: &mut Window, cx: &mut App, id: &ElementId) -> bool {
-    pressable::pointer(window, cx, id).read(cx).hovered
-}
-
-/// Measures where it is drawn, into `state`, and draws the next frame when that moved.
-fn measure(state: Entity<Bounds<Pixels>>) -> impl IntoElement {
-    canvas(
-        move |bounds, window, cx| {
-            let changed = state.update(cx, |state, _| {
-                let changed = *state != bounds;
-                *state = bounds;
-                changed
-            });
-            if changed {
-                window.request_animation_frame();
-            }
-        },
-        |_, _, _, _| {},
-    )
-    .absolute()
-    .top_0()
-    .left_0()
-    .size_full()
+    Pointer::of(window, cx, id).hovered
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -1577,7 +1554,7 @@ impl Render for SchedulePlanner {
         let colors = Colors::new(&theme);
         let tasks = self.current_tasks().to_vec();
         let enter = motion::animate_from(window, cx, child_id(&self.id, "enter"), 0., 1., Spring::SNAPPY);
-        let xl = window.viewport_size().width >= px(1280.);
+        let xl = window.viewport_size().width >= tw::BREAKPOINT_XL;
         let days = self.days();
 
         let toolbar = self.toolbar(&days, colors, &theme, window, cx);
@@ -1641,7 +1618,7 @@ impl SchedulePlanner {
     fn pointer_tracker(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         if self.grid_drag.is_some() {
             Some(
-                overlay::track_pointer(
+                pointer::follow(
                     cx.listener(|this, event: &MouseMoveEvent, _, cx| this.drag_grid(event.position, cx)),
                     cx.listener(|this, _: &MouseUpEvent, window, cx| this.end_grid_drag(window, cx)),
                 )
@@ -1649,7 +1626,7 @@ impl SchedulePlanner {
             )
         } else if self.agenda_drag.is_some() {
             Some(
-                overlay::track_pointer(
+                pointer::follow(
                     cx.listener(|this, event: &MouseMoveEvent, window, cx| {
                         this.drag_agenda(event.position, window, cx)
                     }),
@@ -1844,20 +1821,16 @@ impl SchedulePlanner {
         // framer-motion's `layoutId`: the highlight springs from the tab it left to the one it is in.
         let moving = ready.then(|| {
             let tab = measured.tabs[active];
-            let mut spring = |name: &'static str, target: Pixels| {
-                px(motion::animate(
-                    window,
-                    cx,
-                    child_id(&self.id, name),
-                    f32::from(target),
-                    Spring::SNAPPY,
-                ))
+            let target = Bounds {
+                origin: tab.origin - measured.list.origin,
+                size: tab.size,
             };
-            let left = spring("tab-left", tab.origin.x - measured.list.origin.x);
-            let top = spring("tab-top", tab.origin.y - measured.list.origin.y);
-            let width = spring("tab-width", tab.size.width);
-            let height = spring("tab-height", tab.size.height);
-            indicator().left(left).top(top).w(width).h(height)
+            let bounds = layout::animate_bounds(window, cx, &child_id(&self.id, "tab"), target, Spring::SNAPPY);
+            indicator()
+                .left(bounds.left())
+                .top(bounds.top())
+                .w(bounds.size.width)
+                .h(bounds.size.height)
         });
         let tabs: Vec<Stateful<Div>> = VIEWS
             .iter()
@@ -1885,25 +1858,9 @@ impl SchedulePlanner {
                     .rounded(radius)
                     .px_3()
                     .text_color(color)
-                    .child(
-                        canvas(
-                            move |bounds, window, cx| {
-                                let changed = tabs.update(cx, |tabs, _| {
-                                    let changed = tabs.tabs[index] != bounds;
-                                    tabs.tabs[index] = bounds;
-                                    changed
-                                });
-                                if changed {
-                                    window.request_animation_frame();
-                                }
-                            },
-                            |_, _, _, _| {},
-                        )
-                        .absolute()
-                        .top_0()
-                        .left_0()
-                        .size_full(),
-                    )
+                    .child(layout::write_bounds(&tabs, move |tabs, bounds| {
+                        layout::set(&mut tabs.tabs[index], bounds)
+                    }))
                     .when(is_active && !ready, |button| button.child(indicator().inset_0()))
                     .child(div().relative().child(*label))
                     .when(focused, |button| {
@@ -1924,25 +1881,9 @@ impl SchedulePlanner {
             .rounded(theme.rounded_lg())
             .bg(colors.pick(hex(tw::NEUTRAL_100), theme.surface_raised))
             .p(px(3.))
-            .child(
-                canvas(
-                    move |bounds, window, cx| {
-                        let changed = list.update(cx, |tabs, _| {
-                            let changed = tabs.list != bounds;
-                            tabs.list = bounds;
-                            changed
-                        });
-                        if changed {
-                            window.request_animation_frame();
-                        }
-                    },
-                    |_, _, _, _| {},
-                )
-                .absolute()
-                .top_0()
-                .left_0()
-                .size_full(),
-            )
+            .child(layout::write_bounds(&list, |tabs, bounds| {
+                layout::set(&mut tabs.list, bounds)
+            }))
             .children(moving)
             .children(tabs)
     }
@@ -2318,7 +2259,7 @@ impl SchedulePlanner {
                 .relative()
                 .flex_1()
                 .flex()
-                .child(measure(self.columns.clone()))
+                .child(layout::write_bounds(&self.columns, layout::set))
                 .child(lines)
                 .children(columns),
         )
@@ -2340,8 +2281,8 @@ impl SchedulePlanner {
         let width = 1. / placed.cols as f32;
         let radius = theme.rounded_xl();
         let id = child_id(&self.id, format!("block-{}", task.id));
-        let state = pressable::pointer(window, cx, &id);
-        let over = state.read(cx).hovered;
+        let state = Pointer::of(window, cx, &id);
+        let over = state.hovered;
         let dragged = self
             .grid_drag
             .as_ref()
@@ -2475,7 +2416,7 @@ impl SchedulePlanner {
             .left(relative(placed.col as f32 * width))
             .w(relative(width))
             .px(px(3.))
-            .child(pressable::track_pointer(block, &state))
+            .child(state.track(block))
     }
 
     // -- Month view -------------------------------------------------------------------------------------------
@@ -3058,23 +2999,10 @@ impl SchedulePlanner {
                     .child(toggle)
                     .child(open),
             )
-            .child(
-                canvas(
-                    move |bounds, window, cx| {
-                        let height = f32::from(bounds.size.height);
-                        let changed =
-                            heights.update(cx, |heights, _| heights.insert(row_id.clone(), height) != Some(height));
-                        if changed {
-                            window.request_animation_frame();
-                        }
-                    },
-                    |_, _, _, _| {},
-                )
-                .absolute()
-                .top_0()
-                .left_0()
-                .size_full(),
-            )
+            .child(layout::write_bounds(&heights, move |heights, bounds| {
+                let height = f32::from(bounds.size.height);
+                heights.insert(row_id, height) != Some(height)
+            }))
     }
 
     fn week_overview(

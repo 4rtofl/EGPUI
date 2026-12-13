@@ -26,8 +26,10 @@ use gpui::{
 
 use crate::focus::{is_focus_visible, outline_with_border};
 use crate::icon::{Icon, IconName};
+use crate::layout;
 use crate::motion::{self, Easing, Spring, Tween};
-use crate::showcase::{child_id, pointer, tab_stop};
+use crate::pointer::Pointer;
+use crate::showcase::{child_id, tab_stop};
 use crate::tailwind::TailwindShadow;
 use crate::tailwind::TailwindText;
 use crate::tailwind::{AMBER_400, EMERALD_400, EMERALD_500, EMERALD_600};
@@ -590,24 +592,6 @@ fn faded_line(color: Hsla) -> gpui::Div {
         )))
 }
 
-fn measure(state: &Entity<PrinterState>, write: fn(&mut PrinterState) -> &mut Pixels) -> impl IntoElement {
-    let state = state.clone();
-    canvas(
-        move |bounds, window, cx| {
-            state.update(cx, |state, _| {
-                let height = write(state);
-                if *height != bounds.size.height {
-                    *height = bounds.size.height;
-                    window.refresh();
-                }
-            })
-        },
-        |_, _, _, _| {},
-    )
-    .absolute()
-    .inset_0()
-}
-
 impl RenderOnce for PaymentReceiptPrinter {
     fn render(mut self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.theme().clone();
@@ -918,7 +902,9 @@ impl RenderOnce for PaymentReceiptPrinter {
                     )
                     .child(faded_line(rgb(0x1f1f1f).into()).w(relative(0.75)).h(px(1.))),
             )
-            .child(measure(&state, |state| &mut state.printer_height));
+            .child(layout::write_bounds(&state, |state, bounds| {
+                layout::set(&mut state.printer_height, bounds.size.height)
+            }));
         let printer_body = if printing {
             printer_body
                 .with_animation(
@@ -995,7 +981,9 @@ impl RenderOnce for PaymentReceiptPrinter {
             .when(self.show_cut_effect, |paper| {
                 paper.child(teeth(false, teeth_color)).child(teeth(true, teeth_color))
             })
-            .child(measure(&state, |state| &mut state.paper_height));
+            .child(layout::write_bounds(&state, |state, bounds| {
+                layout::set(&mut state.paper_height, bounds.size.height)
+            }));
 
         let chassis = div()
             .w_full()
@@ -1147,7 +1135,7 @@ fn action_button(
     label: gpui::Div,
     on_click: impl Fn(&gpui::ClickEvent, &mut Window, &mut App) + 'static,
 ) -> impl IntoElement {
-    let pointer = pointer(window, cx, child_id(&key, "pointer"));
+    let pointer = Pointer::new(window, cx, child_id(&key, "pointer"));
     let focus = tab_stop(window, cx, child_id(&key, "focus"));
     let focus_shown = !disabled && is_focus_visible(&focus, window, cx);
     let hovered = motion::animate(
