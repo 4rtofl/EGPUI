@@ -10,6 +10,7 @@ use gpui::{AnyView, App, IntoElement, ParentElement, Styled, Window, div};
 mod button;
 mod draw_checkbox;
 mod expandable_search;
+mod ios_search_bar;
 mod lock_input;
 
 /// A page: EasyUI's name of the component, its slug (easyui.site/components/<slug>), and how to build it.
@@ -35,6 +36,11 @@ pub const PAGES: &[Page] = &[
         name: "Expandable Search",
         slug: "expandable-search",
         build: expandable_search::build,
+    },
+    Page {
+        name: "iOS-style Search Bar",
+        slug: "ios-search-bar",
+        build: ios_search_bar::build,
     },
     Page {
         name: "LockInput",

@@ -32,6 +32,7 @@ pub mod theme;
 pub mod button;
 pub mod draw_checkbox;
 pub mod expandable_search;
+pub mod ios_search_bar;
 pub mod lock_input;
 pub mod text_input;
 
@@ -42,5 +43,6 @@ pub use theme::{ActiveTheme, Appearance, Theme};
 pub use button::{Button, ButtonSize, ButtonVariant};
 pub use draw_checkbox::DrawCheckbox;
 pub use expandable_search::ExpandableSearch;
+pub use ios_search_bar::IOSSearchBar;
 pub use lock_input::LockInput;
 pub use text_input::{TextInput, TextInputEvent};
