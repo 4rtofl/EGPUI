@@ -22,6 +22,7 @@ mod peek_card;
 mod settle_modal;
 mod sheet;
 mod smooth_accordion;
+mod stack_unfold_panel;
 mod undo_toast;
 mod unfold_accordion;
 mod velocity_toast;
@@ -109,6 +110,11 @@ pub const PAGES: &[Page] = &[
         name: "Smooth Accordion",
         slug: "smooth-accordion",
         build: smooth_accordion::build,
+    },
+    Page {
+        name: "Stack Unfold Panel",
+        slug: "stack-unfold-panel",
+        build: stack_unfold_panel::build,
     },
     Page {
         name: "Undo Toast",
