@@ -15,6 +15,7 @@ mod branching_submenu;
 mod butterfly;
 mod button;
 mod circular_orbit;
+mod code_snippet_deck;
 mod combobox;
 mod command_menu;
 mod cursor_follower;
@@ -119,6 +120,11 @@ pub const PAGES: &[Page] = &[
         name: "Circular Orbit",
         slug: "circular-orbit",
         build: circular_orbit::build,
+    },
+    Page {
+        name: "Code Snippet Deck",
+        slug: "code-snippet-deck",
+        build: code_snippet_deck::build,
     },
     Page {
         name: "Combobox",

@@ -43,6 +43,7 @@ pub mod branching_submenu;
 pub mod butterfly;
 pub mod button;
 pub mod circular_orbit;
+pub mod code_snippet_deck;
 pub mod combobox;
 pub mod command_menu;
 pub mod cursor_follower;
@@ -114,6 +115,9 @@ pub use branching_submenu::{BranchingSubmenu, BranchingSubmenuChild, BranchingSu
 pub use butterfly::{AsciiSide, Butterfly, ButterflyBehavior, ButterflyVariant};
 pub use button::{Button, ButtonSize, ButtonVariant};
 pub use circular_orbit::{CircularOrbit, OrbitItem};
+pub use code_snippet_deck::{
+    CodeSnippetDeck, SnippetItem, SnippetParameter, SnippetParameterType, SnippetParams, SnippetValue,
+};
 pub use combobox::{Combobox, ComboboxAlign, ComboboxOption};
 pub use command_menu::CommandMenu;
 pub use cursor_follower::CursorFollower;
