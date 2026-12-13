@@ -47,8 +47,7 @@
 //!   outline, which EasyUI's `outline-none` does not take away; so do the search field whenever it has the focus, and
 //!   the list (without a search field) when a key opened it.
 //! - GPUI clicks a focused button when Enter comes up, where a browser clicks on its press: Enter opens the list from
-//!   the trigger on its release. The trigger takes the click only from a key pressed on it, so the Enter that picks a
-//!   model, which comes up on the trigger, does not open the list again.
+//!   the trigger on its release.
 //! - The `role`, `aria-*` and `id` attributes, the `announce` region for screen readers and `className` are left out;
 //!   the reduced-motion settings are not read.
 
@@ -62,7 +61,7 @@ use gpui::{
     Styled, Subscription, Task, Window, canvas, div, linear_color_stop, linear_gradient, prelude::*, px, relative, rgb,
 };
 
-use crate::focus::{self, focus_visible, is_focus_visible, outline};
+use crate::focus::{self, accepts_click, focus_visible, is_focus_visible, outline};
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Spring, Tween};
 use crate::overlay::{SpringValue, overlay, track_pointer, trap_tab};
@@ -429,9 +428,6 @@ pub struct ModelPicker {
     clear: FocusHandle,
     close_button: FocusHandle,
     scope: FocusHandle,
-    /// Whether Enter or Space went down on the trigger. GPUI clicks the focused element when the key comes up, and the
-    /// key that picks a model in the list comes up on the trigger, which takes the focus back.
-    trigger_key: bool,
     trigger_hovered: bool,
     clear_hovered: bool,
     typed: String,
@@ -485,7 +481,6 @@ impl ModelPicker {
             clear: cx.focus_handle().tab_stop(true),
             close_button: cx.focus_handle().tab_stop(true),
             scope: cx.focus_handle(),
-            trigger_key: false,
             trigger_hovered: false,
             clear_hovered: false,
             typed: String::new(),
@@ -748,12 +743,7 @@ impl ModelPicker {
                 }
             }
             "escape" => self.close(true, true, window, cx),
-            "tab" => {
-                trap_tab(&self.scope, keystroke.modifiers.shift, window, cx);
-                if let Some(focused) = window.focused(cx) {
-                    focus::focus_from_key(&focused, window, cx);
-                }
-            }
+            "tab" => trap_tab(&self.scope, keystroke.modifiers.shift, window, cx),
             _ => {
                 let typed = keystroke.key_char.as_deref().filter(|typed| typed.chars().count() == 1);
                 if let Some(typed) = typed
@@ -786,23 +776,16 @@ impl ModelPicker {
     /// The trigger's keys (`onTriggerKey`): the arrows open the list. Enter and Space click it when they come up.
     fn on_trigger_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let keystroke = &event.keystroke;
-        if keystroke.modifiers.modified() {
-            return;
+        if !keystroke.modifiers.modified() && matches!(keystroke.key.as_str(), "down" | "up") {
+            self.open_picker(true, window, cx);
+            cx.stop_propagation();
         }
-        match keystroke.key.as_str() {
-            "down" | "up" => self.open_picker(true, window, cx),
-            "space" | "enter" => {
-                self.trigger_key = true;
-                return;
-            }
-            _ => return,
-        }
-        cx.stop_propagation();
     }
 
+    /// The trigger's click; [`accepts_click`] keeps the Enter that picks a model, which comes up on the trigger, from
+    /// opening the list again.
     fn on_trigger_click(&mut self, event: &ClickEvent, window: &mut Window, cx: &mut Context<Self>) {
-        let from_key = std::mem::take(&mut self.trigger_key);
-        if event.is_keyboard() && !from_key {
+        if !accepts_click(&self.trigger, event, cx) {
             return;
         }
         if self.open {
@@ -935,7 +918,10 @@ impl ModelPicker {
                         cx.notify();
                     }))
                     // Enter on it picks the highlighted model, as the list's `onKeyDown` takes it first in EasyUI.
-                    .on_click(cx.listener(|this, _, window, cx| {
+                    .on_click(cx.listener(|this, event: &ClickEvent, window, cx| {
+                        if !accepts_click(&this.clear, event, cx) {
+                            return;
+                        }
                         this.search.update(cx, |search, cx| search.clear(cx));
                         this.search.read(cx).focus(window);
                         this.on_query(cx);
@@ -1477,7 +1463,9 @@ impl ModelPicker {
                             // `onPointerDown` stops here: the close button does not start a drag.
                             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                             .on_click(cx.listener(|this, event: &ClickEvent, window, cx| {
-                                this.close(true, event.is_keyboard(), window, cx)
+                                if accepts_click(&this.close_button, event, cx) {
+                                    this.close(true, event.is_keyboard(), window, cx)
+                                }
                             }))
                             .child(
                                 Icon::new(IconName::X)
