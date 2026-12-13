@@ -9,7 +9,7 @@
 //! - GPUI cannot turn text. The spine's title (`writing-mode: vertical-rl`) is a picture of the turned line that
 //!   resvg draws, in the box around where the spine shows it: a book turned out of the screen's plane squeezes the
 //!   title instead of slanting it. Text on a turned cover keeps its place but stays level, at the size of the cover's
-//!   narrower drawn side, and its `tracking` is not drawn. `ui-serif` is Georgia; resvg finds only the system's
+//!   narrower drawn side; the authors' names are drawn with their `tracking`, the rest without. `ui-serif` is Georgia; resvg finds only the system's
 //!   fonts, so a Sans or Mono spine's title is in the system's sans or mono, not Geist or JetBrains Mono.
 //! - `coverImage` is not offered: GPUI cannot turn an image. Covers are EasyUI's generated ones.
 //! - A dimmed book's faces are each drawn at 38%, not as one layer at 38%.
