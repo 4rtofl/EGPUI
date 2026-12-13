@@ -59,6 +59,7 @@ EGPUI で作業するエージェント（Claude Code・Codex など）が守る
 | `mr-auto`・`ml-auto` で余りの幅を取る | taffy 0.9 は、auto の margin が行の余りの幅を取ると、その行の `gap` を置かずに並べる。余りの幅は `flex_grow()` の箱で取る |
 | 高さの決まらない grid の `grid-rows-*`（`minmax(0, 1fr)`） | GPUI の `grid_rows(n)` の行は、grid の高さが決まらないと 0 になり、中身が重なる。行を flex の列にするか、grid に高さを決める |
 | `grid-cols-*`（`minmax(0, 1fr)`）の列の比 | basis 0 の flex で写すと、各列の左右の余白が basis に足されて比がずれる。セルを余白の無い列の箱に入れ、余白はその中に付ける |
+| framer-motion の spring で動かす値 | GPUI の `with_animation` は、debug build で easing の値が 0〜1 を出ると panic する（`animation.rs` の `debug_assert`）。ばねは `motion::WithMotion::with_motion(id, spring, animator)` で動かし、ばねの値は animator の中で受け取る |
 | 半透明のパスを重ねて描く光やグラデーション | GPUI はパスを 8 bit の中間の texture に描くので、重ねるたびに色が丸められ、薄い色の色相がずれる。各画素を 1 回だけ塗る形（内の円を抜いた輪を並べる）にする |
 | `max-w-*` の中で折り返す行や文 | taffy 0.9 は、幅の決まっていない flex の要素の子を `max_w` で狭める前の幅で並べ、その高さを使い続ける。外側の要素に幅を決めるか、`max_w` を block の div に付けて中の flex を `w_full` にする |
 | 3 色以上のグラデーション・radial | `gpui::linear_gradient` は 2 色なので、重ねた div か `canvas` で描く |
