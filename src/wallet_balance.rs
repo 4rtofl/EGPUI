@@ -14,6 +14,9 @@
 //!   `tracking-[0.01em]` (0.15px) is left out.
 //! - The cross-fade between a value and its mask fades the opacity only: GPUI 0.2.2 has no `filter: blur`.
 //! - A card's `inset` top highlight is a 1px top border on the card's corners.
+//! - A card's `overflow-hidden` clips its content to its round corners. GPUI clips to a square, so the layer of the
+//!   white gradient over the card's color is rounded to the card's corners too.
+//! - The WISE and PayPal logos are upright: their text is italic, and there is no italic Geist in the assets.
 //! - `role`, `aria-*`, the live region and `className`/`style` are left out: GPUI 0.2.2 has no accessibility tree.
 //! - The eye button shrinks (`active:scale-[0.92]`) while the mouse presses it; Space held on it does not shrink it.
 //! - There is no `locale`: amounts are written as `en-US` writes them.

@@ -4,7 +4,7 @@
 
 - 確かめたこと: `AGENTS.md` の「確かめる」の 4 つのコマンド（`cargo fmt --all`・`cargo clippy --all-targets --locked --features gpui/runtime_shaders -- -D warnings`・`cargo test --locked --features gpui/runtime_shaders`・`cargo build --example gallery --features gpui/runtime_shaders`）が通ること。12 個の gallery のページを `./target/debug/examples/gallery <slug>` で 1 つずつ開き、5 秒動き続けて、ログに panic が無いこと
 - gallery のページの中身: 統合のセッションの依頼どおり、`src/components/docs/detail/demos/items/<slug>.demo.tsx` に合わせました
-- 画面は撮れていません（このアカウントに画面を撮る権限がありません）。見た目は元のコードの値を写し、コードから読み取れないところ（Candlestick の軸のラベルの位置、Wallet Balance の幅）は easyui.site を Chrome で開いて測りました
+- 見た目は元のコードの値を写し、そのあと easyui.site の見本と gallery の窓の画像を並べて比べました（「見本との見た目の比較」）
 
 ## フォーカスとキー
 
@@ -50,7 +50,7 @@ browser でフォーカスを取れる要素を、元と同じ順で Tab の並�
   - `locale` はありません。価格・出来高・日付は `en-US` の書き方です
   - 文字列の時刻は、`YYYY-MM-DD` と ISO 8601 の日時を読みます（`Date.parse` はもっと多くの形を読みます）
   - 大きさは `sm:` 以上のもの（`px-5`、28px の価格、読み取り欄の出来高）です
-  - 文字の間隔（`tracking-*`）は省きました
+  - 価格（-0.03em）・ticker（0.04em）・取引所（0.08em）の字の間隔は `chart::spaced` で写しました（1 文字ずつ形を作り、間隔を足して並べます）
   - アイコン（reset・chart・alert・refresh）は `canvas` に描き、線の端は四角です（GPUI 0.2.2 は線の端の形を指定できません）。期間のボタンの内側の枠は、ボタンの上に重ねた枠線です
   - 期間のボタンの並びは横にスクロールしません
   - `aria-*`・`role`・説明の文・読み上げの知らせ・読み上げ用の表・`ariaLabel`・`className` は省きました
@@ -61,7 +61,7 @@ browser でフォーカスを取れる要素を、元と同じ順で Tab の並�
 - 型: `DonutChart`・`DonutChartVariant`・`DonutDatum`（`src/donut_chart.rs`）
 - EasyUI との違い
   - SVG の弧は、同じ丸い端の線の輪郭を塗って `canvas` に描きます
-  - 中央の値の `tracking-[-0.03em]` は省きました
+  - 中央の値の `tracking-[-0.03em]` は、字の間隔は `chart::spaced` で写しました（1 文字ずつ形を作り、間隔を足して並べます）
   - `role="img"`・`ariaLabel`・凡例の `aria-pressed`・`className` は省きました
   - 幅が分かる 2 フレーム目から描きます（React は最初に描く前に測ります）
   - `prefers-reduced-motion` は読みません。`DonutChart::animated` で止めます
@@ -72,7 +72,8 @@ browser でフォーカスを取れる要素を、元と同じ順で Tab の並�
 - EasyUI との違い
   - 推移の線は `canvas` に描きます。期間を変えたときの動き（framer-motion は SVG の `d` を spring で動かします）は、32 個の点をそれぞれ spring で動かします。`pathLength` の出だしは、線の先頭から長さの分だけ描きます
   - 内訳の帯の `scaleY` は中央を保って高さを変え、内訳の行の棒の `scaleX` は幅を変えます。丸い端の形が崩れないようにするためです
-  - 合計の `tracking-[-0.04em]` は省きました
+  - 合計の `tracking-[-0.04em]` は、字の間隔は `chart::spaced` で写しました（1 文字ずつ形を作り、間隔を足して並べます）
+  - 内訳の行の ▲ と ▼ は system の字で描きます。Geist に無く、browser も system の字で出すためです
   - 大きさは `sm:` 以上のもの（`p-6`、44px の合計、32px の期間のボタン）です
   - `locale` はありません。金額は `en-US` の書き方で、通貨の記号も `en-US` のものです
   - 推移の線は 2 フレーム目から描きます（先に幅を測ります）
@@ -84,7 +85,7 @@ browser でフォーカスを取れる要素を、元と同じ順で Tab の並�
 - 型: `FunnelChart`・`FunnelStage`（`src/funnel_chart.rs`）
 - EasyUI との違い
   - SVG の棒・つなぎ・ラベルは `canvas` に描きます。つなぎの形は 4 つの角をそれぞれ spring で動かします
-  - 見出しの `tracking-[-0.03em]` は省きました
+  - 見出しの `tracking-[-0.03em]` は、字の間隔は `chart::spaced` で写しました（1 文字ずつ形を作り、間隔を足して並べます）。大きさの違う字を同じ baseline に並べる所（`items-baseline`）は、上の余白で並べます（GPUI の文は taffy に baseline を渡しません）
   - 読み上げ用の表・`role="img"`・`ariaLabel`・`className` は省きました
   - 幅が分かる 2 フレーム目から描きます
   - `prefers-reduced-motion` は読みません。`FunnelChart::animated` で止めます
@@ -95,7 +96,7 @@ browser でフォーカスを取れる要素を、元と同じ順で Tab の並�
 - EasyUI との違い
   - SVG は `canvas` に描きます。左から右へ現れる動きは、同じ幅で切り取って描きます
   - 0.2 秒のうちに期間を 2 回変えると、最後の 2 つの軸だけを入れ替えます（`AnimatePresence` は 3 つ以上を同時に消せます）
-  - 値の `tracking-tight` と期間のボタンの `active:scale-[0.97]` は省きました（文字の間隔と transform がありません）
+  - 値の `tracking-tight` は、字の間隔は `chart::spaced` で写しました（1 文字ずつ形を作り、間隔を足して並べます）。期間のボタンの `active:scale-[0.97]` は省きました（transform がありません）
   - `role="img"`・`aria-label`・`className` は省きました
   - `prefers-reduced-motion` は読みません
 
@@ -106,7 +107,7 @@ browser でフォーカスを取れる要素を、元と同じ順で Tab の並�
   - EasyUI の `source(push)` は片付けの関数を返します。ここでは `LivePush` を受け取り、値を送る `Task` を返します。図が消えると `Task` が捨てられて止まります
   - 線は毎フレーム `canvas` に描きます（EasyUI も `requestAnimationFrame` で SVG に直接書きます）。窓が開いている間は描き続けます（`IntersectionObserver` やページの表示状態がありません）
   - 値が 2 つ届くまで、線の先の点を描きません（EasyUI は左上の角に置きます）
-  - 値の `tracking-[-0.035em]` と一時停止のボタンの `active:scale-[0.97]` は省きました
+  - 値の `tracking-[-0.035em]` は、字の間隔は `chart::spaced` で写しました（1 文字ずつ形を作り、間隔を足して並べます）。一時停止のボタンの `active:scale-[0.97]` は省きました
   - `role="img"`・`ariaLabel`・`aria-pressed`・live region・`className` は省きました
   - `prefers-reduced-motion` は読みません
 
@@ -115,6 +116,7 @@ browser でフォーカスを取れる要素を、元と同じ順で Tab の並�
 - 型: `MetricHUD`・`MetricItem`・`MetricDelta`・`MetricTrend`・`MetricStatus`（`src/metric_hud.rs`）
 - EasyUI との違い
   - 小さな推移の線は `canvas` に描きます。EasyUI は 400×120 の SVG を `preserveAspectRatio="none"` で枠に引き伸ばすので、線の太さと点も伸びます。そこで線の輪郭を 400×120 の中で作って同じように伸ばし、点は楕円にしました
+  - 数・単位・差分の印を同じ baseline に並べる所（`items-baseline`）は、上の余白で並べます（GPUI の文は taffy に baseline を渡しません）
   - `role="region"`・`aria-label`・`aria-pressed`・`title`・そのまま渡す HTML の属性（`...props`）・`className` は省きました
 
 ### Stat Card（`stat-card`）
@@ -122,7 +124,8 @@ browser でフォーカスを取れる要素を、元と同じ順で Tab の並�
 - 型: `StatCard`・`StatGrid`・`GoodWhen`（`src/stat_card.rs`）
 - EasyUI との違い
   - 小さな推移の線は `canvas` に描きます。`pathLength` の出だしは、線の先頭から長さの分だけ描きます
-  - 数の `tracking-[-0.035em]` は省きました
+  - 数の `tracking-[-0.035em]` は、字の間隔は `chart::spaced` で写しました（1 文字ずつ形を作り、間隔を足して並べます）
+  - カードの `overflow-hidden` は sparkline を丸い角で切ります。GPUI は四角で切るので、塗りと線を角の曲線で切って描きます（`chart::area_in_rounded_bottom`）。線の先の点と波紋は切りません
   - `StatGrid` は幅を測り、`repeat(auto-fit, minmax(min(100%, 210px), 1fr))` と同じ列の数を選びます（GPUI の grid に `auto-fit` がありません）
   - `role="group"`・`aria-label`・live region・`className` は省きました
   - `prefers-reduced-motion` は読みません。`StatCard::animated` で止めます
@@ -132,7 +135,7 @@ browser でフォーカスを取れる要素を、元と同じ順で Tab の並�
 - 型: `TrafficCard`・`TrafficChannel`・`TrafficPoint`・`TrafficRange`。定数 `traffic_card::TRAFFIC_COLORS`（`src/traffic_card.rs`）
 - EasyUI との違い
   - SVG の縦長の丸い棒は `canvas` に描きます。出だしの動き（下を中心に `scaleY` 0.9 から、と現れる動き）は、その期間を最初に出した時刻から計算します（React は期間ごとに列を作り直します）
-  - 題の `tracking-[-0.01em]` と数の `tracking-[-0.04em]`、吹き出しの `backdrop-blur` は省きました
+  - 数の `tracking-[-0.04em]` は、字の間隔は `chart::spaced` で写しました（1 文字ずつ形を作り、間隔を足して並べます）。題の `tracking-[-0.01em]`（0.14px）と、吹き出しの `backdrop-blur` は省きました
   - `aria-label`・live region・読み上げ用の表・`className` は省きました
   - 図の幅が分かる 2 フレーム目から描きます
   - `prefers-reduced-motion` は読みません。`TrafficCard::animated` で止めます
@@ -144,13 +147,82 @@ browser でフォーカスを取れる要素を、元と同じ順で Tab の並�
   - EasyUI は 340×400 の舞台を描き、`transform: scale` で幅に合わせます。GPUI 0.2.2 に transform が無いので、長さ（位置・大きさ・文字・角丸・影）をすべてその倍率で掛けます。隠したときのカードの `scale`（上の中央を中心に 0.89 倍）も、同じように長さを掛けます
   - カードのロゴは、描く倍率を受け取る関数です（`WalletAccount::logo`）。カードと一緒に縮むようにするためです。EasyUI ではロゴが必須ですが、ここではロゴの無いカードに口座の名前を出します（EasyUI は名前を `aria-label` にだけ使います）
   - 入れ物と目のアイコンは `canvas` に描きます。入れ物の `drop-shadow` は、同じ角の箱の影で代えました。縫い目の丸い端は、1px 長い四角い端にしました
-  - 文字の間隔（`tracking-*`）は、1 文字ずつ右に余白を付けて描いて写しました。ラベルの `tracking-[0.01em]`（0.15px）は省きました
+  - 文字の間隔（`tracking-*`）は `chart::spaced` で写しました。ラベルの `tracking-[0.01em]`（0.15px）は省きました
+  - カードの `overflow-hidden` は中身を丸い角で切ります。GPUI は四角で切るので、カードの色の上の白いグラデーションの層にも、カードと同じ角丸を付けました
+  - WISE と PayPal のロゴの字は斜体になりません（assets に Geist の斜体がありません）
   - 値と伏せ字の入れ替えは不透明度だけを動かします（`filter: blur` がありません）
   - カードの `inset` の上の明るい線は、カードの角に合わせた 1px の上の枠線です
   - `role`・`aria-*`・live region・`className`・`style` は省きました
   - 目のボタンは、マウスで押している間に縮みます（`active:scale-[0.92]`）。Space を押し続けたときは縮みません
   - `locale` はありません。金額は `en-US` の書き方です
   - `prefers-reduced-motion` は読みません
+
+## 見本との見た目の比較
+
+12 の部品すべてを easyui.site の見本と並べて比べ、12 の部品で違う所を直しました。
+
+### 比べ方
+
+- gallery: `EGPUI_SHOT` と `EGPUI_SCRIPT` で、暗い表示と明るい表示の窓の画像を書き出しました。画像は 2 倍の大きさなので、px を 2 で割って比べました。hover は `move`、押したあとは `click`、Tab の枠は `key tab` で作りました
+- 見本: Chrome で部品のページを開き、Preview の部品を `getBoundingClientRect()` と `getComputedStyle()` で測り、拡大した画面と並べました。`w-full` の見本は gallery と同じ幅に固定しました（Bar Chart と Live Line Chart は 768px、Activity Heatmap と Candlestick Chart は 896px、Stat Card と Metric HUD は 916px）
+- 比べた状態: 既定の形、hover（Wallet Balance を除く 11 の部品。Wallet Balance には hover がありません）、選ぶ状態（Bar Chart の Stacked、Donut Chart の Gauge、Activity Heatmap の By hour、Traffic Card の Week、Earnings の内訳の行）、Tab の枠（12 の部品）、Wallet Balance の目のボタンを押したあと
+- 動き: 終わりの形と、途中の 1〜2 点です。Traffic Card の数は、Week を押して 30ms 後に 42,296 で、元の曲線（0.9 秒、`cubic-bezier(0.23, 1, 0.32, 1)`）から出す値と合いました。動きの値（spring・時間・遅れ・曲線）は、コードで元と同じことを確かめました
+
+### 部品ごと
+
+- Activity Heatmap
+  - 同じ: カード（896×285）、升の並び（最初の升 50, 127.3、間隔 15.6、大きさ 12.6）、hover の枠と tooltip の位置（294, 108）、By hour の表示、Tab の枠
+  - 直した: 升の色が見本より薄かった（`Hsla::opacity` は alpha に掛けるのに、透明度を 2 回掛けていた）。見出しの 2 つの文を同じ baseline に並べた。tooltip が、出始めに仮の大きさで置かれて下から上がってきた
+  - 残る違い: tooltip が 3px 広い（「全体に残る違い」の字の間隔）
+- Bar Chart
+  - 同じ: Grouped と Stacked の棒・軸・凡例、hover の tooltip の位置（467, 100）と高さ、Tab の枠
+  - 直した: tooltip の出始めの位置（Activity Heatmap と同じ直し）
+  - 残る違い: tooltip が 3.4px 広い（字の間隔と、字の幅の切り上げ）
+- Candlestick Chart
+  - 同じ: 明・暗のレイアウトと色、十字線と読み取りの箱（484, 185、高さ 108）、Tab の枠
+  - 直した: 価格の軸が 7px 広く、足と軸が左に寄っていた（lightweight-charts の幅の式で出すようにした）。価格・ticker・取引所の字の間隔。NASDAQ の印などの `ring-1` が、影で地まで塗られていた。色の透明度を 2 回掛けていた所
+  - 残る違い: OHLC の行の項目が 1 つあたり約 2.9px 広く、期間のボタンが 2〜3px 左にある（字の間隔と、字の幅の切り上げ）。見本の軸のラベルは、ページの字の間隔の分だけ細い
+- Donut Chart
+  - 同じ: 弧と凡例、hover の行の色、Gauge の表示、Tab の枠
+  - 直した: 中央の値の字の間隔
+- Earnings
+  - 同じ: カード（520×683）、推移の線の hover（Oct 15、$266.90）、内訳の行の hover（行の背景、ほかの行が薄くなる、帯が太くなる）、Tab の枠
+  - 直した: ▲ と ▼ が Geist に無く、幅の違う字で出ていた（system の字にした）。合計の字の間隔。色の透明度を 2 回掛けていた所
+  - 残る違い: 行の ▲ が約 1.5px 左（字の間隔と、字の幅の切り上げ）
+- Funnel Chart
+  - 同じ: 棒・つなぎ・数の印、hover の tooltip（176.5, 217.8、159×105）、選んだ段のつなぎの濃さとほかの段の薄さ、Tab の枠
+  - 直した: 2.9% の行の字を同じ baseline に並べた。見出しの字の間隔。幅を測ったあとに描き直さず、棒が出ないままのことがあった。tooltip の出始めの位置
+- Interactive Area Chart
+  - 同じ: カード（638×402）、hover の tooltip（285, 120）・点線・点・見出しの値と日付、Tab の枠
+  - 直した: 値の字の間隔
+- Live Line Chart
+  - 同じ: hover の Paused の印・点線・点・tooltip の置き方（点の 66px 上）、Tab の枠。値は乱数なので、数は比べていません
+  - 直した: 値の字の間隔。色の透明度を 2 回掛けていた所。tooltip の出始めの位置
+  - 残る違い: 説明の文が約 8px 広い（字の間隔）
+- Metric HUD
+  - 同じ: カード（916×392）、グラフの hover（Indexed: 19.0 ms、点線、楕円の点）、カードの hover の背景と枠の色（明るい表示 #f1f1f2・#d4d4d8、暗い表示 #18181a・#343438）、Tab の枠
+  - 直した: 数・単位・差分の印を同じ baseline に並べた（差分の印の上の端が見本と同じ 130.5 になった）
+  - 残る違い: 右の注記が 6px 広い（字の間隔）
+- Stat Card
+  - 同じ: 4 枚のカード（高さ 161）、hover の点・点線・その日の値と日付、Tab の枠
+  - 直した: sparkline の塗りが、カードの丸い角の外に出ていた。数の字の間隔。色の透明度を 2 回掛けていた所
+  - 残る違い: 線の先の点と波紋は、角で切っていない。暗い表示の大きな数が見本より太く見える（「全体に残る違い」の字の描き方）
+- Traffic Card
+  - 同じ: hover の列の枠と tooltip（147, 134）、Week に替えたあとの形、数の動き、Tab の枠
+  - 直した: 数の字の間隔と、数と visits の baseline。tooltip の `ring-1`
+- Wallet Balance
+  - 同じ: カード（幅 312.9、左 43.5）、文の位置（1px 以内）、目の印、隠したあとの形、Tab の枠（ボタン 66、青い線の外の径 75。見本は 65.9 と 73.9）
+  - 直した: カードの左上の角に灰色の四角が出ていた。字の間隔を `chart::spaced` にそろえた
+  - 残る違い: WISE と PayPal の字が斜体にならない
+
+### 全体に残る違い
+
+- ページ全体の字の間隔: easyui.site の `index.css` は body に `letter-spacing: var(--tracking-body)`（-0.011em。16px で -0.176px）を付け、字の間隔を持たないすべての文がその値を受け継ぎます。部品の class には無いので、写していません。長い文ほど gallery が広くなります（55 字で約 8px）。canvas も受け継ぐので、Candlestick の価格の軸の幅だけは、この分を引いて出しています
+- 字の幅の切り上げ: GPUI は文の要素の幅を整数の px に切り上げます（`gpui-0.2.2/src/elements/text.rs:419`）。並んだ文の位置が、1 つあたり 1px 未満ずれます
+- 字の描き方: easyui.site は暗い表示で `-webkit-font-smoothing: antialiased` を使い、明るい字が細く描かれます。gallery の字は太く見えます。太さの指定（600 など）は同じです
+- 斜体: assets に Geist の斜体が無いので、`italic` の字はまっすぐです
+- 丸い角で切る所: GPUI の `overflow_hidden` は四角で切ります。Stat Card と Wallet Balance では、描くものの側を角に合わせました
+- 動きの途中: `EGPUI_SCRIPT` で押したあと、最初に描くまで数十 ms 遅れることがあり、Wallet Balance の spring（0.15 秒で 81% まで進む）の途中の形は、時刻どおりには写せませんでした。1 回に 2 枚以上写すと、2 枚目からは写す処理の分だけ遅れます。途中の形は 1 回に 1 枚だけ写して比べました
 
 ## 群で共通の部分（`src/chart.rs`）
 
@@ -160,6 +232,9 @@ browser でフォーカスを取れる要素を、元と同じ順で Tab の並�
   - 吹き出しの `backdrop-blur` は省き、同じ半透明の色だけにしました
   - `useDismissOutside`（外を触ると選択を消す）は、図の外でマウスを押したときにしました
   - 大きさは、いつも `sm:` 以上のもの（窓の幅が 640px より広いとき）です
+  - `ring-1` は、要素の上に重ねた 1px の枠で描きます（`chart::ring`）。GPUI の影は要素の下も塗るので、広げた影では地の無い印まで塗られます
+  - 字の間隔は `chart::spaced` で描きます。text system で 1 文字ずつ形を作り、その幅に間隔を足して並べます
+  - 大きさの違う字を同じ baseline に並べる所は、字の大きさと行の高さから出した上の余白で並べます（`chart::baseline_margins`）
 
 ## 自分で決めたこと
 
@@ -169,10 +244,10 @@ browser でフォーカスを取れる要素を、元と同じ順で Tab の並�
 | 幅を測る部品は、測れた 2 フレーム目から描く | GPUI では描く前に幅が分からないため。1 フレーム目に仮の幅で描くと、形が跳ねる |
 | `aria-*`・`role`・読み上げ用の表を省く | GPUI 0.2.2 にアクセシビリティの木がないため |
 | `locale` の props を入れない | 数と日付の書式を `en-US` の分だけ写したため。ほかの書き方を写すには ICU に当たるものが要る |
-| 文字の間隔は省く。Wallet Balance だけは 1 文字ずつ描いて写す | GPUI 0.2.2 に文字の間隔が無いため。Wallet Balance は伏せ字の `tracking-[0.34em]`・合計の `0.1em`・ロゴの文字の `-0.045em` と間隔が大きく、省くと幅と形が変わるので写した |
+| 大きな数とロゴの字の間隔は `chart::spaced` で写す。0.15px ほどの小さな間隔は省く | GPUI 0.2.2 に文字の間隔が無いため。1 文字ずつの div では GPUI が幅を整数の px に切り上げて数 px 長くなるので、text system で測った幅で並べる Element にした |
 | Wallet Balance の gallery は幅 400px | 見本の `max-w-[360px]` は、easyui.site では部品の `max-w-[400px]` に負けて効いていない（幅 400px を測った） |
 | `chart::PillStyle` に `pill_radius` を足す | Metric HUD は、動く背景の角丸（`rounded-md`）がボタンの並びの角丸（`rounded-lg`）と違うため |
-| Candlestick の軸の幅は「一番長いラベルの幅 + 25.5px」の切り上げ | lightweight-charts の計算を、easyui.site で測ったラベルの位置に合わせた |
+| Candlestick の価格の軸の幅は lightweight-charts の `optimalWidth` の式で出し、easyui.site の canvas が受け継ぐページの字の間隔の分（1 文字 0.352px）を引く | easyui.site で、軸の canvas の幅 56 と、図の canvas の context で測った「$100.00」の幅 36.30（ページの外の canvas では 38.76）を確かめた |
 
 ## 共通の部分（`motion` など）への要望
 
@@ -183,4 +258,8 @@ browser でフォーカスを取れる要素を、元と同じ順で Tab の並�
 - `focus::outline` は crate の中だけで使えるので、gallery の Candlestick のページでは同じ枠を描く関数をページの中に書きました。gallery やアプリの部品から使えるよう、公開するとよいと思います
 - Chrome は、フォーカスのある要素でキーを押すと、クリックで来たフォーカスでも `:focus-visible` にします。群 charts では図のキーの処理から `focus::focus_from_key` を呼んで写しましたが、窓の一番外の要素の key の capture で同じことをすれば、すべての部品で揃います
 - `focus::is_focus_visible` は、Tab で来た要素をそのままマウスで押しても真のままです（`KeyboardFocus` はマウスの押下で消えません）。Chrome は、マウスで押すと `:focus-visible` を外すはずですが、easyui.site では測っていません。窓の一番外の要素の mouse down の capture で `KeyboardFocus` を消すと、browser に近づきます
+- `chart::spaced`（字の間隔）と `chart::baseline_margins`（大きさの違う字を同じ baseline に並べる上の余白）は、ほかの群でも要ります。共通の部分に移すとよいと思います
+- ページ全体の字の間隔（`--tracking-body`、-0.011em）を写すかどうかを、統合する側で決めてほしいです。写すなら、字の間隔を持たないすべての文に付ける仕組みが要ります
+- assets に Geist の斜体が無いので、`italic` の字がまっすぐになります（Wallet Balance のロゴ）
+- その frame で `window.use_keyed_state` で作った state の `notify` は、view を描き直さないことがありました。群 charts では、幅を測ったら `window.request_animation_frame()` も呼んでいます（`chart::probe`）。同じ形で state を作る部品で起きうるので、`motion` などの共通の部分でも見てほしいです
 - GPUI 0.2.2 の `PathBuilder` は線の端の形（lyon の `LineCap`）を指定できません。丸い端は `chart::stroke_line` で円を足して描いています。gpui を上げるか、`icon` で同じことが要るときの参考に書いておきます

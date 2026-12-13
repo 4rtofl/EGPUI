@@ -4,6 +4,9 @@
 //!
 //! - The sparkline is drawn on GPUI's `canvas`; its `pathLength` entrance draws the first part of the line by length.
 //! - The number's `tracking-[-0.035em]`: GPUI 0.2.2 has no letter spacing, so each character is laid out on its own with a margin after it.
+//! - The card's `overflow-hidden` clips the sparkline to the card's round corners. GPUI clips to a square, so the area
+//!   and the line are cut along the corners' curves (`chart::area_in_rounded_bottom`); the end dot and its pulse are
+//!   not cut.
 //! - [`StatGrid`] measures its width and picks the number of columns that `repeat(auto-fit, minmax(min(100%, 210px),
 //!   1fr))` gives (GPUI's grid has no `auto-fit`).
 //! - `role="group"`, the `aria-label`s, the live region and `className` are left out: GPUI 0.2.2 has no accessibility

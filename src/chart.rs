@@ -9,6 +9,12 @@
 //! - The tooltip's `backdrop-blur` is left out: its ground is the same translucent color without the blur.
 //! - `useDismissOutside` (a tap outside clears the selection) is a mouse press outside the chart.
 //! - `sm:` sizes are always used, as on a window wider than 640px.
+//! - `ring-1` is a 1px border on a box laid over the element (`ring`): GPUI paints a box shadow under the element
+//!   too, so a spread shadow would fill it.
+//! - Letter spacing (`tracking-*`) is drawn by `spaced`, which shapes each character and puts the spacing after it:
+//!   GPUI 0.2.2 has no letter spacing.
+//! - Text of different sizes on one baseline (`items-baseline`) is aligned at the top with the margins
+//!   `baseline_margins` gives: GPUI's text gives taffy no baseline.
 
 use std::{rc::Rc, sync::Arc, time::Instant};
 
