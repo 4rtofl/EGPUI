@@ -1,5 +1,40 @@
+use egpui::focus::is_focus_visible;
 use egpui::{ActiveTheme, DirectionalTooltip, TooltipSide};
-use gpui::{AnyView, App, Context, Window, div, prelude::*, px};
+use gpui::{AnyView, App, Context, Div, ElementId, Pixels, Stateful, Window, div, prelude::*, px};
+
+/// A `<button>` of the demo: a tab stop, with `index.css`'s `:focus-visible` outline (2px of `indicator_active`, 2px
+/// out). `border` is the button's own border, inside which GPUI places the outline.
+fn demo_button(
+    id: impl Into<ElementId>,
+    radius: Pixels,
+    border: f32,
+    window: &mut Window,
+    cx: &mut App,
+) -> Stateful<Div> {
+    let id = id.into();
+    let focus = window
+        .use_keyed_state(
+            ElementId::NamedChild(Box::new(id.clone()), "focus".into()),
+            cx,
+            |_, cx| cx.focus_handle().tab_stop(true),
+        )
+        .read(cx)
+        .clone();
+    let visible = is_focus_visible(&focus, window, cx);
+    let out = px(4. + border);
+    let color = cx.theme().indicator_active;
+    div().id(id).track_focus(&focus).children(visible.then(|| {
+        div()
+            .absolute()
+            .top(-out)
+            .left(-out)
+            .right(-out)
+            .bottom(-out)
+            .rounded(radius + px(4.))
+            .border_2()
+            .border_color(color)
+    }))
+}
 
 pub fn build(_: &mut Window, cx: &mut App) -> AnyView {
     cx.new(|_| DirectionalTooltipPage).into()
@@ -8,10 +43,10 @@ pub fn build(_: &mut Window, cx: &mut App) -> AnyView {
 struct DirectionalTooltipPage;
 
 impl Render for DirectionalTooltipPage {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme().clone();
-        let trigger = |label: &'static str| {
-            div()
+        let mut trigger = |label: &'static str| {
+            demo_button(label, theme.rounded_lg(), 1., window, cx)
                 .px(px(14.))
                 .py_1p5()
                 .rounded(theme.rounded_lg())

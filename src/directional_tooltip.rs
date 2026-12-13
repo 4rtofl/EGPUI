@@ -8,8 +8,9 @@
 //!
 //! - The tooltip's `scale` (0.94 when it shows, 0.96 when it hides) is not drawn: GPUI cannot scale a `div` and its
 //!   text. It still fades and moves on `springSnappy`.
-//! - It does not show when the trigger gets the keyboard's focus: the trigger is any element, which GPUI does not
-//!   give focus by Tab.
+//! - It shows when the focus goes to an element inside the trigger and hides when the focus leaves it, as React's
+//!   `onFocus` and `onBlur` (which bubble) do: the element needs a focus handle of its own, as a
+//!   [`crate::Button`] has.
 //! - `role="tooltip"` and `aria-describedby` are not set: GPUI has no accessibility tree.
 //! - A tooltip inside an overlay (a [`crate::Sheet`], a [`crate::Dialog`]) is drawn under that overlay's later
 //!   elements: GPUI draws an overlay's elements in order, and another overlay cannot be drawn from inside one.
@@ -160,6 +161,8 @@ impl ParentElement for DirectionalTooltip {
 struct TooltipState {
     open: bool,
     pending: Option<Task<()>>,
+    /// Whether the focus was inside the trigger when last drawn.
+    focus_within: bool,
 }
 
 /// Where the tooltip starts from (`initial`), toward its trigger; it leaves to half of it.
@@ -210,6 +213,24 @@ impl RenderOnce for DirectionalTooltip {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let id = self.id.clone();
         let state = window.use_keyed_state(child_id(&id, "state"), cx, |_, _| TooltipState::default());
+        // The trigger's `onFocus` and `onBlur`: the focus moving in or out of the elements inside it. The trigger's own
+        // handle takes the focus only from a click on none of them, as the page would.
+        let within = window
+            .use_keyed_state(child_id(&id, "focus"), cx, |_, cx| cx.focus_handle())
+            .read(cx)
+            .clone();
+        let focus_within = within.contains_focused(window, cx) && !within.is_focused(window);
+        if focus_within != state.read(cx).focus_within {
+            state.update(cx, |state, _| state.focus_within = focus_within);
+            if focus_within {
+                show_after(&state, self.delay_duration, window, cx);
+            } else {
+                state.update(cx, |state, _| {
+                    state.pending = None;
+                    state.open = false;
+                });
+            }
+        }
         let open = state.read(cx).open || self.force_open;
         let side = self.side;
         let theme = cx.theme().clone();
@@ -285,6 +306,7 @@ impl RenderOnce for DirectionalTooltip {
         let delay = self.delay_duration;
         div()
             .id(id)
+            .track_focus(&within)
             .relative()
             .flex()
             .on_hover(move |hovered, window, cx| {
