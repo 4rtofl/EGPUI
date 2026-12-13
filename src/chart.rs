@@ -676,6 +676,78 @@ pub(crate) fn trim(points: &[P], fraction: f32) -> Vec<P> {
     out
 }
 
+/// The lowest `y` that a box `width` × `height` with bottom corners of `radius` shows at `x`. CSS clips a box's
+/// content to its rounded corners (`overflow-hidden rounded-*`); GPUI 0.2.2 clips to the square box, so a chart
+/// drawn into those corners clips itself with this.
+pub(crate) fn rounded_bottom(x: f32, width: f32, height: f32, radius: f32) -> f32 {
+    let into = if x < radius {
+        radius - x
+    } else if x > width - radius {
+        x - (width - radius)
+    } else {
+        return height;
+    };
+    let into = into.min(radius);
+    height - radius + (radius * radius - into * into).max(0.).sqrt()
+}
+
+/// The area under `line` (from left to right) down to the bottom of a box `width` × `height` with bottom corners of
+/// `radius`, as a polygon that stays inside the corners.
+pub(crate) fn area_in_rounded_bottom(line: &[P], width: f32, height: f32, radius: f32) -> Vec<P> {
+    let (Some(first), Some(last)) = (line.first(), line.last()) else {
+        return Vec::new();
+    };
+    let bottom = |x: f32| rounded_bottom(x, width, height, radius);
+    let mut area: Vec<P> = line.iter().map(|&(x, y)| (x, y.min(bottom(x)))).collect();
+    // The bottom edge, right to left, a point every pixel so the corners stay round.
+    let mut x = last.0;
+    while x > first.0 {
+        area.push((x, bottom(x)));
+        x -= 1.;
+    }
+    area.push((first.0, bottom(first.0)));
+    area
+}
+
+/// The parts of `line` inside a box `width` × `height` with bottom corners of `radius`.
+pub(crate) fn line_in_rounded_bottom(line: &[P], width: f32, height: f32, radius: f32) -> Vec<Vec<P>> {
+    let inside = |p: P| p.1 <= rounded_bottom(p.0, width, height, radius);
+    // Where the segment from `a` (inside) to `b` (outside), or the other way round, crosses the corner.
+    let cross = |a: P, b: P| {
+        let (mut lo, mut hi) = (0., 1.);
+        for _ in 0..16 {
+            let mid = (lo + hi) / 2.;
+            let p = (motion::lerp(a.0, b.0, mid), motion::lerp(a.1, b.1, mid));
+            if inside(p) == inside(a) {
+                lo = mid;
+            } else {
+                hi = mid;
+            }
+        }
+        (motion::lerp(a.0, b.0, lo), motion::lerp(a.1, b.1, lo))
+    };
+    let mut parts: Vec<Vec<P>> = Vec::new();
+    let mut part: Vec<P> = Vec::new();
+    if line.first().is_some_and(|&p| inside(p)) {
+        part.push(line[0]);
+    }
+    for pair in line.windows(2) {
+        let (a, b) = (pair[0], pair[1]);
+        match (inside(a), inside(b)) {
+            (true, true) => part.push(b),
+            (false, true) => part.extend([cross(b, a), b]),
+            (true, false) => {
+                part.push(cross(a, b));
+                parts.push(std::mem::take(&mut part));
+            }
+            (false, false) => {}
+        }
+    }
+    parts.push(part);
+    parts.retain(|part| part.len() > 1);
+    parts
+}
+
 /* ---------------------------------- painting ------------------------------- */
 
 fn at(origin: Point<Pixels>, p: P) -> Point<Pixels> {
@@ -1922,14 +1994,42 @@ mod tests {
 
     #[test]
     fn baseline_margins_put_the_baselines_on_one_line() {
-        // `text-[22px]` and `text-[13px]` with `line-height: 1.5`: EasyUI's Funnel Chart draws the smaller text's box
-        // 9px lower (measured on easyui.site: 79.8 and 88.8, each with its half-leading of 2.25 and 1.33).
+        // `text-[22px]` and `text-[13px]` with `line-height: 1.5`: EasyUI's Funnel Chart draws the smaller text's
+        // content box 9px lower (measured on easyui.site: 79.8 and 88.8, the ascents 22.11 and 13.07 apart). Their
+        // line boxes, 2.2 and 1.3 above the content boxes, are 9.945 apart.
         let [big, small] = baseline_margins([baseline(22., 33.), baseline(13., 19.5)]);
         assert_eq!(big, px(0.));
-        assert!((f32::from(small) - 9.92).abs() < 0.01);
+        assert!((f32::from(small) - 9.945).abs() < 0.01);
     }
 
     use super::*;
+
+    #[test]
+    fn rounded_bottom_follows_the_corners() {
+        // A box 200 × 52 with corners of 25.2: square above the corners, round inside them.
+        assert_eq!(rounded_bottom(100., 200., 52., 25.2), 52.);
+        assert!((rounded_bottom(0., 200., 52., 25.2) - (52. - 25.2)).abs() < 0.05);
+        assert!((rounded_bottom(200., 200., 52., 25.2) - (52. - 25.2)).abs() < 0.05);
+        // 2.9px in from the edge the corner is 25.2 − √(25.2² − 22.3²) = 13.5 above the bottom.
+        assert!((rounded_bottom(2.9, 200., 52., 25.2) - (52. - 13.46)).abs() < 0.01);
+    }
+
+    #[test]
+    fn a_line_is_cut_where_it_leaves_the_corners() {
+        // A level line 5px above the bottom: inside only between the corners' ends at that height.
+        let line = [(0., 47.), (100., 47.), (200., 47.)];
+        let parts = line_in_rounded_bottom(&line, 200., 52., 25.2);
+        assert_eq!(parts.len(), 1);
+        let (start, end) = (parts[0][0], *parts[0].last().unwrap());
+        // 25.2 − √(25.2² − 20.2²) = 10.13 in from each edge.
+        assert!((start.0 - 10.13).abs() < 0.05, "{start:?}");
+        assert!((end.0 - 189.87).abs() < 0.05, "{end:?}");
+        // A line above the corners is left whole.
+        assert_eq!(
+            line_in_rounded_bottom(&[(0., 10.), (200., 10.)], 200., 52., 25.2),
+            vec![vec![(0., 10.), (200., 10.)]]
+        );
+    }
 
     #[test]
     fn numbers_read_as_intl_writes_them() {

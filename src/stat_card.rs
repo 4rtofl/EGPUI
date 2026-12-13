@@ -334,16 +334,17 @@ impl RenderOnce for StatCard {
         } else {
             chart::black(0.15)
         };
+        let radius = f32::from(theme.rounded_2xl());
         let spark = (n > 1 && measured).then(|| {
             let pts = pts.clone();
             canvas(
                 |_, _, _| {},
                 move |bounds, _, window, _| {
                     let origin = bounds.origin;
+                    let w = f32::from(bounds.size.width);
                     let line = chart::flatten(pts[0], &chart::monotone(&pts));
-                    let mut area = line.clone();
-                    area.push((pts[n - 1].0, H));
-                    area.push((pts[0].0, H));
+                    // The sparkline runs into the card's rounded bottom corners, which clip it (`overflow-hidden`).
+                    let area = chart::area_in_rounded_bottom(&line, w, H, radius);
                     chart::fill_polygon(
                         window,
                         origin,
@@ -355,7 +356,10 @@ impl RenderOnce for StatCard {
                         ),
                     );
                     if line_length > 0. {
-                        chart::stroke_line(window, origin, &chart::trim(&line, line_length), 2., color);
+                        let drawn = chart::trim(&line, line_length);
+                        for part in chart::line_in_rounded_bottom(&drawn, w, H, radius) {
+                            chart::stroke_line(window, origin, &part, 2., color);
+                        }
                     }
                     let last = pts[n - 1];
                     if let Some((r, opacity)) = pulse {
@@ -367,7 +371,7 @@ impl RenderOnce for StatCard {
                             window,
                             origin,
                             (cur_x, 0.),
-                            (cur_x, H),
+                            (cur_x, chart::rounded_bottom(cur_x, w, H, radius)),
                             1.,
                             &[2., 3.],
                             dash.opacity(scrub_opacity),
