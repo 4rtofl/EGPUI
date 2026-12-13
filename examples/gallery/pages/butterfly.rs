@@ -1,5 +1,5 @@
 use egpui::TailwindText;
-use egpui::{ActiveTheme, Butterfly, ButterflyBehavior, ButterflyVariant, Theme};
+use egpui::{ActiveTheme, Butterfly, ButterflyBehavior, ButterflyVariant, Theme, TrackedText};
 use gpui::{AnyView, App, Div, Window, div, prelude::*};
 
 pub fn build(_: &mut Window, cx: &mut App) -> AnyView {
@@ -8,13 +8,16 @@ pub fn build(_: &mut Window, cx: &mut App) -> AnyView {
 
 struct ButterflyPage;
 
+/// `text-center font-mono text-xs tracking-tight`: the spaced line is centered by the flex box, as it does not
+/// follow `text_align`.
 fn caption(text: &'static str, theme: &Theme) -> Div {
     div()
-        .text_center()
+        .flex()
+        .justify_center()
         .font_family(theme.font_mono.clone())
         .tw_text_xs()
         .text_color(theme.text_secondary)
-        .child(text)
+        .child(TrackedText::new(text, -0.025))
 }
 
 impl Render for ButterflyPage {

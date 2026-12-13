@@ -1,5 +1,5 @@
 use egpui::TailwindText;
-use egpui::{ActiveTheme, Appearance, Theme, ThinkingOrb, ThinkingOrbState};
+use egpui::{ActiveTheme, Appearance, Theme, ThinkingOrb, ThinkingOrbState, TrackedText};
 use gpui::{AnyView, App, Context, Div, FontWeight, Hsla, SharedString, Stateful, Window, div, prelude::*, px, rgb};
 
 use super::meteors::demo_button;
@@ -76,8 +76,9 @@ fn option(
 }
 
 /// The label is an inline span in a block, so `space-y-*` gives it no margin and its line is the block's 24px
-/// line; on the shared baseline its 13px box sits 7.5px down (measured on easyui.site).
-fn label(text: impl Into<SharedString>, theme: &Theme) -> Div {
+/// line; on the shared baseline its 13px box sits 7.5px down (measured on easyui.site). `tracking` is its
+/// `tracking-*` in em.
+fn label(text: impl Into<SharedString>, tracking: f32, theme: &Theme) -> Div {
     div()
         .h(px(24.))
         .pt(px(7.5))
@@ -85,7 +86,7 @@ fn label(text: impl Into<SharedString>, theme: &Theme) -> Div {
         .line_height(px(13.))
         .font_family(theme.font_mono.clone())
         .text_color(theme.text_muted)
-        .child(text.into().to_uppercase())
+        .child(TrackedText::new(text.into().to_uppercase(), tracking))
 }
 
 impl Render for ThinkingOrbPage {
@@ -144,21 +145,22 @@ impl Render for ThinkingOrbPage {
                                     .text_color(hex(0x262626))
                             }
                         })
-                        .child("state: ")
+                        // `tracking-wider`.
+                        .child(TrackedText::new("state: ", 0.05))
                         .child(
                             div()
                                 .font_weight(FontWeight::BOLD)
                                 .text_color(theme.text_primary)
-                                .child(self.state.name()),
+                                .child(TrackedText::new(self.state.name(), 0.05)),
                         )
-                        .child(format!(" • {}px • {}x", self.size, self.speed)),
+                        .child(TrackedText::new(format!(" • {}px • {}x", self.size, self.speed), 0.05)),
                 ),
             );
 
         let states = div()
             .flex()
             .flex_col()
-            .child(label("Cognitive State Preset", &theme))
+            .child(label("Cognitive State Preset", 0.05, &theme))
             .child(
                 div()
                     .flex()
@@ -206,7 +208,7 @@ impl Render for ThinkingOrbPage {
             .flex_1()
             .flex()
             .flex_col()
-            .child(label(format!("Size ({}px)", self.size), &theme))
+            .child(label(format!("Size ({}px)", self.size), 0., &theme))
             .child(div().flex().gap_1().children([40., 64., 80., 110.].map(|size: f32| {
                 option(
                     format!("size-{size}"),
@@ -221,31 +223,30 @@ impl Render for ThinkingOrbPage {
                     cx.notify();
                 }))
             })));
-        let speeds =
-            div()
-                .flex_1()
-                .flex()
-                .flex_col()
-                .child(label("Speed", &theme))
-                .child(div().flex().gap_1().children([0.5, 1., 1.5, 2.].map(|speed: f32| {
-                    option(
-                        format!("speed-{speed}"),
-                        format!("{speed}x"),
-                        self.speed == speed,
-                        &theme,
-                        window,
-                        cx,
-                    )
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.speed = speed;
-                        cx.notify();
-                    }))
-                })));
+        let speeds = div()
+            .flex_1()
+            .flex()
+            .flex_col()
+            .child(label("Speed", 0., &theme))
+            .child(div().flex().gap_1().children([0.5, 1., 1.5, 2.].map(|speed: f32| {
+                option(
+                    format!("speed-{speed}"),
+                    format!("{speed}x"),
+                    self.speed == speed,
+                    &theme,
+                    window,
+                    cx,
+                )
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.speed = speed;
+                    cx.notify();
+                }))
+            })));
         let atmosphere = div()
             .flex_1()
             .flex()
             .flex_col()
-            .child(label("Atmosphere", &theme))
+            .child(label("Atmosphere", 0., &theme))
             .child(
                 option(
                     "atmosphere",
@@ -262,22 +263,27 @@ impl Render for ThinkingOrbPage {
                     cx.notify();
                 })),
             );
-        let playback = div().flex_1().flex().flex_col().child(label("Playback", &theme)).child(
-            option(
-                "playback",
-                if self.paused { "Paused" } else { "Playing" },
-                self.paused,
-                &theme,
-                window,
-                cx,
-            )
-            .font_weight(FontWeight::MEDIUM)
-            .when(!self.paused, |button| button.text_color(theme.text_primary))
-            .on_click(cx.listener(|this, _, _, cx| {
-                this.paused = !this.paused;
-                cx.notify();
-            })),
-        );
+        let playback = div()
+            .flex_1()
+            .flex()
+            .flex_col()
+            .child(label("Playback", 0., &theme))
+            .child(
+                option(
+                    "playback",
+                    if self.paused { "Paused" } else { "Playing" },
+                    self.paused,
+                    &theme,
+                    window,
+                    cx,
+                )
+                .font_weight(FontWeight::MEDIUM)
+                .when(!self.paused, |button| button.text_color(theme.text_primary))
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.paused = !this.paused;
+                    cx.notify();
+                })),
+            );
 
         // taffy 0.9 lays a flex box of no set width out at its width before `max_w`, and keeps those heights, so
         // the box takes `max_w` as a block and the flex box inside fills it.
