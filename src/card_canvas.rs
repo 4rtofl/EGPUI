@@ -65,24 +65,6 @@ pub(crate) fn measure(
     (bounds, probe)
 }
 
-/// Tailwind's text sizes with their line heights; GPUI's `text_xs()` and the like set only the size. The line heights
-/// are ratios, so a child with its own size (`text-[11px]`) keeps the ratio, as in CSS.
-pub(crate) trait TextSize: Styled + Sized {
-    fn tw_text(self, size: f32, line_height: f32) -> Self {
-        self.text_size(px(size)).line_height(gpui::relative(line_height / size))
-    }
-
-    fn tw_text_xs(self) -> Self {
-        self.tw_text(12., 16.)
-    }
-
-    fn tw_text_sm(self) -> Self {
-        self.tw_text(14., 20.)
-    }
-}
-
-impl<T: Styled> TextSize for T {}
-
 /* ---------------------------------- Colors ---------------------------------- */
 
 /// `#rrggbb`.
@@ -93,19 +75,6 @@ pub(crate) fn hex(color: u32) -> Hsla {
 /// `#rrggbb` at `alpha`.
 pub(crate) fn hexa(color: u32, alpha: f32) -> Hsla {
     hex(color).alpha(alpha)
-}
-
-/// CSS's `color-mix(in srgb, a, b t)`: `t` of `b`, the rest `a`.
-pub(crate) fn mix_srgb(a: Hsla, b: Hsla, t: f32) -> Hsla {
-    let (a, b): (Rgba, Rgba) = (a.into(), b.into());
-    let lerp = |x: f32, y: f32| x + (y - x) * t;
-    Rgba {
-        r: lerp(a.r, b.r),
-        g: lerp(a.g, b.g),
-        b: lerp(a.b, b.b),
-        a: lerp(a.a, b.a),
-    }
-    .into()
 }
 
 /// The CSS gradient color at `t` along `stops` (offsets from 0 to 1, in order), mixed premultiplied as browsers do.
