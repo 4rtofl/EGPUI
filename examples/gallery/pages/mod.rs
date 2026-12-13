@@ -19,6 +19,7 @@ mod live_line_chart;
 mod metric_hud;
 mod stat_card;
 mod traffic_card;
+mod wallet_balance;
 
 /// A page: EasyUI's name of the component, its slug (easyui.site/components/<slug>), and how to build it.
 pub struct Page {
@@ -83,6 +84,11 @@ pub const PAGES: &[Page] = &[
         name: "Traffic Card",
         slug: "traffic-card",
         build: traffic_card::build,
+    },
+    Page {
+        name: "Wallet Balance",
+        slug: "wallet-balance",
+        build: wallet_balance::build,
     },
 ];
 

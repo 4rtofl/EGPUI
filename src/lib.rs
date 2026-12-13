@@ -41,6 +41,7 @@ pub mod live_line_chart;
 pub mod metric_hud;
 pub mod stat_card;
 pub mod traffic_card;
+pub mod wallet_balance;
 
 pub use assets::{Assets, init};
 pub use icon::{Icon, IconName};
@@ -57,3 +58,4 @@ pub use live_line_chart::{LiveLineChart, LivePush};
 pub use metric_hud::{MetricDelta, MetricHUD, MetricItem, MetricStatus, MetricTrend};
 pub use stat_card::{GoodWhen, StatCard, StatGrid};
 pub use traffic_card::{TrafficCard, TrafficChannel, TrafficPoint, TrafficRange};
+pub use wallet_balance::{WalletAccount, WalletBalance};
