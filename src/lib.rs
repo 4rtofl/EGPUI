@@ -37,6 +37,7 @@ pub mod button;
 pub mod density_lens;
 pub mod dependency_trace;
 pub mod depth_corridor;
+pub mod expandable_data_row;
 
 pub use assets::{Assets, init};
 pub use icon::{Icon, IconName};
@@ -49,3 +50,6 @@ pub use button::{Button, ButtonSize, ButtonVariant};
 pub use density_lens::{DensityLens, LensPosition, LensShape};
 pub use dependency_trace::{DependencyTrace, TraceConnection, TraceNode, TraceNodeType};
 pub use depth_corridor::{DepthCorridor, DepthLayer};
+pub use expandable_data_row::{
+    DataRowActivity, DataRowItem, DataRowMetadata, DataRowStatus, DataRowUser, ExpandableDataRow,
+};

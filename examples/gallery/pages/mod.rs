@@ -14,6 +14,7 @@ mod button;
 mod density_lens;
 mod dependency_trace;
 mod depth_corridor;
+mod expandable_data_row;
 
 /// A page: EasyUI's name of the component, its slug (easyui.site/components/<slug>), and how to build it.
 pub struct Page {
@@ -58,6 +59,11 @@ pub const PAGES: &[Page] = &[
         name: "Depth Corridor",
         slug: "depth-corridor",
         build: depth_corridor::build,
+    },
+    Page {
+        name: "Expandable Data Row",
+        slug: "expandable-data-row",
+        build: expandable_data_row::build,
     },
 ];
 

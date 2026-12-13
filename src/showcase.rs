@@ -206,3 +206,9 @@ impl Element for RemScaled {
         window.with_rem_size(Some(self.rem), |window| self.child.paint(window, cx));
     }
 }
+
+/// Tailwind's `animate-pulse` at `delta` of its 2s loop: the opacity goes down to half and back.
+pub(crate) fn pulse_opacity(delta: f32) -> f32 {
+    let half = 1. - (2. * delta - 1.).abs();
+    1. - 0.5 * Easing::CubicBezier(0.4, 0., 0.6, 1.).apply(half)
+}
