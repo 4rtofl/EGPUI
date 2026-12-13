@@ -36,14 +36,12 @@
 //!   disk, and its type (`File.type`) is told from its extension, as browsers do (`.ts` is `video/mp2t`).
 //! - `onFilesSelected` gets the paths, and `uploadHandler` returns a [`Task`] whose error is the message
 //!   (`err.message`; an empty one shows `'Upload failed'`) and reports its progress through an [`UploadProgress`].
-//! - Enter and Space open the picker when released (GPUI clicks a focused element on key up; EasyUI on key down).
 //! - The drop zone's `scale` (1.01 while files are over it) scales its ground and border, and the icon's box's
 //!   (1.08) its ground, border and icon, about their centers: GPUI cannot scale an element. A file's `scale` as it
 //!   comes in (0.98) and goes (0.95) is left out: it fades and moves only.
 //! - The files move to their new places as framer-motion's `layout` moves them (with `springGentle`): by their
 //!   position only.
 //! - The file list's `tracking-wider` (letter spacing) is left out: GPUI has none.
-//! - Only the drop zone takes the focus from Tab; the buttons of the list do not, and show no ring.
 //! - A size of 1 TB or more is shown in GB (EasyUI shows `undefined` for its unit).
 //! - `className` is left out.
 
@@ -52,22 +50,23 @@ use std::rc::Rc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use gpui::{
-    Animation, AnimationExt, App, Context, Div, ElementId, Entity, ExternalPaths, FocusHandle, FontWeight,
-    HighlightStyle, Hsla, IntoElement, KeyDownEvent, MouseButton, ParentElement, PathPromptOptions, Render,
-    SharedString, Stateful, Styled, StyledText, Subscription, Task, WeakEntity, Window, div, prelude::*, px, rgb,
+    Animation, AnimationExt, App, ClickEvent, Context, Div, ElementId, Entity, ExternalPaths, FocusHandle, FontWeight,
+    HighlightStyle, Hsla, IntoElement, KeyDownEvent, ParentElement, PathPromptOptions, Render, SharedString, Stateful,
+    Styled, StyledText, Task, WeakEntity, Window, div, prelude::*, px, rgb,
 };
 
+use crate::auth_card;
 use crate::expandable_search::SM;
 use crate::focus;
 use crate::icon::{Icon, IconName};
 use crate::layout_motion::layout_motion;
 use crate::motion::{self, Easing, Spring, Tween};
-use crate::overlay::{self, child_id};
+use crate::overlay::child_id;
 use crate::pressable::{self};
 use crate::tailwind::TailwindText;
 use crate::tailwind::{EMERALD_400, EMERALD_500, ROSE_400, ROSE_500, WHITE};
 use crate::theme::ActiveTheme;
-use crate::vector::{self, mix_srgb};
+use crate::vector;
 
 /// Where a file's upload is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -338,9 +337,6 @@ pub struct AnimatedFileUpload {
     files: Vec<UploadFileItem>,
     is_drag_over: bool,
     focus_handle: FocusHandle,
-    /// Whether the drop zone's next focus is a keyboard one, which shows the `focus-ring`.
-    ring_on_focus: bool,
-    ring: bool,
     /// The files as last drawn, which the list shows as it goes (`AnimatePresence`).
     shown_files: Vec<UploadFileItem>,
     /// Whether the last frame showed files.
@@ -349,23 +345,12 @@ pub struct AnimatedFileUpload {
     exits: u64,
     /// Counts the changes of the files' order, for their layout animation.
     layout_generation: u64,
-    _subscriptions: Vec<Subscription>,
 }
 
 impl AnimatedFileUpload {
     /// A drop zone with EasyUI's texts and no files.
-    pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(_window: &mut Window, cx: &mut Context<Self>) -> Self {
         let focus_handle = cx.focus_handle();
-        let subscriptions = vec![
-            cx.on_focus(&focus_handle, window, |this, _, cx| {
-                this.ring = std::mem::replace(&mut this.ring_on_focus, true);
-                cx.notify();
-            }),
-            cx.on_blur(&focus_handle, window, |this, _, cx| {
-                this.ring = false;
-                cx.notify();
-            }),
-        ];
         Self {
             multiple: true,
             accept: None,
@@ -381,13 +366,10 @@ impl AnimatedFileUpload {
             files: Vec::new(),
             is_drag_over: false,
             focus_handle,
-            ring_on_focus: true,
-            ring: false,
             shown_files: Vec::new(),
             was_shown: false,
             exits: 0,
             layout_generation: 0,
-            _subscriptions: subscriptions,
         }
     }
 
@@ -689,14 +671,19 @@ fn hover(window: &mut Window, cx: &mut App, id: &ElementId) -> (Entity<pressable
 
 /// A button of a file's: `p-1 rounded-md text-text-subtle hover:bg-surface-raised transition-colors`, its icon turning
 /// to `hover` over it.
+/// A file's `<button>` in `p-1 rounded-md … focus-ring`.
 fn file_button(window: &mut Window, cx: &mut App, id: ElementId, icon: IconName, hover_color: Hsla) -> Stateful<Div> {
     let theme = cx.theme().clone();
     let (pointer, hovered) = hover(window, cx, &id);
+    let focus = auth_card::tab_stop(window, cx, &id);
+    let focus_shown = focus::is_focus_visible(&focus, window, cx);
     pressable::track_pointer(div().id(id), &pointer)
+        .track_focus(&focus)
+        .relative()
         .flex()
         .p_1()
         .rounded(theme.rounded_md())
-        .bg(mix_srgb(
+        .bg(motion::mix_css(
             theme.surface_raised.opacity(0.),
             theme.surface_raised,
             hovered,
@@ -705,8 +692,11 @@ fn file_button(window: &mut Window, cx: &mut App, id: ElementId, icon: IconName,
         .child(
             Icon::new(icon)
                 .size(px(14.))
-                .color(mix_srgb(theme.text_subtle, hover_color, hovered)),
+                .color(motion::mix_css(theme.text_subtle, hover_color, hovered)),
         )
+        .when(focus_shown, |button| {
+            button.child(focus::focus_ring(theme.rounded_md(), theme.accent_ring))
+        })
 }
 
 impl AnimatedFileUpload {
@@ -774,7 +764,7 @@ impl AnimatedFileUpload {
                 Icon::new(IconName::Upload)
                     .size(px(20.))
                     .scale(box_scale)
-                    .color(mix_srgb(theme.text_subtle, hsla(WHITE), icon_white)),
+                    .color(motion::mix_css(theme.text_subtle, hsla(WHITE), icon_white)),
             );
 
         let limit = if self.max_size > 0 {
@@ -801,7 +791,8 @@ impl AnimatedFileUpload {
             (_, false) => (32., 180.),
             (_, true) => (40., 180.),
         };
-        let focused = self.ring && self.focus_handle.is_focused(window);
+        // `tabIndex={disabled ? -1 : 0}` and `focus-ring`: the ring shows when a key moved the focus here.
+        let focused = !disabled && focus::is_focus_visible(&self.focus_handle, window, cx);
 
         pressable::track_pointer(div().id(id), &pointer)
             .track_focus(&self.focus_handle.clone().tab_stop(!disabled))
@@ -820,19 +811,19 @@ impl AnimatedFileUpload {
                     zone.cursor_pointer()
                 }
             })
-            .on_mouse_down(
-                MouseButton::Left,
-                cx.listener(|this, _, window, _| {
-                    // A click moves no focus to the zone that has it, and leaves its ring as it is.
-                    if !this.focus_handle.is_focused(window) {
-                        this.ring_on_focus = false;
-                    }
-                }),
-            )
-            .on_key_down(cx.listener(|_, event: &KeyDownEvent, window, cx| {
-                focus::tab(event, window, cx);
+            // `onKeyDown`: Enter and Space open the picker as they go down.
+            .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
+                if matches!(event.keystroke.key.as_str(), "enter" | "space") && !this.disabled {
+                    cx.stop_propagation();
+                    this.browse(window, cx);
+                }
             }))
-            .on_click(cx.listener(|this, _, window, cx| this.browse(window, cx)))
+            // A `div`: GPUI's click on the keys' release is not a browser's, which clicks no `div`.
+            .on_click(cx.listener(|this, event: &ClickEvent, window, cx| {
+                if !event.is_keyboard() {
+                    this.browse(window, cx);
+                }
+            }))
             .on_drag_move::<ExternalPaths>(cx.listener(|this, event: &gpui::DragMoveEvent<ExternalPaths>, _, cx| {
                 let over = !this.disabled && event.bounds.contains(&event.event.position);
                 if over != this.is_drag_over {
@@ -858,18 +849,11 @@ impl AnimatedFileUpload {
                     .child(
                         div()
                             .tw_text_sm()
-                            .line_height(px(20.))
                             .font_weight(FontWeight::MEDIUM)
                             .text_color(theme.text_primary)
                             .child(self.drop_title.clone()),
                     )
-                    .child(
-                        div()
-                            .tw_text_xs()
-                            .line_height(px(16.))
-                            .text_color(theme.text_secondary)
-                            .child(subtitle),
-                    ),
+                    .child(div().tw_text_xs().text_color(theme.text_secondary).child(subtitle)),
             )
             .when(focused, |zone| zone.child(focus::focus_ring(radius, theme.accent_ring)))
     }
@@ -902,13 +886,13 @@ impl AnimatedFileUpload {
             Tween::tailwind(0.15),
         );
         let (rose, emerald) = (hsla(ROSE_500), hsla(EMERALD_500));
-        let border = mix_srgb(
-            mix_srgb(theme.border, rose.opacity(0.3), error),
+        let border = motion::mix_css(
+            motion::mix_css(theme.border, rose.opacity(0.3), error),
             emerald.opacity(0.3),
             complete,
         );
-        let ground = mix_srgb(
-            mix_srgb(theme.surface, rose.opacity(0.05), error),
+        let ground = motion::mix_css(
+            motion::mix_css(theme.surface, rose.opacity(0.05), error),
             emerald.opacity(0.05),
             complete,
         );
@@ -1046,7 +1030,6 @@ impl AnimatedFileUpload {
                                             .min_w_0()
                                             .truncate()
                                             .tw_text_xs()
-                                            .line_height(px(16.))
                                             .font_weight(FontWeight::MEDIUM)
                                             .text_color(theme.text_primary)
                                             .child(file.name.clone()),
@@ -1103,7 +1086,7 @@ impl AnimatedFileUpload {
                 ElementId::NamedInteger("file-upload-fade".into(), self.exits),
                 1.,
                 0.,
-                overlay::tween(0.15),
+                Tween::ease_in_out(0.15),
             )
         } else {
             1.
@@ -1115,12 +1098,20 @@ impl AnimatedFileUpload {
             .then(|| {
                 let id = child_id(key, "clear");
                 let (pointer, hovered) = hover(window, cx, &id);
+                // `focus-ring rounded`
+                let focus = auth_card::tab_stop(window, cx, &id);
+                let focus_shown = focus::is_focus_visible(&focus, window, cx);
                 pressable::track_pointer(div().id(id), &pointer)
+                    .track_focus(&focus)
+                    .relative()
                     .rounded(theme.rounded())
-                    .text_color(mix_srgb(theme.text_subtle, theme.text_secondary, hovered))
+                    .text_color(motion::mix_css(theme.text_subtle, theme.text_secondary, hovered))
                     .cursor_pointer()
                     .on_click(cx.listener(|this, _, _, cx| this.clear_completed(cx)))
                     .child("CLEAR COMPLETED")
+                    .when(focus_shown, |button| {
+                        button.child(focus::focus_ring(theme.rounded(), theme.accent_ring))
+                    })
             });
 
         let mut rows = Vec::new();
