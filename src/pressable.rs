@@ -81,8 +81,13 @@ pub(crate) fn track_pointer(element: Stateful<Div>, state: &Entity<Pointer>) -> 
 /// An absolute layer that covers its parent scaled by `scale` about the parent's center: CSS's `transform: scale()`
 /// for the grounds, borders and shadows of a component, which GPUI cannot transform.
 pub(crate) fn scaled(scale: f32) -> Div {
-    let inset = relative((1. - scale) / 2.);
-    div().absolute().top(inset).bottom(inset).left(inset).right(inset)
+    scaled_xy(scale, scale)
+}
+
+/// [`scaled`] by `x` across and `y` down (CSS's `scaleX` and `scaleY`).
+pub(crate) fn scaled_xy(x: f32, y: f32) -> Div {
+    let (across, down) = (relative((1. - x) / 2.), relative((1. - y) / 2.));
+    div().absolute().top(down).bottom(down).left(across).right(across)
 }
 
 /// The bounds the component `id` was last drawn at (all zero before its first frame), kept between frames.

@@ -36,6 +36,7 @@ pub mod liquid_ripple_button;
 pub mod magnetic_button;
 pub mod morphing_button;
 pub mod neon_edge_button;
+pub mod press_button;
 
 pub use assets::{Assets, init};
 pub use icon::{Icon, IconName};
@@ -47,3 +48,4 @@ pub use liquid_ripple_button::{LiquidRippleButton, LiquidRippleButtonVariant};
 pub use magnetic_button::{MagneticButton, MagneticButtonSize, MagneticButtonVariant};
 pub use morphing_button::{MorphingButton, MorphingButtonStatus, MorphingButtonVariant};
 pub use neon_edge_button::NeonEdgeButton;
+pub use press_button::{PressButton, PressButtonSize, PressButtonVariant};
