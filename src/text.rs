@@ -110,7 +110,8 @@ impl TrackedText {
 
     /// Breaks the text into lines at the width of its box, as CSS does (`white-space: normal`): after spaces, with a
     /// word wider than the box on a line of its own, and a new line at each `\n`. The element is as wide as its
-    /// widest line and as tall as its lines; it shrinks to its widest word.
+    /// widest line and as tall as its lines. As a flex item it shrinks below its unbroken width only with `min_w_0`
+    /// on it or its box, as GPUI's own text does.
     pub fn wrap(mut self) -> Self {
         self.fit = Fit::Wrap;
         self
@@ -225,11 +226,14 @@ impl Element for TrackedText {
             }
             Fit::Wrap => {
                 let paragraphs = paragraphs.clone();
-                window.request_measured_layout(gpui::Style::default(), move |known, available, _, _| {
+                window.request_measured_layout(gpui::Style::default(), move |known, available, window, _| {
+                    // As GPUI's own text measures itself: as wide as its lines unbroken where the layout asks for the
+                    // content's width, its smallest one too. A shrinking flex item takes `min_w_0` to break, as for
+                    // GPUI's text; breaking at the widest word there leaves flex a width its lines are not laid out
+                    // at.
                     let width = known.width.or(match available.width {
                         AvailableSpace::Definite(width) => Some(width),
-                        AvailableSpace::MinContent => Some(px(0.)),
-                        AvailableSpace::MaxContent => None,
+                        AvailableSpace::MinContent | AvailableSpace::MaxContent => None,
                     });
                     let (mut widest, mut lines) = (px(0.), 0);
                     for paragraph in paragraphs.iter() {
@@ -239,7 +243,7 @@ impl Element for TrackedText {
                         }
                     }
                     size(
-                        known.width.unwrap_or(widest),
+                        known.width.unwrap_or(ceil_to_device_pixel(widest, window)),
                         known.height.unwrap_or(line_height * lines as f32),
                     )
                 })
@@ -248,7 +252,8 @@ impl Element for TrackedText {
                 let whole = paragraphs[0].line.width;
                 let mut style = gpui::Style::default();
                 style.min_size.width = px(0.).into();
-                window.request_measured_layout(style, move |known, available, _, _| {
+                window.request_measured_layout(style, move |known, available, window, _| {
+                    let whole = ceil_to_device_pixel(whole, window);
                     let width = match available.width {
                         AvailableSpace::Definite(available) => whole.min(available),
                         AvailableSpace::MinContent | AvailableSpace::MaxContent => whole,
@@ -288,6 +293,9 @@ impl Element for TrackedText {
     ) {
         let style = window.text_style();
         let (color, line_height) = (style.color, shaped.line_height);
+        // GPUI rounds each edge of the box to a device pixel, so the box can be up to one narrower than the text
+        // measured: a line that fit when measured still fits.
+        let width = bounds.size.width + px(1. / window.scale_factor());
         let shift = |width: Pixels| match style.text_align {
             TextAlign::Left => px(0.),
             TextAlign::Center => (bounds.size.width - width) / 2.,
@@ -301,7 +309,7 @@ impl Element for TrackedText {
                 let mut top = bounds.origin.y;
                 for paragraph in shaped.paragraphs.iter() {
                     let line = &paragraph.line;
-                    for (start, end) in paragraph.lines(Some(bounds.size.width)) {
+                    for (start, end) in paragraph.lines(Some(width)) {
                         let x = bounds.origin.x + shift(paragraph.width((start, end))) - line.starts[start];
                         let origin = point(x, top + line.baseline_in(line_height));
                         line.paint_glyphs(origin, color, window, |glyph| (start..end).contains(&glyph.char_index));
@@ -312,7 +320,7 @@ impl Element for TrackedText {
             Fit::Truncate => {
                 let line = &shaped.paragraphs[0].line;
                 let ellipsis = shaped.ellipsis.as_ref().expect("shaped for Fit::Truncate");
-                let Some(kept) = cut_at(&line.starts, ellipsis.width, bounds.size.width) else {
+                let Some(kept) = cut_at(&line.starts, ellipsis.width, width) else {
                     line.paint(
                         point(bounds.origin.x + shift(line.width), bounds.origin.y),
                         line_height,
@@ -328,6 +336,13 @@ impl Element for TrackedText {
             }
         }
     }
+}
+
+/// `width` rounded up to a whole device pixel: GPUI rounds each edge of a box to one, and a box as wide as a whole number
+/// of them keeps its width.
+fn ceil_to_device_pixel(width: Pixels, window: &Window) -> Pixels {
+    let scale = window.scale_factor();
+    (width * scale).ceil() / scale
 }
 
 /// The lines a paragraph whose characters start at `starts` (and end at its last) breaks into at `width`, as CSS
