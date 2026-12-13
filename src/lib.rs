@@ -30,9 +30,12 @@ pub mod tailwind;
 pub mod theme;
 
 pub mod button;
+mod canvas_2d;
+pub mod dot_field;
 
 pub use assets::{Assets, init};
 pub use icon::{Icon, IconName};
 pub use theme::{ActiveTheme, Appearance, Theme};
 
 pub use button::{Button, ButtonSize, ButtonVariant};
+pub use dot_field::DotField;
