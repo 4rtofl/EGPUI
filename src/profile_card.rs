@@ -16,15 +16,15 @@
 use std::rc::Rc;
 
 use gpui::{
-    App, ClickEvent, ElementId, FocusHandle, FontWeight, Hsla, IntoElement, KeyDownEvent, KeyUpEvent, KeyboardButton,
-    MouseButton, ParentElement, RenderOnce, SharedString, Styled, Window, canvas, div, prelude::*, px, relative,
+    App, ElementId, FocusHandle, FontWeight, Hsla, IntoElement, KeyDownEvent, KeyUpEvent, KeyboardButton, MouseButton,
+    ParentElement, RenderOnce, SharedString, Styled, Window, canvas, div, prelude::*, px, relative,
 };
 
 use crate::card_canvas::{
     self, P2, Radial, cubic, ellipse, fill, fill_even_odd, flag, hex, hexa, key, place, rounded_rect, stroke_round,
     turned_rounded_rect,
 };
-use crate::focus::{is_focus_visible, outline};
+use crate::focus::{is_focus_visible, keyed_focus, outline};
 use crate::motion::{self, Easing, Spring, Tween};
 use crate::theme::shadow;
 
@@ -167,10 +167,7 @@ impl RenderOnce for ProfileCard {
         // The `<button>`s and the `<a>`, each a tab stop with its `focus-visible:ring-*` (and
         // `focus-visible:outline-none`, which takes the page's outline away).
         let handle = |name, window: &mut Window, cx: &mut App| -> (FocusHandle, bool) {
-            let focus = window
-                .use_keyed_state(key(&id, name), cx, |_, cx| cx.focus_handle().tab_stop(true))
-                .read(cx)
-                .clone();
+            let focus = keyed_focus(window, cx, key(&id, name), true);
             let ring = is_focus_visible(&focus, window, cx);
             (focus, ring)
         };
@@ -345,7 +342,7 @@ impl RenderOnce for ProfileCard {
             .on_hover(move |hovered, _, cx| link_hover.set(*hovered, cx))
             // A link follows Enter, and not Space.
             .on_click(move |event, _, cx| {
-                if !matches!(event, ClickEvent::Keyboard(click) if click.button == KeyboardButton::Space) {
+                if crate::focus::clicked_by(event, KeyboardButton::Enter) {
                     cx.open_url(&url)
                 }
             })

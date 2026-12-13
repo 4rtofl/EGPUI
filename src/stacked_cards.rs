@@ -15,13 +15,13 @@
 //!   viewport's.
 
 use gpui::{
-    AnyElement, App, Bounds, ClickEvent, ElementId, Entity, FontWeight, GlobalElementId, Hsla, InspectorElementId,
-    IntoElement, KeyboardButton, LayoutId, MouseButton, ParentElement, Pixels, Refineable, RenderOnce, SharedString,
-    Style, Styled, Window, canvas, div, linear_color_stop, linear_gradient, point, prelude::*, px, relative,
+    AnyElement, App, Bounds, ElementId, Entity, FontWeight, GlobalElementId, Hsla, InspectorElementId, IntoElement,
+    KeyboardButton, LayoutId, MouseButton, ParentElement, Pixels, Refineable, RenderOnce, SharedString, Style, Styled,
+    Window, canvas, div, linear_color_stop, linear_gradient, point, prelude::*, px, relative,
 };
 
 use crate::card_canvas::{self, P2, flag, hex, hexa, key, place, stroke_round};
-use crate::focus::{is_focus_visible, outline};
+use crate::focus::{is_focus_visible, keyed_focus, outline};
 use crate::motion::{self, Tween};
 use crate::tailwind::{
     BREAKPOINT_LG, BREAKPOINT_MD, BREAKPOINT_SM, TailwindText, ZINC_200, ZINC_300, ZINC_400, ZINC_600, ZINC_800,
@@ -454,10 +454,7 @@ impl CardLook<'_> {
         let href = href.clone();
         let release = press.clone();
         // An `<a href>`: a tab stop with the page's `:focus-visible` outline, scaled with the card.
-        let focus = window
-            .use_keyed_state(key(&link_key, "focus"), cx, |_, cx| cx.focus_handle().tab_stop(true))
-            .read(cx)
-            .clone();
+        let focus = keyed_focus(window, cx, key(&link_key, "focus"), true);
         let ring = is_focus_visible(&focus, window, cx);
         let indicator = cx.theme().indicator_active;
         div()
@@ -481,7 +478,7 @@ impl CardLook<'_> {
             .on_mouse_up(MouseButton::Left, move |_, _, cx| release.set(false, cx))
             // A link follows Enter, and not Space.
             .on_click(move |event, _, cx| {
-                if !matches!(event, ClickEvent::Keyboard(click) if click.button == KeyboardButton::Space) {
+                if crate::focus::clicked_by(event, KeyboardButton::Enter) {
                     cx.open_url(&href)
                 }
             })

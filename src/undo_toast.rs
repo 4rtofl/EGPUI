@@ -16,13 +16,14 @@ use gpui::{
     StyleRefinement, Styled, Window, div, prelude::*, px, relative, rgb, rgba,
 };
 
-use crate::focus::is_focus_visible;
+use crate::focus::{is_focus_visible, keyed_focus};
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Spring};
-use crate::overlay::{Countdown, EdgeAlign, Ring, child_id, edge_layer, focus_rings, tab_stop};
+use crate::overlay::{Countdown, EdgeAlign, Ring, child_id, edge_layer, focus_rings};
 use crate::tailwind::TailwindText;
 use crate::tailwind::{AMBER_400, BREAKPOINT_SM, EMERALD_400, ROSE_400, SKY_400};
 use crate::theme::{ActiveTheme, Theme, shadow};
+use crate::truncate::TruncatedText;
 
 /// The tone of an [`UndoToast`]: the icon at its left.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -323,7 +324,7 @@ impl RenderOnce for UndoToast {
         let undo = (!restored).then(|| {
             let state = state.clone();
             let on_undo = self.on_undo.clone();
-            let focus = tab_stop(window, cx, child_id(&id, "undo-focus"));
+            let focus = keyed_focus(window, cx, child_id(&id, "undo-focus"), true);
             let focus_visible = is_focus_visible(&focus, window, cx);
             div()
                 .id(child_id(&id, "undo"))
@@ -367,7 +368,7 @@ impl RenderOnce for UndoToast {
         });
 
         let close_group = "undo-toast-close";
-        let close_focus = tab_stop(window, cx, child_id(&id, "close-focus"));
+        let close_focus = keyed_focus(window, cx, child_id(&id, "close-focus"), true);
         let close = div()
             .id(child_id(&id, "close"))
             .track_focus(&close_focus)
@@ -404,7 +405,11 @@ impl RenderOnce for UndoToast {
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(theme.text_primary)
                     .truncate()
-                    .child(if restored { self.restored_message } else { self.title }),
+                    .child(TruncatedText::new(if restored {
+                        self.restored_message
+                    } else {
+                        self.title
+                    })),
             )
             .children((!restored && !self.description.is_empty()).then(|| {
                 div()
@@ -413,7 +418,7 @@ impl RenderOnce for UndoToast {
                     .line_height(relative(1.5))
                     .text_color(theme.text_secondary)
                     .truncate()
-                    .child(self.description)
+                    .child(TruncatedText::new(self.description))
             }));
 
         let row = div()

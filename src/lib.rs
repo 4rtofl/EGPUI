@@ -69,10 +69,12 @@ mod path_icon;
 mod photo;
 mod pointer;
 mod pressable;
+pub mod scrollbar;
 mod showcase;
 pub mod tailwind;
 pub mod text;
 pub mod theme;
+mod truncate;
 mod vector;
 
 pub mod activity_feed;

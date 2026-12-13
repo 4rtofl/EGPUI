@@ -15,7 +15,7 @@ use gpui::{
     RenderOnce, SharedString, Styled, Task, Window, div, prelude::*, px, rgb,
 };
 
-use crate::focus;
+use crate::focus::{self, keyed_focus};
 use crate::motion::{self, Spring, Tween};
 use crate::pointer::Pointer;
 use crate::pressable::{self, TAP_KEYS, child_id};
@@ -228,7 +228,7 @@ impl RenderOnce for TypewriterButton {
 
         let pointer = Pointer::of(window, cx, &id);
         // A `<button>`: a tab stop unless disabled; framer-motion's `whileTap` follows Enter too.
-        let focus = pressable::focus_handle(window, cx, &id, "focus").tab_stop(enabled);
+        let focus = keyed_focus(window, cx, child_id(&id, "focus"), enabled);
         let key_press = pressable::key_press(window, cx, &id, "key-press", &focus);
         let mut now = pointer.clone();
         now.pressed |= *key_press.read(cx);

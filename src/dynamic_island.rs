@@ -29,13 +29,11 @@ use gpui::{
     Styled, Window, canvas, div, img, prelude::*, px, rgb, white,
 };
 
-use crate::focus::{self, focus_ring};
+use crate::focus::{self, focus_ring, keyed_focus};
 use crate::icon::{Icon, IconName};
 use crate::layout::{Slots, animate_bounds, slot_probe, use_slots};
 use crate::motion::{self, Easing, Spring, Tween};
-use crate::nav_layout::{is_link_click, key, key_n, on_window_key, use_tab_stop};
-use crate::photo;
-use crate::pointer::Hover;
+use crate::nav_layout::{key, key_n, on_window_key};
 use crate::tailwind::TailwindShadow;
 use crate::tailwind::TailwindText;
 use crate::tailwind::{
@@ -43,6 +41,8 @@ use crate::tailwind::{
     NEUTRAL_500, NEUTRAL_600, NEUTRAL_700, NEUTRAL_800, NEUTRAL_900, NEUTRAL_950,
 };
 use crate::theme::ActiveTheme;
+use crate::truncate::TruncatedText;
+use {crate::photo, crate::pointer::Hover};
 
 const SPRING: Spring = Spring::new(400., 30., 0.8);
 const CONTENT: Tween = Tween::new(0.2, Easing::CubicBezier(0.22, 1., 0.36, 1.));
@@ -437,7 +437,12 @@ fn round_control(
     let color = hover.mix(rest, colors.button_hover);
     let progress = hover.progress;
     // `focus-ring`: a 1px `--accent-ring` outline, 1px out.
-    let focus = use_tab_stop(window, cx, ElementId::NamedChild(Box::new(id.clone()), "focus".into()));
+    let focus = keyed_focus(
+        window,
+        cx,
+        ElementId::NamedChild(Box::new(id.clone()), "focus".into()),
+        true,
+    );
     let focus_visible = focus::is_focus_visible(&focus, window, cx);
     let accent_ring = cx.theme().accent_ring;
     div()
@@ -454,7 +459,7 @@ fn round_control(
         .bg(hover.mix(colors.hover_bg.alpha(0.), colors.hover_bg))
         .on_hover(hover.listener())
         .on_click(move |event, window, cx| {
-            if !link || is_link_click(event) {
+            if !link || crate::focus::clicked_by(event, gpui::KeyboardButton::Enter) {
                 on_click(window, cx);
             }
         })
@@ -776,7 +781,7 @@ impl DynamicIsland {
                                 .truncate()
                                 .max_w(px(if sm { 210. } else { 140. }))
                                 .text_color(colors.strong)
-                                .child(greeting),
+                                .child(TruncatedText::new(greeting)),
                         ),
                     )
                     .children(self.children.take())
@@ -882,7 +887,7 @@ impl DynamicIsland {
                 .border_1()
                 .border_color(hsla(EMERALD_500).alpha(0.2))
                 .child(status_dot())
-                .child(div().truncate().max_w(px(90.)).child(status))
+                .child(div().truncate().max_w(px(90.)).child(TruncatedText::new(status)))
         });
         let header = div()
             .flex()
@@ -906,7 +911,7 @@ impl DynamicIsland {
                                         .font_weight(FontWeight::SEMIBOLD)
                                         .text_color(colors.strong)
                                         .truncate()
-                                        .child(name)
+                                        .child(TruncatedText::new(name))
                                 }))
                                 .children(status),
                         )
@@ -916,7 +921,7 @@ impl DynamicIsland {
                                 .text_color(hsla(if dark { NEUTRAL_400 } else { NEUTRAL_500 }))
                                 .truncate()
                                 .mt_0p5()
-                                .child(role)
+                                .child(TruncatedText::new(role))
                         })),
                 ),
             )
@@ -981,7 +986,7 @@ impl DynamicIsland {
             let hover = Hover::colors(window, cx, key(&button_id, "hover"));
             let color = hover.mix(rest, colors.button_hover);
             // `focus-ring` on a `rounded` button.
-            let focus = use_tab_stop(window, cx, key(&button_id, "focus"));
+            let focus = keyed_focus(window, cx, key(&button_id, "focus"), true);
             let focus_visible = focus::is_focus_visible(&focus, window, cx);
             (
                 color,

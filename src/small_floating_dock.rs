@@ -19,10 +19,10 @@ use gpui::{
     Window, anchored, deferred, div, point, prelude::*, px, rgb,
 };
 
-use crate::focus;
+use crate::focus::{self, keyed_focus};
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Spring, Tween};
-use crate::nav_layout::{key, key_n, use_tab_stop};
+use crate::nav_layout::{key, key_n};
 use crate::pointer::{Hover, Pointer};
 use crate::tailwind::TailwindShadow;
 use crate::tailwind::{ROSE_500, WHITE};
@@ -229,7 +229,7 @@ impl RenderOnce for SmallFloatingDock {
         }
         // Each `<button>` is a tab stop unless disabled. `onFocus` shows its tooltip, `onBlur` hides it.
         let focus: Vec<_> = (0..self.items.len())
-            .map(|index| use_tab_stop(window, cx, key_n(&id, "focus", index)))
+            .map(|index| keyed_focus(window, cx, key_n(&id, "focus", index), true))
             .collect();
         let focused = focus.iter().position(|focus| focus.is_focused(window));
         state.update(cx, |state, cx| {

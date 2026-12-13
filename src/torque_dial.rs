@@ -6,17 +6,16 @@
 //!   `cx.new(|cx| TorqueDial::new(48., cx).unit("%"))` で作ります
 //! - EasyUI の `value` は親だけが持ち、`onChange` で親が書き換えます。ここではダイアルが値を持ち、回すと自分の値を
 //!   変えてから [`TorqueDial::on_change`] で知らせます。親は [`TorqueDial::set_value`] で書き換えられます
-//! - 手を離したあとの惰性は、EasyUI では画面の 1 フレームごとに 0.92 倍に弱めます。ここでは 60 分の 1 秒ごとに
-//!   弱めています
+//! - 手を離したあとの惰性は、EasyUI と同じく描くたびに（`requestAnimationFrame` の 1 回ごとに）0.92 倍に弱めます。
+//!   EasyUI と同じく、画面の書き換えの速さ（この Mac では 1 秒に約 120 回）で止まるまでの時間が変わります
 //! - 目盛りの弧とつまみの印は `canvas` で描いています。印の小さな影（`shadow-xs`）はありません
 
 use std::rc::Rc;
-use std::time::Duration;
 
 use gpui::{
     App, Bounds, Context, ElementId, FocusHandle, Focusable, FontWeight, Hsla, IntoElement, KeyDownEvent, MouseButton,
-    MouseDownEvent, ParentElement, PathBuilder, Pixels, Point, Render, ScrollWheelEvent, SharedString, Styled, Task,
-    Window, canvas, div, point, prelude::*, px, rgb,
+    MouseDownEvent, ParentElement, PathBuilder, Pixels, Point, Render, ScrollWheelEvent, SharedString, Styled, Window,
+    canvas, div, point, prelude::*, px, rgb,
 };
 
 use crate::canvas_2d;
@@ -59,8 +58,10 @@ pub struct TorqueDial {
     bounds: Bounds<Pixels>,
     dragging: bool,
     last_angle: f32,
+    last_position: Option<Point<Pixels>>,
     velocity: f32,
-    coasting: Option<Task<()>>,
+    /// The velocity, in degrees a frame, while the dial coasts after a release.
+    coasting: Option<f32>,
 }
 
 impl TorqueDial {
@@ -83,6 +84,7 @@ impl TorqueDial {
             bounds: Bounds::default(),
             dragging: false,
             last_angle: 0.,
+            last_position: None,
             velocity: 0.,
             coasting: None,
         }
@@ -206,11 +208,18 @@ impl TorqueDial {
         self.coasting = None;
         self.dragging = true;
         self.last_angle = self.angle_at(event.position);
+        self.last_position = Some(event.position);
         self.velocity = 0.;
         cx.notify();
     }
 
     fn drag_to(&mut self, position: Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
+        // GPUI also delivers a move to where the pointer already is (after each move, on macOS); the browser sends no
+        // `pointermove` then, and the velocity of the last real move carries into the release.
+        if self.last_position == Some(position) {
+            return;
+        }
+        self.last_position = Some(position);
         let angle = self.angle_at(position);
         let delta = wrap_delta(angle - self.last_angle);
         self.last_angle = angle;
@@ -226,26 +235,25 @@ impl TorqueDial {
             self.end(window, cx);
             return;
         }
-        let mut velocity = self.velocity;
-        self.coasting = Some(cx.spawn_in(window, async move |this, cx| {
-            loop {
-                cx.background_executor().timer(FRAME).await;
-                velocity *= 0.92;
-                let going = velocity.abs() > 0.05;
-                let updated = this.update_in(cx, |this, window, cx| {
-                    if going {
-                        let value = this.clamp(this.value + velocity / SWEEP * (this.max - this.min));
-                        this.change_to(value, window, cx);
-                    } else {
-                        this.coasting = None;
-                        this.end(window, cx);
-                    }
-                });
-                if updated.is_err() || !going {
-                    return;
-                }
-            }
-        }));
+        // EasyUI's `applyDecay` runs on each `requestAnimationFrame`: [`TorqueDial::coast`] runs on each draw.
+        self.coasting = Some(self.velocity);
+    }
+
+    /// One frame of the coast after a release: the velocity eases by 0.92 and turns the dial, until it is below 0.05.
+    fn coast(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(velocity) = self.coasting else {
+            return;
+        };
+        let velocity = velocity * 0.92;
+        if velocity.abs() > 0.05 {
+            self.coasting = Some(velocity);
+            let value = self.clamp(self.value + velocity / SWEEP * (self.max - self.min));
+            self.change_to(value, window, cx);
+            window.request_animation_frame();
+        } else {
+            self.coasting = None;
+            self.end(window, cx);
+        }
     }
 
     fn key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
@@ -287,7 +295,6 @@ impl Focusable for TorqueDial {
 
 const SWEEP: f32 = 270.;
 const START: f32 = -135.;
-const FRAME: Duration = Duration::from_micros(16_667);
 const BLUE: u32 = 0x3b82f6;
 
 /// EasyUI's `clampValue`: to the nearest step from `min`, at most 2 decimals, within `min..=max`.
@@ -347,6 +354,7 @@ fn paint_arc(window: &mut Window, center: Point<f32>, radius: f32, width: f32, f
 
 impl Render for TorqueDial {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.coast(window, cx);
         let id: ElementId = ("torque-dial", cx.entity_id()).into();
         let theme = cx.theme().clone();
         let size = self.size;

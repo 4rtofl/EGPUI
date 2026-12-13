@@ -43,7 +43,6 @@
 //! - The sheet is dragged by the mouse on its handle (a browser's `pointerdown` takes touch too).
 //! - The page does not stop scrolling while the sheet is open: GPUI has no page to lock.
 //! - `letter-spacing` (`tracking-*`) is left out: GPUI has none.
-//! - The list draws no scrollbar, where easyui.site shows its 6px one while the list overflows.
 //! - A button that a key moved the focus to shows `focusRing`'s ring and, around it, the page's `:focus-visible`
 //!   outline, which EasyUI's `outline-none` does not take away; so do the search field whenever it has the focus, and
 //!   the list (without a search field) when a key opened it.
@@ -68,14 +67,15 @@ use crate::layout;
 use crate::motion::{self, Easing, Spring, Tween};
 use crate::overlay::{SpringValue, overlay, trap_tab};
 use crate::path_icon::PathIcon;
-use crate::pointer;
-use crate::tailwind::TailwindShadow;
+use crate::scrollbar::{self, Scrollbar};
 use crate::tailwind::{
     BREAKPOINT_SM, NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500, NEUTRAL_600, NEUTRAL_700,
     NEUTRAL_900,
 };
 use crate::text_input::{TextInput, TextInputEvent};
 use crate::theme::{ActiveTheme, shadow};
+use crate::truncate::TruncatedText;
+use {crate::pointer, crate::tailwind::TailwindShadow};
 
 /// `EASE_OUT`: `[0.23, 1, 0.32, 1]`.
 const EASE_OUT: Easing = Easing::CubicBezier(0.23, 1., 0.32, 1.);
@@ -755,6 +755,10 @@ impl ModelPicker {
                 {
                     self.typeahead(typed, window, cx);
                 }
+                // The keys the list leaves to Chrome (Page Up, Page Down, Space) scroll it while it has the focus.
+                if self.list.is_focused(window) && focus::scroll_by_key(&self.scroll, event, true, true) {
+                    cx.notify();
+                }
                 return;
             }
         }
@@ -1078,6 +1082,8 @@ impl ModelPicker {
 
         // The page's `:focus-visible` outline, which `outline-none` leaves; the popover and the sheet cut it.
         let list_ring = is_focus_visible(&self.list, window, cx);
+        let bar_id = self.key("scrollbar");
+        let shown = Scrollbar::shown(&self.scroll, true);
         let list = div()
             .id(self.key("list"))
             .track_focus(&self.list.clone().tab_stop(!searchable))
@@ -1088,7 +1094,16 @@ impl ModelPicker {
             .track_scroll(&self.scroll)
             .px_1p5()
             .pb_1p5()
+            // Chrome takes the scrollbar's width from the list's content.
+            .when(shown, |list| list.pr(px(6. + scrollbar::WIDTH)))
             .child(content);
+        // In the popover, the popover's `overflow-hidden` cuts the bar by its corners where the list meets them.
+        let corner = |at_edge: bool| if wide && at_edge { theme.rounded_2xl() } else { px(0.) };
+        let bar = shown.then(|| {
+            Scrollbar::new(bar_id.clone(), &self.scroll, true)
+                .corner(corner(!searchable))
+                .end_corner(corner(self.footer.is_none()))
+        });
         let list = div()
             .relative()
             .min_h_0()
@@ -1096,6 +1111,8 @@ impl ModelPicker {
             .flex_col()
             .flex_shrink()
             .child(list)
+            .children(bar)
+            .child(scrollbar::watch_overflow(bar_id, &self.scroll, true, shown, window, cx))
             .when(list_ring, |list| {
                 list.child(focus_visible(px(0.), theme.indicator_active))
             });
@@ -1602,7 +1619,7 @@ impl ModelPicker {
                     .opacity(progress.clamp(0., 1.))
                     .truncate()
                     .text_color(color(filled))
-                    .child(name),
+                    .child(TruncatedText::new(name)),
             )
             .children(self.previous_name.clone().map(|(name, filled)| {
                 div()

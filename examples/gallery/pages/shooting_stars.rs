@@ -1,7 +1,7 @@
 use egpui::{ActiveTheme, ShootingStars};
 use gpui::{AnyView, App, Context, FontWeight, Hsla, Window, div, prelude::*, px, rgb};
 
-use super::effect_controls::{Slider, checkbox, focusable_with_border, muted, round_corners, swatch, toggles, toolbar};
+use super::effect_controls::{Slider, checkbox, focusable_with_border, muted, round_corners, swatch, toolbar};
 use egpui::TailwindShadow;
 use egpui::TailwindText;
 
@@ -76,7 +76,7 @@ impl Render for ShootingStarsPage {
                             .child(
                                 checkbox("parallax", self.parallax, "Mouse Parallax", window, cx).on_click(
                                     cx.listener(|this, event, _, cx| {
-                                        if toggles(event) {
+                                        if egpui::focus::clicked_by(event, gpui::KeyboardButton::Space) {
                                             this.parallax = !this.parallax;
                                             cx.notify();
                                         }

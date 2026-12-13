@@ -47,9 +47,9 @@
 //!   is open, Tab from the button goes into the field, and Tab and Shift+Tab from the field go on from the button,
 //!   as in the DOM's order; Shift+Tab from the element after the combobox goes to the button.
 //! - `className` (its `w-64`) is left out: the combobox is 256px wide.
-//! - When the options overflow `max-h-64`, the list shows the page's 6px scrollbar (`tokens.css`'s
-//!   `::-webkit-scrollbar`), drawn by hand: its thumb follows the list but cannot be dragged, and keeps `--border`
-//!   on hover (Chrome turns it `--border-hover`).
+//! - When the options overflow `max-h-64`, the list shows the page's 6px scrollbar (`index.css`'s
+//!   `::-webkit-scrollbar`), which GPUI does not draw: the crate draws it, cut by the popover's rounded corner as
+//!   Chrome cuts it.
 
 use std::rc::Rc;
 
@@ -64,6 +64,7 @@ use crate::form::keep_from_submitting;
 use crate::icon::{Icon, IconName};
 use crate::layout;
 use crate::motion::{self, Easing, Spring, Tween, WithMotion};
+use crate::scrollbar::{self, Scrollbar};
 use crate::tailwind::ShadowSize;
 use crate::tailwind::TailwindText;
 use crate::tailwind::{
@@ -72,6 +73,7 @@ use crate::tailwind::{
 };
 use crate::text_input::{TextInput, TextInputEvent};
 use crate::theme::ActiveTheme;
+use crate::truncate::TruncatedText;
 
 /// The popover's way in.
 const POPOVER: Spring = Spring::new(520., 38., 0.7);
@@ -488,20 +490,6 @@ impl Combobox {
 }
 
 /// Where the row `index` of `items` is in the list: its top (below the list's `p-1`) and its height.
-/// The width of the page's scrollbars (`::-webkit-scrollbar { width: 6px }` in `tokens.css`).
-const SCROLLBAR_WIDTH: f32 = 6.;
-
-/// Where a scrollbar's thumb is, from its top, and how tall, as Chrome draws it: as tall a share of the track as the
-/// viewport is of the content, as far down the rest as the list is scrolled.
-fn scrollbar_thumb(viewport: f32, content: f32, scrolled: f32) -> (f32, f32) {
-    if content <= viewport {
-        return (0., viewport);
-    }
-    let height = viewport * viewport / content;
-    let scrolled = scrolled.clamp(0., content - viewport);
-    (scrolled / (content - viewport) * (viewport - height), height)
-}
-
 fn row_box(items: &[&ComboboxOption], index: usize) -> (f32, f32) {
     let top = 4. + items.iter().take(index).map(|option| option.row_height()).sum::<f32>();
     (
@@ -632,7 +620,9 @@ impl Render for Combobox {
                         Some(_) => pick(NEUTRAL_900, NEUTRAL_100),
                         None => pick(NEUTRAL_400, NEUTRAL_500),
                     })
-                    .child(current.map_or(self.placeholder.clone(), |option| option.label.clone())),
+                    .child(TruncatedText::new(
+                        current.map_or(self.placeholder.clone(), |option| option.label.clone()),
+                    )),
             )
             .child(
                 Icon::new(IconName::ChevronsUpDown)
@@ -668,26 +658,10 @@ impl Render for Combobox {
             let items = self.items(cx);
             let search_focused = self.search.read(cx).is_focused(window);
             let content = 8. + items.iter().map(|option| option.row_height()).sum::<f32>();
+            // The list is the popover's last box: its `overflow-hidden` cuts the bar by the corner inside its border.
             let scrollbar = (!items.is_empty() && content > LIST_HEIGHT).then(|| {
-                let (top, height) = scrollbar_thumb(LIST_HEIGHT, content, -f32::from(self.scroll.offset().y));
-                // `tokens.css`'s `::-webkit-scrollbar`: 6px, the track `--bg`, the thumb `--border`, round.
-                div()
-                    .absolute()
-                    .top_0()
-                    .bottom_0()
-                    .right_0()
-                    .w(px(SCROLLBAR_WIDTH))
-                    .bg(theme.bg)
-                    .child(
-                        div()
-                            .absolute()
-                            .left_0()
-                            .right_0()
-                            .top(px(top))
-                            .h(px(height))
-                            .rounded_full()
-                            .bg(theme.border),
-                    )
+                Scrollbar::new(ElementId::from(("combobox-scrollbar", id)), &self.scroll, true)
+                    .end_corner(theme.rounded_xl() - px(1.))
             });
             self.search.update(cx, |search, _| {
                 search.set_placeholder_color(pick(NEUTRAL_400, NEUTRAL_500));
@@ -777,7 +751,7 @@ impl Render for Combobox {
                                         .truncate()
                                         .tw_text_xs()
                                         .text_color(pick(NEUTRAL_400, NEUTRAL_500))
-                                        .child(description)
+                                        .child(TruncatedText::new(description))
                                 })),
                         )
                         .when(selected, |row| {
@@ -891,7 +865,7 @@ impl Render for Combobox {
                                             .relative()
                                             .p_1()
                                             // The scrollbar takes its width from the rows, as in Chrome.
-                                            .when(scrollbar.is_some(), |list| list.mr(px(SCROLLBAR_WIDTH)))
+                                            .when(scrollbar.is_some(), |list| list.mr(px(scrollbar::WIDTH)))
                                             .children(highlight.filter(|_| !items.is_empty()))
                                             .children(rows)
                                             .children(empty),
@@ -925,15 +899,6 @@ impl Render for Combobox {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn scrollbar_thumb_spans_the_share_of_the_content_in_view() {
-        // 256 of 512 in view: half the track, at the top, then at the bottom when scrolled to the end.
-        assert_eq!(scrollbar_thumb(256., 512., 0.), (0., 128.));
-        assert_eq!(scrollbar_thumb(256., 512., 256.), (128., 128.));
-        assert_eq!(scrollbar_thumb(256., 512., 400.), (128., 128.));
-        assert_eq!(scrollbar_thumb(256., 200., 0.), (0., 256.));
-    }
 
     fn options() -> Vec<ComboboxOption> {
         vec![

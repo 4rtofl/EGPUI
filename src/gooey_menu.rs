@@ -22,11 +22,11 @@ use gpui::{
     prelude::*, px, rgb,
 };
 
-use crate::focus;
+use crate::focus::{self, keyed_focus};
 use crate::icon::{Icon, IconName};
 use crate::layout::{slot_probe, use_slots};
 use crate::motion::{self, Easing, Spring, Transition, Tween};
-use crate::nav_layout::{key, key_n, ring, use_focus, use_tab_stop};
+use crate::nav_layout::{key, key_n, ring};
 use crate::pointer::Hover;
 use crate::theme::ActiveTheme;
 
@@ -375,8 +375,8 @@ impl RenderOnce for GooeyMenu {
             })
         };
         // The trigger is a `<button>`, a tab stop; the list a `tabIndex={-1}` box that only a key moves the focus to.
-        let trigger_focus = use_tab_stop(window, cx, key(&id, "trigger-focus"));
-        let list_focus = use_focus(window, cx, key(&id, "list-focus"));
+        let trigger_focus = keyed_focus(window, cx, key(&id, "trigger-focus"), true);
+        let list_focus = keyed_focus(window, cx, key(&id, "list-focus"), false);
         let trigger_visible = focus::is_focus_visible(&trigger_focus, window, cx);
         let list_visible = open && focus::is_focus_visible(&list_focus, window, cx);
         let choose: Choose = {

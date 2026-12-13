@@ -16,7 +16,7 @@ use gpui::{
 };
 
 use crate::canvas_2d::{self, Rng, rgba};
-use crate::focus::{focus_ring, is_focus_visible};
+use crate::focus::{focus_ring, is_focus_visible, keyed_focus};
 use crate::icon::{Icon, IconName};
 use crate::pressable::child_id;
 use crate::tailwind::AMBER_300;
@@ -131,12 +131,7 @@ impl RenderOnce for GravityParticleBurst {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let burst = window.use_keyed_state(self.id.clone(), cx, |_, _| Burst::default());
         // The `<button>`: a tab stop. It has no click handler: the particles come on `pointerdown` only.
-        let focus = window
-            .use_keyed_state(child_id(&self.id, "focus"), cx, |_, cx| {
-                cx.focus_handle().tab_stop(true)
-            })
-            .read(cx)
-            .clone();
+        let focus = keyed_focus(window, cx, child_id(&self.id, "focus"), true);
         let focus_visible = is_focus_visible(&focus, window, cx);
         let theme = cx.theme();
         let count = self.particle_count;

@@ -29,10 +29,10 @@ use gpui::{
     canvas, div, img, point, prelude::*, px, relative, rgb,
 };
 
-use crate::focus;
+use crate::focus::{self, keyed_focus};
 use crate::layout::{Slots, slot_probe, use_slots};
 use crate::motion::{self, Easing, Spring, Transition, Tween};
-use crate::nav_layout::{is_link_click, key, key_n, ring, use_focus, use_tab_stop};
+use crate::nav_layout::{key, key_n, ring};
 use crate::pointer::Hover;
 use crate::tailwind::TailwindText;
 use crate::tailwind::{
@@ -40,6 +40,7 @@ use crate::tailwind::{
     NEUTRAL_700, NEUTRAL_800, NEUTRAL_900, NEUTRAL_950,
 };
 use crate::theme::ActiveTheme;
+use crate::truncate::TruncatedText;
 
 const EASE_OUT: Easing = Easing::CubicBezier(0.23, 1., 0.32, 1.);
 const GAP: f32 = 12.;
@@ -170,10 +171,11 @@ impl RenderOnce for MenuLink {
         let desc_size = if sm { 13. } else { 12. };
         // An `<a href>`: a tab stop, `focus-visible:bg-neutral-100` and `index.css`'s outline, which `outline-none`
         // keeps. Enter follows it; Space does not.
-        let focus = use_tab_stop(
+        let focus = keyed_focus(
             window,
             cx,
             ElementId::NamedChild(Box::new(self.id.clone()), "focus".into()),
+            true,
         );
         let focus_visible = focus::is_focus_visible(&focus, window, cx);
         let focus_bg = motion::animate(
@@ -199,7 +201,7 @@ impl RenderOnce for MenuLink {
             ))
             .on_hover(hover.listener())
             .on_click(move |event, window, cx| {
-                if !is_link_click(event) {
+                if !crate::focus::clicked_by(event, gpui::KeyboardButton::Enter) {
                     return;
                 }
                 if let Some(on_click) = &on_click {
@@ -231,7 +233,7 @@ impl RenderOnce for MenuLink {
                             .font_weight(FontWeight::MEDIUM)
                             .text_color(hsla(if dark { NEUTRAL_100 } else { NEUTRAL_900 }))
                             .truncate()
-                            .child(self.title),
+                            .child(TruncatedText::new(self.title)),
                     )
                     .child(
                         div()
@@ -579,9 +581,9 @@ impl RenderOnce for MorphingMegaMenu {
         });
         let measured = use_slots(window, cx, key(&id, "bounds"));
         // The menu's handle tells whether the focus is inside it (`onBlur`); a content's, where its tab stops start.
-        let root_focus = use_focus(window, cx, key(&id, "root-focus"));
+        let root_focus = keyed_focus(window, cx, key(&id, "root-focus"), false);
         let content_focus: Vec<FocusHandle> = (0..items.len())
-            .map(|i| use_focus(window, cx, key_n(&id, "content-focus", i)))
+            .map(|i| keyed_focus(window, cx, key_n(&id, "content-focus", i), false))
             .collect();
         let (open, index, morph, arrow, arrow_epoch) = {
             let state = state.read(cx);
@@ -600,7 +602,7 @@ impl RenderOnce for MorphingMegaMenu {
         for (i, item) in items.iter().enumerate() {
             // A `<button>`: `outline-none focus-visible:ring-2 focus-visible:ring-neutral-400`, and `index.css`'s
             // outline, which `outline-none` keeps.
-            let focus = use_tab_stop(window, cx, key_n(&id, "trigger-focus", i));
+            let focus = keyed_focus(window, cx, key_n(&id, "trigger-focus", i), true);
             let focus_visible = focus::is_focus_visible(&focus, window, cx);
             focus_handles.push(focus.clone());
             let active = open && index == i;

@@ -475,7 +475,7 @@ impl CodeSnippetDeck {
                                 return;
                             }
                             // A checkbox toggles on Space, not on Enter.
-                            if matches!(event, ClickEvent::Keyboard(key) if key.button == KeyboardButton::Enter) {
+                            if !crate::focus::clicked_by(event, KeyboardButton::Space) {
                                 return;
                             }
                             let checked = matches!(this.values.get(&id), Some(SnippetValue::Bool(true)));

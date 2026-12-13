@@ -6,8 +6,8 @@
 //!   `cx.new(|cx| LiquidToggle::new(cx).width(88.).height(44.))` で作ります
 //! - 塊の放射状のグラデーション（`radialGradient`、中心 35%・35%、半径 85%、opacity 1 から 0.75）は、GPUI に無いので、
 //!   塊を中心のほうへ縮めた形を 6 枚重ねて、中心ほど濃くしています
-//! - 動いている間に塊を伸ばす量は、EasyUI では 1 フレームの進みの 6 倍です。ここでは 1 フレームを 60 分の 1 秒として、
-//!   画面の書き換えの速さによらず同じ量にしています
+//! - 動いている間に塊を伸ばす量は、EasyUI と同じく 1 フレーム（framer-motion の `change` の 1 回、GPUI では描く 1 回）の
+//!   進みの 6 倍です。EasyUI と同じく、画面の書き換えが速いほど 1 フレームの進みが小さく、伸びも小さくなります
 //! - `offLabel`・`onLabel` は読み上げ用の名前で、画面に出ないので、ありません
 //! - `prefers-reduced-motion` はありません
 
@@ -162,15 +162,13 @@ impl LiquidToggle {
         cx.stop_propagation();
     }
 
-    /// Updates the stretch for the blob drawn at `progress` now, as EasyUI's change listener and 32ms timer do.
+    /// Updates the stretch for the blob drawn at `progress` now, as EasyUI's change listener and 32ms timer do: the
+    /// listener runs once a frame, and takes the progress since the frame before as the velocity.
     fn sample_stretch(&mut self, progress: f32, now: Instant) -> f32 {
         let stretch = &mut self.stretch;
-        if let Some(sampled) = stretch.sampled {
-            let seconds = now.duration_since(sampled).as_secs_f32();
-            if progress != stretch.progress && seconds > 0. {
-                let per_frame = (progress - stretch.progress).abs() / (seconds * 60.);
-                stretch.value = (per_frame * 6.).min(1.);
-            }
+        if stretch.sampled.is_some() && progress != stretch.progress {
+            let per_frame = (progress - stretch.progress).abs();
+            stretch.value = (per_frame * 6.).min(1.);
         }
         let decayed = *stretch.decayed.get_or_insert(now);
         let ticks = (now.duration_since(decayed).as_millis() / 32) as i32;

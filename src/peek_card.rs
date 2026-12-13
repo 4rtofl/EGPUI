@@ -23,14 +23,15 @@ use gpui::{
     deferred, div, prelude::*, px, relative, rgb, rgba,
 };
 
-use crate::focus::is_focus_visible;
+use crate::focus::{is_focus_visible, keyed_focus, popover_tab};
 use crate::icon::{Icon, IconName};
 use crate::layout;
 use crate::motion::{self, Spring, Transition, Tween};
-use crate::overlay::{Ring, child_id, focus_rings, popover_tab, pulse, tab_stop};
+use crate::overlay::{Ring, child_id, focus_rings, pulse};
 use crate::tailwind::TailwindText;
 use crate::tailwind::{BREAKPOINT_SM, EMERALD_400, WHITE};
 use crate::theme::{ActiveTheme, Theme, shadow};
+use crate::truncate::TruncatedText;
 
 /// The customer of a [`PeekCardData`].
 #[derive(Clone, Debug, PartialEq)]
@@ -265,7 +266,7 @@ impl RenderOnce for PeekCard {
         let state = window.use_keyed_state(child_id(&id, "state"), cx, |_, _| PeekState::default());
         // `tabIndex={0}`, and `onFocus` and `onBlur`, which bubble: the card opens when the focus comes to the trigger
         // or into the card, and closes when it leaves them.
-        let focus = tab_stop(window, cx, child_id(&id, "focus"));
+        let focus = keyed_focus(window, cx, child_id(&id, "focus"), true);
         let focus_within = focus.contains_focused(window, cx);
         if focus_within != state.read(cx).focus_within {
             let height = window.viewport_size().height;
@@ -279,7 +280,7 @@ impl RenderOnce for PeekCard {
             });
         }
         let custom_content = self.render_content.is_some();
-        let copy_focus = tab_stop(window, cx, child_id(&id, "copy-focus"));
+        let copy_focus = keyed_focus(window, cx, child_id(&id, "copy-focus"), true);
         let copy_visible = is_focus_visible(&copy_focus, window, cx);
         let (open, below, copied) = {
             let state = state.read(cx);
@@ -517,14 +518,14 @@ fn details(
                                     .font_weight(FontWeight::MEDIUM)
                                     .text_color(theme.text_primary)
                                     .truncate()
-                                    .child(customer.name.clone()),
+                                    .child(TruncatedText::new(customer.name.clone())),
                             )
                             .child(
                                 div()
                                     .text_size(px(10.))
                                     .text_color(theme.text_subtle)
                                     .truncate()
-                                    .child(customer.email.clone()),
+                                    .child(TruncatedText::new(customer.email.clone())),
                             ),
                     ),
             )

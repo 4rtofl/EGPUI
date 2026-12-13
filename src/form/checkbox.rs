@@ -8,6 +8,7 @@ use gpui::{
 };
 
 use super::{CHECKED, choice_text, field::set_hovered, submit};
+use crate::focus::keyed_focus;
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Spring};
 use crate::motion::{Tween, WithMotion};
@@ -84,11 +85,7 @@ impl RenderOnce for Checkbox {
         let id = self.id.clone();
         let own = window.use_keyed_state((id.clone(), "checked"), cx, |_, _| self.default_checked);
         let checked = self.checked.unwrap_or(*own.read(cx));
-        let focus: FocusHandle = window
-            .use_keyed_state((id.clone(), "focus"), cx, |_, cx| cx.focus_handle())
-            .read(cx)
-            .clone()
-            .tab_stop(!self.disabled);
+        let focus: FocusHandle = keyed_focus(window, cx, (id.clone(), "focus"), !self.disabled);
         let hovered = window.use_keyed_state((id.clone(), "hovered"), cx, |_, _| false);
         let f = |on: bool| if on { 1. } else { 0. };
         // `transition-all duration-150` between the empty, hovered and checked boxes.

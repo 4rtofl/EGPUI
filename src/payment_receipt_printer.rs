@@ -24,17 +24,18 @@ use gpui::{
     linear_gradient, percentage, point, prelude::*, px, relative, rgb, size,
 };
 
-use crate::focus::{is_focus_visible, outline_with_border};
+use crate::focus::{is_focus_visible, keyed_focus, outline_with_border};
 use crate::icon::{Icon, IconName};
 use crate::layout;
 use crate::motion::{self, Easing, Spring, Tween};
 use crate::pointer::Pointer;
-use crate::showcase::{child_id, tab_stop};
+use crate::showcase::child_id;
 use crate::tailwind::TailwindShadow;
 use crate::tailwind::TailwindText;
 use crate::tailwind::{AMBER_400, EMERALD_400, EMERALD_500, EMERALD_600};
 use crate::text;
 use crate::theme::{ActiveTheme, Theme, shadow};
+use crate::truncate::TruncatedText;
 
 /// Where the receipt is in its printing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -730,14 +731,14 @@ impl RenderOnce for PaymentReceiptPrinter {
                                         .font_weight(FontWeight::SEMIBOLD)
                                         .text_color(theme.text_primary)
                                         .truncate()
-                                        .child(self.status_title.clone()),
+                                        .child(TruncatedText::new(self.status_title.clone())),
                                 )
                                 .child(
                                     div()
                                         .text_size(px(10.))
                                         .text_color(theme.text_secondary)
                                         .truncate()
-                                        .child(self.status_subtitle.clone()),
+                                        .child(TruncatedText::new(self.status_subtitle.clone())),
                                 ),
                         ),
                 )
@@ -1136,7 +1137,7 @@ fn action_button(
     on_click: impl Fn(&gpui::ClickEvent, &mut Window, &mut App) + 'static,
 ) -> impl IntoElement {
     let pointer = Pointer::new(window, cx, child_id(&key, "pointer"));
-    let focus = tab_stop(window, cx, child_id(&key, "focus"));
+    let focus = keyed_focus(window, cx, child_id(&key, "focus"), true);
     let focus_shown = !disabled && is_focus_visible(&focus, window, cx);
     let hovered = motion::animate(
         window,
@@ -1331,7 +1332,7 @@ fn receipt(printer: &PaymentReceiptPrinter, theme: &Theme, ink: Hsla, logo: AnyE
                                         .min_w_0()
                                         .truncate()
                                         .font_weight(FontWeight::MEDIUM)
-                                        .child(format!("{quantity}{}", item.name)),
+                                        .child(TruncatedText::new(format!("{quantity}{}", item.name))),
                                 )
                                 .child(
                                     div()

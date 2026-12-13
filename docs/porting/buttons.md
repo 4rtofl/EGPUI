@@ -231,8 +231,8 @@ EasyUI との違い:
   `cx.new(|cx| LiquidToggle::new(cx).width(88.).height(44.))` で作ります
 - 塊の放射状のグラデーション（`radialGradient`、中心 35%・35%、半径 85%、opacity 1 から 0.75）は、GPUI に無いので、
   塊を中心のほうへ縮めた形を 6 枚重ねて、中心ほど濃くしています
-- 動いている間に塊を伸ばす量は、EasyUI では 1 フレームの進みの 6 倍です。ここでは 1 フレームを 60 分の 1 秒として、
-  画面の書き換えの速さによらず同じ量にしています
+- 動いている間に塊を伸ばす量は、EasyUI と同じく 1 フレーム（GPUI では描く 1 回）の進みの 6 倍です
+  （群 merge-input で、1 フレームを 60 分の 1 秒とする形から換えました）
 - `offLabel`・`onLabel` は読み上げ用の名前で、画面に出ないので、ありません
 - `prefers-reduced-motion` はありません
 
@@ -256,8 +256,8 @@ EasyUI との違い:
   `cx.new(|cx| TorqueDial::new(48., cx).unit("%"))` で作ります
 - EasyUI の `value` は親だけが持ち、`onChange` で親が書き換えます。ここではダイアルが値を持ち、回すと自分の値を
   変えてから `TorqueDial::on_change` で知らせます。親は `TorqueDial::set_value` で書き換えられます
-- 手を離したあとの惰性は、EasyUI では画面の 1 フレームごとに 0.92 倍に弱めます。ここでは 60 分の 1 秒ごとに
-  弱めています
+- 手を離したあとの惰性は、EasyUI と同じく描くたびに 0.92 倍に弱めます
+  （群 merge-input で、60 分の 1 秒ごとに弱める形から換えました）
 - 目盛りの弧とつまみの印は `canvas` で描いています。印の小さな影（`shadow-xs`）はありません
 
 ### SpringSelect

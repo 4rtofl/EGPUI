@@ -17,13 +17,13 @@
 use std::time::{Duration, Instant};
 
 use gpui::{
-    AnyElement, App, ClickEvent, ElementId, FocusHandle, FontWeight, Hsla, IntoElement, KeyDownEvent, KeyUpEvent,
-    KeyboardButton, MouseButton, ParentElement, RenderOnce, ScrollWheelEvent, SharedString, Styled, Subscription, Task,
-    Window, canvas, div, linear_color_stop, linear_gradient, prelude::*, px, relative,
+    AnyElement, App, ElementId, FontWeight, Hsla, IntoElement, KeyDownEvent, KeyUpEvent, KeyboardButton, MouseButton,
+    ParentElement, RenderOnce, ScrollWheelEvent, SharedString, Styled, Subscription, Task, Window, canvas, div,
+    linear_color_stop, linear_gradient, prelude::*, px, relative,
 };
 
 use crate::card_canvas::{self, P2, flag, hex, hexa, key, place, stroke_round};
-use crate::focus::{is_focus_visible, outline, outline_with_border};
+use crate::focus::{clicked_by, is_focus_visible, keyed_focus, outline, outline_with_border};
 use crate::layout::measure;
 use crate::motion::{self, Spring, Transition, Tween};
 use crate::tailwind::{
@@ -31,6 +31,7 @@ use crate::tailwind::{
     ZINC_900, ZINC_950,
 };
 use crate::theme::{ActiveTheme, shadow};
+use crate::truncate::TruncatedText;
 
 /// One story in [`StoryCards`] (`StoryCard`).
 #[derive(Clone, Debug)]
@@ -294,22 +295,6 @@ trait SizeAt: TailwindText {
 
 impl<T: TailwindText> SizeAt for T {}
 
-/// A tab stop's focus handle, kept under `key`, and whether it matches `:focus-visible`.
-fn tab_stop(window: &mut Window, cx: &mut App, key: ElementId, tab_stop: bool) -> (FocusHandle, bool) {
-    let focus = window
-        .use_keyed_state(key, cx, |_, cx| cx.focus_handle())
-        .read(cx)
-        .clone()
-        .tab_stop(tab_stop);
-    let ring = is_focus_visible(&focus, window, cx);
-    (focus, ring)
-}
-
-/// Whether a click opens a link: a link follows Enter, and not Space.
-fn follows_link(event: &ClickEvent) -> bool {
-    !matches!(event, ClickEvent::Keyboard(click) if click.button == KeyboardButton::Space)
-}
-
 fn update(state: &gpui::Entity<StoryState>, cx: &mut App, change: impl FnOnce(&mut StoryState)) {
     state.update(cx, |state, cx| {
         change(state);
@@ -435,7 +420,7 @@ impl StoryCards {
                     .font_weight(FontWeight::BOLD)
                     .text_color(hex(if dark { 0xffffff } else { ZINC_950 }))
                     .truncate()
-                    .child(title.clone());
+                    .child(TruncatedText::new(title.clone()));
                 heading = heading.child(title.tw_text_at(screen.pick((20., 28.), (24., 32.), (30., 36.))));
             }
             if let Some(subtitle) = &self.subtitle {
@@ -443,7 +428,7 @@ impl StoryCards {
                     .mt_1()
                     .text_color(hex(if dark { ZINC_400 } else { ZINC_600 }))
                     .truncate()
-                    .child(subtitle.clone());
+                    .child(TruncatedText::new(subtitle.clone()));
                 heading = heading.child(if screen == Screen::Mobile {
                     subtitle.tw_text_xs()
                 } else {
@@ -616,7 +601,8 @@ impl StoryCards {
             );
 
             // `tabIndex={isHidden ? -1 : 0}` and `role="button"`, with `focus-visible:ring-2` of the indicator color.
-            let (card_focus, card_ring) = tab_stop(window, cx, slot_key("focus"), !hidden);
+            let card_focus = keyed_focus(window, cx, slot_key("focus"), !hidden);
+            let card_ring = is_focus_visible(&card_focus, window, cx);
             let ring = div()
                 .absolute()
                 .top(grow)
@@ -777,7 +763,8 @@ fn story_content(
         let href = href.clone();
         let release = press.clone();
         // An `<a href>`: a tab stop with the page's `:focus-visible` outline.
-        let (focus, ring) = tab_stop(window, cx, key(link_key, "focus"), true);
+        let focus = keyed_focus(window, cx, key(link_key, "focus"), true);
+        let ring = is_focus_visible(&focus, window, cx);
         let indicator = cx.theme().indicator_active;
         let mut link = div()
             .id(key(link_key, "link"))
@@ -801,7 +788,7 @@ fn story_content(
             .on_mouse_up(MouseButton::Left, move |_, _, cx| release.set(false, cx))
             .on_click(move |event, _, cx| {
                 cx.stop_propagation();
-                if follows_link(event) {
+                if clicked_by(event, KeyboardButton::Enter) {
                     cx.open_url(&href);
                 }
             })
@@ -865,7 +852,8 @@ fn render_summary(
         let large = screen != Screen::Mobile;
         let href = href.clone();
         // An `<a href>`: a tab stop with the page's `:focus-visible` outline.
-        let (focus, ring) = tab_stop(window, cx, key(&link_id, "focus"), true);
+        let focus = keyed_focus(window, cx, key(&link_id, "focus"), true);
+        let ring = is_focus_visible(&focus, window, cx);
         let indicator = cx.theme().indicator_active;
         let link = div()
             .id(link_id)
@@ -887,7 +875,7 @@ fn render_summary(
             .cursor_pointer()
             .on_hover(move |hovered, _, cx| hover.set(*hovered, cx))
             .on_click(move |event, _, cx| {
-                if follows_link(event) {
+                if clicked_by(event, KeyboardButton::Enter) {
                     cx.open_url(&href)
                 }
             })
@@ -938,7 +926,8 @@ fn nav_button(
     let (pressed, press) = flag(window, cx, button_key("nav-press"));
     // A `<button>`: `focus:ring-2 focus:ring-zinc-400 focus:ring-offset-2` whenever it has the focus, the ring in
     // the indicator color (`focus-visible:ring-[var(--indicator-active)]`) when a key moved the focus to it.
-    let (focus, focus_visible) = tab_stop(window, cx, button_key("nav-focus"), true);
+    let focus = keyed_focus(window, cx, button_key("nav-focus"), true);
+    let focus_visible = is_focus_visible(&focus, window, cx);
     let focused = focus.is_focused(window);
     let ring_color = if focus_visible {
         cx.theme().indicator_active

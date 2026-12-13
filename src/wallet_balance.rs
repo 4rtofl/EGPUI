@@ -31,7 +31,7 @@ use gpui::{
 };
 
 use crate::chart::{self, EASE_OUT, P, key};
-use crate::focus;
+use crate::focus::{self, keyed_focus};
 use crate::layout::Measured;
 use crate::motion::Spring;
 use crate::motion::{self, Easing, Transition, Tween};
@@ -548,10 +548,7 @@ impl RenderOnce for WalletBalance {
                 })
             };
             // A `<button>` with `focus-visible:ring-2 focus-visible:ring-[#a4d37e]/70`, scaled with the stage.
-            let eye_focus = window
-                .use_keyed_state(key(&id, "eye-focus"), cx, |_, cx| cx.focus_handle().tab_stop(true))
-                .read(cx)
-                .clone();
+            let eye_focus = keyed_focus(window, cx, key(&id, "eye-focus"), true);
             let eye_visible = focus::is_focus_visible(&eye_focus, window, cx);
             let eye_ring = chart::Ring::Outside(2., chart::hex(0xa4d37e).opacity(0.7));
             let button = div()

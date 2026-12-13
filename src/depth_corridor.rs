@@ -17,13 +17,13 @@ use gpui::{
     ParentElement, Pixels, RenderOnce, SharedString, Styled, Window, div, prelude::*, px, rems, rgb,
 };
 
-use crate::focus::{focus_visible, is_focus_visible, outline_with_border};
+use crate::focus::{focus_visible, is_focus_visible, keyed_focus, outline_with_border};
 use crate::icon::{Icon, IconName};
 use crate::layout;
 use crate::motion::Tween;
 use crate::motion::{self, Spring};
 use crate::pointer::Pointer;
-use crate::showcase::{RemScaled, child_id, tab_stop};
+use crate::showcase::{RemScaled, child_id};
 use crate::tailwind::TailwindText;
 use crate::theme::{ActiveTheme, Theme, shadow};
 
@@ -172,7 +172,7 @@ impl RenderOnce for DepthCorridor {
             (state.index, state.parallax)
         };
         // `tabIndex={0}`: the corridor takes the focus, and its arrow keys, from a click or Tab.
-        let focus = tab_stop(window, cx, child_id(&self.id, "focus"));
+        let focus = keyed_focus(window, cx, child_id(&self.id, "focus"), true);
         let active = self.active_layer_index.unwrap_or(internal);
         let count = self.layers.len();
         let parallax = if self.enable_parallax { parallax } else { (0., 0.) };
@@ -210,7 +210,12 @@ impl RenderOnce for DepthCorridor {
             move |window: &mut Window, cx: &mut App| set_index(index as isize, window, cx)
         };
         let card_focus = |window: &mut Window, cx: &mut App, layer: &DepthLayer| {
-            tab_stop(window, cx, child_id(&child_id(&self.id, layer.id.clone()), "focus"))
+            keyed_focus(
+                window,
+                cx,
+                child_id(&child_id(&self.id, layer.id.clone()), "focus"),
+                true,
+            )
         };
         let focus_stops: Vec<AnyElement> = visible
             .iter()
@@ -476,7 +481,7 @@ fn controls(
         let key = child_id(id, name);
         let pointer = Pointer::new(window, cx, child_id(&key, "pointer"));
         // Out of the tab order while `disabled`.
-        let focus = tab_stop(window, cx, child_id(&key, "focus"));
+        let focus = keyed_focus(window, cx, child_id(&key, "focus"), true);
         let focus_shown = !disabled && is_focus_visible(&focus, window, cx);
         let color: Hsla = if pointer.hovered && !disabled {
             gpui::white()
@@ -542,7 +547,7 @@ fn controls(
             );
             let set_index = set_index.clone();
             let hover: Hsla = rgb(0x4a4a4a).into();
-            let focus = tab_stop(window, cx, child_id(&key, "focus"));
+            let focus = keyed_focus(window, cx, child_id(&key, "focus"), true);
             let focus_shown = is_focus_visible(&focus, window, cx);
             div()
                 .id(key)

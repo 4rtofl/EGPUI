@@ -25,12 +25,12 @@ use gpui::{
     Styled, Window, div, prelude::*, px, rgb,
 };
 
-use crate::focus::{self, focus_ring};
+use crate::focus::{self, focus_ring, keyed_focus};
 use crate::icon::{Icon, IconName};
 use crate::layout::{animate_bounds, slot_probe, slot_probe_in, use_slots};
 use crate::motion::Tween;
 use crate::motion::{self, Spring};
-use crate::nav_layout::{is_link_click, key, key_n, on_top, on_window_key, sticky_offset, use_tab_stop};
+use crate::nav_layout::{key, key_n, on_top, on_window_key, sticky_offset};
 use crate::pointer::Hover;
 use crate::tailwind::TailwindText;
 use crate::tailwind::{BREAKPOINT_MD, BREAKPOINT_SM, TailwindShadow};
@@ -358,7 +358,7 @@ impl RenderOnce for GlassNavbar {
                 let hover = Hover::colors(window, cx, key(&id, "cta"));
                 let on_navigate = on_navigate.clone();
                 // An `<a href>`: a tab stop, with `focus-ring`.
-                let focus = use_tab_stop(window, cx, key(&id, "cta-focus"));
+                let focus = keyed_focus(window, cx, key(&id, "cta-focus"), true);
                 let focus_visible = focus::is_focus_visible(&focus, window, cx);
                 Some(
                     div()
@@ -379,7 +379,7 @@ impl RenderOnce for GlassNavbar {
                         .cursor_pointer()
                         .on_hover(hover.listener())
                         .on_click(move |event, window, cx| {
-                            if is_link_click(event)
+                            if crate::focus::clicked_by(event, gpui::KeyboardButton::Enter)
                                 && let Some(on_navigate) = &on_navigate
                             {
                                 on_navigate(&"#get-started".into(), window, cx);
@@ -425,7 +425,7 @@ impl RenderOnce for GlassNavbar {
                 .into_any_element()
         });
         let brand_href = self.brand_href.clone();
-        let brand_focus = use_tab_stop(window, cx, key(&id, "brand-focus"));
+        let brand_focus = keyed_focus(window, cx, key(&id, "brand-focus"), true);
         let brand_visible = focus::is_focus_visible(&brand_focus, window, cx);
         let brand = div()
             .id(key(&id, "brand"))
@@ -440,7 +440,7 @@ impl RenderOnce for GlassNavbar {
             .on_click({
                 let on_navigate = on_navigate.clone();
                 move |event, window, cx| {
-                    if is_link_click(event)
+                    if crate::focus::clicked_by(event, gpui::KeyboardButton::Enter)
                         && let Some(on_navigate) = &on_navigate
                     {
                         on_navigate(&brand_href, window, cx);
@@ -511,7 +511,7 @@ impl RenderOnce for GlassNavbar {
                     theme.text_primary,
                     activeness,
                 );
-                let focus = use_tab_stop(window, cx, key_n(&id, "link-focus", index));
+                let focus = keyed_focus(window, cx, key_n(&id, "link-focus", index), true);
                 let focus_visible = focus::is_focus_visible(&focus, window, cx);
                 let on_hover = hover.listener();
                 let (state, select, item_for_click) = (state.clone(), select.clone(), item.clone());
@@ -541,7 +541,7 @@ impl RenderOnce for GlassNavbar {
                             }
                         })
                         .on_click(move |event, window, cx| {
-                            if is_link_click(event) {
+                            if crate::focus::clicked_by(event, gpui::KeyboardButton::Enter) {
                                 select(&item_for_click, window, cx);
                             }
                         })
@@ -570,7 +570,7 @@ impl RenderOnce for GlassNavbar {
                 Spring::SNAPPY,
             );
             let state_for_toggle = state.clone();
-            let focus = use_tab_stop(window, cx, key(&id, "toggle-focus"));
+            let focus = keyed_focus(window, cx, key(&id, "toggle-focus"), true);
             let focus_visible = focus::is_focus_visible(&focus, window, cx);
             nav = nav.child(
                 div()
@@ -636,7 +636,7 @@ impl RenderOnce for GlassNavbar {
                         hover.mix(theme.text_subtle, theme.text_primary)
                     };
                     let (select, item_for_click) = (select.clone(), item.clone());
-                    let focus = use_tab_stop(window, cx, key_n(&id, "menu-link-focus", index));
+                    let focus = keyed_focus(window, cx, key_n(&id, "menu-link-focus", index), true);
                     let focus_visible = focus::is_focus_visible(&focus, window, cx);
                     entries = entries.child(
                         div()
@@ -662,7 +662,7 @@ impl RenderOnce for GlassNavbar {
                             })
                             .on_hover(hover.listener())
                             .on_click(move |event, window, cx| {
-                                if is_link_click(event) {
+                                if crate::focus::clicked_by(event, gpui::KeyboardButton::Enter) {
                                     select(&item_for_click, window, cx);
                                 }
                             })

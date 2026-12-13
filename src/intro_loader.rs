@@ -30,10 +30,10 @@ use gpui::{
     rgb, rgba,
 };
 
-use crate::focus::is_focus_visible;
+use crate::focus::{is_focus_visible, keyed_focus};
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Spring, Transition, Tween};
-use crate::overlay::{Ring, child_id, focus_rings, overlay, tab_stop};
+use crate::overlay::{Ring, child_id, focus_rings, overlay};
 use crate::tailwind::TailwindText;
 use crate::tailwind::WHITE;
 use crate::tailwind::{BREAKPOINT_MD, BREAKPOINT_SM, TailwindShadow};
@@ -325,7 +325,7 @@ impl RenderOnce for IntroLoader {
                     });
                 }
             };
-            let focus = tab_stop(window, cx, child_id(&id, "replay-focus"));
+            let focus = keyed_focus(window, cx, child_id(&id, "replay-focus"), true);
             let focus_visible = is_focus_visible(&focus, window, cx);
             return div()
                 .flex()
@@ -419,7 +419,7 @@ impl RenderOnce for IntroLoader {
             let state = state.clone();
             let group = "intro-loader-skip";
             let inset = if wide { px(24.) } else { px(16.) };
-            let focus = tab_stop(window, cx, child_id(&id, "skip-focus"));
+            let focus = keyed_focus(window, cx, child_id(&id, "skip-focus"), true);
             let focus_visible = is_focus_visible(&focus, window, cx);
             div()
                 .id(child_id(&id, "skip"))

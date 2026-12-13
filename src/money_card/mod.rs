@@ -74,7 +74,7 @@ use gpui::{
     linear_gradient, point, prelude::*, px, rgb,
 };
 
-use crate::focus;
+use crate::focus::{self, keyed_focus};
 use crate::icon::IconName;
 use crate::layout::Measured;
 use crate::motion::{self, Easing, Spring, Tween};
@@ -85,6 +85,7 @@ use crate::tailwind::{BLUE_500, EMERALD_600, NEUTRAL_400, NEUTRAL_800, NEUTRAL_9
 use crate::tailwind::{TailwindShadow, TailwindText};
 use crate::text::TrackedText;
 use crate::theme::{ActiveTheme, gaussian_shadow, shadow};
+use crate::truncate::TruncatedText;
 use crate::vector::{self, Affine, Radial};
 
 use art::{DOWN, SWAP, UP, face, hex_icon, ico_scaled, tx_icon};
@@ -593,7 +594,7 @@ pub(super) fn focus_marks(radius: f32, ring: Option<Hsla>, offset: bool, cx: &Ap
 
 /// The focus of the `<button>` `id`: a tab stop, and whether a key moved the focus to it.
 pub(super) fn button_focus(window: &mut Window, cx: &mut App, id: &ElementId) -> (FocusHandle, bool) {
-    let focus = crate::auth_card::tab_stop(window, cx, id);
+    let focus = keyed_focus(window, cx, child_id(id, "focus"), true);
     let shown = focus::is_focus_visible(&focus, window, cx);
     (focus, shown)
 }
@@ -804,7 +805,7 @@ impl MoneyCard {
                                     .line_height(px(size * 1.5))
                                     .font_weight(FontWeight::MEDIUM)
                                     .text_color(white.opacity(0.85))
-                                    .child(self.user.name.clone())
+                                    .child(TruncatedText::new(self.user.name.clone()))
                             }),
                     )
                     .child(
@@ -991,7 +992,7 @@ impl MoneyCard {
                             .line_height(px(title * 1.5))
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(hex(NEUTRAL_900))
-                            .child(transaction.title.clone()),
+                            .child(TruncatedText::new(transaction.title.clone())),
                     )
                     .child(
                         div()

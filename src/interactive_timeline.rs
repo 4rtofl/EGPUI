@@ -26,14 +26,15 @@ use gpui::{
     relative, rgb,
 };
 
-use crate::focus::is_focus_visible;
+use crate::focus::{is_focus_visible, keyed_focus};
 use crate::icon::{Icon, IconName};
 use crate::layout::auto_height;
 use crate::motion::{self, Easing, Spring, Tween};
-use crate::overlay::{Ring, child_id, focus_rings, tab_stop};
+use crate::overlay::{Ring, child_id, focus_rings};
 use crate::smooth_accordion::item_key;
 use crate::tailwind::{BREAKPOINT_SM, ROSE_300, ROSE_400, ROSE_500, ShadowSize, TailwindShadow, TailwindText, WHITE};
 use crate::theme::{ActiveTheme, Theme, shadow};
+use crate::truncate::TruncatedText;
 
 /// Where a step of an [`InteractiveTimeline`] stands.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -427,7 +428,7 @@ fn details(
         let group = format!("timeline-commit-{}", item.id);
         let short: String = hash.chars().take(7).collect();
         let state = state.clone();
-        let focus = tab_stop(window, cx, item_key(id, "commit-focus", &item.id));
+        let focus = keyed_focus(window, cx, item_key(id, "commit-focus", &item.id), true);
         let focus_visible = is_focus_visible(&focus, window, cx);
         div()
             .id(item_key(id, "commit", &item.id))
@@ -629,7 +630,7 @@ impl RenderOnce for InteractiveTimeline {
                                             .font_weight(FontWeight::MEDIUM)
                                             .text_color(theme.text_primary)
                                             .truncate()
-                                            .child(item.title.clone()),
+                                            .child(TruncatedText::new(item.title.clone())),
                                     )
                                     .children(item.tag.clone().map(|tag| {
                                         div()
@@ -674,9 +675,9 @@ impl RenderOnce for InteractiveTimeline {
                     );
 
                 // `role="button" tabIndex={0}`: Enter and Space click it, as its `onKeyDown` does.
-                let card_focus = tab_stop(window, cx, item_key(&id, "card-focus", &item.id));
+                let card_focus = keyed_focus(window, cx, item_key(&id, "card-focus", &item.id), true);
                 let card_visible = is_focus_visible(&card_focus, window, cx);
-                let node_focus = tab_stop(window, cx, item_key(&id, "node-focus", &item.id));
+                let node_focus = keyed_focus(window, cx, item_key(&id, "node-focus", &item.id), true);
                 let node_visible = is_focus_visible(&node_focus, window, cx);
                 let card = div()
                     .id(item_key(&id, "card", &item.id))

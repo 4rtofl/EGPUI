@@ -9,12 +9,12 @@ use std::rc::Rc;
 
 use gpui::{App, ElementId, FontWeight, IntoElement, ParentElement, RenderOnce, Styled, Window, div, prelude::*, px};
 
-use crate::focus::{self, focus_ring};
+use crate::focus::{self, focus_ring, keyed_focus};
 use crate::icon::{Icon, IconName};
 use crate::layout::{animate_bounds, slot_probe, use_slots};
 use crate::motion::Tween;
 use crate::motion::{self, Spring};
-use crate::nav_layout::{key, key_n, use_tab_stop};
+use crate::nav_layout::{key, key_n};
 use crate::pointer::Hover;
 use crate::tailwind::TailwindShadow;
 use crate::tailwind::TailwindText;
@@ -155,7 +155,7 @@ impl RenderOnce for SlidePagination {
             let shown = if disabled { 0. } else { hover.progress };
             let set = set.clone();
             // A `<button>`: a tab stop unless disabled.
-            let focus = use_tab_stop(window, cx, key(&id, &format!("{name}-focus")));
+            let focus = keyed_focus(window, cx, key(&id, &format!("{name}-focus")), true);
             let focus_visible = !disabled && focus::is_focus_visible(&focus, window, cx);
             div()
                 .id(key(&id, &format!("{name}-button")))
@@ -269,7 +269,7 @@ impl RenderOnce for SlidePagination {
             );
             let idle = 1. - activeness;
             let set = set.clone();
-            let focus = use_tab_stop(window, cx, key_n(&id, "page-focus", page));
+            let focus = keyed_focus(window, cx, key_n(&id, "page-focus", page), true);
             let focus_visible = focus::is_focus_visible(&focus, window, cx);
             list = list.child(
                 div()

@@ -71,17 +71,17 @@ use gpui::{
     SharedString, Stateful, Styled, Subscription, Window, div, point, prelude::*, px, relative,
 };
 
-use crate::data::{self, ButtonLook, Ground, NativeSelect, PathIcon, child_id, transition_color};
+use crate::data::{self, ButtonLook, Ground, NativeSelect, PathIcon, child_id};
 use crate::data_table::CellValue;
+use crate::focus::keyed_focus;
 use crate::icon::{Icon, IconName};
-use crate::layout;
-use crate::motion::Tween;
-use crate::motion::{self, Easing, Spring};
-use crate::pointer::Pointer;
+use crate::motion::{self, Easing, Spring, Tween, transition_color};
 use crate::tailwind::TailwindText;
 use crate::tailwind::{BREAKPOINT_SM, ROSE_500};
 use crate::text_input::{TextInput, TextInputEvent};
 use crate::theme::{ActiveTheme, Theme};
+use crate::truncate::TruncatedText;
+use {crate::layout, crate::pointer::Pointer};
 
 /// `SPRING_PHYSICS`.
 const SPRING: Spring = Spring::new(300., 32., 0.6);
@@ -757,7 +757,7 @@ impl<T: AdvancedDataTableRow> AdvancedDataTable<T> {
                     .tw_text_sm()
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(colors.fg)
-                    .child(title)
+                    .child(TruncatedText::new(title))
             }))
             .children(pill);
 
@@ -793,7 +793,7 @@ impl<T: AdvancedDataTableRow> AdvancedDataTable<T> {
             }));
         let picker = self.picker_open.then(|| self.column_picker(colors, &theme, window, cx));
         // The menu's checkboxes follow the button in EasyUI's DOM; GPUI puts what the menu draws last.
-        let picker_focus = data::tab_focus(window, cx, child_id(&child_id(&self.id, "columns"), "focus"), true);
+        let picker_focus = keyed_focus(window, cx, child_id(&child_id(&self.id, "columns"), "focus"), true);
         let picker_stops: Vec<FocusHandle> = if self.picker_open {
             self.columns
                 .iter()
@@ -817,7 +817,7 @@ impl<T: AdvancedDataTableRow> AdvancedDataTable<T> {
                     .relative()
                     .flex_none()
                     .on_key_down(move |event: &KeyDownEvent, window, cx| {
-                        crate::overlay::popover_tab(event, &picker_focus, &picker_stops, window, cx);
+                        crate::focus::popover_tab(event, &picker_focus, &picker_stops, window, cx);
                     })
                     .child(picker_button)
                     .children(picker),
@@ -884,7 +884,7 @@ impl<T: AdvancedDataTableRow> AdvancedDataTable<T> {
             let hovered = Pointer::of(window, cx, &child_id(&self.id, "search-clear"));
             let color = if hovered.hovered { colors.fg } else { colors.muted };
             // A `<button>` with no focus classes: the page's outline, square, after Tab.
-            let focus = data::tab_focus(window, cx, child_id(&self.id, "search-clear-focus"), true);
+            let focus = keyed_focus(window, cx, child_id(&self.id, "search-clear-focus"), true);
             let focused = crate::focus::is_focus_visible(&focus, window, cx);
             let button = div()
                 .id(child_id(&self.id, "search-clear"))
@@ -1044,7 +1044,12 @@ impl<T: AdvancedDataTableRow> AdvancedDataTable<T> {
                         window.prevent_default();
                     })
                     .child(check)
-                    .child(div().min_w_0().truncate().child(column.header.clone()))
+                    .child(
+                        div()
+                            .min_w_0()
+                            .truncate()
+                            .child(TruncatedText::new(column.header.clone())),
+                    )
                     .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                         if !this.hidden.remove(&key) {
                             this.hidden.insert(key.clone());
@@ -1915,7 +1920,12 @@ impl<T: AdvancedDataTableRow> AdvancedDataTable<T> {
                     };
                     div()
                         .min_w_0()
-                        .child(div().truncate().text_color(colors.muted).child(column.header.clone()))
+                        .child(
+                            div()
+                                .truncate()
+                                .text_color(colors.muted)
+                                .child(TruncatedText::new(column.header.clone())),
+                        )
                         .child(
                             div()
                                 .mt(px(2.))
@@ -2303,7 +2313,7 @@ fn native_checkbox(
         });
     let element = pointer.track(element);
     data::tab_button(element, &focus).on_click(move |event, window, cx| {
-        if data::clicked_by(event, KeyboardButton::Space) {
+        if crate::focus::clicked_by(event, KeyboardButton::Space) {
             cx.stop_propagation();
             on_toggle(event, window, cx);
         }
@@ -2319,7 +2329,7 @@ fn line_box(checkbox: Stateful<Div>) -> Div {
 
 /// The focus handle of the [`native_checkbox`] `id`.
 fn checkbox_focus(window: &mut Window, cx: &mut App, id: &ElementId) -> FocusHandle {
-    data::tab_focus(window, cx, child_id(id, "focus"), true)
+    keyed_focus(window, cx, child_id(id, "focus"), true)
 }
 
 #[cfg(test)]

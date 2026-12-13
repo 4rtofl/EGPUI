@@ -27,11 +27,11 @@ use gpui::{
     point, prelude::*, px, rgb,
 };
 
-use crate::focus;
+use crate::focus::{self, keyed_focus};
 use crate::icon::{Icon, IconName};
 use crate::layout::{Slots, glide, slot_probe, use_slots};
 use crate::motion::{self, Easing, Spring, Tween};
-use crate::nav_layout::{fixed, key, key_n, on_window_key, ring, use_tab_stop};
+use crate::nav_layout::{fixed, key, key_n, on_window_key, ring};
 use crate::pointer::{self, Hover};
 use crate::tailwind::TailwindShadow;
 use crate::tailwind::TailwindText;
@@ -40,6 +40,7 @@ use crate::tailwind::{
     NEUTRAL_900, NEUTRAL_950,
 };
 use crate::theme::ActiveTheme;
+use crate::truncate::TruncatedText;
 
 const SPRING: Spring = Spring::new(420., 36., 0.8);
 const EXPANDED: f32 = 248.;
@@ -755,7 +756,7 @@ fn panel(id: &ElementId, content: &Content, props: PanelProps, window: &mut Wind
                     .pt_4()
                     .tw_text_xs()
                     .text_color(colors.title)
-                    .child(title.clone())
+                    .child(TruncatedText::new(title.clone()))
             });
         }
         for item in &section.items {
@@ -817,7 +818,7 @@ fn panel(id: &ElementId, content: &Content, props: PanelProps, window: &mut Wind
         let color = hover.mix(colors.muted, colors.primary);
         let on_hover = hover.listener();
         let (state, measured) = (state.clone(), measured.clone());
-        let focus = use_tab_stop(window, cx, key(id, "toggle-focus"));
+        let focus = keyed_focus(window, cx, key(id, "toggle-focus"), true);
         let focus_visible = focus::is_focus_visible(&focus, window, cx);
         let toggle = div()
             .id(key(id, "toggle"))
@@ -960,7 +961,7 @@ fn render_item(
     );
     let color = motion::mix_css(hover.mix(colors.muted, colors.primary), colors.primary, activeness);
     // A `<button>`: a tab stop. `onFocus` moves the hover background and the tooltip to it, as `onMouseEnter` does.
-    let focus = use_tab_stop(window, cx, key_n(id, "item-focus", slot));
+    let focus = keyed_focus(window, cx, key_n(id, "item-focus", slot), true);
     let focus_visible = focus::is_focus_visible(&focus, window, cx);
     let focused = focus.is_focused(window);
     let was_focused = state.read(cx).focused == Some(slot);
@@ -1059,7 +1060,7 @@ fn render_item(
                 .min_w_0()
                 .truncate()
                 .opacity(label.clamp(0., 1.))
-                .child(item.label.clone()),
+                .child(TruncatedText::new(item.label.clone())),
         )
         .children(badge)
         .children(chevron)
@@ -1138,7 +1139,7 @@ fn render_item(
                     Tween::TAILWIND,
                 );
                 let color = motion::mix_css(hover.mix(colors.muted, colors.primary), colors.primary, activeness);
-                let focus = use_tab_stop(window, cx, key_n(id, "child-focus", child_slot));
+                let focus = keyed_focus(window, cx, key_n(id, "child-focus", child_slot), true);
                 let focus_visible = focus::is_focus_visible(&focus, window, cx);
                 let dot = active.then(|| {
                     let offset = glide(window, cx, &key(id, "dot"), child_slot, measured, SPRING);
@@ -1169,7 +1170,13 @@ fn render_item(
                     .text_color(color)
                     .child(slot_probe(measured, child_slot))
                     .children(dot)
-                    .child(div().flex_1().min_w_0().truncate().child(child.label.clone()))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .truncate()
+                            .child(TruncatedText::new(child.label.clone())),
+                    )
                     .children(
                         child
                             .badge
@@ -1267,7 +1274,7 @@ impl RenderOnce for SidebarTrigger {
         let color = hover.mix(muted, primary);
         let on_click = self.on_click.clone();
         // A `<button>` with no focus class: `index.css`'s outline.
-        let focus = use_tab_stop(window, cx, key(&self.id, "focus"));
+        let focus = keyed_focus(window, cx, key(&self.id, "focus"), true);
         let focus_visible = focus::is_focus_visible(&focus, window, cx);
         let mut button = div()
             .id(self.id.clone())

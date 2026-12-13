@@ -10,7 +10,7 @@ use gpui::{
     Window, div, prelude::*, px,
 };
 
-use crate::focus;
+use crate::focus::{self, keyed_focus};
 use crate::motion::Tween;
 use crate::motion::{self, Spring};
 use crate::pointer::Pointer;
@@ -172,7 +172,7 @@ impl RenderOnce for PressButton {
         let pointer = Pointer::of(window, cx, &id);
         let now = pointer.clone();
         // A `<button>`: a tab stop unless disabled. framer-motion's `onTapStart` and `whileTap` follow Enter too.
-        let focus = pressable::focus_handle(window, cx, &id, "focus").tab_stop(enabled);
+        let focus = keyed_focus(window, cx, child_id(&id, "focus"), enabled);
         let key_press = pressable::key_press(window, cx, &id, "key-press", &focus);
         let pressed = (now.pressed || *key_press.read(cx)) && enabled;
         let focus_visible = enabled && focus::is_focus_visible(&focus, window, cx);

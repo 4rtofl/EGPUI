@@ -34,7 +34,7 @@ use crate::card_canvas::{
     gradient_strips, hex, hexa, key, lettered_width, rounded_rect, shadow_layers, text_picture, text_width, truncate,
     truncate_lettered, v3,
 };
-use crate::focus::{focus_visible, is_focus_visible, outline};
+use crate::focus::{focus_visible, is_focus_visible, keyed_focus, outline};
 use crate::layout::measure;
 use crate::motion::Spring;
 use crate::motion::{self, Easing, Tween};
@@ -476,10 +476,7 @@ impl RenderOnce for PackageBox {
             over_box: false,
             hits: Rc::default(),
         });
-        let focus = window
-            .use_keyed_state(key(&id, "focus"), cx, |_, cx| cx.focus_handle().tab_stop(true))
-            .read(cx)
-            .clone();
+        let focus = keyed_focus(window, cx, key(&id, "focus"), true);
         let (inner, hovered, pressed, over_box, hits) = {
             let s = state.read(cx);
             (s.inner, s.hovered, s.pressed, s.over_box, s.hits.clone())

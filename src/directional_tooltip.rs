@@ -26,6 +26,7 @@ use gpui::{
     StyleRefinement, Styled, Task, Window, canvas, deferred, div, point, prelude::*, px, relative,
 };
 
+use crate::focus::keyed_focus;
 use crate::motion::{self, Spring};
 use crate::overlay::child_id;
 use crate::tailwind::TailwindText;
@@ -215,10 +216,7 @@ impl RenderOnce for DirectionalTooltip {
         let state = window.use_keyed_state(child_id(&id, "state"), cx, |_, _| TooltipState::default());
         // The trigger's `onFocus` and `onBlur`: the focus moving in or out of the elements inside it. The trigger's own
         // handle takes the focus only from a click on none of them, as the page would.
-        let within = window
-            .use_keyed_state(child_id(&id, "focus"), cx, |_, cx| cx.focus_handle())
-            .read(cx)
-            .clone();
+        let within = keyed_focus(window, cx, child_id(&id, "focus"), false);
         let focus_within = within.contains_focused(window, cx) && !within.is_focused(window);
         if focus_within != state.read(cx).focus_within {
             state.update(cx, |state, _| state.focus_within = focus_within);

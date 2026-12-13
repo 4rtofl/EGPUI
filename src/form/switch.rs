@@ -8,7 +8,7 @@ use gpui::{
 };
 
 use super::{CHECKED, choice_text};
-use crate::focus::{focus_ring, is_focus_visible};
+use crate::focus::{focus_ring, is_focus_visible, keyed_focus};
 use crate::motion::Tween;
 use crate::motion::{self, Spring};
 use crate::tailwind::TailwindShadow;
@@ -85,11 +85,7 @@ impl RenderOnce for Switch {
         let id = self.id.clone();
         let own = window.use_keyed_state((id.clone(), "on"), cx, |_, _| self.default_checked);
         let on = self.checked.unwrap_or(*own.read(cx));
-        let focus: FocusHandle = window
-            .use_keyed_state((id.clone(), "focus"), cx, |_, cx| cx.focus_handle())
-            .read(cx)
-            .clone()
-            .tab_stop(!self.disabled);
+        let focus: FocusHandle = keyed_focus(window, cx, (id.clone(), "focus"), !self.disabled);
         let focused = is_focus_visible(&focus, window, cx);
         let f = if on { 1. } else { 0. };
         let colors = motion::animate(window, cx, (id.clone(), "colors"), f, Tween::tailwind(0.2));

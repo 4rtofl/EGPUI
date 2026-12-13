@@ -23,19 +23,18 @@ use gpui::{
     rgb, white,
 };
 
-use crate::focus;
+use crate::focus::{self, keyed_focus};
 use crate::layout;
 use crate::layout::{slot_probe, use_slots};
 use crate::motion::{self, Easing, Spring, Transition, Tween};
-use crate::nav_layout::{fixed, key, key_n, on_window_key, ring, use_tab_stop};
-use crate::pointer::Hover;
-use crate::tailwind::ShadowSize;
+use crate::nav_layout::{fixed, key, key_n, on_window_key, ring};
 use crate::tailwind::TailwindText;
 use crate::tailwind::{
     BREAKPOINT_SM, NEUTRAL_50, NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500, NEUTRAL_600,
     NEUTRAL_700, NEUTRAL_800, NEUTRAL_900, NEUTRAL_950,
 };
 use crate::theme::ActiveTheme;
+use {crate::pointer::Hover, crate::tailwind::ShadowSize};
 
 const CARD_W: f32 = 340.;
 const SHEET_W: f32 = 440.;
@@ -733,8 +732,8 @@ impl RenderOnce for ProductTour {
                     .child(focus::focus_visible(radius, indicator))
             })
         };
-        let skip_focus = use_tab_stop(window, cx, key(&id, "skip-focus"));
-        let next_focus = use_tab_stop(window, cx, key(&id, "next-focus"));
+        let skip_focus = keyed_focus(window, cx, key(&id, "skip-focus"), true);
+        let next_focus = keyed_focus(window, cx, key(&id, "next-focus"), true);
         let skip_hover = Hover::colors(window, cx, key(&id, "skip-hover"));
         let header = div()
             .flex()
@@ -788,7 +787,7 @@ impl RenderOnce for ProductTour {
             let progress = motion::animate(window, cx, key_n(&id, "dot", i), if active { 1. } else { 0. }, DOT);
             let go = go.clone();
             // `outline-none` keeps `index.css`'s outline on the button; the dot takes `group-focus-visible:ring-2`.
-            let focus = use_tab_stop(window, cx, key_n(&id, "dot-focus", i));
+            let focus = keyed_focus(window, cx, key_n(&id, "dot-focus", i), true);
             let focus_visible = focus::is_focus_visible(&focus, window, cx);
             dots = dots.child(
                 div()
@@ -839,7 +838,7 @@ impl RenderOnce for ProductTour {
             let hover = Hover::colors(window, cx, key(&id, "back-hover"));
             let bg = hsla(if dark { NEUTRAL_900 } else { NEUTRAL_100 });
             let go = go.clone();
-            let focus = use_tab_stop(window, cx, key(&id, "back-focus"));
+            let focus = keyed_focus(window, cx, key(&id, "back-focus"), true);
             let focus_visible = focus::is_focus_visible(&focus, window, cx);
             outline(
                 button("back")

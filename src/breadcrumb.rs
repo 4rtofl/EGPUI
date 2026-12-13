@@ -15,11 +15,11 @@ use gpui::{
     prelude::*, px, rgb,
 };
 
-use crate::focus;
+use crate::focus::{self, keyed_focus};
 use crate::icon::{Icon, IconName};
 use crate::layout::{animate_bounds, slot_probe, use_slots};
 use crate::motion::{self, Spring};
-use crate::nav_layout::{focus_after_click, is_link_click, key, key_n, ring, use_tab_stop};
+use crate::nav_layout::{focus_after_click, key, key_n, ring};
 use crate::pointer::Hover;
 use crate::tailwind::TailwindText;
 use crate::tailwind::{
@@ -185,9 +185,9 @@ impl RenderOnce for Breadcrumb {
         let measured = use_slots(window, cx, key(&id, "bounds"));
         // Each crumb's `<a href>` and the "…" `<button>` are tab stops.
         let focus: Vec<_> = (0..self.items.len())
-            .map(|index| use_tab_stop(window, cx, key_n(&id, "link-focus", index)))
+            .map(|index| keyed_focus(window, cx, key_n(&id, "link-focus", index), true))
             .collect();
-        let more_focus = use_tab_stop(window, cx, key(&id, "more-focus"));
+        let more_focus = keyed_focus(window, cx, key(&id, "more-focus"), true);
         // `onFocus={() => setHover(entry)}` and `onBlur={() => setHover(null)}`.
         let focused = focus.iter().position(|focus| focus.is_focused(window));
         state.update(cx, |state, cx| {
@@ -382,7 +382,7 @@ impl RenderOnce for Breadcrumb {
                         }
                     })
                     .on_click(move |event, window, cx| {
-                        if is_link_click(event)
+                        if crate::focus::clicked_by(event, gpui::KeyboardButton::Enter)
                             && let Some(on_navigate) = &on_navigate
                         {
                             on_navigate(&href, window, cx);

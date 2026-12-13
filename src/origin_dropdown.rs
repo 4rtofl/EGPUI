@@ -22,7 +22,7 @@ use gpui::{
     div, prelude::*, px, radians, relative, rgb,
 };
 
-use crate::focus;
+use crate::focus::{self, keyed_focus};
 use crate::icon::{Icon, IconName};
 use crate::layout;
 use crate::motion::Tween;
@@ -256,9 +256,9 @@ impl RenderOnce for OriginDropdown {
         let drawn = window.use_keyed_state(child_id(&id, "drawn"), cx, |_, _| Drawn::default());
         let open = self.open.unwrap_or(*internal.read(cx));
         // The trigger's `<button>`, and the items', kept by id.
-        let trigger_focus = pressable::focus_handle(window, cx, &id, "focus").tab_stop(true);
+        let trigger_focus = keyed_focus(window, cx, child_id(&id, "focus"), true);
         // Where the focus goes when the item that had it leaves with the menu, as the browser's focus starts there.
-        let lost_focus = pressable::focus_handle(window, cx, &id, "lost-focus").tab_stop(false);
+        let lost_focus = keyed_focus(window, cx, child_id(&id, "lost-focus"), false);
         let item_focus = window.use_keyed_state(child_id(&id, "item-focus"), cx, |_, _| ItemFocus::default());
         let item_handles: Vec<FocusHandle> = item_focus.update(cx, |kept, cx| {
             let handles = self

@@ -13,9 +13,9 @@ use gpui::{
     prelude::*, px,
 };
 
-use crate::focus;
+use crate::focus::{self, keyed_focus};
 use crate::motion::{self, Spring};
-use crate::nav_layout::{capsule, key, ring, use_tab_stop};
+use crate::nav_layout::{capsule, key, ring};
 use crate::pointer::Hover;
 use crate::tailwind::WHITE;
 use crate::theme::ActiveTheme;
@@ -95,7 +95,7 @@ impl RenderOnce for HamburgerMenu {
 
         let hover = Hover::colors(window, cx, key(&self.id, "hover"));
         // A `<button>`: a tab stop unless disabled.
-        let focus = use_tab_stop(window, cx, key(&self.id, "focus"));
+        let focus = keyed_focus(window, cx, key(&self.id, "focus"), true);
         let focus_visible = !self.disabled && focus::is_focus_visible(&focus, window, cx);
         let open = motion::animate(
             window,

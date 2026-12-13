@@ -58,18 +58,16 @@ use gpui::{
 };
 
 use crate::canvas_2d::{Mix, gradient_at};
-use crate::data::{self, ButtonLook, Ground, PathIcon, child_id, transition_color};
-use crate::layout;
-use crate::motion::Spring;
-use crate::motion::{self, Easing, Tween};
-use crate::pointer::Pointer;
-use crate::tailwind::TailwindText;
+use crate::data::{self, ButtonLook, Ground, PathIcon, child_id};
+use crate::motion::{self, Easing, Spring, Tween, transition_color};
 use crate::tailwind::{
     AMBER_400, BREAKPOINT_SM, EMERALD_500, NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500,
     NEUTRAL_600, NEUTRAL_700, NEUTRAL_800, NEUTRAL_900, NEUTRAL_950, ROSE_500,
 };
 use crate::text;
 use crate::theme::{ActiveTheme, Theme};
+use crate::truncate::TruncatedText;
+use {crate::focus::keyed_focus, crate::layout, crate::pointer::Pointer, crate::tailwind::TailwindText};
 
 // ---------------------------------------------------------------------------------------------------------------
 // Links
@@ -1067,9 +1065,15 @@ impl AIResponseHeader {
                     .text_size(px(13.))
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(ink.strong())
-                    .child(self.title),
+                    .child(TruncatedText::new(self.title)),
             )
-            .children(badge.map(|badge| div().truncate().text_size(px(12.)).text_color(ink.muted()).child(badge)));
+            .children(badge.map(|badge| {
+                div()
+                    .truncate()
+                    .text_size(px(12.))
+                    .text_color(ink.muted())
+                    .child(TruncatedText::new(badge))
+            }));
         let state: Option<AnyElement> = match ctx.status {
             AIResponseStatus::Streaming => Some(
                 div()
@@ -1453,7 +1457,7 @@ impl Flow<'_> {
             },
             Tween::tailwind(0.15),
         );
-        let focus = data::tab_focus(window, cx, child_id(&id, "focus"), true);
+        let focus = keyed_focus(window, cx, child_id(&id, "focus"), true);
         let focused = crate::focus::is_focus_visible(&focus, window, cx);
         let external = is_external(&href);
         let look = Look {
@@ -1517,7 +1521,7 @@ impl Flow<'_> {
             })
             // A link opens on Enter, not on Space.
             .on_click(move |event, _, cx| {
-                if data::clicked_by(event, KeyboardButton::Enter) {
+                if crate::focus::clicked_by(event, KeyboardButton::Enter) {
                     cx.open_url(&open)
                 }
             });
@@ -1960,7 +1964,7 @@ fn code_figure(
         .child(div().relative().child(if copied { "Copied" } else { "Copy" }))
         .on_click(move |_, _, cx| copy(&state, text.clone(), cx));
     // `<pre tabIndex={0}>`: a tab stop that ← and → scroll while it has the focus.
-    let focus = data::tab_focus(window, cx, child_id(&id, "pre-focus"), true);
+    let focus = keyed_focus(window, cx, child_id(&id, "pre-focus"), true);
     let focused = crate::focus::is_focus_visible(&focus, window, cx);
     let scroll = window
         .use_keyed_state(child_id(&id, "pre-scroll"), cx, |_, _| ScrollHandle::new())
@@ -1973,7 +1977,7 @@ fn code_figure(
         .overflow_x_scroll()
         .track_scroll(&scroll)
         .on_key_down(move |event: &KeyDownEvent, window, cx| {
-            if data::scroll_by_key(&keys, event, true, false) {
+            if crate::focus::scroll_by_key(&keys, event, true, false) {
                 cx.stop_propagation();
                 window.refresh();
             }
@@ -2023,7 +2027,7 @@ fn code_figure(
                         .font_family(theme.font_mono.clone())
                         .text_size(px(11.))
                         .text_color(ink.muted())
-                        .child(filename.unwrap_or(language)),
+                        .child(TruncatedText::new(filename.unwrap_or(language))),
                 )
                 .child(button),
         )
@@ -2255,7 +2259,7 @@ fn source_row(
                         .line_height(px(19.5))
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(ink.strong())
-                        .child(source.title.clone()),
+                        .child(TruncatedText::new(source.title.clone())),
                 )
                 .when(!host.is_empty(), |row| {
                     row.child(
@@ -2275,7 +2279,7 @@ fn source_row(
                 .truncate()
                 .text_size(px(12.))
                 .text_color(ink.muted())
-                .child(snippet)
+                .child(TruncatedText::new(snippet))
         }));
     let number = div()
         .mt(px(1.))
@@ -2312,7 +2316,7 @@ fn source_row(
                 .child(middle.relative())
                 .children(arrow.map(|arrow| arrow.relative()))
                 .on_click(move |event, _, cx| {
-                    if data::clicked_by(event, KeyboardButton::Enter) {
+                    if crate::focus::clicked_by(event, KeyboardButton::Enter) {
                         cx.open_url(&href)
                     }
                 })
@@ -2452,7 +2456,7 @@ impl AIResponseToolsSummary {
                                     .truncate()
                                     .font_family(theme.font_mono.clone())
                                     .text_color(ink.text())
-                                    .child(tool.name.clone()),
+                                    .child(TruncatedText::new(tool.name.clone())),
                             ),
                         )
                         .children(tool.duration.clone().map(|duration| {

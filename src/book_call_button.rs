@@ -10,12 +10,12 @@
 //! - `prefers-reduced-motion` はありません
 
 use gpui::{
-    App, Bounds, ClickEvent, ElementId, FontWeight, Hsla, IntoElement, KeyboardButton, KeyboardClickEvent,
-    ParentElement, PathBuilder, Pixels, Point, RenderOnce, SharedString, Styled, Window, canvas, div, fill, point,
-    prelude::*, px, relative, rgb, size,
+    App, Bounds, ClickEvent, ElementId, FontWeight, Hsla, IntoElement, KeyboardButton, ParentElement, PathBuilder,
+    Pixels, Point, RenderOnce, SharedString, Styled, Window, canvas, div, fill, point, prelude::*, px, relative, rgb,
+    size,
 };
 
-use crate::focus;
+use crate::focus::{self, keyed_focus};
 use crate::motion::{self, Spring};
 use crate::pressable::{self, TAP_KEYS, child_id};
 use crate::theme::ActiveTheme;
@@ -102,7 +102,7 @@ impl RenderOnce for BookCallButton {
         let id = self.id;
         let state = window.use_keyed_state(child_id(&id, "state"), cx, |_, _| State::default());
         // A `<button>` or a link with an `href`: a tab stop either way.
-        let focus = pressable::focus_handle(window, cx, &id, "focus").tab_stop(true);
+        let focus = keyed_focus(window, cx, child_id(&id, "focus"), true);
         let focused = focus.is_focused(window);
         if focused != state.read(cx).focused {
             state.update(cx, |state, _| {
@@ -230,14 +230,7 @@ impl RenderOnce for BookCallButton {
             .on_click(move |event, window, cx| match &href {
                 // A link follows Enter; Space only scrolls the page.
                 Some(href) => {
-                    let space = matches!(
-                        event,
-                        ClickEvent::Keyboard(KeyboardClickEvent {
-                            button: KeyboardButton::Space,
-                            ..
-                        })
-                    );
-                    if !space {
+                    if crate::focus::clicked_by(event, KeyboardButton::Enter) {
                         cx.open_url(href);
                     }
                 }

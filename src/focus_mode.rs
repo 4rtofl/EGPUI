@@ -29,11 +29,11 @@ use gpui::{
     RenderOnce, SharedString, StyleRefinement, Styled, Subscription, Window, div, prelude::*, px, relative, rgb, rgba,
 };
 
-use crate::focus::is_focus_visible;
+use crate::focus::{is_focus_visible, keyed_focus};
 use crate::icon::{Icon, IconName};
 use crate::layout;
 use crate::motion::{self, Spring};
-use crate::overlay::{Ring, child_id, focus_rings, pulse, tab_stop};
+use crate::overlay::{Ring, child_id, focus_rings, pulse};
 use crate::tailwind::TailwindText;
 use crate::tailwind::{BREAKPOINT_MD, BREAKPOINT_SM, EMERALD_400, WHITE};
 use crate::theme::{ActiveTheme, Theme, shadow};
@@ -342,7 +342,7 @@ impl RenderOnce for FocusMode {
             1
         };
 
-        let exit_focus = tab_stop(window, cx, child_id(&id, "exit-focus"));
+        let exit_focus = keyed_focus(window, cx, child_id(&id, "exit-focus"), true);
         let exit_visible = is_focus_visible(&exit_focus, window, cx);
         let banner =
             motion::presence(window, cx, child_id(&id, "banner"), active.is_some(), Spring::SNAPPY).map(|shown| {
@@ -552,7 +552,7 @@ fn card(
         let item_id = item_id.clone();
         let focused = look.focused;
         let dimmed = look.dimmed;
-        let focus = tab_stop(window, cx, card_key(id, "toggle-focus", &item.id));
+        let focus = keyed_focus(window, cx, card_key(id, "toggle-focus", &item.id), true);
         let focus_visible = is_focus_visible(&focus, window, cx);
         div()
             .id(card_key(id, "toggle", &item.id))
@@ -654,7 +654,7 @@ fn card(
     let quick = {
         let state = state.clone();
         let item_id = item_id.clone();
-        let quick_focus = tab_stop(window, cx, card_key(id, "quick-focus", &item.id));
+        let quick_focus = keyed_focus(window, cx, card_key(id, "quick-focus", &item.id), true);
         let quick_visible = is_focus_visible(&quick_focus, window, cx);
         let button = look.quick.then(|| {
             div()

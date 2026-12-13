@@ -20,7 +20,7 @@ use gpui::{
 };
 
 use crate::canvas_2d::{Mix, gradient_at};
-use crate::focus;
+use crate::focus::{self, keyed_focus};
 use crate::motion::{self, Easing, Tween};
 use crate::pointer::Pointer;
 use crate::pressable::{self, ACTIVE_KEYS, OutlineTransition, child_id};
@@ -237,7 +237,7 @@ impl RenderOnce for RainbowButton {
         let pointer = Pointer::of(window, cx, &id);
         let now = pointer.clone();
         // A `<button>`: a tab stop unless disabled, and `:active` while Space is held on it.
-        let focus = pressable::focus_handle(window, cx, &id, "focus").tab_stop(enabled);
+        let focus = keyed_focus(window, cx, child_id(&id, "focus"), enabled);
         let key_press = pressable::key_press(window, cx, &id, "key-press", &focus);
         let active = (now.pressed || *key_press.read(cx)) && enabled;
         let focus_visible = enabled && focus::is_focus_visible(&focus, window, cx);

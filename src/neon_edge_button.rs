@@ -15,7 +15,7 @@ use gpui::{
     Styled, Window, canvas, div, prelude::*, px, rgb, rgba,
 };
 
-use crate::focus;
+use crate::focus::{self, keyed_focus};
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Tween};
 use crate::pointer::Pointer;
@@ -92,7 +92,7 @@ impl RenderOnce for NeonEdgeButton {
         let id = self.id;
         let pointer = Pointer::of(window, cx, &id);
         let now = pointer.clone();
-        let focus = pressable::focus_handle(window, cx, &id, "focus").tab_stop(true);
+        let focus = keyed_focus(window, cx, child_id(&id, "focus"), true);
         let key_press = pressable::key_press(window, cx, &id, "key-press", &focus);
         let active = now.pressed || *key_press.read(cx);
         let focus_visible = focus::is_focus_visible(&focus, window, cx);

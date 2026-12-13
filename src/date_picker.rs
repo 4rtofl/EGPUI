@@ -19,7 +19,7 @@ use gpui::{
 use crate::Calendar;
 use crate::calendar::{CalendarDate, CalendarMode, CalendarOptions, DateRange, calendar_options, format_medium};
 use crate::card_canvas::{flag, hex, hexa, key};
-use crate::focus::{focus_from_key, is_focus_visible, outline_with_border};
+use crate::focus::{focus_from_key, is_focus_visible, keyed_focus, outline_with_border};
 use crate::icon::{Icon, IconName};
 use crate::layout::measure;
 use crate::motion::{self, Spring, Tween};
@@ -29,6 +29,7 @@ use crate::tailwind::{
     NEUTRAL_800, NEUTRAL_900, NEUTRAL_950, TailwindText,
 };
 use crate::theme::ActiveTheme;
+use crate::truncate::TruncatedText;
 
 /// Which edge of the trigger the popover lines up with (`align`).
 #[non_exhaustive]
@@ -334,15 +335,8 @@ fn render_shell(
         closes: 0,
     });
     // The root's handle tells whether the focus is inside the picker; the trigger's `<button>` is the tab stop.
-    let focus = window
-        .use_keyed_state(key(&id, "focus"), cx, |_, cx| cx.focus_handle())
-        .read(cx)
-        .clone();
-    let trigger_focus = window
-        .use_keyed_state(key(&id, "trigger-focus"), cx, |_, cx| cx.focus_handle())
-        .read(cx)
-        .clone()
-        .tab_stop(!props.disabled);
+    let focus = keyed_focus(window, cx, key(&id, "focus"), false);
+    let trigger_focus = keyed_focus(window, cx, key(&id, "trigger-focus"), !props.disabled);
     let trigger_ring = !props.disabled && is_focus_visible(&trigger_focus, window, cx);
     let (open, top) = {
         let state = state.read(cx);
@@ -418,9 +412,9 @@ fn render_shell(
                         (false, true) => hex(NEUTRAL_500),
                         (false, false) => hex(NEUTRAL_400),
                     })
-                    .child(SharedString::from(
+                    .child(TruncatedText::new(SharedString::from(
                         text.unwrap_or_else(|| props.placeholder.to_string()),
-                    )),
+                    ))),
             );
         if props.disabled {
             trigger = trigger.opacity(0.5);

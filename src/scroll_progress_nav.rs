@@ -23,12 +23,12 @@ use gpui::{
     Window, div, prelude::*, px, rgb,
 };
 
-use crate::focus::{self, focus_ring};
+use crate::focus::{self, focus_ring, keyed_focus};
 use crate::icon::{Icon, IconName};
 use crate::layout::{animate_bounds, slot_probe, slot_probe_in, use_slots};
 use crate::motion::{self, Spring, Tween};
 use crate::nav_layout::{
-    key, key_n, on_top, scroll_smoothly, scroll_top, step_smooth_scroll, sticky_offset, use_smooth_scroll, use_tab_stop,
+    key, key_n, on_top, scroll_smoothly, scroll_top, step_smooth_scroll, sticky_offset, use_smooth_scroll,
 };
 use crate::pointer::Hover;
 use crate::tailwind::TailwindText;
@@ -340,7 +340,7 @@ impl RenderOnce for ScrollProgressNav {
                 theme.text_primary,
                 activeness,
             );
-            let focus = use_tab_stop(window, cx, key_n(&id, "section-focus", index));
+            let focus = keyed_focus(window, cx, key_n(&id, "section-focus", index), true);
             let focus_visible = focus::is_focus_visible(&focus, window, cx);
             let number = section
                 .index
@@ -401,7 +401,7 @@ impl RenderOnce for ScrollProgressNav {
             );
             let state = state.clone();
             // No focus class: `index.css`'s outline.
-            let focus = use_tab_stop(window, cx, key(&id, "toggle-focus"));
+            let focus = keyed_focus(window, cx, key(&id, "toggle-focus"), true);
             let focus_visible = focus::is_focus_visible(&focus, window, cx);
             div()
                 .flex()
@@ -453,7 +453,7 @@ impl RenderOnce for ScrollProgressNav {
         let to_top = floating.then(|| {
             let hover = Hover::colors(window, cx, key(&id, "top"));
             let (smooth, scroll) = (smooth.clone(), scroll.clone());
-            let focus = use_tab_stop(window, cx, key(&id, "top-focus"));
+            let focus = keyed_focus(window, cx, key(&id, "top-focus"), true);
             let focus_visible = focus::is_focus_visible(&focus, window, cx);
             div()
                 .id(key(&id, "top-button"))

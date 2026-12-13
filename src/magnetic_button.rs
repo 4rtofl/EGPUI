@@ -12,7 +12,7 @@ use gpui::{
     Window, div, linear_color_stop, linear_gradient, prelude::*, px, rgb,
 };
 
-use crate::focus;
+use crate::focus::{self, keyed_focus};
 use crate::layout::Measured;
 use crate::motion::Tween;
 use crate::motion::{self, Spring};
@@ -177,7 +177,7 @@ impl RenderOnce for MagneticButton {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let id = self.id;
         let pointer = Pointer::of(window, cx, &id);
-        let focus = pressable::focus_handle(window, cx, &id, "focus").tab_stop(true);
+        let focus = keyed_focus(window, cx, child_id(&id, "focus"), true);
         let key_press = pressable::key_press(window, cx, &id, "key-press", &focus);
         let mut now = pointer.clone();
         now.pressed |= *key_press.read(cx);

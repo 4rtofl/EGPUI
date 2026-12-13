@@ -14,7 +14,7 @@ use gpui::{
     SharedString, Styled, Window, div, prelude::*, px, rgb,
 };
 
-use crate::focus;
+use crate::focus::{self, keyed_focus};
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Spring, Tween};
 use crate::pointer::Pointer;
@@ -330,7 +330,7 @@ impl RenderOnce for Badge {
             );
             // A `<button>`: `focus-visible:ring-2 focus-visible:ring-current`, and the page's outline, which wins over
             // `outline-none`; `transition` moves the ring and the outline's color.
-            let focus = pressable::focus_handle(window, cx, &key, "focus").tab_stop(true);
+            let focus = keyed_focus(window, cx, child_id(&key, "focus"), true);
             let focus_visible = focus::is_focus_visible(&focus, window, cx);
             let ring = pressable::css_ring(
                 window,

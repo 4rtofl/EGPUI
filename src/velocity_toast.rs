@@ -15,13 +15,14 @@ use gpui::{
     Styled, Window, div, prelude::*, px, relative, rgb,
 };
 
-use crate::focus::is_focus_visible;
+use crate::focus::{is_focus_visible, keyed_focus};
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Spring};
-use crate::overlay::{Countdown, EdgeAlign, Ring, child_id, edge_layer, focus_rings, tab_stop};
+use crate::overlay::{Countdown, EdgeAlign, Ring, child_id, edge_layer, focus_rings};
 use crate::tailwind::TailwindText;
 use crate::tailwind::{AMBER_400, BREAKPOINT_SM, EMERALD_400, ROSE_400, SKY_400};
 use crate::theme::{ActiveTheme, Theme};
+use crate::truncate::TruncatedText;
 
 /// The tone of a [`VelocityToast`]: the icon at its left.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -273,7 +274,7 @@ impl RenderOnce for VelocityToast {
         };
 
         let close_group = "velocity-toast-close";
-        let close_focus = tab_stop(window, cx, child_id(&id, "close-focus"));
+        let close_focus = keyed_focus(window, cx, child_id(&id, "close-focus"), true);
         let close = div()
             .id(child_id(&id, "close"))
             .track_focus(&close_focus)
@@ -311,7 +312,7 @@ impl RenderOnce for VelocityToast {
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(theme.text_primary)
                     .truncate()
-                    .child(self.title),
+                    .child(TruncatedText::new(self.title)),
             )
             .children(self.description.map(|description| {
                 div()
@@ -320,7 +321,7 @@ impl RenderOnce for VelocityToast {
                     .line_height(relative(1.5))
                     .text_color(theme.text_secondary)
                     .truncate()
-                    .child(description)
+                    .child(TruncatedText::new(description))
             }));
 
         let row = div()

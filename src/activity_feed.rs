@@ -59,9 +59,8 @@ use gpui::{
     Window, div, prelude::*, px, rgb,
 };
 
-use crate::auth_card;
 use crate::canvas_2d;
-use crate::focus;
+use crate::focus::{self, keyed_focus};
 use crate::icon::{Icon, IconName};
 use crate::layout::auto_height;
 use crate::layout_motion::layout_motion;
@@ -73,6 +72,7 @@ use crate::tailwind::TailwindText;
 use crate::tailwind::{AMBER_400, BREAKPOINT_SM, EMERALD_400, EMERALD_500, ROSE_400, SKY_400, WHITE};
 use crate::text_input::{TextInput, TextInputEvent};
 use crate::theme::ActiveTheme;
+use crate::truncate::TruncatedText;
 
 /// What an event is about: its icon, and the filter it falls under.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -650,7 +650,7 @@ impl ActivityFeed {
 
 /// The focus of the `<button>` `id`: a tab stop, and whether it shows the page's `:focus-visible` outline.
 fn button_focus(window: &mut Window, cx: &mut App, id: &ElementId) -> (FocusHandle, bool) {
-    let focus = auth_card::tab_stop(window, cx, id);
+    let focus = keyed_focus(window, cx, overlay::child_id(id, "focus"), true);
     let shown = focus::is_focus_visible(&focus, window, cx);
     (focus, shown)
 }
@@ -1153,7 +1153,7 @@ impl ActivityFeed {
                                                     .tw_text_xs()
                                                     .font_weight(FontWeight::SEMIBOLD)
                                                     .text_color(rgb(WHITE))
-                                                    .child(event.title.clone()),
+                                                    .child(TruncatedText::new(event.title.clone())),
                                             )
                                             .child(
                                                 div()

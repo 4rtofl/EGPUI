@@ -24,11 +24,11 @@ use gpui::{
     point, prelude::*, px, rgb,
 };
 
-use crate::focus::is_focus_visible;
+use crate::focus::{is_focus_visible, keyed_focus};
 use crate::icon::{Icon, IconName};
 use crate::layout;
 use crate::motion::{self, Easing, Spring, Transition, Tween, lerp};
-use crate::overlay::{Ring, arc_points, child_id, focus_rings, tab_stop};
+use crate::overlay::{Ring, arc_points, child_id, focus_rings};
 use crate::tailwind::TailwindShadow;
 use crate::tailwind::TailwindText;
 use crate::tailwind::{BREAKPOINT_SM, EMERALD_400, EMERALD_500, ROSE_400, ROSE_500, SKY_400, WHITE};
@@ -488,7 +488,7 @@ fn focus_ring_button(
     window: &mut Window,
     cx: &mut App,
 ) -> gpui::Stateful<gpui::Div> {
-    let focus = tab_stop(window, cx, child_id(id, "focus"));
+    let focus = keyed_focus(window, cx, child_id(id, "focus"), true);
     let visible = is_focus_visible(&focus, window, cx);
     let ring = Ring::focus_ring(cx.theme());
     button

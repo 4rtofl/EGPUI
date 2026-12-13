@@ -91,18 +91,18 @@ use gpui::{
     relative, uniform_list,
 };
 
-use crate::canvas_2d;
-use crate::data::{self, EASE_OUT, NativeSelect, PathIcon, child_id, hex, transition_color};
-use crate::layout;
-use crate::motion::{self, Spring, Tween};
-use crate::tailwind::TailwindText;
+use crate::data::{self, EASE_OUT, NativeSelect, PathIcon, child_id, hex};
+use crate::motion::{self, Spring, Tween, transition_color};
+use crate::scrollbar::{self, Scrollbar};
 use crate::tailwind::{
     BREAKPOINT_SM, EMERALD_400, EMERALD_500, EMERALD_600, NEUTRAL_50, NEUTRAL_100, NEUTRAL_200, NEUTRAL_300,
     NEUTRAL_400, NEUTRAL_500, NEUTRAL_600, NEUTRAL_700, NEUTRAL_800, NEUTRAL_900, ROSE_400, ROSE_500, ROSE_600,
 };
 use crate::text_input::{TextInput, TextInputEvent};
 use crate::theme::{ActiveTheme, Theme};
+use crate::truncate::TruncatedText;
 use crate::vector::{self, P, Paint};
+use {crate::canvas_2d, crate::focus::keyed_focus, crate::layout, crate::tailwind::TailwindText};
 
 /// The height of the header row: `h-11` and its 1px bottom border.
 const HEADER_HEIGHT: f32 = 45.;
@@ -1097,7 +1097,7 @@ impl<T: DataTableRow> DataTable<T> {
         cx: &mut App,
     ) -> Stateful<Div> {
         let theme = cx.theme().clone();
-        let focus = data::tab_focus(window, cx, child_id(&self.id, format!("focus-{key}")), true);
+        let focus = keyed_focus(window, cx, child_id(&self.id, format!("focus-{key}")), true);
         let focused = crate::focus::is_focus_visible(&focus, window, cx);
         let on_key = click.clone();
         let own = focus.clone();
@@ -1135,7 +1135,7 @@ impl<T: DataTableRow> DataTable<T> {
         }
         match column.read(row).display() {
             None => div().text_color(colors.faint).child("—").into_any_element(),
-            Some(text) => div().truncate().child(text).into_any_element(),
+            Some(text) => div().truncate().child(TruncatedText::new(text)).into_any_element(),
         }
     }
 
@@ -1464,7 +1464,12 @@ impl<T: DataTableRow> DataTable<T> {
                     .min_w_0()
                     .when(column.align == ColumnAlign::Right, |button| button.flex_row_reverse())
                     .text_color(color)
-                    .child(div().min_w_0().truncate().child(column.header.clone()))
+                    .child(
+                        div()
+                            .min_w_0()
+                            .truncate()
+                            .child(TruncatedText::new(column.header.clone())),
+                    )
                     .child(sort_icon(window, cx, child_id(&button_id, "icon"), state, color))
                     .on_click(
                         cx.listener(move |this, _: &ClickEvent, window, cx| this.click_header(key.clone(), window, cx)),
@@ -1475,7 +1480,7 @@ impl<T: DataTableRow> DataTable<T> {
                     .min_w_0()
                     .truncate()
                     .text_color(colors.muted)
-                    .child(column.header.clone())
+                    .child(TruncatedText::new(column.header.clone()))
                     .into_any_element()
             };
             let cell = div()
@@ -2165,23 +2170,13 @@ impl<T: DataTableRow> Render for DataTable<T> {
             let header = self.header(colors, window, cx);
             // The scrolling box that holds the header and the rows is a tab stop (`tabIndex={0}`), and the keys scroll
             // it while it or a button in it has the focus.
-            let scroller = data::tab_focus(window, cx, child_id(&self.id, "scroller"), true);
+            let scroller = keyed_focus(window, cx, child_id(&self.id, "scroller"), true);
             let outline = crate::focus::is_focus_visible(&scroller, window, cx) && self.footer;
             let scroll = self.scroll.0.borrow().base_handle.clone();
             // Chrome gives the overflowing box easyui.site's 6px scrollbar, past the header and the rows.
-            let bar = data::Scrollbar::shown(&scroll, true).then(|| {
-                div()
-                    .absolute()
-                    .top_0()
-                    .right_0()
-                    .bottom_0()
-                    .w(px(data::SCROLLBAR))
-                    .child(
-                        data::Scrollbar::new(child_id(&self.id, "scrollbar"), &scroll, true)
-                            .corner(theme.rounded_2xl()),
-                    )
-            });
-            let inset = if bar.is_some() { data::SCROLLBAR } else { 0. };
+            let bar = Scrollbar::shown(&scroll, true)
+                .then(|| Scrollbar::new(child_id(&self.id, "scrollbar"), &scroll, true).corner(theme.rounded_2xl()));
+            let inset = if bar.is_some() { scrollbar::WIDTH } else { 0. };
             let scroll_seen = scroll.clone();
             let own = scroller.clone();
             let shadow = scrolled.then(|| {
@@ -2221,7 +2216,7 @@ impl<T: DataTableRow> Render for DataTable<T> {
                         .relative()
                         .track_focus(&scroller)
                         .on_key_down(cx.listener(move |_, event: &KeyDownEvent, window, cx| {
-                            if data::scroll_by_key(&scroll, event, own.is_focused(window), true) {
+                            if crate::focus::scroll_by_key(&scroll, event, own.is_focused(window), true) {
                                 cx.stop_propagation();
                                 cx.notify();
                             }
@@ -2238,12 +2233,14 @@ impl<T: DataTableRow> Render for DataTable<T> {
                         )
                         .children(shadow)
                         .children(bar)
-                        .child(data::watch_overflow(&scroll_seen, true, inset > 0., {
-                            let entity = cx.entity().downgrade();
-                            move |cx| {
-                                entity.update(cx, |_, cx| cx.notify()).ok();
-                            }
-                        }))
+                        .child(scrollbar::watch_overflow(
+                            child_id(&self.id, "scrollbar"),
+                            &scroll_seen,
+                            true,
+                            inset > 0.,
+                            window,
+                            cx,
+                        ))
                         // The page's `:focus-visible` outline: the table's `overflow-hidden` cuts all of it but the
                         // bottom edge, which lies over the footer.
                         .when(outline, |scroller| {
@@ -2355,7 +2352,7 @@ fn checkbox(
         Tween::new(0.18, EASE_OUT),
     );
     let mark = colors.pick(gpui::white(), hex(NEUTRAL_900));
-    let focus = data::tab_focus(window, cx, child_id(&id, "focus"), true);
+    let focus = keyed_focus(window, cx, child_id(&id, "focus"), true);
     let focused = crate::focus::is_focus_visible(&focus, window, cx);
     let radius = px(6.);
     let keyboard = on_toggle.clone();

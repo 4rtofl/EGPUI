@@ -2,8 +2,8 @@
 //! `ease`. framer-motion's `whileHover` and `whileTap` scales are [`crate::pointer::Pointer::scale`].
 
 use gpui::{
-    AnyElement, App, Bounds, Element, ElementId, FocusHandle, GlobalElementId, InspectorElementId, IntoElement,
-    LayoutId, Pixels, SharedString, Size, Styled, Window, px,
+    AnyElement, App, Bounds, Element, ElementId, GlobalElementId, InspectorElementId, IntoElement, LayoutId, Pixels,
+    SharedString, Size, Styled, Window, px,
 };
 
 use crate::motion::Easing;
@@ -11,15 +11,6 @@ use crate::motion::Easing;
 /// The id of a part of the element `id`.
 pub(crate) fn child_id(id: &ElementId, name: impl Into<SharedString>) -> ElementId {
     ElementId::NamedChild(Box::new(id.clone()), name.into())
-}
-
-/// The focus handle of a `<button>`, a link or an element with `tabIndex={0}`, kept under `key`: Tab stops on the
-/// element it tracks, and a click on it focuses it.
-pub(crate) fn tab_stop(window: &mut Window, cx: &mut App, key: ElementId) -> FocusHandle {
-    window
-        .use_keyed_state(key, cx, |_, cx| cx.focus_handle().tab_stop(true))
-        .read(cx)
-        .clone()
 }
 
 /// Draws `element` (of `size`, and `padding` inside its border) `scale` times as large about its center, as a CSS

@@ -17,13 +17,13 @@ use gpui::{
     Pixels, RenderOnce, SharedString, Styled, Task, Window, div, prelude::*, px, relative, rgb,
 };
 
-use crate::focus::{focus_ring, is_focus_visible, outline_with_border};
+use crate::focus::{focus_ring, is_focus_visible, keyed_focus, outline_with_border};
 use crate::icon::{Icon, IconName};
 use crate::layout;
 use crate::motion::Tween;
 use crate::motion::{self, Spring};
 use crate::pointer::Pointer;
-use crate::showcase::{child_id, pulse_opacity, tab_stop};
+use crate::showcase::{child_id, pulse_opacity};
 use crate::tailwind::TailwindText;
 use crate::tailwind::{
     AMBER_400, AMBER_500, BREAKPOINT_MD, BREAKPOINT_SM, EMERALD_400, EMERALD_500, NEUTRAL_500, ROSE_400, ROSE_500,
@@ -31,6 +31,7 @@ use crate::tailwind::{
 };
 use crate::text;
 use crate::theme::{ActiveTheme, Theme};
+use crate::truncate::TruncatedText;
 
 /// The state of a [`DataRowItem`]'s account.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -361,7 +362,7 @@ impl RenderOnce for ExpandableDataRow {
                         })
                     }
                 };
-                let header_focus = tab_stop(window, cx, child_id(&key, "toggle-focus"));
+                let header_focus = keyed_focus(window, cx, child_id(&key, "toggle-focus"), true);
                 let header_focus_shown = is_focus_visible(&header_focus, window, cx);
                 let header = div()
                     .id(child_id(&key, "toggle"))
@@ -588,7 +589,7 @@ fn wide_row(
                                 .font_weight(FontWeight::MEDIUM)
                                 .text_color(theme.text_primary)
                                 .truncate()
-                                .child(item.user.name.clone()),
+                                .child(TruncatedText::new(item.user.name.clone())),
                         )
                         .child(
                             div()
@@ -596,7 +597,7 @@ fn wide_row(
                                 .text_color(theme.text_subtle)
                                 .truncate()
                                 .font_family(theme.font_mono.clone())
-                                .child(item.user.email.clone()),
+                                .child(TruncatedText::new(item.user.email.clone())),
                         ),
                 ),
         )
@@ -649,7 +650,7 @@ fn narrow_row(item: &DataRowItem, rotation: f32, theme: &Theme) -> impl IntoElem
                                         .font_weight(FontWeight::MEDIUM)
                                         .text_color(theme.text_primary)
                                         .truncate()
-                                        .child(item.user.name.clone()),
+                                        .child(TruncatedText::new(item.user.name.clone())),
                                 )
                                 .child(status_badge(item.status, theme)),
                         )
@@ -669,7 +670,7 @@ fn narrow_row(item: &DataRowItem, rotation: f32, theme: &Theme) -> impl IntoElem
                                         .child(item.revenue.clone()),
                                 )
                                 .child("·")
-                                .child(div().truncate().child(item.user.email.clone())),
+                                .child(div().truncate().child(TruncatedText::new(item.user.email.clone()))),
                         ),
                 ),
         )
@@ -842,7 +843,7 @@ fn details(
         |name: &'static str, label: &'static str, icon: IconName, icon_color: Hsla, run: ButtonAction| {
             let button_key = child_id(key, name);
             let pointer = Pointer::new(window, cx, child_id(&button_key, "pointer"));
-            let focus = tab_stop(window, cx, child_id(&button_key, "focus"));
+            let focus = keyed_focus(window, cx, child_id(&button_key, "focus"), true);
             let focus_shown = is_focus_visible(&focus, window, cx);
             // `transition-colors`
             let hovered = motion::animate(

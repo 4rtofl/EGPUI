@@ -19,11 +19,11 @@ use gpui::{
     Window, div, prelude::*, px, relative, rgb, rgba,
 };
 
-use crate::focus::is_focus_visible;
+use crate::focus::{is_focus_visible, keyed_focus};
 use crate::icon::{Icon, IconName};
 use crate::layout::auto_height;
 use crate::motion::{self, Spring};
-use crate::overlay::{Ring, child_id, focus_rings, tab_stop};
+use crate::overlay::{Ring, child_id, focus_rings};
 use crate::smooth_accordion::item_key;
 use crate::tailwind::TailwindText;
 use crate::tailwind::WHITE;
@@ -224,7 +224,7 @@ impl RenderOnce for StackUnfoldPanel {
                 };
                 let chevron_group = format!("stack-unfold-chevron-{}", card.id);
                 // A disabled `<button>` takes no focus.
-                let focus = tab_stop(window, cx, item_key(&id, "trigger-focus", &card.id));
+                let focus = keyed_focus(window, cx, item_key(&id, "trigger-focus", &card.id), true);
                 let focus_visible = !card.disabled && is_focus_visible(&focus, window, cx);
                 let header = div()
                     .id(item_key(&id, "trigger", &card.id))

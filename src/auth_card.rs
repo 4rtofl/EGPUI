@@ -7,12 +7,12 @@ use std::rc::Rc;
 use std::sync::LazyLock;
 
 use gpui::{
-    AnyElement, App, Div, ElementId, FocusHandle, FontWeight, Hsla, IntoElement, ParentElement, SharedString, Stateful,
-    Styled, Window, black, canvas, div, prelude::*, px, relative, rgb,
+    AnyElement, App, Div, ElementId, FontWeight, Hsla, IntoElement, ParentElement, SharedString, Stateful, Styled,
+    Window, black, canvas, div, prelude::*, px, relative, rgb,
 };
 
 use crate::button::{Button, ButtonSize, ButtonVariant};
-use crate::focus::{focus_ring, is_focus_visible};
+use crate::focus::{focus_ring, is_focus_visible, keyed_focus};
 use crate::icon::{Icon, IconName};
 use crate::layout::auto_height;
 use crate::motion::Tween;
@@ -295,7 +295,7 @@ pub(crate) fn text_button(
     on_click: Handler,
 ) -> Stateful<Div> {
     let theme = cx.theme().clone();
-    let focus = tab_stop(window, cx, &id);
+    let focus = keyed_focus(window, cx, child_id(&id, "focus"), true);
     let focus_shown = is_focus_visible(&focus, window, cx);
     let pointer = Pointer::of(window, cx, &id);
     let hovered = pointer.hovered;
@@ -320,14 +320,6 @@ pub(crate) fn text_button(
         .when(focus_shown, |button| {
             button.child(focus_ring(theme.rounded(), theme.accent_ring))
         })
-}
-
-/// The focus of a `<button>` or `<a href>`: a tab stop kept under `id`.
-pub(crate) fn tab_stop(window: &mut Window, cx: &mut App, id: &ElementId) -> FocusHandle {
-    window
-        .use_keyed_state(child_id(id, "focus"), cx, |_, cx| cx.focus_handle().tab_stop(true))
-        .read(cx)
-        .clone()
 }
 
 /// `mt-6 text-center pt-4 border-t border-border` around the `text-xs` button under the form.

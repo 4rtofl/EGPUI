@@ -221,3 +221,57 @@
 - `page()` のページは、サイトに無い見本を下に並べるので、欄より高くなり、上から並ぶ。各見本は中身の幅で真ん中に来る。
 - merge-paint が `canvas_2d::bmp` で header を書くようにした Avatar Stack の `square_bmp` は、`photo` に移して BMP を通さない形にしたので、取り込んだときに消した。
 - `docs/porting/buttons.md`（丸い画像）と `docs/porting/cards.md` の 5・9 に書かれた頼みは、このブランチで済ませた。その書類は群の報告なので変えていない。
+
+## merge-input
+
+群ごとに同じことをしていた、キーで押す・送る処理、フォーカスの handle、スクロールバー、「…」で切る文、CSS の色の transition、描くたびに 1 歩進める動きを、共通のモジュールに 1 つずつにしました。ブランチは `feat/merge-input`（`feat/easyui-all` の bedeb86 から作り、途中で f3f9fdf・9e4ecbb を、最後に merge-text・merge-paint・merge-layout の入った e309425 を取り込んだもの）です。
+
+### まとめたもの
+
+| まとめた先 | 公開 | 元の場所 | 当てた所 |
+|---|---|---|---|
+| `focus::clicked_by(event, key)` | `pub` | `data::clicked_by`・`nav_layout::is_link_click`・`story_card::follows_link`・gallery の `effect_controls::toggles` | `<a href>`（Enter だけ）: Dynamic Island・Breadcrumb・Glass Navbar・Morphing Mega Menu・Story Card・Profile Card・Stacked Cards・Candlestick Chart の TradingView・Book Call Button・Not Found のリンク。`type="checkbox"`（Space だけ）: Code Snippet Deck、gallery の Shooting Stars と Rainbow Button の「Ambient Glow」 |
+| `focus::scroll_by_key(scroll, event, own, vertical)` | `pub` | `data::scroll_by_key` | Data Table・AI Response（前から）、Model Picker の一覧（`tabIndex={0}`、Page Up・Page Down・Space） |
+| `focus::popover_tab` | `pub(crate)` | `overlay::popover_tab` | Peek Card・Notification Bell（前から） |
+| `focus::keyed_focus(window, cx, key, tab_stop)` | `pub(crate)` | `nav_layout::use_focus`・`use_tab_stop`、`showcase::tab_stop`、`overlay::tab_stop`、`auth_card::tab_stop`、`data::tab_focus`、`pressable::focus_handle`、`story_card::tab_stop` | この 8 つを呼んでいた 70 ファイルと、同じ形を関数にせずに書いていた 25 ファイル（Chart・Date Picker・form の部品・Earnings など） |
+| `scrollbar::Scrollbar`・`watch_overflow`・`WIDTH` | `pub` | `data::Scrollbar`、Combobox の `scrollbar_thumb` | Data Table・Advanced Data Table・Schedule Planner・Combobox（前から）、Spotlight Search・Command Menu・Model Picker の一覧、Chat のメッセージの一覧・スレッドの一覧・コードの横の送り、Prompt Input のモデルの一覧、gallery の Prompt Input の見本（`PromptInputDemo`）のメッセージの一覧 |
+| `truncate::truncated`・`TruncatedText` | `pub(crate)` | `data::truncated` | Schedule Planner（前から）と、ほかの群の `.truncate()` の箱の文 84 か所（37 ファイル） |
+| `motion::transition_color(window, cx, key, target, tween)` | `pub` | `data::transition_color` | Data Table・Advanced Data Table・AI Response・Schedule Planner（前から）、Stepper（1 色を 4 本の値に分けて動かしていた写し） |
+
+- スクロールバーの色と太さは easyui.site の Spotlight Search で測りました（箱の幅 510px に中身の幅 504px、track `--bg` #111113、thumb `--border` #29292c）。`tokens.css` の `::-webkit-scrollbar` のとおりで、どの箱でも同じです。箱が溢れたときだけ出し、Chrome と同じく中身の幅（横の送りは箱の高さ）から 6px を取ります。角の丸い箱の端にある一覧は、その丸みでバーを切ります。
+- `Scrollbar` を `pub` にしたのは、easyui.site では利用者が自分で書いたスクロールする箱にも同じ CSS でバーが出るためです。gallery の Prompt Input の見本は、元の `PromptInputDemo` の会話の画面で、そのメッセージの一覧に付けました。
+- 「…」で切る文: GPUI 0.2.2 は折り返さない文を最初に測った幅（行の幅いっぱい）で並べたまま使うので（`elements/text.rs` 373 行）、flex で幅の決まる箱では、箱が狭くなっても「…」が付かずに切れます。前の `data::truncated` は前のフレームの幅で並べ直していたので、使う所ごとに id が要り、幅が変わるたびに 1 フレーム遅れて描き直していました。これを、layout のあとにその場の幅で「…」を付けて描く要素 `TruncatedText` にしました。id も描き直しも要りません。GPUI の `truncate_line` は字の幅を足すだけで字詰め（kerning）を引かないので、ちょうど収まる行も箱より広いと見て切ります。そこで、並べた行の幅が箱より広いときだけ切ります。Schedule Planner の画像は前と同じでした。ほかの群の `.truncate()` の箱の文も `TruncatedText` にしました（幅の決まっている箱でも同じ結果になるので、全部に当てました）。見本では文が箱に収まるので、画像は変わりません。
+- `scrollbar::watch_overflow` は、merge-layout の `layout::write_bounds` で、箱が溢れたかどうかが変わったときに描き直すようにしました（空の paint の canvas の写しを 1 つ減らし、状態を作ったフレームでも描き直すようになります）。
+- 描くたびに 1 歩進める: Torque Dial の惰性と Liquid Toggle の伸びが 1/60 秒を 1 歩にしていたのを、描くたびに 1 歩にしました。ほかの部品は、前から描くたびに 1 歩か、時刻から動きを決めていました。
+- Torque Dial は、GPUI が位置の変わらない move を送るたびに速さが 0 に戻り、離したあとの惰性が出ていませんでした（前の build でも同じ）。位置の変わらない move を読まないようにして、惰性が出るようにしました。
+
+### まとめなかったもの
+
+- `button.rs` のフォーカスの輪の色: 出るときだけ動き、消えるときは動かないので、`transition_color`（行きも帰りも動く）と同じではありません。`pressable::css_outline` と同じ形です。
+- 2 つの決まった色を進み具合（`motion::animate` の 0〜1）と `mix_css` で混ぜる約 75 ファイル: 2 つの色の間を行き来するだけなので、`transition_color` と同じ色になります。置き換えても見た目は変わらないので、そのままにしました。
+- 3 つ以上の状態の色や、入れ子の transition（form の Field・Checkbox・Radio、Batch Gesture Tray、Date Picker、Financial Stats Card、Morphing Mega Menu、Lock Input、FAQ など）: 途中で目標が変わったときの色が CSS の transition と違う作りで、`transition_color` に換えると動きが変わります。
+- Tab の順の処理: Combobox の `on_trigger_key`・`on_search_tab`、Origin Dropdown の `tab_in_order`、Split Button の `tab_out` は、Tab で一覧を閉じるなど `popover_tab` より多くのことをするので、そのままにしました。Date Picker と Morphing Mega Menu の `deferred` の中の Tab の順も同じです。
+- gallery の `effect_controls::focus_handle`: gallery は crate の外なので `pub(crate)` の `keyed_focus` を使えません。`keyed_focus` は部品を使う人には要らないので、`pub` にしませんでした。
+- Combobox の強調つきの項目名（`StyledText`）と、Advanced Data Table の `AnyElement` のセルは、文字列でないので `TruncatedText` にできず、GPUI の `truncate()` のままです。`data.rs` の `.truncate()` は data 群が確かめているので、触っていません。
+- `child_id` が `pressable`・`overlay`・`showcase`・`data`・`vector` にそれぞれあります。merge-input の受け持ちの外なので、そのままにしました。
+
+### gpui の `test-support`
+
+dev-dependencies に足しませんでした。押す・引く計算は、純粋な関数のテスト（`scrollbar` の `thumb`・`dragged`・`paged`）で確かめています。
+
+- Cargo.lock に 9 つの crate が増えます（addr2line・backtrace・gimli・git2 0.20.4・libgit2-sys 0.18.8・libz-sys 1.1.33・object・rustc-demangle・vcpkg。712 から 721）。libgit2 と zlib を C で build するので CI の 3 つの OS の時間が延びますが、通らない理由は見つかりませんでした。CI はここでは動かせません。
+- Cargo の resolver 2 は、dev-dependencies の feature を example にも付けるので、`cargo run --example gallery` も `test-support` の GPUI で動きます。`test-support` の GPUI は、効果を流し終えるたびに汚れた窓をすぐ描き直します（gpui 0.2.2 `app.rs` 1237 行）。描いている間に view を notify する部分（`scrollbar::watch_overflow`・`layout::write_bounds`）があると、1 フレームの間にもう一度描くので、描くたびに 1 歩進める部品（Torque Dial・Liquid Toggle・canvas の部品）が、利用者のアプリと違う速さで動きます。gallery で見た目と動きを確かめられなくなるので、足しませんでした。
+- テスト用の `TestPlatform` は文字の大きさを測らない（`NoopTextSystem`）ので、文の大きさで並ぶ部品の押す位置は、本物の窓と合いません。
+
+### 残した違い
+
+- Command Menu の見本は easyui.site では ⌘K でサイトの検索が開くため、Command Menu のスクロールバーは easyui.site で見られません。同じ CSS なので、Spotlight Search で測った値を使いました。
+
+### 取り込みで解いた衝突
+
+e309425 を取り込んだとき、72 ファイルの 97 か所が衝突しました。ほとんどは `use` の行と、同じ部品の hover と focus を作る 2 行です。
+
+- `use` の行: 元の版から、どちらかが足した名前を足し、どちらかが消した名前を消しました。
+- hover と押した状態の行は merge-layout の `pointer::Pointer`・`layout::Measured` に、focus の行は `keyed_focus` にしました（showcase の `Pointer` は merge-layout が、`tab_stop` は merge-input が消したので、どちらも残していません）。
+- data.rs の `truncated` は、merge-layout が中の canvas を `inset_0` にしていましたが、`TruncatedText` にして canvas が無くなったので、merge-input の形にしました。data.rs のテストは、両方の側が別のモジュールへ移したので、テストのモジュールごと消しました。
+- gallery の Prompt Input は、merge-layout が外した外側の包みを外し、メッセージの一覧のスクロールバーを残しました。

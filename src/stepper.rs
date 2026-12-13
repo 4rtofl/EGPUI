@@ -15,16 +15,17 @@ use gpui::{
     Styled, Window, canvas, div, point, prelude::*, px, relative, rgb,
 };
 
-use crate::focus;
+use crate::focus::{self, keyed_focus};
 use crate::layout::{animate_bounds, slot_probe, use_slots};
 use crate::motion::{self, Easing, Spring, Tween};
-use crate::nav_layout::{capsule, key, key_n, presence_wait_from, ring, use_tab_stop};
+use crate::nav_layout::{capsule, key, key_n, presence_wait_from, ring};
 use crate::tailwind::TailwindText;
 use crate::tailwind::{
     BREAKPOINT_SM, NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500, NEUTRAL_600, NEUTRAL_700,
     NEUTRAL_800, NEUTRAL_900, WHITE,
 };
 use crate::theme::ActiveTheme;
+use crate::truncate::TruncatedText;
 
 const SPRING: Spring = Spring::new(420., 34., 0.8);
 const EASE: Easing = Easing::CubicBezier(0.32, 0.72, 0., 1.);
@@ -217,30 +218,9 @@ impl RenderOnce for Stepper {
                 std::cmp::Ordering::Greater => StepState::Upcoming,
             };
             let colors = Tween::tailwind(0.3);
+            // `transition-colors duration-300`.
             let color = |name: &str, target: Hsla, window: &mut Window, cx: &mut App| {
-                let channel = |channel: &str, value: f32, window: &mut Window, cx: &mut App| {
-                    motion::animate(
-                        window,
-                        cx,
-                        key_n(&id, &format!("{name}-{channel}"), index),
-                        value,
-                        colors,
-                    )
-                };
-                // A CSS transition mixes the colors with the alpha premultiplied: a transparent end takes no color.
-                let rgba = gpui::Rgba::from(target);
-                let a = channel("a", rgba.a, window, cx);
-                let premultiplied = |name: &str, value: f32, window: &mut Window, cx: &mut App| {
-                    let value = channel(name, value * rgba.a, window, cx);
-                    if a > 0. { (value / a).clamp(0., 1.) } else { 0. }
-                };
-                gpui::Rgba {
-                    r: premultiplied("r", rgba.r, window, cx),
-                    g: premultiplied("g", rgba.g, window, cx),
-                    b: premultiplied("b", rgba.b, window, cx),
-                    a,
-                }
-                .into()
+                motion::transition_color(window, cx, key_n(&id, name, index), target, colors)
             };
             let (border, bg, text) = match state {
                 StepState::Complete => (
@@ -321,21 +301,21 @@ impl RenderOnce for Stepper {
                             .when(state != StepState::Upcoming, |title| {
                                 title.font_weight(FontWeight::MEDIUM)
                             })
-                            .child(step.title.clone()),
+                            .child(TruncatedText::new(step.title.clone())),
                     )
                     .children(step.description.clone().map(|description| {
                         div()
                             .truncate()
                             .tw_text_xs()
                             .text_color(pick(NEUTRAL_400, NEUTRAL_500))
-                            .child(description)
+                            .child(TruncatedText::new(description))
                     }))
             });
 
             let clickable = self.on_step_change.is_some() && state == StepState::Complete;
             // A done step is a `<button>`, a tab stop, with `outline-none focus-visible:ring-2
             // focus-visible:ring-neutral-400/50 dark:focus-visible:ring-neutral-600/60` and `index.css`'s outline.
-            let focus = use_tab_stop(window, cx, key_n(&id, "row-focus", index));
+            let focus = keyed_focus(window, cx, key_n(&id, "row-focus", index), true);
             let focus_visible = clickable && focus::is_focus_visible(&focus, window, cx);
             let row = div()
                 .id(key_n(&id, "row", index))

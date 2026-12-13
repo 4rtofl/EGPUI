@@ -16,12 +16,12 @@ use gpui::{
     Window, div, prelude::*, px,
 };
 
-use crate::focus::{self, focus_ring};
+use crate::focus::{self, focus_ring, keyed_focus};
 use crate::icon::{Icon, IconName};
 use crate::layout::{animate_bounds, slot_probe, use_slots};
 use crate::motion::Tween;
 use crate::motion::{self, Spring};
-use crate::nav_layout::{key, key_n, ring, use_focus, use_tab_stop};
+use crate::nav_layout::{key, key_n, ring};
 use crate::pointer::Hover;
 use crate::tailwind::BREAKPOINT_SM;
 use crate::tailwind::TailwindShadow;
@@ -199,7 +199,7 @@ impl RenderOnce for AnimatedTabs {
         let ids: Rc<Vec<SharedString>> = Rc::new(self.tabs.iter().map(|tab| tab.id.clone()).collect());
         let focus: Rc<Vec<_>> = Rc::new(
             (0..self.tabs.len())
-                .map(|index| use_focus(window, cx, key_n(&id, "focus", index)))
+                .map(|index| keyed_focus(window, cx, key_n(&id, "focus", index), false))
                 .collect(),
         );
 
@@ -361,7 +361,7 @@ impl RenderOnce for AnimatedTabs {
 
         // `tabIndex={0}`: the panel is a tab stop, with `focus-visible:outline-none focus-visible:ring-2
         // focus-visible:ring-[var(--indicator-active)]`.
-        let panel_focus = use_tab_stop(window, cx, key(&id, "panel-focus"));
+        let panel_focus = keyed_focus(window, cx, key(&id, "panel-focus"), true);
         let panel_visible = focus::is_focus_visible(&panel_focus, window, cx);
         let mut panel = div()
             .id(key(&id, "panel"))

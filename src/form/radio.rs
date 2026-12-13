@@ -9,7 +9,7 @@ use gpui::{
 };
 
 use super::{CHECKED, Handler, choice_text, field::set_hovered, submit};
-use crate::focus;
+use crate::focus::{self, keyed_focus};
 use crate::layout;
 use crate::motion::Tween;
 use crate::motion::{self, Spring};
@@ -146,12 +146,7 @@ impl RenderOnce for RadioGroup {
         let handles: Rc<Vec<FocusHandle>> = Rc::new(
             options
                 .iter()
-                .map(|option| {
-                    window
-                        .use_keyed_state((name_id.clone(), option.value.clone()), cx, |_, cx| cx.focus_handle())
-                        .read(cx)
-                        .clone()
-                })
+                .map(|option| keyed_focus(window, cx, (name_id.clone(), option.value.clone()), false))
                 .collect(),
         );
         // One Tab stop for the group: the checked radio, or the first that can be picked.
@@ -285,11 +280,7 @@ impl RenderOnce for RadioGroupItem {
         let value = self.value.clone();
         let focus = match self.focus {
             Some(focus) => focus,
-            None => window
-                .use_keyed_state((id.clone(), "focus"), cx, |_, cx| cx.focus_handle())
-                .read(cx)
-                .clone()
-                .tab_stop(!self.disabled),
+            None => keyed_focus(window, cx, (id.clone(), "focus"), !self.disabled),
         };
         let hovered = window.use_keyed_state((id.clone(), "hovered"), cx, |_, _| false);
         let f = |on: bool| if on { 1. } else { 0. };

@@ -56,9 +56,8 @@ use gpui::{
     Styled, StyledText, Task, WeakEntity, Window, div, prelude::*, px, rgb,
 };
 
-use crate::auth_card;
 use crate::canvas_2d;
-use crate::focus;
+use crate::focus::{self, keyed_focus};
 use crate::icon::{Icon, IconName};
 use crate::layout::Measured;
 use crate::layout_motion::layout_motion;
@@ -69,6 +68,7 @@ use crate::pressable::{self};
 use crate::tailwind::TailwindText;
 use crate::tailwind::{BREAKPOINT_SM, EMERALD_400, EMERALD_500, ROSE_400, ROSE_500, WHITE};
 use crate::theme::ActiveTheme;
+use crate::truncate::TruncatedText;
 
 /// Where a file's upload is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -673,7 +673,7 @@ fn hover(window: &mut Window, cx: &mut App, id: &ElementId) -> (Pointer, f32) {
 fn file_button(window: &mut Window, cx: &mut App, id: ElementId, icon: IconName, hover_color: Hsla) -> Stateful<Div> {
     let theme = cx.theme().clone();
     let (pointer, hovered) = hover(window, cx, &id);
-    let focus = auth_card::tab_stop(window, cx, &id);
+    let focus = keyed_focus(window, cx, child_id(&id, "focus"), true);
     let focus_shown = focus::is_focus_visible(&focus, window, cx);
     pointer
         .track(div().id(id))
@@ -923,12 +923,9 @@ impl AnimatedFileUpload {
                 .min_w_0()
                 .text_color(rgb(ROSE_400))
                 .child(Icon::new(IconName::CircleAlert).size(px(12.)).color(rgb(ROSE_400)))
-                .child(
-                    div()
-                        .min_w_0()
-                        .truncate()
-                        .child(file.error_message.clone().unwrap_or("Upload failed".into())),
-                )
+                .child(div().min_w_0().truncate().child(TruncatedText::new(
+                    file.error_message.clone().unwrap_or("Upload failed".into()),
+                )))
                 .into_any_element()
         } else if is_complete {
             div()
@@ -1042,7 +1039,7 @@ impl AnimatedFileUpload {
                                             .tw_text_xs()
                                             .font_weight(FontWeight::MEDIUM)
                                             .text_color(theme.text_primary)
-                                            .child(file.name.clone()),
+                                            .child(TruncatedText::new(file.name.clone())),
                                     )
                                     .child(
                                         div()
@@ -1109,7 +1106,7 @@ impl AnimatedFileUpload {
                 let id = child_id(key, "clear");
                 let (pointer, hovered) = hover(window, cx, &id);
                 // `focus-ring rounded`
-                let focus = auth_card::tab_stop(window, cx, &id);
+                let focus = keyed_focus(window, cx, child_id(&id, "focus"), true);
                 let focus_shown = focus::is_focus_visible(&focus, window, cx);
                 pointer
                     .track(div().id(id))

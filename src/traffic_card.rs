@@ -28,6 +28,7 @@ use crate::tailwind::{NEUTRAL_50, NEUTRAL_300, NEUTRAL_700, NEUTRAL_900, WHITE};
 use crate::tailwind::{TailwindShadow, TailwindText};
 use crate::text;
 use crate::theme::{ActiveTheme, Theme, shadow};
+use crate::truncate::TruncatedText;
 
 /// `TRAFFIC_COLORS`: the channel colors, in order.
 pub const TRAFFIC_COLORS: [u32; 5] = [0xf26f6f, 0xa78bfa, 0x5b9dff, 0x9bc8fd, 0xf2c66d];
@@ -490,7 +491,7 @@ impl RenderOnce for TrafficCard {
                             .text_size(px(14.))
                             .font_weight(FontWeight::MEDIUM)
                             .text_color(strong(&theme))
-                            .child(self.title.clone()),
+                            .child(TruncatedText::new(self.title.clone())),
                     )
                     .children(range.and_then(|r| r.caption.clone()).map(|caption| {
                         div()
@@ -498,7 +499,7 @@ impl RenderOnce for TrafficCard {
                             .truncate()
                             .text_size(px(12.5))
                             .text_color(muted())
-                            .child(caption)
+                            .child(TruncatedText::new(caption))
                     })),
             )
             .children(switch);
@@ -616,7 +617,7 @@ impl RenderOnce for TrafficCard {
                             .gap_3()
                             .font_weight(FontWeight::MEDIUM)
                             .text_color(strong(&theme))
-                            .child(div().truncate().child(point.label.clone()))
+                            .child(div().truncate().child(TruncatedText::new(point.label.clone())))
                             .child(div().tw_tabular_nums().flex_none().child((self.format)(totals[a]))),
                     )
                     .child(div().mt_1p5().flex().flex_col().gap(px(3.)).children(
@@ -639,7 +640,7 @@ impl RenderOnce for TrafficCard {
                                             .gap_1p5()
                                             .text_color(muted())
                                             .child(div().flex_none().size_1p5().rounded_full().bg(color))
-                                            .child(div().truncate().child(channel.label.clone())),
+                                            .child(div().truncate().child(TruncatedText::new(channel.label.clone()))),
                                     )
                                     .child(
                                         div()

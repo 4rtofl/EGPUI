@@ -32,19 +32,19 @@ use gpui::{
 };
 
 use crate::canvas_2d::{self, Mix, Stop, gradient_at, rgba_stop};
-use crate::focus::{is_focus_visible, outline_with_border};
+use crate::focus::{is_focus_visible, keyed_focus, outline_with_border};
 use crate::icon::{Icon, IconName};
 use crate::layout::Measured;
 use crate::motion::{self, Easing, Spring, Transition, Tween};
-use crate::pointer::Pointer;
-use crate::showcase::{child_id, scale_box, tab_stop};
-use crate::svg_path;
+use crate::showcase::{child_id, scale_box};
 use crate::tailwind::TailwindShadow;
 use crate::tailwind::{
     BREAKPOINT_SM, NEUTRAL_100, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500, NEUTRAL_600, NEUTRAL_700, NEUTRAL_950, WHITE,
 };
 use crate::text::{TrackedLine, TrackedText};
 use crate::theme::{ActiveTheme, gaussian_shadow};
+use crate::truncate::TruncatedText;
+use {crate::pointer::Pointer, crate::svg_path};
 
 /// The illustration's stage, which is scaled to the illustration's width.
 const W: f32 = 460.;
@@ -1134,7 +1134,7 @@ impl RenderOnce for NotFound {
                         .font_family(theme.font_mono.clone())
                         .text_size(px(12.))
                         .text_color(neutral(NEUTRAL_400))
-                        .child(shown),
+                        .child(TruncatedText::new(shown)),
                 )
         });
 
@@ -1151,7 +1151,7 @@ impl RenderOnce for NotFound {
         } else {
             let home = Pointer::new(window, cx, child_id(&id, "home"));
             let home_size = Measured::new(window, cx, child_id(&id, "home-size"));
-            let home_focus = tab_stop(window, cx, child_id(&id, "home-focus"));
+            let home_focus = keyed_focus(window, cx, child_id(&id, "home-focus"), true);
             let home_focus_shown = is_focus_visible(&home_focus, window, cx);
             let home_hover = motion::animate(
                 window,
@@ -1182,7 +1182,11 @@ impl RenderOnce for NotFound {
                     .track_focus(&home_focus)
                     .on_click(move |event, window, cx| match &on_action {
                         Some(on_action) => on_action(event, window, cx),
-                        None => navigate(&on_navigate, &home_href, window, cx),
+                        // Without `onAction` it is an `<a href>`: it follows Enter, and not Space.
+                        None if crate::focus::clicked_by(event, gpui::KeyboardButton::Enter) => {
+                            navigate(&on_navigate, &home_href, window, cx)
+                        }
+                        None => {}
                     })
                     .child(house(neutral(NEUTRAL_950)))
                     .child(home_label)
@@ -1198,7 +1202,7 @@ impl RenderOnce for NotFound {
                 let dark = theme.is_dark();
                 let back = Pointer::new(window, cx, child_id(&id, "back"));
                 let back_size = Measured::new(window, cx, child_id(&id, "back-size"));
-                let back_focus = tab_stop(window, cx, child_id(&id, "back-focus"));
+                let back_focus = keyed_focus(window, cx, child_id(&id, "back-focus"), true);
                 let back_focus_shown = is_focus_visible(&back_focus, window, cx);
                 let hover = motion::animate(
                     window,
@@ -1278,7 +1282,7 @@ impl RenderOnce for NotFound {
                     let key = child_id(&id, format!("suggestion-{index}"));
                     let card = Pointer::new(window, cx, child_id(&key, "pointer"));
                     let card_size = Measured::new(window, cx, child_id(&key, "size"));
-                    let focus = tab_stop(window, cx, child_id(&key, "focus"));
+                    let focus = keyed_focus(window, cx, child_id(&key, "focus"), true);
                     let focus_shown = is_focus_visible(&focus, window, cx);
                     let hover = motion::animate(
                         window,
@@ -1304,7 +1308,12 @@ impl RenderOnce for NotFound {
                             .text_left()
                             .cursor_pointer()
                             .track_focus(&focus)
-                            .on_click(move |_, window, cx| navigate(&on_navigate, &href, window, cx))
+                            // An `<a href>`: it follows Enter, and not Space.
+                            .on_click(move |event, window, cx| {
+                                if crate::focus::clicked_by(event, gpui::KeyboardButton::Enter) {
+                                    navigate(&on_navigate, &href, window, cx)
+                                }
+                            })
                             .child(
                                 div()
                                     .flex()

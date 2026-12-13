@@ -24,7 +24,7 @@ use gpui::{
     SharedString, Styled, TextRun, Window, div, point, prelude::*, px, quad, relative, size,
 };
 
-use crate::focus;
+use crate::focus::{self, keyed_focus};
 use crate::layout;
 use crate::motion::{self, Easing, Spring, Tween};
 use crate::tailwind::{
@@ -1577,12 +1577,7 @@ impl<T: Clone + PartialEq + 'static> RenderOnce for PillSwitch<T> {
         // `<button>`s: a tab stop each (or only the chosen one), clicked by Enter and Space.
         let focuses: Rc<Vec<FocusHandle>> = Rc::new(
             (0..count)
-                .map(|index| {
-                    window
-                        .use_keyed_state(key_at(&self.id, "focus", index), cx, |_, cx| cx.focus_handle())
-                        .read(cx)
-                        .clone()
-                })
+                .map(|index| keyed_focus(window, cx, key_at(&self.id, "focus", index), false))
                 .collect(),
         );
         let values: Rc<Vec<T>> = Rc::new(self.options.iter().map(|(value, _)| value.clone()).collect());

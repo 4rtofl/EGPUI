@@ -15,12 +15,12 @@ use gpui::{
     RenderOnce, Result, SharedString, Styled, Task, Window, div, percentage, prelude::*, px, relative, rgb,
 };
 
-use crate::focus::{focus_ring, is_focus_visible, outline_with_border};
+use crate::focus::{focus_ring, is_focus_visible, keyed_focus, outline_with_border};
 use crate::icon::{Icon, IconName};
 use crate::layout;
 use crate::motion::{self, Spring, Transition, Tween};
 use crate::pointer::Pointer;
-use crate::showcase::{child_id, tab_stop};
+use crate::showcase::child_id;
 use crate::tailwind::TailwindShadow;
 use crate::tailwind::TailwindText;
 use crate::tailwind::{EMERALD_400, EMERALD_500, WHITE};
@@ -398,7 +398,7 @@ fn ledger_entry(
         let entry_id = entry.id.clone();
         // `disabled` while any entry restores: out of the tab order then.
         let busy = restoring.is_some();
-        let focus = tab_stop(window, cx, child_id(&key, "revert-focus"));
+        let focus = keyed_focus(window, cx, child_id(&key, "revert-focus"), true);
         let focus_shown = !busy && is_focus_visible(&focus, window, cx);
         let element = div()
             .id(child_id(&key, "revert-button"))
@@ -466,7 +466,7 @@ fn ledger_entry(
     });
 
     let chevron_pointer = Pointer::new(window, cx, child_id(&key, "chevron"));
-    let chevron_focus = tab_stop(window, cx, child_id(&key, "toggle-focus"));
+    let chevron_focus = keyed_focus(window, cx, child_id(&key, "toggle-focus"), true);
     let chevron_focus_shown = is_focus_visible(&chevron_focus, window, cx);
     let turned = motion::animate(
         window,

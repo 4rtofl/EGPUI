@@ -21,7 +21,7 @@ use gpui::{
     div, fill, point, prelude::*, px, size,
 };
 
-use crate::focus::is_focus_visible;
+use crate::focus::{is_focus_visible, keyed_focus};
 use crate::form;
 use crate::motion::{self, Easing, Spring, Tween, WithMotion};
 use crate::tailwind::TailwindText;
@@ -180,11 +180,7 @@ impl RenderOnce for DrawCheckbox {
         let own = window.use_keyed_state((id.clone(), "checked"), cx, |_, _| self.default_checked);
         let checked = self.checked.unwrap_or(*own.read(cx));
         let show_check = checked || self.indeterminate;
-        let focus = window
-            .use_keyed_state((id.clone(), "focus"), cx, |_, cx| cx.focus_handle())
-            .read(cx)
-            .clone()
-            .tab_stop(!self.disabled);
+        let focus = keyed_focus(window, cx, (id.clone(), "focus"), !self.disabled);
         let focused = is_focus_visible(&focus, window, cx);
 
         // `scale: showCheck ? [0.9, 1.04, 1] : 1` with `initial={false}`: the pop plays when it turns checked.

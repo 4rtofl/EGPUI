@@ -24,13 +24,12 @@ use gpui::{
 };
 
 use crate::canvas_2d::{Mix, Stop, gradient_at, rgba_stop};
-use crate::focus::{is_focus_visible, outline};
-use crate::layout;
-use crate::layout::Measured;
+use crate::focus::{is_focus_visible, keyed_focus, outline};
 use crate::motion::{self, Easing, Spring, Tween};
 use crate::pointer::Pointer;
-use crate::showcase::{child_id, tab_stop};
+use crate::showcase::child_id;
 use crate::theme::shadow;
+use {crate::layout, crate::layout::Measured};
 
 type Stops = [Stop];
 
@@ -309,7 +308,7 @@ impl RenderOnce for WalletCard {
         let ground = Measured::new(window, cx, child_id(&id, "button-size"));
         let active = !self.disabled;
         // A `<button>`, out of the tab order while `disabled`.
-        let focus = tab_stop(window, cx, child_id(&id, "focus"));
+        let focus = keyed_focus(window, cx, child_id(&id, "focus"), true);
         let focus_shown = active && is_focus_visible(&focus, window, cx);
         let hovered = motion::animate(
             window,

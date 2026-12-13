@@ -9,12 +9,13 @@ use gpui::{
 
 use super::field::{look, rings};
 use super::submit;
-use crate::focus;
+use crate::focus::{self, keyed_focus};
 use crate::icon::{Icon, IconName};
 use crate::layout;
 use crate::tailwind::TailwindShadow;
 use crate::tailwind::TailwindText;
 use crate::theme::ActiveTheme;
+use crate::truncate::TruncatedText;
 
 type ChangeHandler = Rc<dyn Fn(&SharedString, &mut Window, &mut App) + 'static>;
 
@@ -145,11 +146,7 @@ impl RenderOnce for Select {
             hovered: false,
             field: Bounds::default(),
         });
-        let focus: FocusHandle = window
-            .use_keyed_state((id.clone(), "focus"), cx, |_, cx| cx.focus_handle())
-            .read(cx)
-            .clone()
-            .tab_stop(!self.disabled);
+        let focus: FocusHandle = keyed_focus(window, cx, (id.clone(), "focus"), !self.disabled);
         let focused = focus.is_focused(window);
         // The list closes as the field loses the focus.
         if !focused && state.read(cx).open {
@@ -362,7 +359,7 @@ impl RenderOnce for Select {
                             toggle(!open, cx);
                         }
                     })
-                    .child(div().flex_1().min_w_0().truncate().child(label))
+                    .child(div().flex_1().min_w_0().truncate().child(TruncatedText::new(label)))
                     .child({
                         let state = state.clone();
                         layout::on_bounds(move |bounds, _, cx| state.update(cx, |state, _| state.field = bounds))
