@@ -15,12 +15,18 @@ mod branching_submenu;
 mod butterfly;
 mod button;
 mod circular_orbit;
+mod combobox;
 mod cursor_follower;
 mod drag_to_confirm;
+mod draw_checkbox;
 mod evil_eye;
+mod expandable_search;
+mod form;
 mod glitch_text;
+mod ios_search_bar;
 mod liquid_ripple_button;
 mod liquid_toggle;
+mod lock_input;
 mod magnetic_button;
 mod meteors;
 mod morphing_blob;
@@ -29,6 +35,7 @@ mod morphing_icon;
 mod neon_edge_button;
 mod nimbu_mirchi;
 mod origin_dropdown;
+mod otp_input;
 mod press_button;
 mod rainbow_button;
 mod scrollvelocitytext;
@@ -92,6 +99,11 @@ pub const PAGES: &[Page] = &[
         build: circular_orbit::build,
     },
     Page {
+        name: "Combobox",
+        slug: "combobox",
+        build: combobox::build,
+    },
+    Page {
         name: "Cursor Follower",
         slug: "cursor-follower",
         build: cursor_follower::build,
@@ -102,14 +114,34 @@ pub const PAGES: &[Page] = &[
         build: drag_to_confirm::build,
     },
     Page {
+        name: "DrawCheckbox",
+        slug: "draw-checkbox",
+        build: draw_checkbox::build,
+    },
+    Page {
         name: "Evil Eye",
         slug: "evil-eye",
         build: evil_eye::build,
     },
     Page {
+        name: "Expandable Search",
+        slug: "expandable-search",
+        build: expandable_search::build,
+    },
+    Page {
+        name: "Form",
+        slug: "form",
+        build: form::build,
+    },
+    Page {
         name: "Glitch Text",
         slug: "glitch-text",
         build: glitch_text::build,
+    },
+    Page {
+        name: "iOS-style Search Bar",
+        slug: "ios-search-bar",
+        build: ios_search_bar::build,
     },
     Page {
         name: "Liquid Ripple Button",
@@ -120,6 +152,11 @@ pub const PAGES: &[Page] = &[
         name: "Liquid Toggle",
         slug: "liquid-toggle",
         build: liquid_toggle::build,
+    },
+    Page {
+        name: "LockInput",
+        slug: "lock-input",
+        build: lock_input::build,
     },
     Page {
         name: "Magnetic Button",
@@ -160,6 +197,11 @@ pub const PAGES: &[Page] = &[
         name: "OriginDropdown",
         slug: "origin-dropdown",
         build: origin_dropdown::build,
+    },
+    Page {
+        name: "OTP Input",
+        slug: "otp-input",
+        build: otp_input::build,
     },
     Page {
         name: "PressButton",
