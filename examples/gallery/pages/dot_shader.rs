@@ -1,7 +1,7 @@
 use egpui::{ActiveTheme, DotShader};
 use gpui::{AnyView, App, Context, FontWeight, Hsla, SharedString, Window, div, prelude::*, px, rgb, rgba};
 
-use super::effect_controls::{Slider, focusable, muted, round_corners, swatch, toolbar};
+use super::effect_controls::{Slider, focusable_with_border, muted, round_corners, swatch, toolbar};
 use egpui::TailwindShadow;
 use egpui::TailwindText;
 
@@ -81,7 +81,7 @@ impl Render for DotShaderPage {
                                         cx.notify();
                                     },
                                 ));
-                                focusable(swatch, id, px(11.), window, cx)
+                                focusable_with_border(swatch, id, px(11.), 1., window, cx)
                             }))),
                     )
                     .child(

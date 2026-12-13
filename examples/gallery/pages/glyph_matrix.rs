@@ -1,7 +1,7 @@
 use egpui::{ActiveTheme, GlyphMatrix};
 use gpui::{AnyView, App, Context, FontWeight, Window, div, prelude::*, px, rgb};
 
-use super::effect_controls::{focusable, round_corners};
+use super::effect_controls::{focusable, focusable_with_border, round_corners};
 use egpui::TailwindShadow;
 use egpui::TailwindText;
 use egpui::theme::shadow;
@@ -145,7 +145,7 @@ impl Render for GlyphMatrixPage {
                                         this.color = color;
                                         cx.notify();
                                     }));
-                                focusable(swatch, id, px(13.2), window, cx)
+                                focusable_with_border(swatch, id, px(13.2), 2., window, cx)
                             })),
                     )
                     .child(
@@ -153,7 +153,7 @@ impl Render for GlyphMatrixPage {
                             .flex()
                             .items_center()
                             .gap_3()
-                            .child(focusable(
+                            .child(focusable_with_border(
                                 div()
                                     .id("pause")
                                     .px_3()
@@ -174,6 +174,7 @@ impl Render for GlyphMatrixPage {
                                     })),
                                 "pause",
                                 theme.rounded_lg(),
+                                1.,
                                 window,
                                 cx,
                             ))

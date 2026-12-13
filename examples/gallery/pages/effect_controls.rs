@@ -5,7 +5,7 @@
 use std::rc::Rc;
 
 pub use egpui::focus::outline;
-use egpui::focus::{focus_from_key, is_focus_visible};
+use egpui::focus::{focus_from_key, is_focus_visible, outline_with_border};
 use egpui::theme::shadow;
 use egpui::{ActiveTheme, TailwindText};
 use egpui::{Icon, IconName};
@@ -33,13 +33,24 @@ pub fn focusable(
     window: &mut Window,
     cx: &mut App,
 ) -> Stateful<Div> {
+    focusable_with_border(element, key, radius, 0., window, cx)
+}
+
+/// [`focusable`] for a button with a border `border` wide: the outline goes around the border, as CSS draws it.
+pub fn focusable_with_border(
+    element: Stateful<Div>,
+    key: impl Into<ElementId>,
+    radius: Pixels,
+    border: f32,
+    window: &mut Window,
+    cx: &mut App,
+) -> Stateful<Div> {
     let focus = focus_handle(key, window, cx);
     let visible = is_focus_visible(&focus, window, cx);
     let color = cx.theme().indicator_active;
-    element
-        .relative()
-        .track_focus(&focus)
-        .when(visible, |element| element.child(outline(radius, 2., 2., color)))
+    element.relative().track_focus(&focus).when(visible, |element| {
+        element.child(outline_with_border(radius, border, 2., 2., color))
+    })
 }
 
 /// Whether a click toggles a checkbox: Enter does not (it would submit a form), Space and the pointer do.
