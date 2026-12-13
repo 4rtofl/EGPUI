@@ -9,6 +9,7 @@ use gpui::{AnyView, App, IntoElement, ParentElement, Styled, Window, div};
 
 mod ai_agent_activity;
 mod button;
+mod calendar;
 mod mac_os_folder_cards;
 mod profile_card;
 mod reveal_card;
@@ -32,6 +33,11 @@ pub const PAGES: &[Page] = &[
         name: "Button",
         slug: "button",
         build: button::build,
+    },
+    Page {
+        name: "Calendar",
+        slug: "calendar",
+        build: calendar::build,
     },
     Page {
         name: "macOS Folder Cards",

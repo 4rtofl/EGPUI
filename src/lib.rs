@@ -32,6 +32,7 @@ pub mod theme;
 
 pub mod ai_agent_activity;
 pub mod button;
+pub mod calendar;
 pub mod mac_os_folder_cards;
 pub mod profile_card;
 pub mod reveal_card;
@@ -46,6 +47,7 @@ pub use ai_agent_activity::{
     JsonValue,
 };
 pub use button::{Button, ButtonSize, ButtonVariant};
+pub use calendar::{Calendar, CalendarDate, CalendarMode, CalendarOptions, DateRange, WeekStart};
 pub use mac_os_folder_cards::{MacOSFolderCardItem, MacOSFolderCards};
 pub use profile_card::ProfileCard;
 pub use reveal_card::RevealCard;
