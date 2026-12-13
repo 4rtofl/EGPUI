@@ -49,3 +49,14 @@ pub fn chart_series() -> Vec<BarSeries> {
         BarSeries::new("api", "API"),
     ]
 }
+
+/// `CHART_DONUT`
+pub fn chart_donut() -> Vec<egpui::DonutDatum> {
+    use egpui::DonutDatum;
+    vec![
+        DonutDatum::new("Compute", 5240.),
+        DonutDatum::new("Storage", 3180.),
+        DonutDatum::new("Bandwidth", 2260.),
+        DonutDatum::new("Databases", 1610.),
+    ]
+}

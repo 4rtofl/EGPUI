@@ -32,6 +32,7 @@ pub mod theme;
 pub mod bar_chart;
 pub mod button;
 pub mod chart;
+pub mod donut_chart;
 
 pub use assets::{Assets, init};
 pub use icon::{Icon, IconName};
@@ -39,3 +40,4 @@ pub use theme::{ActiveTheme, Appearance, Theme};
 
 pub use bar_chart::{BarChart, BarChartVariant, BarDatum, BarSeries};
 pub use button::{Button, ButtonSize, ButtonVariant};
+pub use donut_chart::{DonutChart, DonutChartVariant, DonutDatum};

@@ -10,6 +10,7 @@ use gpui::{AnyView, App, IntoElement, ParentElement, Styled, Window, div};
 mod bar_chart;
 mod button;
 mod chart_demo_data;
+mod donut_chart;
 
 /// A page: EasyUI's name of the component, its slug (easyui.site/components/<slug>), and how to build it.
 pub struct Page {
@@ -29,6 +30,11 @@ pub const PAGES: &[Page] = &[
         name: "Button",
         slug: "button",
         build: button::build,
+    },
+    Page {
+        name: "Donut Chart",
+        slug: "donut-chart",
+        build: donut_chart::build,
     },
 ];
 

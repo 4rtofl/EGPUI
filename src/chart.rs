@@ -13,10 +13,10 @@
 use std::{rc::Rc, sync::Arc, time::Instant};
 
 use gpui::{
-    AnyElement, App, BorderStyle, Bounds, BoxShadow, Corners, DispatchPhase, ElementId, Entity, Font, FontFeatures,
-    FontStyle, FontWeight, Hitbox, Hsla, IntoElement, MouseDownEvent, MouseMoveEvent, ParentElement, PathBuilder,
-    Pixels, Point, RenderOnce, Rgba, SharedString, Styled, TextRun, Window, canvas, div, point, prelude::*, px, quad,
-    relative, rgb, size,
+    AnyElement, App, BorderStyle, Bounds, BoxShadow, Corners, DispatchPhase, ElementId, Entity, FillOptions, FillRule,
+    Font, FontFeatures, FontStyle, FontWeight, Hitbox, Hsla, IntoElement, MouseDownEvent, MouseMoveEvent,
+    ParentElement, PathBuilder, PathStyle, Pixels, Point, RenderOnce, Rgba, SharedString, Styled, TextRun, Window,
+    canvas, div, point, prelude::*, px, quad, relative, rgb, size,
 };
 
 use crate::motion::{self, Easing, Spring, Tween};
@@ -322,6 +322,11 @@ pub(crate) fn measured(window: &mut Window, cx: &mut App, key: impl Into<Element
 }
 
 impl Measured {
+    /// Whether the component has been laid out once, so its width is known.
+    pub fn is_measured(&self) -> bool {
+        self.bounds.is_some()
+    }
+
     pub fn width(&self, initial: f32) -> f32 {
         self.bounds
             .map_or(initial, |bounds| f32::from(bounds.size.width).round())
@@ -699,9 +704,71 @@ pub(crate) fn stroke_line(window: &mut Window, origin: Point<Pixels>, points: &[
     if let Ok(path) = builder.build() {
         window.paint_path(path, color);
     }
-    // lyon's line caps cannot be chosen without depending on lyon: a disc at each end makes them round.
-    for end in [points[0], points[points.len() - 1]] {
-        circle(window, origin, end, width / 2., color, None);
+    // lyon's line caps cannot be chosen without depending on lyon: a half disc past each end makes them round.
+    let n = points.len();
+    round_cap(window, origin, points[0], points[1], width / 2., color);
+    round_cap(window, origin, points[n - 1], points[n - 2], width / 2., color);
+}
+
+/// The half disc that rounds the end `end` of a line coming from `from`.
+fn round_cap(window: &mut Window, origin: Point<Pixels>, end: P, from: P, r: f32, color: Hsla) {
+    let length = dist(from, end);
+    if r <= 0. || length == 0. {
+        return;
+    }
+    let (dx, dy) = ((end.0 - from.0) / length, (end.1 - from.1) / length);
+    let mut builder = PathBuilder::fill();
+    builder.move_to(at(origin, (end.0 - dy * r, end.1 + dx * r)));
+    builder.arc_to(
+        point(px(r), px(r)),
+        px(0.),
+        false,
+        false,
+        at(origin, (end.0 + dy * r, end.1 - dx * r)),
+    );
+    builder.close();
+    if let Ok(path) = builder.build() {
+        window.paint_path(path, color);
+    }
+}
+
+/// The point at angle `a` (clockwise from the top, in radians, as EasyUI's charts measure it) on the circle of
+/// radius `r` around `c`.
+pub(crate) fn polar(c: P, r: f32, a: f32) -> P {
+    (c.0 + r * a.sin(), c.1 - r * a.cos())
+}
+
+/// An SVG arc of the circle of radius `r` around `c` from angle `a0` to `a1` (`a0 < a1`, less than a full turn),
+/// stroked `width` wide with round ends.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn round_arc(
+    window: &mut Window,
+    origin: Point<Pixels>,
+    c: P,
+    r: f32,
+    a0: f32,
+    a1: f32,
+    width: f32,
+    color: Hsla,
+) {
+    let h = width / 2.;
+    if h <= 0.01 || a1 <= a0 {
+        return;
+    }
+    let (outer, inner) = (r + h, (r - h).max(0.));
+    let large = a1 - a0 > std::f32::consts::PI;
+    let radii = |r: f32| point(px(r), px(r));
+    let mut builder = PathBuilder::fill().with_style(PathStyle::Fill(
+        FillOptions::default().with_fill_rule(FillRule::NonZero),
+    ));
+    builder.move_to(at(origin, polar(c, outer, a0)));
+    builder.arc_to(radii(outer), px(0.), large, true, at(origin, polar(c, outer, a1)));
+    builder.arc_to(radii(h), px(0.), false, true, at(origin, polar(c, inner, a1)));
+    builder.arc_to(radii(inner), px(0.), large, false, at(origin, polar(c, inner, a0)));
+    builder.arc_to(radii(h), px(0.), false, true, at(origin, polar(c, outer, a0)));
+    builder.close();
+    if let Ok(path) = builder.build() {
+        window.paint_path(path, color);
     }
 }
 
