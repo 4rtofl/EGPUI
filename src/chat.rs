@@ -69,8 +69,7 @@ use gpui::{
     relative, rgb,
 };
 
-use crate::command_menu::focus_after_tab;
-use crate::focus::{focus_ring, focus_visible, is_focus_visible, outline};
+use crate::focus::{accepts_click, focus_ring, focus_visible, is_focus_visible, outline};
 use crate::icon::{Icon, IconName};
 use crate::motion::Tween;
 use crate::motion::{self, Easing, Spring};
@@ -742,7 +741,6 @@ impl Chat {
     fn on_input(&mut self, _: &Entity<TextInput>, event: &TextInputEvent, window: &mut Window, cx: &mut Context<Self>) {
         match event {
             TextInputEvent::Enter => self.send(window, cx),
-            TextInputEvent::Tab { .. } => focus_after_tab(window, cx),
             TextInputEvent::Change | TextInputEvent::Focus | TextInputEvent::Blur => cx.notify(),
             _ => {}
         }
@@ -800,7 +798,11 @@ impl Chat {
         element
             .track_focus(&handle)
             .cursor_pointer()
-            .on_click(cx.listener(move |this, _, window, cx| press(this, window, cx)))
+            .on_click(cx.listener(move |this, event, window, cx| {
+                if accepts_click(&handle, event, cx) {
+                    press(this, window, cx)
+                }
+            }))
     }
 }
 
