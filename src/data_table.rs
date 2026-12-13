@@ -2218,7 +2218,7 @@ impl<T: DataTableRow> Render for DataTable<T> {
                         .relative()
                         .track_focus(&scroller)
                         .on_key_down(cx.listener(move |_, event: &KeyDownEvent, window, cx| {
-                            if data::scroll_by_key(&scroll, event, own.is_focused(window), true) {
+                            if crate::focus::scroll_by_key(&scroll, event, own.is_focused(window), true) {
                                 cx.stop_propagation();
                                 cx.notify();
                             }

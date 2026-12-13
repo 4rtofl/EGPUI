@@ -23,10 +23,10 @@ use gpui::{
     canvas, deferred, div, prelude::*, px, relative, rgb, rgba,
 };
 
-use crate::focus::is_focus_visible;
+use crate::focus::{is_focus_visible, popover_tab};
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Spring, Transition, Tween};
-use crate::overlay::{Ring, child_id, focus_rings, popover_tab, pulse, tab_stop};
+use crate::overlay::{Ring, child_id, focus_rings, pulse, tab_stop};
 use crate::tailwind::TailwindText;
 use crate::tailwind::{EMERALD_400, WHITE};
 use crate::theme::{ActiveTheme, Theme, shadow};

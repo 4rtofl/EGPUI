@@ -173,46 +173,6 @@ pub(crate) fn modal_keys(
     }
 }
 
-/// Tab and Shift+Tab between a trigger and the tab stops on the popover it opened, `stops` in the order of EasyUI's
-/// DOM, for the key handler of an element holding both. GPUI puts what `deferred` draws at the end of the window's tab
-/// order; a browser has the popover's buttons right after the trigger, as they follow it in the DOM. Tells whether it
-/// moved the focus.
-pub(crate) fn popover_tab(
-    event: &KeyDownEvent,
-    trigger: &FocusHandle,
-    stops: &[FocusHandle],
-    window: &mut Window,
-    cx: &mut App,
-) -> bool {
-    let keystroke = &event.keystroke;
-    let modifiers = keystroke.modifiers;
-    if keystroke.key != "tab" || modifiers.control || modifiers.alt || modifiers.platform || modifiers.function {
-        return false;
-    }
-    let (Some(first), Some(last)) = (stops.first(), stops.last()) else {
-        return false;
-    };
-    let backwards = modifiers.shift;
-    if !backwards && trigger.is_focused(window) {
-        focus::focus_from_key(first, window, cx);
-    } else if backwards && first.is_focused(window) {
-        focus::focus_from_key(trigger, window, cx);
-    } else if !backwards && last.is_focused(window) {
-        // On to what follows the trigger, past the popover's stops at the end of the order.
-        trigger.focus(window);
-        for _ in 0..=stops.len() {
-            focus::tab(event, window, cx);
-            if !stops.iter().any(|stop| stop.is_focused(window)) {
-                break;
-            }
-        }
-    } else {
-        return false;
-    }
-    cx.stop_propagation();
-    true
-}
-
 /// The focus handle of an element that a browser lets Tab stop at (a `button`, an `a` with `href`, an element with
 /// `tabIndex={0}`), kept under `key`. Give it to the element with `track_focus` only while the element can take the
 /// focus: a disabled button is not a tab stop.

@@ -24,11 +24,11 @@ use gpui::{
     prelude::*, px, relative, rgb, rgba,
 };
 
-use crate::focus::is_focus_visible;
+use crate::focus::{is_focus_visible, popover_tab};
 use crate::icon::{Icon, IconName};
 use crate::motion::Tween;
 use crate::motion::{self, Easing, Spring};
-use crate::overlay::{Ring, child_id, focus_rings, popover, popover_tab, pulse, tab_stop};
+use crate::overlay::{Ring, child_id, focus_rings, popover, pulse, tab_stop};
 use crate::tailwind::TailwindText;
 use crate::tailwind::{ROSE_400, ROSE_500, WHITE};
 use crate::theme::{ActiveTheme, Theme, shadow};

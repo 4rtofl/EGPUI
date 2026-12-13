@@ -627,63 +627,6 @@ pub(crate) fn tab_button(element: Stateful<Div>, focus: &FocusHandle) -> Statefu
         })
 }
 
-/// Whether a click is one `key` makes on the keyboard, or one of the mouse: a link takes Enter only, a checkbox
-/// Space only (GPUI clicks a focused element on both).
-pub(crate) fn clicked_by(event: &ClickEvent, key: KeyboardButton) -> bool {
-    match event {
-        ClickEvent::Keyboard(click) => click.button == key,
-        _ => true,
-    }
-}
-
-/// Scrolls `scroll` as Chrome scrolls a focused scrolling box for the key of `event`, and tells whether it moved:
-/// ↑ ↓ (← → when not `vertical`) by 40px, Page Up and Page Down by 87.5% of the box, Home and End to its ends, and
-/// Space (Shift+Space back) by a page when the box itself has the focus (`own`; a button in it takes Space).
-pub(crate) fn scroll_by_key(scroll: &ScrollHandle, event: &KeyDownEvent, own: bool, vertical: bool) -> bool {
-    let keystroke = &event.keystroke;
-    let modifiers = keystroke.modifiers;
-    if modifiers.control || modifiers.alt || modifiers.platform || modifiers.function {
-        return false;
-    }
-    let shift = modifiers.shift;
-    let size = scroll.bounds().size;
-    let page = f32::from(if vertical { size.height } else { size.width }) * 0.875;
-    let far = f32::INFINITY;
-    let step = match (keystroke.key.as_str(), vertical) {
-        ("up", true) | ("left", false) if !shift => -40.,
-        ("down", true) | ("right", false) if !shift => 40.,
-        ("pageup", true) if !shift => -page,
-        ("pagedown", true) if !shift => page,
-        ("home", true) if !shift => -far,
-        ("end", true) if !shift => far,
-        ("space", true) if own => {
-            if shift {
-                -page
-            } else {
-                page
-            }
-        }
-        _ => return false,
-    };
-    let offset = scroll.offset();
-    let max = scroll.max_offset();
-    let (now, most) = if vertical {
-        (-f32::from(offset.y), f32::from(max.height))
-    } else {
-        (-f32::from(offset.x), f32::from(max.width))
-    };
-    let next = (now + step).clamp(0., most.max(0.));
-    if (next - now).abs() < 0.5 {
-        return false;
-    }
-    scroll.set_offset(if vertical {
-        point(offset.x, px(-next))
-    } else {
-        point(px(-next), offset.y)
-    });
-    true
-}
-
 /// `text` cut with "…" at the width its box gets, as CSS's `truncate` does. GPUI lays a `nowrap` text out once, at the
 /// width the first layout pass offers it, so a text whose box takes its width from flex is cut without "…"; this
 /// keeps the box's width from the last frame under `id` and lays the text out at that width. Give the box its width

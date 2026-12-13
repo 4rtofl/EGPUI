@@ -815,7 +815,7 @@ impl<T: AdvancedDataTableRow> AdvancedDataTable<T> {
                     .relative()
                     .flex_none()
                     .on_key_down(move |event: &KeyDownEvent, window, cx| {
-                        crate::overlay::popover_tab(event, &picker_focus, &picker_stops, window, cx);
+                        crate::focus::popover_tab(event, &picker_focus, &picker_stops, window, cx);
                     })
                     .child(picker_button)
                     .children(picker),
@@ -2360,7 +2360,7 @@ fn native_checkbox(
         });
     let element = crate::pressable::track_pointer(element, &pointer);
     data::tab_button(element, &focus).on_click(move |event, window, cx| {
-        if data::clicked_by(event, KeyboardButton::Space) {
+        if crate::focus::clicked_by(event, KeyboardButton::Space) {
             cx.stop_propagation();
             on_toggle(event, window, cx);
         }

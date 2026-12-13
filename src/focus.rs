@@ -12,8 +12,8 @@
 //! GPUI binds Tab to nothing and has no `:focus-visible`: give the window's root element [`root`].
 
 use gpui::{
-    App, ClickEvent, Div, FocusHandle, Global, Hsla, InteractiveElement, KeyDownEvent, Modifiers, MouseButton, Pixels,
-    Styled, WeakFocusHandle, Window, div, px,
+    App, ClickEvent, Div, FocusHandle, Global, Hsla, InteractiveElement, KeyDownEvent, KeyboardButton, Modifiers,
+    MouseButton, Pixels, ScrollHandle, Styled, WeakFocusHandle, Window, div, point, px,
 };
 
 /// What a browser's page gives the focus, on the window's root element, which tracks `focus` (a handle of its own,
@@ -129,6 +129,105 @@ pub fn tab(event: &KeyDownEvent, window: &mut Window, cx: &mut App) -> bool {
     }
     let focused = window.focused(cx).map(|focus| focus.downgrade());
     cx.set_global(KeyboardFocus(focused));
+    cx.stop_propagation();
+    true
+}
+
+/// Whether a click is one `key` makes on the keyboard, or one of the mouse. A browser clicks an `<a href>` on Enter only
+/// and an `<input type="checkbox">` on Space only; GPUI clicks the focused element on both, so a link's click handler
+/// asks for `KeyboardButton::Enter`, and a checkbox's for `KeyboardButton::Space`.
+pub(crate) fn clicked_by(event: &ClickEvent, key: KeyboardButton) -> bool {
+    match event {
+        ClickEvent::Keyboard(click) => click.button == key,
+        _ => true,
+    }
+}
+
+/// Scrolls `scroll` as Chrome scrolls a focused scrolling box (`tabIndex={0}`) for the key of `event`, and tells
+/// whether it moved: ↑ ↓ (← → when not `vertical`) by 40px, Page Up and Page Down by 87.5% of the box, Home and End to
+/// its ends, and Space (Shift+Space back) by a page when the box itself has the focus (`own`; a button in it takes
+/// Space). GPUI does not scroll a box on keys: call it from the box's key handler, and notify the view when it moved.
+pub(crate) fn scroll_by_key(scroll: &ScrollHandle, event: &KeyDownEvent, own: bool, vertical: bool) -> bool {
+    let keystroke = &event.keystroke;
+    let modifiers = keystroke.modifiers;
+    if modifiers.control || modifiers.alt || modifiers.platform || modifiers.function {
+        return false;
+    }
+    let shift = modifiers.shift;
+    let size = scroll.bounds().size;
+    let page = f32::from(if vertical { size.height } else { size.width }) * 0.875;
+    let far = f32::INFINITY;
+    let step = match (keystroke.key.as_str(), vertical) {
+        ("up", true) | ("left", false) if !shift => -40.,
+        ("down", true) | ("right", false) if !shift => 40.,
+        ("pageup", true) if !shift => -page,
+        ("pagedown", true) if !shift => page,
+        ("home", true) if !shift => -far,
+        ("end", true) if !shift => far,
+        ("space", true) if own => {
+            if shift {
+                -page
+            } else {
+                page
+            }
+        }
+        _ => return false,
+    };
+    let offset = scroll.offset();
+    let max = scroll.max_offset();
+    let (now, most) = if vertical {
+        (-f32::from(offset.y), f32::from(max.height))
+    } else {
+        (-f32::from(offset.x), f32::from(max.width))
+    };
+    let next = (now + step).clamp(0., most.max(0.));
+    if (next - now).abs() < 0.5 {
+        return false;
+    }
+    scroll.set_offset(if vertical {
+        point(offset.x, px(-next))
+    } else {
+        point(px(-next), offset.y)
+    });
+    true
+}
+
+/// Tab and Shift+Tab between a trigger and the tab stops on the popover it opened, `stops` in the order of EasyUI's
+/// DOM, for the key handler of an element holding both. GPUI puts what `deferred` draws at the end of the window's tab
+/// order; a browser has the popover's buttons right after the trigger, as they follow it in the DOM. Tells whether it
+/// moved the focus.
+pub(crate) fn popover_tab(
+    event: &KeyDownEvent,
+    trigger: &FocusHandle,
+    stops: &[FocusHandle],
+    window: &mut Window,
+    cx: &mut App,
+) -> bool {
+    let keystroke = &event.keystroke;
+    let modifiers = keystroke.modifiers;
+    if keystroke.key != "tab" || modifiers.control || modifiers.alt || modifiers.platform || modifiers.function {
+        return false;
+    }
+    let (Some(first), Some(last)) = (stops.first(), stops.last()) else {
+        return false;
+    };
+    let backwards = modifiers.shift;
+    if !backwards && trigger.is_focused(window) {
+        focus_from_key(first, window, cx);
+    } else if backwards && first.is_focused(window) {
+        focus_from_key(trigger, window, cx);
+    } else if !backwards && last.is_focused(window) {
+        // On to what follows the trigger, past the popover's stops at the end of the order.
+        trigger.focus(window);
+        for _ in 0..=stops.len() {
+            tab(event, window, cx);
+            if !stops.iter().any(|stop| stop.is_focused(window)) {
+                break;
+            }
+        }
+    } else {
+        return false;
+    }
     cx.stop_propagation();
     true
 }

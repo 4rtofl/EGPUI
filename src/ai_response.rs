@@ -1511,7 +1511,7 @@ impl Flow<'_> {
             })
             // A link opens on Enter, not on Space.
             .on_click(move |event, _, cx| {
-                if data::clicked_by(event, KeyboardButton::Enter) {
+                if crate::focus::clicked_by(event, KeyboardButton::Enter) {
                     cx.open_url(&open)
                 }
             });
@@ -1977,7 +1977,7 @@ fn code_figure(
         .overflow_x_scroll()
         .track_scroll(&scroll)
         .on_key_down(move |event: &KeyDownEvent, window, cx| {
-            if data::scroll_by_key(&keys, event, true, false) {
+            if crate::focus::scroll_by_key(&keys, event, true, false) {
                 cx.stop_propagation();
                 window.refresh();
             }
@@ -2310,7 +2310,7 @@ fn source_row(
                 .child(middle.relative())
                 .children(arrow.map(|arrow| arrow.relative()))
                 .on_click(move |event, _, cx| {
-                    if data::clicked_by(event, KeyboardButton::Enter) {
+                    if crate::focus::clicked_by(event, KeyboardButton::Enter) {
                         cx.open_url(&href)
                     }
                 })
