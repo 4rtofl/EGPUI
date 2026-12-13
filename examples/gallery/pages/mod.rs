@@ -10,6 +10,7 @@ use gpui::{AnyView, App, IntoElement, ParentElement, Styled, Window, div};
 mod activity_heatmap;
 mod bar_chart;
 mod button;
+mod candlestick_chart;
 mod chart_demo_data;
 mod donut_chart;
 mod earnings;
@@ -44,6 +45,11 @@ pub const PAGES: &[Page] = &[
         name: "Button",
         slug: "button",
         build: button::build,
+    },
+    Page {
+        name: "Candlestick Chart",
+        slug: "candlestick-chart",
+        build: candlestick_chart::build,
     },
     Page {
         name: "Donut Chart",

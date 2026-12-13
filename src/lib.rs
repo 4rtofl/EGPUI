@@ -32,6 +32,7 @@ pub mod theme;
 pub mod activity_heatmap;
 pub mod bar_chart;
 pub mod button;
+pub mod candlestick_chart;
 pub mod chart;
 pub mod donut_chart;
 pub mod earnings;
@@ -50,6 +51,9 @@ pub use theme::{ActiveTheme, Appearance, Theme};
 pub use activity_heatmap::{ActivityHeatmap, HeatDay, HeatmapMode, WeekStart};
 pub use bar_chart::{BarChart, BarChartVariant, BarDatum, BarSeries};
 pub use button::{Button, ButtonSize, ButtonVariant};
+pub use candlestick_chart::{
+    CandlestickBar, CandlestickChart, CandlestickChartTheme, CandlestickTime, CandlestickTimeframe,
+};
 pub use donut_chart::{DonutChart, DonutChartVariant, DonutDatum};
 pub use earnings::{Earnings, EarningsPayout, EarningsPeriod, EarningsSource};
 pub use funnel_chart::{FunnelChart, FunnelStage};
