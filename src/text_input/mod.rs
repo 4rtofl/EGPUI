@@ -56,8 +56,8 @@
 //!   itself.
 //! - The placeholder is in [`Theme::text_muted`](crate::Theme::text_muted) unless
 //!   [`TextInput::placeholder_color`] says otherwise; the cursor is in the text's color, the selection in
-//!   [`Theme::indicator_active`](crate::Theme::indicator_active) at 35%, unless [`TextInput::cursor_color`] and
-//!   [`TextInput::selection_color`] say otherwise. The cursor blinks while the field has the focus, and the
+//!   [`Theme::accent`](crate::Theme::accent) at 25% (easyui.site's `selection:bg-accent/25` on its `<body>`), unless
+//!   [`TextInput::cursor_color`] and [`TextInput::selection_color`] say otherwise. The cursor blinks while the field has the focus, and the
 //!   selection shows only then, as in a browser.
 //! - A single-line field is one line high and as wide as its parent, and scrolls sideways to keep the cursor in
 //!   view. A [`TextInput::multiline`] one wraps to its width and grows with its text, up to its parent's height or
@@ -80,6 +80,10 @@
 //! a parent stops it. Enter in a one-line field also submits the [`Form`](crate::Form) the field is in, as a
 //! browser's implicit submission does.
 //!
+//! A one-line field that Tab or Shift+Tab moves the focus to ([`focus::tab`](crate::focus::tab),
+//! [`focus::focus_from_key`](crate::focus::focus_from_key)) selects all its text, as a browser's `<input>` does; a
+//! click, a label or `focus()` keeps the selection it had.
+//!
 //! Pressing the mouse outside the field takes the focus from it, as in a browser, unless [`TextInput::keep_focus`].
 //! A component whose box is larger than the field focuses it from the box's `on_mouse_down`:
 //! `window.focus(&input.focus_handle(cx))`.
@@ -95,6 +99,7 @@ use gpui::{
     Point, ScrollHandle, SharedString, Subscription, Task, TextAlign, Window, div, prelude::*, px,
 };
 
+use crate::focus;
 use crate::theme::ActiveTheme;
 use buffer::TextBuffer;
 use element::{Layout, PaintMetrics, TextElement};
@@ -169,6 +174,11 @@ pub struct TextInput {
     visual_line: Option<usize>,
     /// Whether the mouse, pressed in the field, is selecting.
     selecting: bool,
+    /// Whether a key, not the mouse, was pressed last in the window while the field was drawn: the focus then came
+    /// from the keyboard.
+    pub(super) key_last: bool,
+    /// Whether the field had the focus when it was last painted.
+    focused_before: bool,
     /// The scrolling of a multiline field.
     scroll: ScrollHandle,
     /// How far a single-line field is scrolled sideways; less than 0 where a centered or right-aligned text that
@@ -179,7 +189,7 @@ pub struct TextInput {
     cursor_visible: bool,
     blink_epoch: usize,
     blink: Option<Task<()>>,
-    _subscriptions: [Subscription; 2],
+    _subscriptions: [Subscription; 3],
 }
 
 impl EventEmitter<TextInputEvent> for TextInput {}
@@ -206,6 +216,13 @@ impl TextInput {
                 cx.emit(TextInputEvent::Blur);
                 cx.notify();
             }),
+            // Before the key is dispatched: Tab stops there (`focus::tab`), so a keystroke observer would not see it.
+            {
+                let this = cx.weak_entity();
+                cx.intercept_keystrokes(move |_, _, cx| {
+                    this.update(cx, |this, _| this.key_last = true).ok();
+                })
+            },
         ];
         Self {
             focus,
@@ -233,6 +250,8 @@ impl TextInput {
             last_paint: None,
             visual_line: None,
             selecting: false,
+            key_last: false,
+            focused_before: false,
             scroll: ScrollHandle::new(),
             scroll_x: px(0.),
             follow_cursor: false,
@@ -564,6 +583,22 @@ impl TextInput {
             self.start_blink(cx);
         }
         cx.notify();
+    }
+
+    /// Selects all the text when the focus came to a one-line field from the keyboard since the last paint, as a
+    /// browser selects all of an `<input>` that Tab moves the focus to; a click or `focus()` keeps the selection. This
+    /// is checked as the field is painted, not in `on_focus`: GPUI tells focus changes only while the window is active.
+    pub(super) fn select_on_tab_focus(&mut self, window: &Window, cx: &App) {
+        let focused = self.focus.is_focused(window);
+        if focused
+            && !self.focused_before
+            && self.key_last
+            && !self.buffer.is_multiline()
+            && focus::is_focus_visible(&self.focus, window, cx)
+        {
+            self.buffer.select_all();
+        }
+        self.focused_before = focused;
     }
 
     fn start_blink(&mut self, cx: &mut Context<Self>) {
@@ -1038,5 +1073,5 @@ impl Render for TextInput {
 /// The default colors of a field, from the theme.
 fn default_colors(cx: &App) -> (Hsla, Hsla) {
     let theme = cx.theme();
-    (theme.text_muted, theme.indicator_active.opacity(0.35))
+    (theme.text_muted, theme.accent.opacity(0.25))
 }

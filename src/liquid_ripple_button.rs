@@ -6,7 +6,9 @@
 //!   文字とアイコンの大きさは変えていません
 //! - 水面の光る線の 3 色のグラデーション（透明・`cyan-300/80`・透明）は、2 色のグラデーションを左右に 2 つ並べて
 //!   描いています
-//! - 文字の `drop-shadow-sm` と `tracking-tight` は、GPUI に無いので付けていません
+//! - 文字の `drop-shadow-sm` は付けていません
+//! - `tracking-tight` は、既定の文字（Water Ripple）に付けています。GPUI の字間は子に受け継がれないので、children の文に
+//!   付けるには `TrackedText::new(文, -0.025)` を渡します
 //! - 地の `overflow-hidden` は丸い角の形で中身を切りますが、GPUI の `overflow_hidden` は四角で切ります。波は丸い角の
 //!   内側の形に合わせて `canvas` で描き、上半分の白い光りは上の角を丸めています。押したときの波紋の輪と水面の線の光りは、
 //!   丸い角の外にも少し出ます
@@ -28,7 +30,11 @@ use crate::pointer::Pointer;
 use crate::pressable::{self, OutlineTransition, TAP_KEYS, child_id};
 use crate::tailwind::TailwindText;
 use crate::tailwind::{CYAN_300, SKY_400, WHITE};
+use crate::text::TrackedText;
 use crate::theme::{ActiveTheme, shadow};
+
+/// Tailwind's `tracking-tight`, in em.
+const TRACKING_TIGHT: f32 = -0.025;
 
 /// The look of a [`LiquidRippleButton`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -280,7 +286,7 @@ impl RenderOnce for LiquidRippleButton {
             )
         });
         let label: Vec<AnyElement> = if self.children.is_empty() {
-            vec!["Water Ripple".into_any_element()]
+            vec![TrackedText::new("Water Ripple", TRACKING_TIGHT).into_any_element()]
         } else {
             self.children
         };

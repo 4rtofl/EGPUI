@@ -6,9 +6,9 @@
 use std::ops::Range;
 
 use gpui::{
-    App, AvailableSpace, Bounds, ContentMask, Element, ElementId, ElementInputHandler, Entity, Font, GlobalElementId,
-    Hsla, LayoutId, PaintQuad, Pixels, Point, SharedString, Style, TextAlign, TextRun, UnderlineStyle, Window,
-    WrappedLine, fill, point, px, relative, size,
+    App, AvailableSpace, Bounds, ContentMask, DispatchPhase, Element, ElementId, ElementInputHandler, Entity, Font,
+    GlobalElementId, Hsla, LayoutId, MouseDownEvent, PaintQuad, Pixels, Point, SharedString, Style, TextAlign, TextRun,
+    UnderlineStyle, Window, WrappedLine, fill, point, px, relative, size,
 };
 
 use super::{TextInput, default_colors};
@@ -329,6 +329,7 @@ impl Element for TextElement {
         window: &mut Window,
         cx: &mut App,
     ) -> Self::PrepaintState {
+        self.input.update(cx, |input, cx| input.select_on_tab_focus(window, cx));
         let input = self.input.read(cx);
         let focused = input.focus.is_focused(window);
         let multiline = input.buffer.is_multiline();
@@ -410,6 +411,13 @@ impl Element for TextElement {
         if !disabled {
             window.handle_input(&focus, ElementInputHandler::new(bounds, self.input.clone()), cx);
         }
+        // A press of the mouse anywhere in the window: the focus it moves came from the mouse (see `key_last`).
+        let input = self.input.downgrade();
+        window.on_mouse_event(move |_: &MouseDownEvent, phase, _, cx| {
+            if phase == DispatchPhase::Capture {
+                input.update(cx, |input, _| input.key_last = false).ok();
+            }
+        });
         let line_height = window.line_height();
         let origin = prepaint.layout_origin;
         let mask = (!multiline).then_some(ContentMask { bounds });
