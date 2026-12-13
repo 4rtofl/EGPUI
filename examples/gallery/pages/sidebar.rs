@@ -74,7 +74,7 @@ impl Render for SidebarPage {
             .text_size(px(10.))
             .line_height(px(40. / 3.))
             .child("⌘B");
-        div().py_6().w_full().child(
+        div().w_full().child(
             div()
                 .flex()
                 .h(px(340.))
