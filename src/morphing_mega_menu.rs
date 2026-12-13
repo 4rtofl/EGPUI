@@ -36,8 +36,8 @@ use crate::nav_layout::{
 };
 use crate::tailwind::TailwindText;
 use crate::tailwind::{
-    NEUTRAL_50, NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500, NEUTRAL_600, NEUTRAL_700, NEUTRAL_800,
-    NEUTRAL_900, NEUTRAL_950,
+    BREAKPOINT_SM, NEUTRAL_50, NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500, NEUTRAL_600,
+    NEUTRAL_700, NEUTRAL_800, NEUTRAL_900, NEUTRAL_950,
 };
 use crate::theme::ActiveTheme;
 
@@ -158,7 +158,7 @@ impl RenderOnce for MenuLink {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.theme().clone();
         let dark = theme.is_dark();
-        let sm = window.viewport_size().width >= px(640.);
+        let sm = window.viewport_size().width >= BREAKPOINT_SM;
         let hover = Hover::colors(
             window,
             cx,
@@ -290,7 +290,7 @@ enum DefaultPanel {
 
 impl RenderOnce for DefaultPanel {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let sm = window.viewport_size().width >= px(640.);
+        let sm = window.viewport_size().width >= BREAKPOINT_SM;
         let padding = px(if sm { 8. } else { 6. });
         match self {
             DefaultPanel::Products => div()
@@ -563,7 +563,7 @@ impl RenderOnce for MorphingMegaMenu {
         let dark = theme.is_dark();
         let id = self.id.clone();
         let items = self.items.unwrap_or_else(default_items);
-        let sm = window.viewport_size().width >= px(640.);
+        let sm = window.viewport_size().width >= BREAKPOINT_SM;
         let state = window.use_keyed_state(key(&id, "state"), cx, |_, _| State {
             open: false,
             index: 0,

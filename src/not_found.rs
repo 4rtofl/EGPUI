@@ -36,7 +36,7 @@ use crate::motion::{self, Easing, Spring, Transition, Tween};
 use crate::showcase::{child_id, gradient_at, pointer, scale_box, tab_stop, tracked_text};
 use crate::tailwind::TailwindShadow;
 use crate::tailwind::{
-    NEUTRAL_100, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500, NEUTRAL_600, NEUTRAL_700, NEUTRAL_950, WHITE,
+    BREAKPOINT_SM, NEUTRAL_100, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500, NEUTRAL_600, NEUTRAL_700, NEUTRAL_950, WHITE,
 };
 use crate::theme::{ActiveTheme, gaussian_shadow};
 
@@ -1098,7 +1098,7 @@ impl RenderOnce for NotFound {
         let theme = cx.theme().clone();
         let id = self.id.clone();
         let viewport = window.viewport_size();
-        let sm = viewport.width >= px(640.);
+        let sm = viewport.width >= BREAKPOINT_SM;
         let state = window.use_keyed_state(id.clone(), cx, |window, cx| {
             // `headingRef.current?.focus()` on mount, so that Tab goes on from the heading.
             let heading = cx.focus_handle();

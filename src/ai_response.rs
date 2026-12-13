@@ -59,8 +59,8 @@ use crate::data::{self, ButtonLook, Ground, PathIcon, child_id, transition_color
 use crate::motion::Spring;
 use crate::motion::{self, Easing, Tween};
 use crate::tailwind::{
-    AMBER_400, EMERALD_500, NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500, NEUTRAL_600, NEUTRAL_700,
-    NEUTRAL_800, NEUTRAL_900, NEUTRAL_950, ROSE_500,
+    AMBER_400, BREAKPOINT_SM, EMERALD_500, NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500,
+    NEUTRAL_600, NEUTRAL_700, NEUTRAL_800, NEUTRAL_900, NEUTRAL_950, ROSE_500,
 };
 use crate::theme::{ActiveTheme, Theme};
 
@@ -929,7 +929,7 @@ impl RenderOnce for AIResponse {
         let ink = Ink {
             dark: cx.theme().is_dark(),
         };
-        let sm = window.viewport_size().width >= px(640.);
+        let sm = window.viewport_size().width >= BREAKPOINT_SM;
         let copied = window.use_keyed_state(child_id(&self.id, "copy"), cx, |_, _| Copied::default());
         let feedback = window.use_keyed_state(child_id(&self.id, "feedback"), cx, |_, _| None::<Feedback>);
         let has_sources = !self.sources.is_empty();

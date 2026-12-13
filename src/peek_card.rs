@@ -28,7 +28,7 @@ use crate::icon::{Icon, IconName};
 use crate::motion::{self, Spring, Transition, Tween};
 use crate::overlay::{Ring, child_id, focus_rings, popover_tab, pulse, tab_stop};
 use crate::tailwind::TailwindText;
-use crate::tailwind::{EMERALD_400, WHITE};
+use crate::tailwind::{BREAKPOINT_SM, EMERALD_400, WHITE};
 use crate::theme::{ActiveTheme, Theme, shadow};
 
 /// The customer of a [`PeekCardData`].
@@ -297,7 +297,7 @@ impl RenderOnce for PeekCard {
         let card = motion::presence(window, cx, child_id(&id, "presence"), open, transition).map(|shown| {
             let travel = (1. - shown) * if open { 6. } else { 4. };
             let y = if below { -travel } else { travel };
-            let width = if window.viewport_size().width >= px(640.) {
+            let width = if window.viewport_size().width >= BREAKPOINT_SM {
                 px(320.)
             } else {
                 px(288.)

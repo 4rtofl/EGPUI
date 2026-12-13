@@ -26,7 +26,8 @@ use crate::card_canvas::{self, P2, flag, hex, hexa, key, measure, place, stroke_
 use crate::focus::{is_focus_visible, outline, outline_with_border};
 use crate::motion::{self, Spring, Transition, Tween};
 use crate::tailwind::{
-    TailwindText, ZINC_50, ZINC_200, ZINC_300, ZINC_400, ZINC_600, ZINC_700, ZINC_800, ZINC_900, ZINC_950,
+    BREAKPOINT_LG, BREAKPOINT_SM, TailwindText, ZINC_50, ZINC_200, ZINC_300, ZINC_400, ZINC_600, ZINC_700, ZINC_800,
+    ZINC_900, ZINC_950,
 };
 use crate::theme::{ActiveTheme, shadow};
 
@@ -379,10 +380,10 @@ impl RenderOnce for StoryCards {
             listeners.update(cx, |listeners, _| listeners.timer = Some((interval, task)));
         }
 
-        let viewport = f32::from(window.viewport_size().width);
-        let screen = if viewport < 640. {
+        let viewport = window.viewport_size().width;
+        let screen = if viewport < BREAKPOINT_SM {
             Screen::Mobile
-        } else if viewport < 1024. {
+        } else if viewport < BREAKPOINT_LG {
             Screen::Tablet
         } else {
             Screen::Desktop

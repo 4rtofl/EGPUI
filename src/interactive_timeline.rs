@@ -32,7 +32,7 @@ use crate::motion::{self, Easing, Spring, Tween};
 use crate::overlay::{Ring, auto_height, child_id, focus_rings, tab_stop};
 use crate::smooth_accordion::item_key;
 use crate::tailwind::TailwindText;
-use crate::tailwind::{ROSE_300, ROSE_400, ROSE_500, WHITE};
+use crate::tailwind::{BREAKPOINT_SM, ROSE_300, ROSE_400, ROSE_500, WHITE};
 use crate::theme::{ActiveTheme, Theme, shadow};
 
 /// Where a step of an [`InteractiveTimeline`] stands.
@@ -550,7 +550,7 @@ impl RenderOnce for InteractiveTimeline {
                 state.copied.as_ref().map(|(hash, _)| hash.clone()),
             )
         };
-        let wide = window.viewport_size().width >= px(640.);
+        let wide = window.viewport_size().width >= BREAKPOINT_SM;
         let filled = motion::animate_from(
             window,
             cx,

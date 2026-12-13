@@ -33,8 +33,8 @@ use crate::nav_layout::{
     Hover, animate_bounds, is_link_click, key, key_n, measure, measure_in, on_top, on_window_key, sticky_offset,
     use_measured, use_tab_stop,
 };
-use crate::tailwind::TailwindShadow;
 use crate::tailwind::TailwindText;
+use crate::tailwind::{BREAKPOINT_MD, BREAKPOINT_SM, TailwindShadow};
 use crate::theme::ActiveTheme;
 
 type ClickHandler = Rc<dyn Fn(&mut Window, &mut App) + 'static>;
@@ -313,7 +313,7 @@ impl RenderOnce for GlassNavbar {
         };
         let measured = use_measured(window, cx, key(&id, "bounds"));
         let width = window.viewport_size().width;
-        let (md, sm) = (width >= px(768.), width >= px(640.));
+        let (md, sm) = (width >= BREAKPOINT_MD, width >= BREAKPOINT_SM);
         let floating = self.variant == GlassNavbarVariant::Floating;
 
         let (on_navigate, on_item_select) = (self.on_navigate.clone(), self.on_item_select.clone());

@@ -30,8 +30,8 @@ use crate::nav_layout::{
     Hover, animate_bounds, key, key_n, measure, measure_in, on_top, scroll_smoothly, scroll_top, step_smooth_scroll,
     sticky_offset, use_measured, use_smooth_scroll, use_tab_stop,
 };
-use crate::tailwind::TailwindShadow;
 use crate::tailwind::TailwindText;
+use crate::tailwind::{BREAKPOINT_MD, TailwindShadow};
 use crate::theme::ActiveTheme;
 
 /// A section of a [`ScrollProgressNav`].
@@ -265,7 +265,7 @@ impl RenderOnce for ScrollProgressNav {
             let state = state.read(cx);
             (state.floating, state.progress, state.active.clone(), state.expanded)
         };
-        let compact = window.viewport_size().width < px(768.);
+        let compact = window.viewport_size().width < BREAKPOINT_MD;
 
         let go_to = {
             let (state, smooth, scroll, sections) = (state.clone(), smooth.clone(), scroll.clone(), sections.clone());

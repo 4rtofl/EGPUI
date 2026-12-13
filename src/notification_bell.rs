@@ -30,7 +30,7 @@ use crate::motion::Tween;
 use crate::motion::{self, Easing, Spring};
 use crate::overlay::{Ring, child_id, focus_rings, popover, popover_tab, pulse, tab_stop};
 use crate::tailwind::TailwindText;
-use crate::tailwind::{ROSE_400, ROSE_500, WHITE};
+use crate::tailwind::{BREAKPOINT_SM, ROSE_400, ROSE_500, WHITE};
 use crate::theme::{ActiveTheme, Theme, shadow};
 
 /// A notification of a [`NotificationBell`].
@@ -312,7 +312,7 @@ impl RenderOnce for NotificationBell {
         // The panel's tab stops, in EasyUI's order.
         let mut stops = Vec::new();
         let panel = motion::presence(window, cx, child_id(&id, "panel"), open, Spring::SNAPPY).map(|shown| {
-            let narrow = window.viewport_size().width < px(640.);
+            let narrow = window.viewport_size().width < BREAKPOINT_SM;
             let width = if narrow {
                 (window.viewport_size().width - px(64.)).min(px(320.))
             } else {

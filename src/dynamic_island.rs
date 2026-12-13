@@ -38,8 +38,8 @@ use crate::nav_layout::{
 use crate::tailwind::TailwindShadow;
 use crate::tailwind::TailwindText;
 use crate::tailwind::{
-    EMERALD_400, EMERALD_500, EMERALD_600, NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500,
-    NEUTRAL_600, NEUTRAL_700, NEUTRAL_800, NEUTRAL_900, NEUTRAL_950,
+    BREAKPOINT_SM, EMERALD_400, EMERALD_500, EMERALD_600, NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_400,
+    NEUTRAL_500, NEUTRAL_600, NEUTRAL_700, NEUTRAL_800, NEUTRAL_900, NEUTRAL_950,
 };
 use crate::theme::ActiveTheme;
 
@@ -715,7 +715,7 @@ impl DynamicIsland {
         cx: &mut App,
     ) -> AnyElement {
         let id = self.id.clone();
-        let sm = window.viewport_size().width >= px(640.);
+        let sm = window.viewport_size().width >= BREAKPOINT_SM;
         let max_width = window.viewport_size().width - px(32.);
         let avatar_place = |side: f32| {
             div()

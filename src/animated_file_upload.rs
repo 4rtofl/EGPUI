@@ -57,7 +57,6 @@ use gpui::{
 };
 
 use crate::auth_card;
-use crate::expandable_search::SM;
 use crate::focus;
 use crate::icon::{Icon, IconName};
 use crate::layout_motion::layout_motion;
@@ -65,7 +64,7 @@ use crate::motion::{self, Easing, Spring, Tween};
 use crate::overlay::child_id;
 use crate::pressable::{self};
 use crate::tailwind::TailwindText;
-use crate::tailwind::{EMERALD_400, EMERALD_500, ROSE_400, ROSE_500, WHITE};
+use crate::tailwind::{BREAKPOINT_SM, EMERALD_400, EMERALD_500, ROSE_400, ROSE_500, WHITE};
 use crate::theme::ActiveTheme;
 use crate::vector;
 
@@ -703,7 +702,7 @@ fn file_button(window: &mut Window, cx: &mut App, id: ElementId, icon: IconName,
 impl AnimatedFileUpload {
     fn drop_zone(&mut self, window: &mut Window, cx: &mut Context<Self>, key: &ElementId) -> Stateful<Div> {
         let theme = cx.theme().clone();
-        let sm = window.viewport_size().width >= px(SM);
+        let sm = window.viewport_size().width >= BREAKPOINT_SM;
         let disabled = self.disabled;
         if !cx.has_active_drag() {
             // The files' drag left the window, which sends no move.
@@ -1088,7 +1087,7 @@ impl AnimatedFileUpload {
         leaving: bool,
     ) -> Div {
         let theme = cx.theme().clone();
-        let sm = window.viewport_size().width >= px(SM);
+        let sm = window.viewport_size().width >= BREAKPOINT_SM;
         // As the list goes, its files fade with it (`exit` with `duration: 0.15`).
         let fade = if leaving {
             motion::animate_from(

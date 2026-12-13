@@ -30,7 +30,7 @@ use crate::motion::{self, Easing, Spring, Transition, Tween, lerp};
 use crate::overlay::{Ring, arc_points, child_id, focus_rings, tab_stop};
 use crate::tailwind::TailwindShadow;
 use crate::tailwind::TailwindText;
-use crate::tailwind::{EMERALD_400, EMERALD_500, ROSE_400, ROSE_500, SKY_400, WHITE};
+use crate::tailwind::{BREAKPOINT_SM, EMERALD_400, EMERALD_500, ROSE_400, ROSE_500, SKY_400, WHITE};
 use crate::theme::{ActiveTheme, Theme, shadow};
 
 /// Where a payment stands.
@@ -844,7 +844,7 @@ impl RenderOnce for PaymentStatus {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.theme().clone();
         let id = self.id.clone();
-        let wide = window.viewport_size().width >= px(640.);
+        let wide = window.viewport_size().width >= BREAKPOINT_SM;
         let amount = format_amount(&self.amount, &self.currency);
         let status = self.status;
         let state = window.use_keyed_state(child_id(&id, "state"), cx, |_, _| PaymentState::default());

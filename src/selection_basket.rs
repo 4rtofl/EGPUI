@@ -21,7 +21,7 @@ use crate::icon::{Icon, IconName};
 use crate::motion::{self, Spring, Transition, Tween};
 use crate::showcase::{RemScaled, child_id, pointer, tab_stop};
 use crate::tailwind::TailwindText;
-use crate::tailwind::{ROSE_400, ROSE_500, WHITE};
+use crate::tailwind::{BREAKPOINT_SM, ROSE_400, ROSE_500, WHITE};
 use crate::theme::{ActiveTheme, Theme, shadow};
 
 /// How a [`SelectionAction`] is colored.
@@ -243,7 +243,7 @@ impl RenderOnce for SelectionBasket {
             window.refresh();
         }
 
-        let sm = window.viewport_size().width >= px(640.);
+        let sm = window.viewport_size().width >= BREAKPOINT_SM;
         let hex = |value: u32| Hsla::from(rgb(value));
         let all_selected = self.total_count.is_some_and(|total| total > 0 && count == total);
 

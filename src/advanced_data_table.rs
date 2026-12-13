@@ -76,8 +76,8 @@ use crate::data_table::CellValue;
 use crate::icon::{Icon, IconName};
 use crate::motion::Tween;
 use crate::motion::{self, Easing, Spring};
-use crate::tailwind::ROSE_500;
 use crate::tailwind::TailwindText;
+use crate::tailwind::{BREAKPOINT_SM, ROSE_500};
 use crate::text_input::{TextInput, TextInputEvent};
 use crate::theme::{ActiveTheme, Theme};
 
@@ -603,7 +603,7 @@ impl<T: AdvancedDataTableRow> AdvancedDataTable<T> {
 
     fn view_mode(&mut self, window: &Window) -> ViewMode {
         let width = window.viewport_size().width;
-        let mobile = width < px(640.);
+        let mobile = width < BREAKPOINT_SM;
         match self.view_mode {
             None => {
                 let mode = match self.default_view_mode {
@@ -2191,7 +2191,7 @@ impl<T: AdvancedDataTableRow> Render for AdvancedDataTable<T> {
         let theme = cx.theme().clone();
         let colors = Colors::of(&theme);
         let sizes = Sizes {
-            sm: window.viewport_size().width >= px(640.),
+            sm: window.viewport_size().width >= BREAKPOINT_SM,
         };
         let view = self.view_mode(window);
         let filtered = self.filtered();

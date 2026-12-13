@@ -16,7 +16,7 @@ use crate::showcase::{child_id, pointer, tab_stop, tracked_text};
 use crate::tailwind::TailwindShadow;
 use crate::tailwind::TailwindText;
 use crate::tailwind::{
-    NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500, NEUTRAL_800, NEUTRAL_900, WHITE,
+    BREAKPOINT_SM, NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500, NEUTRAL_800, NEUTRAL_900, WHITE,
 };
 use crate::theme::{ActiveTheme, Theme, shadow};
 
@@ -365,7 +365,7 @@ impl RenderOnce for FinancialStatsCard {
         let theme = cx.theme().clone();
         let dark = theme.is_dark();
         let id = self.id.clone();
-        let sm = window.viewport_size().width >= px(640.);
+        let sm = window.viewport_size().width >= BREAKPOINT_SM;
         let state = window.use_keyed_state(id.clone(), cx, |_, _| CardState::default());
         let active: SharedString = self
             .selected_time_range

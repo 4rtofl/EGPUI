@@ -1574,7 +1574,7 @@ impl Render for SchedulePlanner {
         let colors = Colors::new(&theme);
         let tasks = self.current_tasks().to_vec();
         let enter = motion::animate_from(window, cx, child_id(&self.id, "enter"), 0., 1., Spring::SNAPPY);
-        let xl = window.viewport_size().width >= px(1280.);
+        let xl = window.viewport_size().width >= tw::BREAKPOINT_XL;
         let days = self.days();
 
         let toolbar = self.toolbar(&days, colors, &theme, window, cx);

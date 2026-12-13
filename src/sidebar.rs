@@ -36,7 +36,8 @@ use crate::nav_layout::{
 use crate::tailwind::TailwindShadow;
 use crate::tailwind::TailwindText;
 use crate::tailwind::{
-    NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500, NEUTRAL_600, NEUTRAL_800, NEUTRAL_900, NEUTRAL_950,
+    BREAKPOINT_MD, NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500, NEUTRAL_600, NEUTRAL_800,
+    NEUTRAL_900, NEUTRAL_950,
 };
 use crate::theme::ActiveTheme;
 
@@ -418,12 +419,12 @@ impl RenderOnce for Sidebar {
                 }
             })
         };
-        let md = window.viewport_size().width >= px(768.);
+        let md = window.viewport_size().width >= BREAKPOINT_MD;
 
         on_window_key(window, cx, key(&id, "keys"), {
             let (set_collapsed, set_mobile_open) = (set_collapsed.clone(), set_mobile_open.clone());
             move |keystroke, window, cx| {
-                let wide = window.viewport_size().width >= px(768.);
+                let wide = window.viewport_size().width >= BREAKPOINT_MD;
                 let modifiers = &keystroke.modifiers;
                 if (modifiers.platform || modifiers.control) && keystroke.key.eq_ignore_ascii_case("b") {
                     if wide {
@@ -1264,7 +1265,7 @@ impl Styled for SidebarTrigger {
 
 impl RenderOnce for SidebarTrigger {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        if window.viewport_size().width >= px(768.) {
+        if window.viewport_size().width >= BREAKPOINT_MD {
             return div().hidden().into_any_element();
         }
         let theme = cx.theme().clone();

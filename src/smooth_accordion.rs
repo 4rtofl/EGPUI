@@ -17,7 +17,7 @@ use crate::focus::is_focus_visible;
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Spring};
 use crate::overlay::{Ring, auto_height, child_id, focus_rings, tab_stop};
-use crate::tailwind::TailwindText;
+use crate::tailwind::{BREAKPOINT_SM, TailwindText};
 use crate::theme::ActiveTheme;
 
 /// A section of a [`SmoothAccordion`].
@@ -122,7 +122,7 @@ impl RenderOnce for SmoothAccordion {
         let default_open = self.default_open.clone();
         let state = window.use_keyed_state(child_id(&id, "open"), cx, move |_, _| default_open);
         let open_ids = state.read(cx).clone();
-        let wide = window.viewport_size().width >= px(640.);
+        let wide = window.viewport_size().width >= BREAKPOINT_SM;
         let allow_multiple = self.allow_multiple;
 
         let sections: Vec<AnyElement> = self

@@ -12,7 +12,6 @@ use gpui::{
 };
 
 use crate::button::{Button, ButtonSize, ButtonVariant};
-use crate::expandable_search::SM;
 use crate::focus::{focus_ring, is_focus_visible};
 use crate::icon::{Icon, IconName};
 use crate::motion::Tween;
@@ -21,7 +20,7 @@ use crate::overlay::{auto_height, child_id};
 use crate::pressable::{self};
 use crate::tailwind::TailwindShadow;
 use crate::tailwind::TailwindText;
-use crate::tailwind::{ROSE_400, ROSE_500, WHITE};
+use crate::tailwind::{BREAKPOINT_SM, ROSE_400, ROSE_500, WHITE};
 use crate::theme::{ActiveTheme, Theme, gaussian_shadow, shadow};
 use crate::vector::{self, Affine, P, Paint};
 
@@ -61,7 +60,7 @@ impl Logo {
 
 /// Whether the window is at Tailwind's `sm:` (640px and wider).
 pub(crate) fn is_sm(window: &Window) -> bool {
-    window.viewport_size().width >= px(SM)
+    window.viewport_size().width >= BREAKPOINT_SM
 }
 
 /// `w-full max-w-md mx-auto rounded-2xl border border-border bg-surface p-6 sm:p-8

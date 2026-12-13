@@ -22,8 +22,8 @@ use crate::nav_layout::{
 };
 use crate::tailwind::TailwindText;
 use crate::tailwind::{
-    NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500, NEUTRAL_600, NEUTRAL_700, NEUTRAL_800,
-    NEUTRAL_900, WHITE,
+    BREAKPOINT_SM, NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500, NEUTRAL_600, NEUTRAL_700,
+    NEUTRAL_800, NEUTRAL_900, WHITE,
 };
 use crate::theme::ActiveTheme;
 
@@ -177,7 +177,7 @@ impl RenderOnce for Stepper {
         let vertical = self.orientation == StepperOrientation::Vertical;
         let count = self.steps.len();
         let current = self.current;
-        let wide = window.viewport_size().width >= px(640.);
+        let wide = window.viewport_size().width >= BREAKPOINT_SM;
         let measured = use_measured(window, cx, key(&id, "bounds"));
         // The checks of the steps already done when first drawn are not drawn again.
         let ready_state = window.use_keyed_state(key(&id, "ready"), cx, |_, _| false);

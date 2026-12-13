@@ -28,14 +28,13 @@ use crate::motion::{self, Easing, Spring, Transition, Tween};
 use crate::nav_layout::{Hover, fixed, key, key_n, measure, on_window_key, ring, use_measured, use_tab_stop};
 use crate::tailwind::TailwindText;
 use crate::tailwind::{
-    NEUTRAL_50, NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500, NEUTRAL_600, NEUTRAL_700, NEUTRAL_800,
-    NEUTRAL_900, NEUTRAL_950,
+    BREAKPOINT_SM, NEUTRAL_50, NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500, NEUTRAL_600,
+    NEUTRAL_700, NEUTRAL_800, NEUTRAL_900, NEUTRAL_950,
 };
 use crate::theme::ActiveTheme;
 
 const CARD_W: f32 = 340.;
 const SHEET_W: f32 = 440.;
-const SMALL: f32 = 640.;
 const EASE_OUT: Easing = Easing::CubicBezier(0.23, 1., 0.32, 1.);
 const SPOT: Spring = Spring::new(380., 38., 0.9);
 const CARD: Spring = Spring::new(320., 34., 0.9);
@@ -50,7 +49,7 @@ fn hsla(color: u32) -> Hsla {
 }
 
 fn card_width(viewport_width: f32) -> f32 {
-    if viewport_width < SMALL {
+    if px(viewport_width) < BREAKPOINT_SM {
         SHEET_W.min(viewport_width - 24.)
     } else {
         CARD_W
@@ -386,7 +385,7 @@ impl RenderOnce for ProductTour {
         let count = self.steps.len();
         let viewport = window.viewport_size();
         let (vw, vh) = (f32::from(viewport.width), f32::from(viewport.height));
-        let small = vw < SMALL;
+        let small = viewport.width < BREAKPOINT_SM;
         let now = Instant::now();
         let state = window.use_keyed_state(key(&id, "state"), cx, |_, _| State {
             was_open: false,

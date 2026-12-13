@@ -22,7 +22,10 @@ use crate::motion::Tween;
 use crate::motion::{self, Spring};
 use crate::showcase::{child_id, pointer, pulse_opacity, tab_stop, tracked_mono};
 use crate::tailwind::TailwindText;
-use crate::tailwind::{AMBER_400, AMBER_500, EMERALD_400, EMERALD_500, NEUTRAL_500, ROSE_400, ROSE_500, WHITE};
+use crate::tailwind::{
+    AMBER_400, AMBER_500, BREAKPOINT_MD, BREAKPOINT_SM, EMERALD_400, EMERALD_500, NEUTRAL_500, ROSE_400, ROSE_500,
+    WHITE,
+};
 use crate::theme::{ActiveTheme, Theme};
 
 /// The state of a [`DataRowItem`]'s account.
@@ -265,11 +268,6 @@ struct Measured {
     height: Pixels,
 }
 
-/// Tailwind's `md`.
-const MD: Pixels = px(768.);
-/// Tailwind's `sm`.
-const SM: Pixels = px(640.);
-
 impl RenderOnce for ExpandableDataRow {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.theme().clone();
@@ -306,8 +304,8 @@ impl RenderOnce for ExpandableDataRow {
             let state = state.read(cx);
             (state.expanded.clone(), state.copied.clone())
         };
-        let wide = window.viewport_size().width >= MD;
-        let small = window.viewport_size().width < SM;
+        let wide = window.viewport_size().width >= BREAKPOINT_MD;
+        let small = window.viewport_size().width < BREAKPOINT_SM;
         let allow_multiple = self.allow_multiple;
 
         let rows: Vec<AnyElement> = self

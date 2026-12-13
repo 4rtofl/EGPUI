@@ -13,7 +13,7 @@ use crate::focus;
 use crate::motion::{self, Spring, Tween};
 use crate::overlay::{self, child_id};
 use crate::pressable::{self};
-use crate::tailwind::{NEUTRAL_100, NEUTRAL_200, NEUTRAL_500, NEUTRAL_900};
+use crate::tailwind::{BREAKPOINT_SM, NEUTRAL_100, NEUTRAL_200, NEUTRAL_500, NEUTRAL_900};
 use crate::theme::{ActiveTheme, shadow};
 
 use super::art::{CLOSE, ico_scaled};
@@ -74,7 +74,7 @@ impl MoneyCard {
     pub(super) fn sheet_view(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
         let key = self.key(cx, "sheet");
         let viewport = window.viewport_size();
-        let desktop = viewport.width >= px(640.);
+        let desktop = viewport.width >= BREAKPOINT_SM;
         let focus = overlay::modal_focus(window, cx, child_id(&key, "focus"), self.open);
         if self.open && std::mem::take(&mut self.opened_from_key) {
             // After `modal_focus` moves the focus to the sheet: as the key's, it shows the outline.

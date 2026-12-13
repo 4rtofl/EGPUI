@@ -35,7 +35,7 @@ use crate::icon::{Icon, IconName};
 use crate::motion::{self, Spring};
 use crate::overlay::{Ring, child_id, focus_rings, pulse, tab_stop};
 use crate::tailwind::TailwindText;
-use crate::tailwind::{EMERALD_400, WHITE};
+use crate::tailwind::{BREAKPOINT_MD, BREAKPOINT_SM, EMERALD_400, WHITE};
 use crate::theme::{ActiveTheme, Theme, shadow};
 
 type Content = Rc<dyn Fn(&mut Window, &mut App) -> AnyElement + 'static>;
@@ -356,8 +356,12 @@ impl RenderOnce for FocusMode {
             let state = state.read(cx);
             (state.banner_height, state.button_height)
         };
-        let wide = window.viewport_size().width >= px(640.);
-        let columns = if window.viewport_size().width >= px(768.) { 3 } else { 1 };
+        let wide = window.viewport_size().width >= BREAKPOINT_SM;
+        let columns = if window.viewport_size().width >= BREAKPOINT_MD {
+            3
+        } else {
+            1
+        };
 
         let exit_focus = tab_stop(window, cx, child_id(&id, "exit-focus"));
         let exit_visible = is_focus_visible(&exit_focus, window, cx);

@@ -24,8 +24,8 @@ use crate::focus::{is_focus_visible, outline_with_border};
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Spring, Transition, Tween};
 use crate::showcase::{child_id, pointer, tab_stop, tracked_text};
-use crate::tailwind::TailwindText;
 use crate::tailwind::WHITE;
+use crate::tailwind::{BREAKPOINT_MD, BREAKPOINT_SM, TailwindText};
 use crate::theme::{ActiveTheme, Theme, shadow};
 
 /// A line of a tier's features.
@@ -257,8 +257,8 @@ impl RenderOnce for Pricing {
         let theme = cx.theme().clone();
         let width = window.viewport_size().width;
         let at = Breakpoints {
-            sm: width >= px(640.),
-            md: width >= px(768.),
+            sm: width >= BREAKPOINT_SM,
+            md: width >= BREAKPOINT_MD,
         };
         let dark = theme.is_dark();
         let strong = if dark { rgb(WHITE).into() } else { theme.text_primary };

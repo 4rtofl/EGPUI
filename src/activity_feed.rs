@@ -60,7 +60,6 @@ use gpui::{
 };
 
 use crate::auth_card;
-use crate::expandable_search::SM;
 use crate::focus;
 use crate::icon::{Icon, IconName};
 use crate::layout_motion::layout_motion;
@@ -69,7 +68,7 @@ use crate::motion::{self, Easing, Spring};
 use crate::overlay::{self, auto_height};
 use crate::pressable::{self};
 use crate::tailwind::TailwindText;
-use crate::tailwind::{AMBER_400, EMERALD_400, EMERALD_500, ROSE_400, SKY_400, WHITE};
+use crate::tailwind::{AMBER_400, BREAKPOINT_SM, EMERALD_400, EMERALD_500, ROSE_400, SKY_400, WHITE};
 use crate::text_input::{TextInput, TextInputEvent};
 use crate::theme::ActiveTheme;
 use crate::vector;
@@ -1202,7 +1201,7 @@ impl ActivityFeed {
 impl Render for ActivityFeed {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme().clone();
-        let sm = window.viewport_size().width >= px(SM);
+        let sm = window.viewport_size().width >= BREAKPOINT_SM;
         let entity = cx.entity_id().as_u64() as usize;
 
         let filtered = self.filtered(cx);

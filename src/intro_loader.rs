@@ -34,9 +34,9 @@ use crate::focus::is_focus_visible;
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Spring, Transition, Tween};
 use crate::overlay::{Ring, child_id, focus_rings, overlay, tab_stop};
-use crate::tailwind::TailwindShadow;
 use crate::tailwind::TailwindText;
 use crate::tailwind::WHITE;
+use crate::tailwind::{BREAKPOINT_MD, BREAKPOINT_SM, TailwindShadow};
 use crate::theme::{ActiveTheme, gaussian_shadow};
 
 /// A greeting of an [`IntroLoader`].
@@ -303,8 +303,8 @@ impl RenderOnce for IntroLoader {
             window.request_animation_frame();
         }
 
-        let wide = window.viewport_size().width >= px(640.);
-        let medium = window.viewport_size().width >= px(768.);
+        let wide = window.viewport_size().width >= BREAKPOINT_SM;
+        let medium = window.viewport_size().width >= BREAKPOINT_MD;
         let inline_height = if wide { px(384.) } else { px(320.) };
 
         if exit >= 1. {
