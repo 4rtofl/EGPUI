@@ -37,6 +37,7 @@ mod lock_input;
 mod login;
 mod magnetic_button;
 mod meteors;
+mod money_card;
 mod morphing_blob;
 mod morphing_button;
 mod morphing_dialog;
@@ -230,6 +231,11 @@ pub const PAGES: &[Page] = &[
         name: "Meteors",
         slug: "meteors",
         build: meteors::build,
+    },
+    Page {
+        name: "Money Card",
+        slug: "money-card",
+        build: money_card::build,
     },
     Page {
         name: "Morphing Blob",
