@@ -52,8 +52,8 @@
 //! - [`FormMessage`] takes its message as text ([`FormMessage::error`]), which it keeps to show while it leaves.
 //! - [`FormLabel`]'s `htmlFor` is [`FormLabel::html_for`], a [`FocusHandle`] to focus on click. It takes its
 //!   children as text, which it spaces by `tracking-tight` with [`TrackedText`](crate::text::TrackedText): GPUI's
-//!   own text has no letter spacing. The label is one line: a label wider than its field runs past it, where the
-//!   browser breaks it into lines.
+//!   own text has no letter spacing. A label of several lines puts its `*` after its widest line, beside the text,
+//!   where the browser puts it after the last word (the `*` is a flex item, not inline).
 //! - The `:focus-visible` rings: a text field and [`Select`] show theirs while they have the focus, as a browser's
 //!   do; [`Switch`] (a `<button>`) shows its `focus-ring` after Tab only, and a click focuses it without. The
 //!   `sr-only` `<input>`s of [`Checkbox`] and [`RadioGroupItem`] are elements of no size: tab stops that show no
@@ -250,9 +250,8 @@ impl RenderOnce for FormLabel {
             .when_some(self.html_for, |label, handle| {
                 label.on_mouse_down(MouseButton::Left, move |_, window, _| window.focus(&handle))
             })
-            // `tracking-tight`, which the `*` takes too. One line: `TrackedText::wrap` in this flex row breaks the text
-            // at its widest word and paints the lines below the row.
-            .child(TrackedText::new(self.label, TIGHT))
+            // `block … tracking-tight`, which the `*` takes too. The text breaks into lines at the label's width.
+            .child(div().min_w_0().child(TrackedText::new(self.label, TIGHT).wrap()))
             .when(self.required, |label| {
                 label.child(div().ml_1().text_color(rgb(RED)).child(TrackedText::new("*", TIGHT)))
             })
