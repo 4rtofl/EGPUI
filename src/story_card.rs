@@ -23,7 +23,7 @@ use gpui::{
 };
 
 use crate::card_canvas::{P2, flag, hex, hexa, key, measure, place, stroke_round};
-use crate::focus::{is_focus_visible, outline};
+use crate::focus::{is_focus_visible, outline, outline_with_border};
 use crate::motion::{self, Spring, Transition, Tween};
 use crate::tailwind::{
     TailwindText, ZINC_50, ZINC_200, ZINC_300, ZINC_400, ZINC_600, ZINC_700, ZINC_800, ZINC_900, ZINC_950,
@@ -811,7 +811,9 @@ fn story_content(
             })
             .child(card.cta_label.clone().unwrap_or_else(|| "Read more".into()))
             .child(arrow(if large { 16. } else { 14. }, 2., false, hex(0xffffff)))
-            .when(ring, |link| link.child(outline(px(14.), 2., 2., indicator)));
+            .when(ring, |link| {
+                link.child(outline_with_border(px(14.), 1., 2., 2., indicator))
+            });
         link = if large { link.tw_text_sm() } else { link.tw_text_xs() };
         body = body.child(div().flex().child(link));
     }
@@ -895,7 +897,9 @@ fn render_summary(
             })
             .child(card.cta_label.clone().unwrap_or_else(|| "Read more".into()))
             .child(arrow(15., 1.8, false, hex(if dark { ZINC_200 } else { ZINC_800 })))
-            .when(ring, |link| link.child(outline(px(19.6), 2., 2., indicator)));
+            .when(ring, |link| {
+                link.child(outline_with_border(px(19.6), 1., 2., 2., indicator))
+            });
         summary = summary.child(if large { link.tw_text_sm() } else { link.tw_text_xs() });
     }
     summary
@@ -977,8 +981,8 @@ fn nav_button(
     let rings = focused.then(|| {
         let radius = px(19.6 * scale);
         [
-            outline(radius, 2. * scale, 0., hex(if dark { ZINC_950 } else { 0xffffff })),
-            outline(radius, 2. * scale, 2. * scale, ring_color),
+            outline_with_border(radius, 1., 2. * scale, 0., hex(if dark { ZINC_950 } else { 0xffffff })),
+            outline_with_border(radius, 1., 2. * scale, 2. * scale, ring_color),
         ]
     });
     let grow = relative(-(scale - 1.) / 2.);

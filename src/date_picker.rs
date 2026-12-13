@@ -19,7 +19,7 @@ use gpui::{
 use crate::Calendar;
 use crate::calendar::{CalendarDate, CalendarMode, CalendarOptions, DateRange, calendar_options, format_medium};
 use crate::card_canvas::{flag, hex, hexa, key, measure};
-use crate::focus::{focus_from_key, focus_visible, is_focus_visible, outline};
+use crate::focus::{focus_from_key, is_focus_visible, outline_with_border};
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Spring, Tween};
 use crate::tailwind::{
@@ -453,8 +453,8 @@ fn render_shell(
                     hexa(NEUTRAL_400, 0.4)
                 };
                 trigger
-                    .child(outline(px(14.), 2., 0., ring))
-                    .child(focus_visible(px(14.), cx.theme().indicator_active))
+                    .child(outline_with_border(px(14.), 1., 2., 0., ring))
+                    .child(outline_with_border(px(14.), 1., 2., 2., cx.theme().indicator_active))
             });
         }
         trigger

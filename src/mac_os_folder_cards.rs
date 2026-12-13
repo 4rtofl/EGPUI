@@ -19,7 +19,7 @@ use crate::card_canvas::{
     self, Align, Camera, Face, P2, Scene3, Text, Transform3, fill, fill_even_odd, flag, hex, key, paint_icon,
     paint_text, rounded_rect, text_width, truncate,
 };
-use crate::focus::{focus_ring, is_focus_visible};
+use crate::focus::{focus_ring, is_focus_visible, outline_with_border};
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Spring, Transition, Tween};
 use crate::tailwind::TailwindText;
@@ -466,7 +466,7 @@ impl MacOSFolderCards {
             .child(Icon::new(IconName::X).size(px(14.)).color(hex(0xffffff)))
             .child("Close")
             .when(ring, |close| {
-                close.child(focus_ring(theme.rounded_lg(), theme.accent_ring))
+                close.child(outline_with_border(theme.rounded_lg(), 1., 1., 1., theme.accent_ring))
             });
 
         let header = div()

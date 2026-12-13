@@ -22,7 +22,7 @@ use gpui::{
 };
 
 use crate::card_canvas::{flag, hex, hexa, indexed_key, key, measure};
-use crate::focus::{focus_visible, is_focus_visible, outline};
+use crate::focus::{focus_visible, is_focus_visible, outline_with_border};
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Spring, Tween};
 use crate::tailwind::{EMERALD_400, EMERALD_500, EMERALD_600, ROSE_500, TailwindText};
@@ -840,7 +840,7 @@ fn indicator(id: &ElementId, status: ActivityStatus, theme: &Theme) -> impl Into
             .border_1()
             .border_color(theme.border)
             // `ring-2 ring-emerald-500/20`
-            .child(outline(px(10.), 2., 0., hexa(EMERALD_500, 0.2)))
+            .child(outline_with_border(px(10.), 1., 2., 0., hexa(EMERALD_500, 0.2)))
             .child(
                 Icon::new(IconName::RotateCw)
                     .size(px(12.))
