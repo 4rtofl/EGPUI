@@ -1,13 +1,17 @@
 //! What the components of EasyUI's Buttons group keep between frames to move: whether the pointer is over them or
 //! pressing them, and the bounds they were last drawn at (for framer-motion's `whileHover` and `whileTap`, and for
-//! motions that follow the pointer).
+//! motions that follow the pointer). Also the focus a browser gives them: the keys held on a focused element, and the
+//! outlines and rings of `:focus-visible` with the CSS transitions that move them.
 
 use std::f32::consts::{FRAC_PI_2, PI};
 
 use gpui::{
-    App, Bounds, DispatchPhase, Div, ElementId, Entity, Hsla, IntoElement, MouseButton, MouseMoveEvent, MouseUpEvent,
-    PathBuilder, Pixels, Point, Stateful, Styled, Window, canvas, div, point, prelude::*, px, relative,
+    App, Bounds, DispatchPhase, Div, ElementId, Entity, FocusHandle, Hsla, IntoElement, MouseButton, MouseMoveEvent,
+    MouseUpEvent, PathBuilder, Pixels, Point, Stateful, Styled, Window, canvas, div, point, prelude::*, px, relative,
 };
+
+use crate::focus;
+use crate::motion::{self, Tween};
 
 /// The child of `id` named `name`: the key of one state or one motion of the component `id` names.
 pub(crate) fn child_id(id: &ElementId, name: &'static str) -> ElementId {
@@ -214,6 +218,144 @@ pub(crate) fn paint_ring(
             window.paint_path(path, color);
         }
     }
+}
+
+/// The focus handle of the element `name` of the component `id`, kept between frames. Give it to `track_focus` with
+/// `tab_stop(true)` to make the element a tab stop.
+pub(crate) fn focus_handle(window: &mut Window, cx: &mut App, id: &ElementId, name: &'static str) -> FocusHandle {
+    window
+        .use_keyed_state(child_id(id, name), cx, |_, cx| cx.focus_handle())
+        .read(cx)
+        .clone()
+}
+
+/// framer-motion presses a focused element while Enter is held (`whileTap`, `onTapStart`), as the pointer does.
+pub(crate) const TAP_KEYS: &[&str] = &["enter"];
+/// A browser makes a focused `<button>` `:active` while Space is held (`active:scale-*`).
+pub(crate) const ACTIVE_KEYS: &[&str] = &["space"];
+/// The keys a browser clicks a focused `<button>` with.
+pub(crate) const CLICK_KEYS: &[&str] = &["enter", "space"];
+
+/// Whether one of some keys went down on the element `focus` focuses and is still down, kept between frames under
+/// the name `name` of the component `id` (see [`track_key_press`]). Losing the focus lets it go, as framer-motion
+/// cancels a press on `blur`.
+pub(crate) fn key_press(
+    window: &mut Window,
+    cx: &mut App,
+    id: &ElementId,
+    name: &'static str,
+    focus: &FocusHandle,
+) -> Entity<bool> {
+    let held = window.use_keyed_state(child_id(id, name), cx, |_, _| false);
+    if *held.read(cx) && !focus.is_focused(window) {
+        held.update(cx, |held, _| *held = false);
+    }
+    held
+}
+
+/// Keeps `state` up to date with one of `keys` held on `element`, which gets keys while it has the focus.
+///
+/// GPUI clicks a focused element when Enter or Space goes up, before the element's own `on_key_up` runs, so a click
+/// from a key still sees `state` on for [`CLICK_KEYS`]. A browser clicks a `<button>` only for a key that went down
+/// on it; check `state` in `on_click` where a key handler elsewhere moves the focus to the button on a key down.
+pub(crate) fn track_key_press(
+    element: Stateful<Div>,
+    state: &Entity<bool>,
+    keys: &'static [&'static str],
+) -> Stateful<Div> {
+    let set = |value: bool| {
+        let state = state.clone();
+        move |cx: &mut App| {
+            state.update(cx, |held, cx| {
+                if *held != value {
+                    *held = value;
+                    cx.notify();
+                }
+            })
+        }
+    };
+    let (down, up) = (set(true), set(false));
+    element
+        .on_key_down(move |event, _, cx| {
+            if keys.contains(&event.keystroke.key.as_str()) && !event.keystroke.modifiers.modified() {
+                down(cx);
+            }
+        })
+        .on_key_up(move |event, _, cx| {
+            if keys.contains(&event.keystroke.key.as_str()) {
+                up(cx);
+            }
+        })
+}
+
+/// An absolute layer over the border box of a parent with a border of `width` px. GPUI places an absolute child inside
+/// its parent's border, and CSS's outlines and rings go around the border: draw them in this layer.
+pub(crate) fn border_box(width: f32) -> Div {
+    let out = px(-width);
+    div().absolute().top(out).left(out).right(out).bottom(out)
+}
+
+/// What a CSS `transition` of an element moves of its outline as the focus comes and goes.
+#[derive(Clone, Copy)]
+pub(crate) enum OutlineTransition {
+    /// `transition-colors`: the color comes in from the element's text color (the outline's initial
+    /// `currentColor`); the width and the offset do not move.
+    Colors(Tween, Hsla),
+    /// `transition-all`: the color as with `Colors`, and the width and the offset grow from 0 (a browser counts an
+    /// outline of style `none` as 0 wide).
+    All(Tween, Hsla),
+}
+
+/// CSS's `outline` of `width` px, `offset` px out of a box with corners of `radius`, while `shown`, moved by
+/// `transition` (its progress kept under `key`). It goes at once when `shown` turns off, as an outline whose style
+/// turns `none` does. Put it last in a parent of the box's size.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn css_outline(
+    window: &mut Window,
+    cx: &mut App,
+    key: ElementId,
+    shown: bool,
+    radius: Pixels,
+    width: f32,
+    offset: f32,
+    color: Hsla,
+    transition: OutlineTransition,
+) -> Option<Div> {
+    let target = if shown { 1. } else { 0. };
+    let (t, from, grows) = match transition {
+        OutlineTransition::Colors(tween, from) => (motion::animate(window, cx, key, target, tween), from, false),
+        OutlineTransition::All(tween, from) => (motion::animate(window, cx, key, target, tween), from, true),
+    };
+    let (width, offset) = if grows {
+        (width * t, offset * t)
+    } else {
+        (width, offset)
+    };
+    shown.then(|| focus::outline(radius, width, offset, motion::mix_css(from, color, t)))
+}
+
+/// A Tailwind `ring-<width>` (a `box-shadow` of that spread) around a box with corners of `radius`, while `shown`.
+/// With a `transition` of the shadow (`transition-all`, `transition-shadow`), it grows from nothing as `shown`
+/// turns on and shrinks away as it turns off (its progress kept under `key`). Put it last in a parent of the box's
+/// size.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn css_ring(
+    window: &mut Window,
+    cx: &mut App,
+    key: ElementId,
+    shown: bool,
+    radius: Pixels,
+    width: f32,
+    color: Hsla,
+    transition: Option<Tween>,
+) -> Option<Div> {
+    let target = if shown { 1. } else { 0. };
+    let t = match transition {
+        Some(tween) => motion::animate(window, cx, key, target, tween),
+        None => target,
+    };
+    let clear = Hsla { a: 0., ..color };
+    (t > 0.).then(|| focus::outline(radius, width * t, 0., motion::mix_css(clear, color, t)))
 }
 
 #[cfg(test)]
