@@ -454,6 +454,68 @@ pub(crate) fn paint_text(window: &mut Window, cx: &mut App, text: &Text, origin:
     width
 }
 
+/// The width `text` takes.
+pub(crate) fn text_width(window: &mut Window, text: &Text) -> f32 {
+    if text.text.is_empty() {
+        return 0.;
+    }
+    let font = Font {
+        weight: text.weight,
+        ..gpui::font(text.family.clone())
+    };
+    let run = TextRun {
+        len: text.text.len(),
+        font,
+        color: text.color,
+        background_color: None,
+        underline: None,
+        strikethrough: None,
+    };
+    let line = window
+        .text_system()
+        .shape_line(text.text.clone(), px(text.size), &[run], None);
+    f32::from(line.width)
+}
+
+/// `text` cut short with an ellipsis to fit in `max` (CSS's `truncate`).
+pub(crate) fn truncate(window: &mut Window, mut text: Text, max: f32) -> Text {
+    if text_width(window, &text) <= max {
+        return text;
+    }
+    let full: Vec<char> = text.text.chars().collect();
+    for keep in (0..full.len()).rev() {
+        let cut: String = full[..keep].iter().collect::<String>().trim_end().to_string() + "…";
+        text.text = cut.into();
+        if text_width(window, &text) <= max {
+            break;
+        }
+    }
+    text
+}
+
+/// Paints one of Lucide's icons `size` px square centered on `center`, turned `rotation` radians clockwise.
+pub(crate) fn paint_icon(
+    window: &mut Window,
+    cx: &App,
+    name: crate::IconName,
+    center: P2,
+    size: f32,
+    rotation: f32,
+    color: Hsla,
+) {
+    let bounds = Bounds::new(
+        point(px(center.0 - size / 2.), px(center.1 - size / 2.)),
+        gpui::size(px(size), px(size)),
+    );
+    let middle = point(px(center.0), px(center.1)).scale(window.scale_factor());
+    let transformation = gpui::TransformationMatrix::unit()
+        .translate(middle)
+        .rotate(gpui::Radians(rotation))
+        .translate(gpui::Negate::negate(middle));
+    let path: SharedString = format!("{}icons/{}.svg", crate::assets::PREFIX, name.file_name()).into();
+    let _ = window.paint_svg(bounds, path, transformation, color, cx);
+}
+
 /* ------------------------------------- 3D ------------------------------------- */
 
 /// A point in 3D: x to the right, y down and z toward the viewer, as CSS's 3D transforms.

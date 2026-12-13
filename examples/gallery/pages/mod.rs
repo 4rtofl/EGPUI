@@ -8,6 +8,7 @@ use egpui::{ActiveTheme, Theme};
 use gpui::{AnyView, App, IntoElement, ParentElement, Styled, Window, div};
 
 mod button;
+mod mac_os_folder_cards;
 mod profile_card;
 mod reveal_card;
 mod spotlight_card;
@@ -25,6 +26,11 @@ pub const PAGES: &[Page] = &[
         name: "Button",
         slug: "button",
         build: button::build,
+    },
+    Page {
+        name: "macOS Folder Cards",
+        slug: "mac-os-folder-cards",
+        build: mac_os_folder_cards::build,
     },
     Page {
         name: "Profile Card",
