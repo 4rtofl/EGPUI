@@ -9,6 +9,8 @@
 //! - `rotateY` is not drawn: GPUI cannot draw a card turned in depth. The cards still move with the pointer.
 //! - `filter: blur()` of the cards behind is not drawn; they are dimmed by their opacity alone.
 //! - `backdrop-blur-md` of the controls is drawn as their 90% opaque ground.
+//! - The title's `tracking-tight` is drawn by `text::TrackedText`, which paints each glyph after the spacing of the
+//!   characters before it: GPUI has no letter-spacing.
 
 use std::rc::Rc;
 
@@ -25,6 +27,7 @@ use crate::motion::{self, Spring};
 use crate::pointer::Pointer;
 use crate::showcase::{RemScaled, child_id};
 use crate::tailwind::TailwindText;
+use crate::text::TrackedText;
 use crate::theme::{ActiveTheme, Theme, shadow};
 
 /// A card of the corridor.
@@ -444,7 +447,7 @@ fn layer_card(
                             .tw_text_xs()
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(theme.text_primary)
-                            .child(title),
+                            .child(TrackedText::new(title, -0.025)),
                     )
                     .child(
                         div()
