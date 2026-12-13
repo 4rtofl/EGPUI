@@ -1,9 +1,11 @@
 //! What the overlays share: drawing over the whole window, moving focus into a modal surface and back, icons that
 //! change color on hover, and framer-motion's transitions for when a component names none.
 
+use std::time::{Duration, Instant};
+
 use gpui::{
     App, Deferred, ElementId, FocusHandle, IntoElement, KeyDownEvent, ParentElement, Styled, Svg, Window, anchored,
-    deferred, div, point, px, svg,
+    deferred, div, point, prelude::*, px, svg,
 };
 
 use crate::assets::PREFIX;
@@ -126,4 +128,82 @@ pub(crate) const VALUE_TWEEN: Tween = Tween::new(0.3, Easing::CubicBezier(0.25, 
 /// A transition that gives only `duration`: framer-motion eases it in and out.
 pub(crate) const fn tween(duration: f32) -> Tween {
     Tween::new(duration, Easing::EASE_IN_OUT)
+}
+
+/// Where along the window's top or bottom edge an overlay sits.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum EdgeAlign {
+    /// `left-5`
+    Start,
+    /// `left-1/2 -translate-x-1/2`
+    Center,
+    /// `right-5`
+    End,
+}
+
+/// Draws `content` over the window, 20px from its top or bottom edge (`fixed top-5` or `bottom-5`) and placed along
+/// it by `align`. Only `content` takes mouse events (`pointer-events-none` around it).
+pub(crate) fn edge_layer(window: &Window, top: bool, align: EdgeAlign, content: impl IntoElement) -> Deferred {
+    let column = div()
+        .absolute()
+        .inset_0()
+        .p_5()
+        .flex()
+        .flex_col()
+        .map(|column| {
+            if top {
+                column.justify_start()
+            } else {
+                column.justify_end()
+            }
+        })
+        .map(|column| match align {
+            EdgeAlign::Start => column.items_start(),
+            EdgeAlign::Center => column.items_center(),
+            EdgeAlign::End => column.items_end(),
+        })
+        .child(content);
+    overlay(window, column)
+}
+
+/// The time left before a toast closes by itself, which stops while the pointer is over it.
+pub(crate) struct Countdown {
+    paused: bool,
+    started: Instant,
+    /// What was left at `started`.
+    left: Duration,
+}
+
+impl Countdown {
+    /// `duration` left, counting down from now.
+    pub(crate) fn new(duration: Duration) -> Self {
+        Self {
+            paused: false,
+            started: Instant::now(),
+            left: duration,
+        }
+    }
+
+    /// What is left now.
+    pub(crate) fn left(&self) -> Duration {
+        if self.paused {
+            self.left
+        } else {
+            self.left.saturating_sub(self.started.elapsed())
+        }
+    }
+
+    /// Stops the countdown, or goes on from where it stopped.
+    pub(crate) fn set_paused(&mut self, paused: bool) {
+        if paused != self.paused {
+            self.left = self.left();
+            self.started = Instant::now();
+            self.paused = paused;
+        }
+    }
+
+    /// Whether it is stopped.
+    pub(crate) fn paused(&self) -> bool {
+        self.paused
+    }
 }
