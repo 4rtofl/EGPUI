@@ -656,16 +656,16 @@ impl RenderOnce for DynamicIsland {
         } else {
             (white().alpha(0.95), gpui::black().alpha(0.08), hsla(0x0a0a0a))
         };
-        let shadows = if colors.dark {
-            vec![
+        let (shadow, ring) = if colors.dark {
+            (
                 crate::theme::shadow(0., 16., 40., -8., gpui::black().alpha(0.7)),
-                crate::theme::shadow(0., 0., 0., 1., white().alpha(0.06)),
-            ]
+                white().alpha(0.06),
+            )
         } else {
-            vec![
+            (
                 crate::theme::shadow(0., 12., 32., -6., gpui::black().alpha(0.12)),
-                crate::theme::shadow(0., 0., 0., 1., gpui::black().alpha(0.04)),
-            ]
+                gpui::black().alpha(0.04),
+            )
         };
         div()
             .relative()
@@ -675,22 +675,29 @@ impl RenderOnce for DynamicIsland {
             .child(
                 div()
                     .relative()
-                    .flex()
-                    .flex_col()
-                    .items_center()
-                    .justify_center()
-                    .overflow_hidden()
-                    .when_some(size, |island, (width, height)| island.w(px(width)).h(px(height)))
-                    .border_1()
-                    .border_color(border)
-                    .bg(bg)
-                    .text_color(text)
-                    .shadow(shadows)
-                    .rounded(radius)
-                    .child(measure(&measured, ISLAND))
-                    .children(entering)
-                    .children(leaving)
-                    .children(avatar),
+                    .child(
+                        div()
+                            .relative()
+                            .flex()
+                            .flex_col()
+                            .items_center()
+                            .justify_center()
+                            .overflow_hidden()
+                            .when_some(size, |island, (width, height)| island.w(px(width)).h(px(height)))
+                            .border_1()
+                            .border_color(border)
+                            .bg(bg)
+                            .text_color(text)
+                            .shadow(vec![shadow])
+                            .rounded(radius)
+                            .child(measure(&measured, ISLAND))
+                            .children(entering)
+                            .children(leaving)
+                            .children(avatar),
+                    )
+                    // The shadow's `0 0 0 1px`: a line outside the island, out of its clip, which leaves the
+                    // translucent ground as it is.
+                    .child(focus::outline(radius, 1., 0., ring)),
             )
             .children(outside)
     }

@@ -475,7 +475,8 @@ impl RenderOnce for ScrollProgressNav {
                         .color(hover.mix(theme.text_subtle, theme.text_primary)),
                 )
                 .when(focus_visible, |button| {
-                    button.child(focus_ring(px(9999.), theme.accent_ring))
+                    // The button has a border: the ring goes outside it.
+                    button.child(focus::outline_with_border(px(9999.), 1., 1., 1., theme.accent_ring))
                 })
         });
 
@@ -496,10 +497,7 @@ impl RenderOnce for ScrollProgressNav {
                 .bg(hsla(0xfafafa))
         });
 
-        let mut shadows = vec![crate::theme::shadow(0., 10., 30., 0., gpui::black().alpha(0.6))];
-        if floating {
-            shadows.push(crate::theme::shadow(0., 0., 0., 1., gpui::white().alpha(0.05)));
-        }
+        let shadows = vec![crate::theme::shadow(0., 10., 30., 0., gpui::black().alpha(0.6))];
         let nav = div()
             .relative()
             .flex()
@@ -517,7 +515,17 @@ impl RenderOnce for ScrollProgressNav {
             .children(line)
             .children(compact_row)
             .when(!compact || expanded, |nav| nav.child(list))
-            .children(to_top);
+            .children(to_top)
+            // `ring-1 ring-white/5`: a line outside the border, which leaves the translucent ground as it is.
+            .when(floating, |nav| {
+                nav.child(focus::outline_with_border(
+                    px(9999.),
+                    1.,
+                    1.,
+                    0.,
+                    gpui::white().alpha(0.05),
+                ))
+            });
 
         match mode {
             ScrollProgressNavMode::Fixed => {
