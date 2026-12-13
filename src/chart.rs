@@ -582,30 +582,6 @@ pub(crate) fn dist(a: P, b: P) -> f32 {
     ((b.0 - a.0).powi(2) + (b.1 - a.1).powi(2)).sqrt()
 }
 
-/// The first `fraction` of a line through `points`, by length: SVG's `pathLength` drawn from 0 to `fraction`.
-pub(crate) fn trim(points: &[P], fraction: f32) -> Vec<P> {
-    if fraction >= 1. || points.len() < 2 {
-        return points.to_vec();
-    }
-    let total: f32 = points.windows(2).map(|pair| dist(pair[0], pair[1])).sum();
-    let mut left = total * fraction.max(0.);
-    let mut out = vec![points[0]];
-    for pair in points.windows(2) {
-        let length = dist(pair[0], pair[1]);
-        if length >= left {
-            let t = if length > 0. { left / length } else { 0. };
-            out.push((
-                motion::lerp(pair[0].0, pair[1].0, t),
-                motion::lerp(pair[0].1, pair[1].1, t),
-            ));
-            break;
-        }
-        left -= length;
-        out.push(pair[1]);
-    }
-    out
-}
-
 /// The lowest `y` that a box `width` × `height` with bottom corners of `radius` shows at `x`. CSS clips a box's
 /// content to its rounded corners (`overflow-hidden rounded-*`); GPUI 0.2.2 clips to the square box, so a chart
 /// drawn into those corners clips itself with this.

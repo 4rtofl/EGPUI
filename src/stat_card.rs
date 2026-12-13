@@ -364,7 +364,7 @@ impl RenderOnce for StatCard {
                         ),
                     );
                     if line_length > 0. {
-                        let drawn = chart::trim(&line, line_length);
+                        let drawn = crate::svg_path::partial(&line, line_length);
                         for part in chart::line_in_rounded_bottom(&drawn, w, H, radius) {
                             chart::stroke_line(window, origin, &part, 2., color);
                         }

@@ -546,7 +546,13 @@ impl RenderOnce for Earnings {
                         ),
                     );
                     if line_length > 0. {
-                        chart::stroke_line(window, origin, &chart::trim(&line, line_length), 2., accent);
+                        chart::stroke_line(
+                            window,
+                            origin,
+                            &crate::svg_path::partial(&line, line_length),
+                            2.,
+                            accent,
+                        );
                     }
                     if scrub_opacity > 0. {
                         chart::dashed_line(

@@ -750,7 +750,7 @@ impl RenderOnce for MetricHUD {
                         fill_view(
                             window,
                             origin,
-                            &stroke_outline(&chart::trim(&line, line_length), 2.),
+                            &stroke_outline(&crate::svg_path::partial(&line, line_length), 2.),
                             scale,
                             blue,
                         );
