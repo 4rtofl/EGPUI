@@ -1,6 +1,7 @@
 //! Every component in each of its looks, in a window: `cargo run --example gallery`. Pick a component on the left;
 //! `cargo run --example gallery -- <name>` opens one by its name (`smooth-accordion`). `EGPUI_THEME=light`
-//! (or `dark`) opens it in that theme; `EGPUI_SHOT` is in [`shot`].
+//! (or `dark`) opens it in that theme; `EGPUI_SHOT` and `EGPUI_SCRIPT` are in
+//! [`shot`].
 
 mod http;
 mod pages;
@@ -176,7 +177,9 @@ fn main() {
                     move |window, cx| cx.new(|cx| Gallery::new(selected, window, cx)),
                 )
                 .expect("open the window");
-            if let Some(path) = shot.clone() {
+            if let Ok(steps) = std::env::var("EGPUI_SCRIPT") {
+                shot::script(window.into(), &steps, cx);
+            } else if let Some(path) = shot.clone() {
                 shot::after_delay(window.into(), path, cx);
             }
             cx.activate(true);
