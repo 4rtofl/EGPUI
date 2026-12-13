@@ -3,16 +3,17 @@
 //! ## EasyUI との違い
 //!
 //! - 今のページの背景が動く `layoutId` は、ボタンの位置を毎フレーム測り、背景の位置と大きさを spring で動かす。
-//! - `focus-ring`（`focus-visible` の輪）と `aria-*` は無い。`className` は無い。
+//! - `aria-*` と `className` は無い。
 
 use std::rc::Rc;
 
 use gpui::{App, ElementId, FontWeight, IntoElement, ParentElement, RenderOnce, Styled, Window, div, prelude::*, px};
 
+use crate::focus::{self, focus_ring};
 use crate::icon::{Icon, IconName};
 use crate::motion::Tween;
 use crate::motion::{self, Spring};
-use crate::nav_layout::{Hover, animate_bounds, key, key_n, measure, use_measured};
+use crate::nav_layout::{Hover, animate_bounds, key, key_n, measure, use_measured, use_tab_stop};
 use crate::tailwind::TailwindText;
 use crate::theme::ActiveTheme;
 
@@ -150,8 +151,12 @@ impl RenderOnce for SlidePagination {
             let hover = Hover::colors(window, cx, key(&id, name));
             let shown = if disabled { 0. } else { hover.progress };
             let set = set.clone();
+            // A `<button>`: a tab stop unless disabled.
+            let focus = use_tab_stop(window, cx, key(&id, &format!("{name}-focus")));
+            let focus_visible = !disabled && focus::is_focus_visible(&focus, window, cx);
             div()
                 .id(key(&id, &format!("{name}-button")))
+                .relative()
                 .flex()
                 .flex_none()
                 .size_8()
@@ -159,23 +164,32 @@ impl RenderOnce for SlidePagination {
                 .justify_center()
                 .rounded(theme.rounded_md())
                 .border_1()
-                .border_color(motion::mix(theme.border, theme.border_hover, shown))
-                .bg(motion::mix(theme.surface_raised.alpha(0.), theme.surface_raised, shown))
+                .border_color(motion::mix_css(theme.border, theme.border_hover, shown))
+                .bg(motion::mix_css(
+                    theme.surface_raised.alpha(0.),
+                    theme.surface_raised,
+                    shown,
+                ))
                 .on_hover(hover.listener())
                 .map(|button| {
                     if disabled {
                         button.opacity(0.3).cursor_not_allowed()
                     } else {
                         button
+                            .track_focus(&focus)
                             .cursor_pointer()
                             .on_click(move |_, window, cx| set(target, window, cx))
                     }
                 })
-                .child(Icon::new(icon).size(px(14.)).color(motion::mix(
+                .child(Icon::new(icon).size(px(14.)).color(motion::mix_css(
                     theme.text_secondary,
                     theme.text_primary,
                     shown,
                 )))
+                // `.focus-ring:focus-visible`
+                .when(focus_visible, |button| {
+                    button.child(focus_ring(theme.rounded_md(), theme.accent_ring))
+                })
         };
         let previous = self.show_controls.then(|| {
             control(
@@ -245,9 +259,12 @@ impl RenderOnce for SlidePagination {
             );
             let idle = 1. - activeness;
             let set = set.clone();
+            let focus = use_tab_stop(window, cx, key_n(&id, "page-focus", page));
+            let focus_visible = focus::is_focus_visible(&focus, window, cx);
             list = list.child(
                 div()
                     .id(key_n(&id, "page-button", page))
+                    .track_focus(&focus)
                     .relative()
                     .flex()
                     .size_8()
@@ -257,7 +274,7 @@ impl RenderOnce for SlidePagination {
                     .tw_text_xs()
                     .font_weight(FontWeight::MEDIUM)
                     .cursor_pointer()
-                    .text_color(motion::mix(
+                    .text_color(motion::mix_css(
                         hover.mix(theme.text_secondary, theme.text_primary),
                         theme.bg,
                         activeness,
@@ -266,7 +283,10 @@ impl RenderOnce for SlidePagination {
                     .child(measure(&measured, page))
                     .on_hover(hover.listener())
                     .on_click(move |_, window, cx| set(page, window, cx))
-                    .child(div().relative().child(page.to_string())),
+                    .child(div().relative().child(page.to_string()))
+                    .when(focus_visible, |button| {
+                        button.child(focus_ring(theme.rounded_md(), theme.accent_ring))
+                    }),
             );
         }
 

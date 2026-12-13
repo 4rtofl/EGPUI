@@ -6,7 +6,7 @@
 //! - 項目の `icon`（ReactNode）は [`IconName`] で受ける。文字の色に合わせて塗るため（GPUI の svg は親の文字の色を使わない）。
 //! - hover の背景が項目の間を動く `layoutId` は、項目の位置を毎フレーム測り、背景の位置と大きさを spring で動かす。
 //! - 隠れた項目を開いたとき、後ろの項目が新しい位置へ動く `layout="position"` は無い（すぐ新しい位置に出る）。
-//! - キーボードのフォーカス（開いたときに最初の項目へ移すことと、`focus-visible` の輪）と `aria-*` は無い。
+//! - `aria-*` は無い。
 
 use std::rc::Rc;
 
@@ -15,12 +15,15 @@ use gpui::{
     prelude::*, px, rgb,
 };
 
+use crate::focus;
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Spring};
-use crate::nav_layout::{Hover, animate_bounds, key, key_n, measure, use_measured};
+use crate::nav_layout::{
+    Hover, animate_bounds, focus_after_click, is_link_click, key, key_n, measure, ring, use_measured, use_tab_stop,
+};
 use crate::tailwind::TailwindText;
 use crate::tailwind::{
-    NEUTRAL_100, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500, NEUTRAL_700, NEUTRAL_800, NEUTRAL_900, WHITE,
+    NEUTRAL_100, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500, NEUTRAL_600, NEUTRAL_700, NEUTRAL_800, NEUTRAL_900, WHITE,
 };
 use crate::theme::ActiveTheme;
 
@@ -133,6 +136,8 @@ impl Breadcrumb {
 struct State {
     expanded: bool,
     hover: Option<usize>,
+    /// The link that had the focus in the last frame, for `onFocus` and `onBlur`.
+    focused: Option<usize>,
 }
 
 enum Entry {
@@ -178,6 +183,22 @@ impl RenderOnce for Breadcrumb {
         let id = self.id;
         let state = window.use_keyed_state(key(&id, "state"), cx, |_, _| State::default());
         let measured = use_measured(window, cx, key(&id, "bounds"));
+        // Each crumb's `<a href>` and the "…" `<button>` are tab stops.
+        let focus: Vec<_> = (0..self.items.len())
+            .map(|index| use_tab_stop(window, cx, key_n(&id, "link-focus", index)))
+            .collect();
+        let more_focus = use_tab_stop(window, cx, key(&id, "more-focus"));
+        // `onFocus={() => setHover(entry)}` and `onBlur={() => setHover(null)}`.
+        let focused = focus.iter().position(|focus| focus.is_focused(window));
+        state.update(cx, |state, cx| {
+            if state.focused != focused {
+                if focused.is_some() || state.focused.is_some() {
+                    state.hover = focused;
+                }
+                state.focused = focused;
+                cx.notify();
+            }
+        });
         let (expanded, hover) = {
             let state = state.read(cx);
             (state.expanded, state.hover)
@@ -197,6 +218,21 @@ impl RenderOnce for Breadcrumb {
                     element.child(Icon::new(IconName::ChevronRight).size(px(14.)).color(separator_color))
                 }
             }
+        };
+        // `outline-none focus-visible:ring-2 focus-visible:ring-neutral-400/50
+        // dark:focus-visible:ring-neutral-600/60`, with `index.css`'s outline, which `outline-none` keeps.
+        let indicator = cx.theme().indicator_active;
+        let ring_color = if dark {
+            hsla(NEUTRAL_600).alpha(0.6)
+        } else {
+            hsla(NEUTRAL_400).alpha(0.5)
+        };
+        let focus_outline = move |element: gpui::Stateful<gpui::Div>, visible: bool| {
+            element.when(visible, |element| {
+                element
+                    .child(ring(radius, 2., ring_color))
+                    .child(focus::focus_visible(radius, indicator))
+            })
         };
         let link_base = |element: gpui::Stateful<gpui::Div>| {
             element
@@ -252,15 +288,20 @@ impl RenderOnce for Breadcrumb {
                 Entry::More => {
                     let more = Hover::colors(window, cx, key(&id, "more"));
                     let state = state.clone();
+                    let more_visible = focus::is_focus_visible(&more_focus, window, cx);
+                    // `useEffect` on `expanded`: the focus moves to the first crumb revealed.
+                    let first_revealed = focus.get(hidden.start).cloned();
                     list = list.child(
                         div()
                             .flex()
                             .items_center()
                             .gap_0p5()
                             .child(separator(self.separator))
-                            .child(
+                            .child(focus_outline(
                                 div()
                                     .id(key(&id, "more-button"))
+                                    .track_focus(&more_focus)
+                                    .relative()
                                     .flex()
                                     .h_7()
                                     .w_8()
@@ -270,14 +311,18 @@ impl RenderOnce for Breadcrumb {
                                     .cursor_pointer()
                                     .bg(more.mix(pill.alpha(0.), pill))
                                     .on_hover(more.listener())
-                                    .on_click(move |_, _, cx| {
+                                    .on_click(move |event, window, cx| {
                                         state.update(cx, |state, cx| {
                                             state.expanded = true;
                                             cx.notify();
                                         });
+                                        if let Some(first) = &first_revealed {
+                                            focus_after_click(first, event, window, cx);
+                                        }
                                     })
                                     .child(Icon::new(IconName::Ellipsis).color(more.mix(text, text_hover))),
-                            ),
+                                more_visible,
+                            )),
                     );
                     continue;
                 }
@@ -322,7 +367,9 @@ impl RenderOnce for Breadcrumb {
                 let on_navigate = self.on_navigate.clone();
                 let state = state.clone();
                 let on_hover = hovered.listener();
+                let visible = focus::is_focus_visible(&focus[index], window, cx);
                 crumb = crumb
+                    .track_focus(&focus[index])
                     .cursor_pointer()
                     .child(measure(&measured, index))
                     .on_hover(move |hovered, window, cx| {
@@ -334,11 +381,16 @@ impl RenderOnce for Breadcrumb {
                             });
                         }
                     })
-                    .on_click(move |_, window, cx| {
-                        if let Some(on_navigate) = &on_navigate {
+                    .on_click(move |event, window, cx| {
+                        if is_link_click(event)
+                            && let Some(on_navigate) = &on_navigate
+                        {
                             on_navigate(&href, window, cx);
                         }
                     });
+                crumb = focus_outline(crumb.child(body), visible);
+            } else {
+                crumb = crumb.child(body);
             }
 
             list = list.child(
@@ -350,7 +402,7 @@ impl RenderOnce for Breadcrumb {
                     .left(px(motion::lerp(-6., 0., shown)))
                     .opacity(shown.clamp(0., 1.))
                     .when(n > 0, |crumb| crumb.child(separator(self.separator)))
-                    .child(crumb.child(body)),
+                    .child(crumb),
             );
         }
 

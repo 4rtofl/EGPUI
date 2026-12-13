@@ -9,7 +9,7 @@
 //! - `hideOnScroll` は、ページのスクロールの代わりに、[`SmallFloatingDock::hide_on_scroll`] に渡したスクロールする要素の
 //!   スクロール量を見る。
 //! - 項目の `icon`（ReactNode）は [`IconName`] で受け、ボタンの文字の色で塗る。
-//! - `backdrop-blur-xl` と `focus-visible` の輪・`aria-*` は無い。フォーカスで吹き出しを出す動きは無い。
+//! - `backdrop-blur-xl` と `aria-*` は無い。
 
 use std::rc::Rc;
 
@@ -18,9 +18,10 @@ use gpui::{
     Styled, Window, div, point, prelude::*, px, rgb,
 };
 
+use crate::focus;
 use crate::icon::{Icon, IconName};
-use crate::motion::{self, Easing, Spring, Tween};
-use crate::nav_layout::{Hover, Press, SCALE_SPRING, key, key_n};
+use crate::motion::{self, Spring, Tween};
+use crate::nav_layout::{Hover, Press, key, key_n, ring, use_tab_stop};
 use crate::tailwind::{ROSE_500, WHITE};
 use crate::theme::ActiveTheme;
 
@@ -187,6 +188,8 @@ impl SmallFloatingDock {
 struct State {
     hovered: bool,
     tooltip: Option<usize>,
+    /// The button that had the focus in the last frame, for `onFocus` and `onBlur`.
+    focused: Option<usize>,
     hidden: bool,
     last_scroll: Option<f32>,
 }
@@ -221,6 +224,20 @@ impl RenderOnce for SmallFloatingDock {
                 state.last_scroll = Some(y);
             });
         }
+        // Each `<button>` is a tab stop unless disabled. `onFocus` shows its tooltip, `onBlur` hides it.
+        let focus: Vec<_> = (0..self.items.len())
+            .map(|index| use_tab_stop(window, cx, key_n(&id, "focus", index)))
+            .collect();
+        let focused = focus.iter().position(|focus| focus.is_focused(window));
+        state.update(cx, |state, cx| {
+            if state.focused != focused {
+                if focused.is_some() || state.focused.is_some() {
+                    state.tooltip = focused;
+                }
+                state.focused = focused;
+                cx.notify();
+            }
+        });
         let (hovered, tooltip, visible) = {
             let state = state.read(cx);
             (state.hovered, state.tooltip, !state.hidden)
@@ -324,7 +341,7 @@ impl RenderOnce for SmallFloatingDock {
             };
 
             let badge = item.badge.filter(|badge| *badge > 0).map(|badge| {
-                let pop = motion::animate_from(window, cx, key_n(&id, "badge", index), 0., 1., SCALE_SPRING);
+                let pop = motion::animate_from(window, cx, key_n(&id, "badge", index), 0., 1., Spring::FRAMER_SCALE);
                 let s = total * pop;
                 let height = 16. * s;
                 div()
@@ -393,6 +410,10 @@ impl RenderOnce for SmallFloatingDock {
             if item.disabled {
                 button = button.opacity(0.4);
             }
+            // `focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white`
+            if !item.disabled && focus::is_focus_visible(&focus[index], window, cx) {
+                button = button.child(ring(px(9999.), 2., gpui::white()));
+            }
 
             let tooltip = (self.variant == SmallFloatingDockVariant::IconOnly && tooltip == Some(index)).then(|| {
                 let t = motion::animate_from(
@@ -401,7 +422,7 @@ impl RenderOnce for SmallFloatingDock {
                     key_n(&id, "tooltip", index),
                     0.,
                     1.,
-                    Tween::new(0.15, Easing::EASE_IN_OUT),
+                    Tween::ease_in_out(0.15),
                 );
                 let s = scale * motion::lerp(0.9, 1., t);
                 // `left-1/2 -translate-x-1/2` with no `top`: centered on the button, then moved up by `y`.
@@ -444,7 +465,7 @@ impl RenderOnce for SmallFloatingDock {
                 .flex_none()
                 .size(px(slot))
                 .when(disabled, |slot| slot.cursor_not_allowed())
-                .when(!disabled, |slot| slot.cursor_pointer())
+                .when(!disabled, |slot| slot.track_focus(&focus[index]).cursor_pointer())
                 .on_hover(move |hovered, window, cx| {
                     on_hover(hovered, window, cx);
                     tooltip_state.update(cx, |state, cx| {

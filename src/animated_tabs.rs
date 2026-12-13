@@ -6,8 +6,7 @@
 //!   別の Animated Tabs と背景を共有する `layoutId` の prop は無い。
 //! - タブの `icon`（ReactNode）は [`IconName`] で受け、タブの文字の色で塗る。
 //! - `backdrop-blur-xl` は無い。
-//! - ←・→・Home・End でタブを移る動きは、タブを一度押してフォーカスを置いたあとに効く（gallery は Tab キーでフォーカスを
-//!   移さない）。`focus-visible` の輪と `aria-*` は無い。
+//! - `aria-*` と `role` は無い。
 //! - `className`・`tabsContainerClassName` は無い。
 
 use std::rc::Rc;
@@ -17,10 +16,12 @@ use gpui::{
     Window, div, prelude::*, px,
 };
 
+use crate::focus::{self, focus_ring};
 use crate::icon::{Icon, IconName};
 use crate::motion::Tween;
 use crate::motion::{self, Spring};
-use crate::nav_layout::{Hover, animate_bounds, key, key_n, measure, use_focus, use_measured};
+use crate::nav_layout::{Hover, animate_bounds, key, key_n, measure, ring, use_focus, use_measured, use_tab_stop};
+use crate::tailwind::BREAKPOINT_SM;
 use crate::tailwind::TailwindText;
 use crate::theme::ActiveTheme;
 
@@ -170,6 +171,7 @@ impl RenderOnce for AnimatedTabs {
         let dark = theme.is_dark();
         let glass = matches!(self.variant, AnimatedTabsVariant::Glass | AnimatedTabsVariant::Pill);
         let radius = if glass { px(9999.) } else { theme.rounded_md() };
+        let sm = window.viewport_size().width >= BREAKPOINT_SM;
 
         let id = self.id;
         let first = self.tabs.first().map(|tab| tab.id.clone()).unwrap_or_default();
@@ -273,7 +275,11 @@ impl RenderOnce for AnimatedTabs {
                 if is_active { 1. } else { 0. },
                 Tween::TAILWIND,
             );
-            let color = motion::mix(hover.mix(idle, idle_hover), theme.text_primary, activeness);
+            let color = motion::mix_css(hover.mix(idle, idle_hover), theme.text_primary, activeness);
+            // `tabIndex={isActive ? 0 : -1}`: only the active tab is a tab stop; the others take the focus from a
+            // click or an arrow key.
+            let tab_focus = focus[index].clone().tab_stop(is_active);
+            let focus_visible = focus::is_focus_visible(&tab_focus, window, cx);
 
             let tab_id = tab.id.clone();
             let on_key = {
@@ -289,7 +295,7 @@ impl RenderOnce for AnimatedTabs {
                     };
                     cx.stop_propagation();
                     pick(&ids[next], window, cx);
-                    focus[next].focus(window);
+                    focus::focus_from_key(&focus[next], window, cx);
                 }
             };
             let on_click = {
@@ -301,7 +307,7 @@ impl RenderOnce for AnimatedTabs {
             row = row.child(
                 div()
                     .id(key_n(&id, "tab-button", index))
-                    .track_focus(&focus[index].clone().tab_stop(is_active))
+                    .track_focus(&tab_focus)
                     .relative()
                     .flex()
                     .items_center()
@@ -309,7 +315,7 @@ impl RenderOnce for AnimatedTabs {
                     .py_1p5()
                     .map(|tab| if glass { tab.px_4() } else { tab.px(px(14.)) })
                     .rounded(radius)
-                    .tw_text_sm()
+                    .map(|tab| if sm { tab.tw_text_sm() } else { tab.tw_text_xs() })
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(color)
                     .cursor_pointer()
@@ -343,12 +349,22 @@ impl RenderOnce for AnimatedTabs {
                                     .text_color(theme.text_secondary)
                                     .child(badge)
                             })),
-                    ),
+                    )
+                    // `.focus-ring:focus-visible`
+                    .when(focus_visible, |tab| tab.child(focus_ring(radius, theme.accent_ring))),
             );
             contents.push((tab_id, tab.content));
         }
 
-        let mut panel = div().relative().min_h(px(60.));
+        // `tabIndex={0}`: the panel is a tab stop, with `focus-visible:outline-none focus-visible:ring-2
+        // focus-visible:ring-[var(--indicator-active)]`.
+        let panel_focus = use_tab_stop(window, cx, key(&id, "panel-focus"));
+        let panel_visible = focus::is_focus_visible(&panel_focus, window, cx);
+        let mut panel = div()
+            .id(key(&id, "panel"))
+            .track_focus(&panel_focus)
+            .relative()
+            .min_h(px(60.));
         if self.render_content {
             // `AnimatePresence mode="wait"`: the content leaving goes before the next one comes in.
             let index_of = |tab: &SharedString, contents: &[(SharedString, Option<AnyElement>)]| {
@@ -388,6 +404,9 @@ impl RenderOnce for AnimatedTabs {
             }
         }
 
+        let panel = panel.when(panel_visible, |panel| {
+            panel.child(ring(px(0.), 2., theme.indicator_active))
+        });
         div()
             .flex()
             .flex_col()

@@ -12,8 +12,7 @@
 //!   大きさを測るまでの最初のフレームは、pill と panel を描かない。
 //! - `optionClassName` は、項目ごとの文字の色と hover の色を返す [`GooeyMenu::option_color`] で受ける。
 //! - 外を押すと閉じる動きは、ウィンドウのマウスを押す出来事で受ける。
-//! - `tracking-[0.1px]`・`useReducedMotion`・`focus-visible:ring`・`aria-*` と、`className`・`style`・`triggerLabel`
-//!   は無い。
+//! - `tracking-[0.1px]`・`useReducedMotion`・`aria-*` と、`className`・`style`・`triggerLabel` は無い。
 
 use std::rc::Rc;
 
@@ -23,9 +22,10 @@ use gpui::{
     prelude::*, px, rgb,
 };
 
+use crate::focus;
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Spring, Transition, Tween};
-use crate::nav_layout::{Hover, key, key_n, measure, use_focus, use_measured};
+use crate::nav_layout::{Hover, key, key_n, measure, ring, use_focus, use_measured, use_tab_stop};
 use crate::theme::ActiveTheme;
 
 const W: f32 = 306.;
@@ -69,7 +69,8 @@ pub struct GooeyOptionColor {
 type Handler<T> = Rc<dyn Fn(&T, &mut Window, &mut App) + 'static>;
 type OptionColor = Rc<dyn Fn(&SharedString, usize) -> Option<GooeyOptionColor> + 'static>;
 type Setter = Rc<dyn Fn(bool, &mut Window, &mut App) + 'static>;
-type Choose = Rc<dyn Fn(usize, &mut Window, &mut App) + 'static>;
+/// Picks the option of an index; `true` when a key picked it.
+type Choose = Rc<dyn Fn(usize, bool, &mut Window, &mut App) + 'static>;
 
 /// A dropdown whose panel drops out of its trigger like a drop of liquid.
 ///
@@ -310,6 +311,10 @@ struct State {
     selected: SharedString,
     active: usize,
     value: Option<SharedString>,
+    /// Whether Enter or Space went down on the trigger. GPUI clicks the focused element when the key goes up; a
+    /// browser clicks a button only for a key that went down on it, so a key that picked an option in the list and
+    /// moved the focus to the trigger does not click it.
+    trigger_pressed: bool,
 }
 
 // Slots: the whole menu, the trigger and the list.
@@ -335,6 +340,7 @@ impl RenderOnce for GooeyMenu {
             active: options.iter().position(|option| *option == first).unwrap_or(0),
             selected: first.clone(),
             value: self.value.clone(),
+            trigger_pressed: false,
         });
         state.update(cx, |state, _| {
             if state.value != self.value {
@@ -366,12 +372,15 @@ impl RenderOnce for GooeyMenu {
                 }
             })
         };
-        let trigger_focus = use_focus(window, cx, key(&id, "trigger-focus"));
+        // The trigger is a `<button>`, a tab stop; the list a `tabIndex={-1}` box that only a key moves the focus to.
+        let trigger_focus = use_tab_stop(window, cx, key(&id, "trigger-focus"));
         let list_focus = use_focus(window, cx, key(&id, "list-focus"));
+        let trigger_visible = focus::is_focus_visible(&trigger_focus, window, cx);
+        let list_visible = open && focus::is_focus_visible(&list_focus, window, cx);
         let choose: Choose = {
             let (state, options, on_select) = (state.clone(), options.clone(), self.on_select.clone());
             let (set_open, trigger_focus) = (set_open.clone(), trigger_focus.clone());
-            Rc::new(move |index, window, cx| {
+            Rc::new(move |index, from_key, window, cx| {
                 if let Some(option) = options.get(index) {
                     state.update(cx, |state, cx| {
                         state.selected = option.clone();
@@ -383,7 +392,11 @@ impl RenderOnce for GooeyMenu {
                     }
                 }
                 set_open(false, window, cx);
-                trigger_focus.focus(window);
+                if from_key {
+                    focus::focus_from_key(&trigger_focus, window, cx);
+                } else {
+                    window.focus(&trigger_focus);
+                }
             })
         };
 
@@ -481,9 +494,18 @@ impl RenderOnce for GooeyMenu {
             .h(px(total_height))
         });
 
+        // `focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--indicator-active)]
+        // focus-visible:ring-[#3B82F6]`: Tailwind sorts the two colors by name, so the `var` one comes last and wins.
+        let ring_color = cx.theme().indicator_active;
         let toggle = {
-            let set_open = set_open.clone();
-            move |_: &gpui::ClickEvent, window: &mut Window, cx: &mut App| set_open(!open, window, cx)
+            let (set_open, state) = (set_open.clone(), state.clone());
+            move |event: &gpui::ClickEvent, window: &mut Window, cx: &mut App| {
+                let pressed = state.update(cx, |state, _| std::mem::take(&mut state.trigger_pressed));
+                if event.is_keyboard() && !pressed {
+                    return;
+                }
+                set_open(!open, window, cx)
+            }
         };
         let trigger = match self.trigger {
             Some(trigger) => div()
@@ -496,7 +518,10 @@ impl RenderOnce for GooeyMenu {
                 .cursor_pointer()
                 .child(measure(&measured, TRIGGER))
                 .child(trigger)
-                .on_click(toggle),
+                .on_click(toggle)
+                .when(trigger_visible, |trigger| {
+                    trigger.child(ring(px(self.trigger_radius), 2., ring_color))
+                }),
             None => {
                 let angle = motion::animate(
                     window,
@@ -534,6 +559,9 @@ impl RenderOnce for GooeyMenu {
                             .color(rgb(0xcfcfcf))
                             .rotate(gpui::Radians(angle.to_radians())),
                     )
+                    .when(trigger_visible, |trigger| {
+                        trigger.child(ring(px(PILL_H / 2.), 2., ring_color))
+                    })
             }
         };
 
@@ -584,7 +612,7 @@ impl RenderOnce for GooeyMenu {
             let custom_color = self.option_color.as_ref().and_then(|color| color(option, index));
             let color = match custom_color {
                 Some(color) => hover.mix(color.text, color.hover),
-                None => motion::mix(hover.mix(rgb(0xdcdcdc), rgb(0xffffff)), rgb(0xffffff), activeness),
+                None => motion::mix_css(hover.mix(rgb(0xdcdcdc), rgb(0xffffff)), rgb(0xffffff), activeness),
             };
             let row_bg: Hsla = rgb(0x232323).into();
             let row = div()
@@ -621,11 +649,15 @@ impl RenderOnce for GooeyMenu {
                             });
                         }
                     })
-                    .on_click(move |_, window, cx| choose(index, window, cx))
+                    .on_click(move |_, window, cx| choose(index, false, window, cx))
             } else {
                 row
             };
             list = list.child(row);
+        }
+        // `outline-none` keeps `index.css`'s outline of a `[tabindex]` element.
+        if list_visible {
+            list = list.child(focus::focus_visible(px(0.), cx.theme().indicator_active));
         }
 
         // A press outside the menu closes it.
@@ -669,7 +701,7 @@ impl RenderOnce for GooeyMenu {
                     if matches!(key, "enter" | "space" | "down") {
                         cx.stop_propagation();
                         set_open(true, window, cx);
-                        list_focus.focus(window);
+                        focus::focus_from_key(&list_focus, window, cx);
                     }
                     return;
                 }
@@ -684,21 +716,24 @@ impl RenderOnce for GooeyMenu {
                 match key {
                     "escape" => {
                         set_open(false, window, cx);
-                        trigger_focus.focus(window);
+                        focus::focus_from_key(&trigger_focus, window, cx);
                     }
                     "down" => {
-                        list_focus.focus(window);
+                        focus::focus_from_key(&list_focus, window, cx);
                         step(1, cx);
                     }
                     "up" => {
-                        list_focus.focus(window);
+                        focus::focus_from_key(&list_focus, window, cx);
                         step(count.saturating_sub(1), cx);
                     }
-                    // On the trigger, the keys click it, which closes the menu.
-                    "enter" | "space" if trigger_focus.is_focused(window) => set_open(false, window, cx),
+                    // On the trigger, the keys click it (GPUI on the key's release), which closes the menu.
+                    "enter" | "space" if trigger_focus.is_focused(window) => {
+                        state.update(cx, |state, _| state.trigger_pressed = true);
+                        return;
+                    }
                     "enter" | "space" => {
                         let active = state.read(cx).active;
-                        choose(active, window, cx);
+                        choose(active, true, window, cx);
                     }
                     _ => return,
                 }

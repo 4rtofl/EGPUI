@@ -7,7 +7,7 @@
 //!   拡大・縮小できない）。下の段は opacity と上下の位置だけが動く。
 //! - 全体の大きさが変わるときの `layout` の動きは無い（すぐ新しい大きさになる）。
 //! - 上の段の `shadow-inner`（内側の影）と、下の段の `backdrop-blur-md` は無い。`prefers-reduced-motion` は見ない。
-//! - ←・→・↑・↓・Esc の操作は、どれかの項目を一度押してフォーカスを置いたあとに効く。`focus-visible` の輪と `aria-*` は無い。
+//! - `aria-*` と `role` は無い。
 //! - 子の項目の `badge` は、EasyUI でも描かれないので持たない。
 
 use std::rc::Rc;
@@ -17,9 +17,12 @@ use gpui::{
     Styled, Window, div, point, prelude::*, px, rgb,
 };
 
+use crate::focus::{self, focus_ring};
 use crate::icon::{Icon, IconName};
-use crate::motion::{self, Easing, Spring, Tween};
-use crate::nav_layout::{Hover, animate_bounds, key, key_n, measure, presence_wait, use_focus, use_measured};
+use crate::motion::{self, Spring, Tween};
+use crate::nav_layout::{
+    Hover, animate_bounds, key, key_n, measure, presence_wait, use_focus, use_measured, use_tab_stop,
+};
 use crate::tailwind::TailwindText;
 use crate::theme::ActiveTheme;
 
@@ -248,7 +251,9 @@ impl RenderOnce for PillNavigation {
             submenu_open: true,
         });
         let measured = use_measured(window, cx, key(&id, "bounds"));
-        let focus = use_focus(window, cx, key(&id, "focus"));
+        // The `tabIndex={0}` root, which takes the arrow keys and Escape from the items too.
+        let focus = use_tab_stop(window, cx, key(&id, "focus"));
+        let focus_visible = focus::is_focus_visible(&focus, window, cx);
         let on_change = self.on_change;
 
         let (active, active_sub, submenu_open, active_item) = {
@@ -313,19 +318,23 @@ impl RenderOnce for PillNavigation {
                 if is_active { 1. } else { 0. },
                 Tween::TAILWIND,
             );
-            let color = motion::mix(hover.mix(theme.text_secondary, theme.text_primary), ink, activeness);
+            let color = motion::mix_css(hover.mix(theme.text_secondary, theme.text_primary), ink, activeness);
+            // `tabIndex={active ? 0 : -1}`
+            let item_focus = use_focus(window, cx, key_n(&id, "item-focus", index)).tab_stop(is_active);
+            let item_visible = focus::is_focus_visible(&item_focus, window, cx);
             let turn = motion::animate(
                 window,
                 cx,
                 key_n(&id, "chevron", index),
                 if is_active && submenu_open { 180. } else { 0. },
-                Tween::new(0.2, Easing::CubicBezier(0.4, 0., 0.2, 1.)),
+                Tween::tailwind(0.2),
             );
             let item_id = item.id.clone();
             let (state, items, notify) = (state.clone(), items.clone(), notify.clone());
             bar = bar.child(
                 div()
                     .id(key_n(&id, "item-button", index))
+                    .track_focus(&item_focus)
                     .relative()
                     .flex()
                     .min_h_8()
@@ -359,6 +368,10 @@ impl RenderOnce for PillNavigation {
                                 .color(if is_active { ink } else { theme.text_subtle })
                                 .rotate(gpui::Radians(turn.to_radians())),
                         )
+                    })
+                    // `.focus-ring:focus-visible`
+                    .when(item_visible, |button| {
+                        button.child(focus_ring(px(9999.), theme.accent_ring))
                     }),
             );
         }
@@ -437,9 +450,12 @@ impl RenderOnce for PillNavigation {
                 };
                 let child_id = child.id.clone();
                 let (state, notify) = (state.clone(), notify.clone());
+                let sub_focus = use_tab_stop(window, cx, key(&id, &format!("sub-focus-{item_id}-{index}")));
+                let sub_visible = focus::is_focus_visible(&sub_focus, window, cx);
                 row = row.child(
                     div()
                         .id(SharedString::from(format!("{id}-sub-{item_id}-{index}")))
+                        .track_focus(&sub_focus)
                         .relative()
                         .flex()
                         .min_h_7()
@@ -464,7 +480,10 @@ impl RenderOnce for PillNavigation {
                             });
                             notify(Some(change), window, cx);
                         })
-                        .child(div().relative().child(child.label.clone())),
+                        .child(div().relative().child(child.label.clone()))
+                        .when(sub_visible, |button| {
+                            button.child(focus_ring(px(9999.), theme.accent_ring))
+                        }),
                 );
             }
             Some(row)
@@ -491,12 +510,17 @@ impl RenderOnce for PillNavigation {
             .id(key(&id, "nav"))
             .track_focus(&focus)
             .on_key_down(on_key)
+            .relative()
             .flex()
             .flex_col()
             .items_center()
             .gap_2()
             .child(bar)
             .children(submenu)
+            // `:where([tabindex]):focus-visible` of `index.css`
+            .when(focus_visible, |nav| {
+                nav.child(focus::focus_visible(px(0.), theme.indicator_active))
+            })
     }
 }
 

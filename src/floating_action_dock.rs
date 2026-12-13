@@ -5,7 +5,7 @@
 //! - 押したときに縮む `whileTap`（`scale: 0.88`）は、ボタンの場所の大きさを保ったまま、中のボタンとアイコンを縮めて描く。
 //!   ボタンの中の吹き出しと点は縮まない。
 //! - 項目の `icon`（ReactNode）は [`IconName`] で受け、hover で文字の色に合わせて塗り替える。
-//! - `backdrop-blur-md` と `focus-ring`・`aria-label` は無い。項目の `badge` は EasyUI でも描かれないので持たない。
+//! - `backdrop-blur-md` と `aria-label` は無い。項目の `badge` は EasyUI でも描かれないので持たない。
 
 use std::rc::Rc;
 
@@ -14,9 +14,10 @@ use gpui::{
     SharedString, Styled, Window, div, point, prelude::*, px, rgb,
 };
 
+use crate::focus::{self, focus_ring};
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Spring};
-use crate::nav_layout::{Hover, Press, key, key_n, measure, use_measured};
+use crate::nav_layout::{Hover, Press, key, key_n, measure, use_measured, use_tab_stop};
 use crate::theme::ActiveTheme;
 
 type ClickHandler = Rc<dyn Fn(&mut Window, &mut App) + 'static>;
@@ -159,6 +160,9 @@ impl RenderOnce for FloatingActionDock {
             );
             let hover = Hover::colors(window, cx, key_n(&id, "hover", index));
             let press = Press::new(window, cx, key_n(&id, "press", index));
+            // A `<button>`: a tab stop.
+            let focus = use_tab_stop(window, cx, key_n(&id, "focus", index));
+            let focus_visible = focus::is_focus_visible(&focus, window, cx);
             let scale = motion::animate(
                 window,
                 cx,
@@ -179,15 +183,19 @@ impl RenderOnce for FloatingActionDock {
                 .items_center()
                 .justify_center()
                 .rounded(theme.rounded_xl() * scale)
-                .bg(motion::mix(theme.surface_raised, hovered_bg, lit))
+                .bg(motion::mix_css(theme.surface_raised, hovered_bg, lit))
                 .border_1()
-                .border_color(motion::mix(theme.border, theme.border_hover, lit))
+                .border_color(motion::mix_css(theme.border, theme.border_hover, lit))
                 .child(
                     Icon::new(item.icon)
                         .size(px(20.))
                         .scale(scale)
                         .color(hover.mix(theme.text_subtle, theme.text_primary)),
-                );
+                )
+                // `.focus-ring:focus-visible`, around the button `whileTap` scales.
+                .when(focus_visible, |button| {
+                    button.child(focus_ring(theme.rounded_xl() * scale, theme.accent_ring))
+                });
             // `-top-8 left-1/2 -translate-x-1/2`: a row as wide as the button centers the tooltip over it.
             let tooltip = div()
                 .absolute()
@@ -228,6 +236,7 @@ impl RenderOnce for FloatingActionDock {
             let slot = press.listen(
                 div()
                     .id(key_n(&id, "item", index))
+                    .track_focus(&focus)
                     .relative()
                     .flex_none()
                     .size(px(width))

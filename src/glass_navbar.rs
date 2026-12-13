@@ -6,14 +6,15 @@
 //!   [`GlassNavbar::on_navigate`] に渡す。
 //! - `sticky` は、[`GlassNavbar::scroll`] に渡したスクロールする要素の上端で止まるように、毎フレーム位置をずらす（親の
 //!   下端では止まらない）。止まったヘッダーは、後ろの要素より上に描くため（`z-50`）、ウィンドウの最後に、スクロールする
-//!   要素の範囲で切り取って描く。スクロールする要素を渡さないときは動かない。
+//!   要素の範囲で切り取って描く。そのため Tab で移る順も、ページのほかの要素の後になる。スクロールする要素を渡さない
+//!   ときは動かない。
 //! - hover と今の項目の背景が動く `layoutId` は、項目の位置を毎フレーム測り、背景の位置と大きさを spring で動かす。
 //! - 項目の `icon`（ReactNode）は [`IconName`] で受け、項目の文字の色で塗る。
 //! - 狭い画面のメニューの `height: auto` への動きは、中身の高さを測って高さを動かす。開いている間に背景のスクロールを
 //!   止める（`body` の `overflow: hidden`）動きは無い。
 //! - `md:`（768px）・`sm:`（640px）は、ウィンドウの幅で分ける。640px 以上 768px 未満でメニューを開いたときは、`cta` を
 //!   メニューの中に出さない（GPUI では 1 つの要素を 2 か所に描けない）。
-//! - `backdrop-blur-md`・`tracking-tight` と `focus-ring`・`aria-*` は無い。`className` は無い。
+//! - `backdrop-blur-md`・`tracking-tight` と `aria-*`・`className` は無い。
 
 use std::rc::Rc;
 
@@ -22,11 +23,13 @@ use gpui::{
     SharedString, Styled, Window, div, point, prelude::*, px, rgb,
 };
 
+use crate::focus::{self, focus_ring};
 use crate::icon::{Icon, IconName};
 use crate::motion::Tween;
 use crate::motion::{self, Spring};
 use crate::nav_layout::{
-    Hover, animate_bounds, key, key_n, measure, measure_in, on_top, on_window_key, sticky_offset, use_measured,
+    Hover, animate_bounds, is_link_click, key, key_n, measure, measure_in, on_top, on_window_key, sticky_offset,
+    use_measured, use_tab_stop,
 };
 use crate::tailwind::TailwindText;
 use crate::theme::ActiveTheme;
@@ -352,9 +355,14 @@ impl RenderOnce for GlassNavbar {
             None => {
                 let hover = Hover::colors(window, cx, key(&id, "cta"));
                 let on_navigate = on_navigate.clone();
+                // An `<a href>`: a tab stop, with `focus-ring`.
+                let focus = use_tab_stop(window, cx, key(&id, "cta-focus"));
+                let focus_visible = focus::is_focus_visible(&focus, window, cx);
                 Some(
                     div()
                         .id(key(&id, "cta-button"))
+                        .track_focus(&focus)
+                        .relative()
                         .flex()
                         .items_center()
                         .gap_1p5()
@@ -368,13 +376,18 @@ impl RenderOnce for GlassNavbar {
                         .shadow_xs()
                         .cursor_pointer()
                         .on_hover(hover.listener())
-                        .on_click(move |_, window, cx| {
-                            if let Some(on_navigate) = &on_navigate {
+                        .on_click(move |event, window, cx| {
+                            if is_link_click(event)
+                                && let Some(on_navigate) = &on_navigate
+                            {
                                 on_navigate(&"#get-started".into(), window, cx);
                             }
                         })
                         .child("Get Started")
                         .child(Icon::new(IconName::ArrowRight).size(px(14.)).color(hsla(0x050505)))
+                        .when(focus_visible, |cta| {
+                            cta.child(focus_ring(theme.rounded_lg(), theme.accent_ring))
+                        })
                         .into_any_element(),
                 )
             }
@@ -410,8 +423,12 @@ impl RenderOnce for GlassNavbar {
                 .into_any_element()
         });
         let brand_href = self.brand_href.clone();
+        let brand_focus = use_tab_stop(window, cx, key(&id, "brand-focus"));
+        let brand_visible = focus::is_focus_visible(&brand_focus, window, cx);
         let brand = div()
             .id(key(&id, "brand"))
+            .track_focus(&brand_focus)
+            .relative()
             .flex()
             .flex_none()
             .items_center()
@@ -420,13 +437,18 @@ impl RenderOnce for GlassNavbar {
             .cursor_pointer()
             .on_click({
                 let on_navigate = on_navigate.clone();
-                move |_, window, cx| {
-                    if let Some(on_navigate) = &on_navigate {
+                move |event, window, cx| {
+                    if is_link_click(event)
+                        && let Some(on_navigate) = &on_navigate
+                    {
                         on_navigate(&brand_href, window, cx);
                     }
                 }
             })
-            .child(brand);
+            .child(brand)
+            .when(brand_visible, |brand| {
+                brand.child(focus_ring(theme.rounded_lg(), theme.accent_ring))
+            });
 
         let mut nav = div().flex().items_center().justify_between().gap_4().child(brand);
 
@@ -482,16 +504,19 @@ impl RenderOnce for GlassNavbar {
                     if current { 1. } else { 0. },
                     Tween::TAILWIND,
                 );
-                let color = motion::mix(
+                let color = motion::mix_css(
                     hover.mix(theme.text_subtle, theme.text_primary),
                     theme.text_primary,
                     activeness,
                 );
+                let focus = use_tab_stop(window, cx, key_n(&id, "link-focus", index));
+                let focus_visible = focus::is_focus_visible(&focus, window, cx);
                 let on_hover = hover.listener();
                 let (state, select, item_for_click) = (state.clone(), select.clone(), item.clone());
                 links = links.child(
                     div()
                         .id(key_n(&id, "link-button", index))
+                        .track_focus(&focus)
                         .relative()
                         .flex()
                         .items_center()
@@ -513,12 +538,19 @@ impl RenderOnce for GlassNavbar {
                                 })
                             }
                         })
-                        .on_click(move |_, window, cx| select(&item_for_click, window, cx))
+                        .on_click(move |event, window, cx| {
+                            if is_link_click(event) {
+                                select(&item_for_click, window, cx);
+                            }
+                        })
                         .children(item.icon.map(|icon| Icon::new(icon).size(px(14.)).color(color)))
                         .child(item.label.clone())
                         .children(item.badge.clone().map(badge))
                         .when(item.external, |link| {
                             link.child(Icon::new(IconName::ExternalLink).size(px(12.)).color(theme.text_subtle))
+                        })
+                        .when(focus_visible, |link| {
+                            link.child(focus_ring(theme.rounded_lg(), theme.accent_ring))
                         }),
                 );
             }
@@ -536,6 +568,8 @@ impl RenderOnce for GlassNavbar {
                 Spring::SNAPPY,
             );
             let state_for_toggle = state.clone();
+            let focus = use_tab_stop(window, cx, key(&id, "toggle-focus"));
+            let focus_visible = focus::is_focus_visible(&focus, window, cx);
             nav = nav.child(
                 div()
                     .flex()
@@ -545,6 +579,8 @@ impl RenderOnce for GlassNavbar {
                     .child(
                         div()
                             .id(key(&id, "toggle-button"))
+                            .track_focus(&focus)
+                            .relative()
                             .p_2()
                             .rounded(theme.rounded_lg())
                             .bg(theme.surface_raised)
@@ -564,7 +600,10 @@ impl RenderOnce for GlassNavbar {
                                         .rotate(gpui::Radians(motion::lerp(-90., 0., shown).to_radians()))
                                         .color(hover.mix(theme.text_subtle, theme.text_primary)),
                                 ),
-                            ),
+                            )
+                            .when(focus_visible, |toggle| {
+                                toggle.child(focus_ring(theme.rounded_lg(), theme.accent_ring))
+                            }),
                     ),
             );
         }
@@ -588,9 +627,13 @@ impl RenderOnce for GlassNavbar {
                         hover.mix(theme.text_subtle, theme.text_primary)
                     };
                     let (select, item_for_click) = (select.clone(), item.clone());
+                    let focus = use_tab_stop(window, cx, key_n(&id, "menu-link-focus", index));
+                    let focus_visible = focus::is_focus_visible(&focus, window, cx);
                     entries = entries.child(
                         div()
                             .id(key_n(&id, "menu-link-button", index))
+                            .track_focus(&focus)
+                            .relative()
                             .flex()
                             .items_center()
                             .justify_between()
@@ -609,7 +652,14 @@ impl RenderOnce for GlassNavbar {
                                 }
                             })
                             .on_hover(hover.listener())
-                            .on_click(move |_, window, cx| select(&item_for_click, window, cx))
+                            .on_click(move |event, window, cx| {
+                                if is_link_click(event) {
+                                    select(&item_for_click, window, cx);
+                                }
+                            })
+                            .when(focus_visible, |link| {
+                                link.child(focus_ring(theme.rounded_lg(), theme.accent_ring))
+                            })
                             .child(
                                 div()
                                     .flex()

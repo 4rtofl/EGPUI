@@ -6,7 +6,7 @@
 //! - 段の間の線が伸びる `scaleX`・`scaleY` は、線の幅・高さの割合を動かす。
 //! - 済んだ段の✓（svg の `pathLength`）は、`canvas` に 2 本の角の丸い帯として、伸ばしながら描く。
 //! - 横の向きで今の段のほかの名前を隠す `hidden sm:flex` は、ウィンドウの幅が 640px 未満のときに隠す。
-//! - `focus-visible` の輪と `aria-*`・`sr-only` の文は無い。`className` は無い。
+//! - `aria-*`・`sr-only` の文と `className` は無い。
 
 use std::rc::Rc;
 
@@ -15,11 +15,15 @@ use gpui::{
     Styled, Window, canvas, div, point, prelude::*, px, relative, rgb,
 };
 
+use crate::focus;
 use crate::motion::{self, Easing, Spring, Tween};
-use crate::nav_layout::{animate_bounds, capsule, key, key_n, measure, presence_wait_from, use_measured};
+use crate::nav_layout::{
+    animate_bounds, capsule, key, key_n, measure, presence_wait_from, ring, use_measured, use_tab_stop,
+};
 use crate::tailwind::TailwindText;
 use crate::tailwind::{
-    NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500, NEUTRAL_700, NEUTRAL_800, NEUTRAL_900, WHITE,
+    NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500, NEUTRAL_600, NEUTRAL_700, NEUTRAL_800,
+    NEUTRAL_900, WHITE,
 };
 use crate::theme::ActiveTheme;
 
@@ -167,6 +171,7 @@ impl RenderOnce for Stepper {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let dark = cx.theme().is_dark();
         let radius_lg = cx.theme().rounded_lg();
+        let indicator_active = cx.theme().indicator_active;
         let pick = |light: u32, dark_color: u32| hsla(if dark { dark_color } else { light });
         let id = self.id;
         let vertical = self.orientation == StepperOrientation::Vertical;
@@ -212,7 +217,7 @@ impl RenderOnce for Stepper {
                 std::cmp::Ordering::Equal => StepState::Current,
                 std::cmp::Ordering::Greater => StepState::Upcoming,
             };
-            let colors = Tween::new(0.3, Easing::CubicBezier(0.4, 0., 0.2, 1.));
+            let colors = Tween::tailwind(0.3);
             let color = |name: &str, target: Hsla, window: &mut Window, cx: &mut App| {
                 let channel = |channel: &str, value: f32, window: &mut Window, cx: &mut App| {
                     motion::animate(
@@ -223,12 +228,18 @@ impl RenderOnce for Stepper {
                         colors,
                     )
                 };
+                // A CSS transition mixes the colors with the alpha premultiplied: a transparent end takes no color.
                 let rgba = gpui::Rgba::from(target);
+                let a = channel("a", rgba.a, window, cx);
+                let premultiplied = |name: &str, value: f32, window: &mut Window, cx: &mut App| {
+                    let value = channel(name, value * rgba.a, window, cx);
+                    if a > 0. { (value / a).clamp(0., 1.) } else { 0. }
+                };
                 gpui::Rgba {
-                    r: channel("r", rgba.r, window, cx),
-                    g: channel("g", rgba.g, window, cx),
-                    b: channel("b", rgba.b, window, cx),
-                    a: channel("a", rgba.a, window, cx),
+                    r: premultiplied("r", rgba.r, window, cx),
+                    g: premultiplied("g", rgba.g, window, cx),
+                    b: premultiplied("b", rgba.b, window, cx),
+                    a,
                 }
                 .into()
             };
@@ -323,8 +334,13 @@ impl RenderOnce for Stepper {
             });
 
             let clickable = self.on_step_change.is_some() && state == StepState::Complete;
+            // A done step is a `<button>`, a tab stop, with `outline-none focus-visible:ring-2
+            // focus-visible:ring-neutral-400/50 dark:focus-visible:ring-neutral-600/60` and `index.css`'s outline.
+            let focus = use_tab_stop(window, cx, key_n(&id, "row-focus", index));
+            let focus_visible = clickable && focus::is_focus_visible(&focus, window, cx);
             let row = div()
                 .id(key_n(&id, "row", index))
+                .relative()
                 .flex()
                 .gap_3()
                 .rounded(radius_lg)
@@ -338,8 +354,17 @@ impl RenderOnce for Stepper {
                 .child(indicator)
                 .children(label)
                 .when_some(self.on_step_change.clone().filter(|_| clickable), |row, on_change| {
-                    row.cursor_pointer()
+                    row.track_focus(&focus)
+                        .cursor_pointer()
                         .on_click(move |_, window, cx| on_change(&index, window, cx))
+                })
+                .when(focus_visible, |row| {
+                    row.child(ring(
+                        radius_lg,
+                        2.,
+                        pick(NEUTRAL_400, NEUTRAL_600).alpha(if dark { 0.6 } else { 0.5 }),
+                    ))
+                    .child(focus::focus_visible(radius_lg, indicator_active))
                 });
 
             let filled = motion::animate(
