@@ -1138,7 +1138,7 @@ fn orb(id: ElementId, active: bool, accent: Option<Hsla>, window: &mut Window, c
         window.request_animation_frame();
     }
     let stops: Vec<Hsla> = match accent {
-        Some(accent) => vec![accent, data::mix_css(accent, gpui::white(), 0.7), accent],
+        Some(accent) => vec![accent, motion::mix_css(accent, gpui::white(), 0.7), accent],
         None => [0xc7d2fe, 0xfbcfe8, 0xfde68a, 0xa7f3d0, 0xc7d2fe]
             .map(data::hex)
             .to_vec(),
@@ -1195,7 +1195,7 @@ fn sample(stops: &[Hsla], t: f32) -> Hsla {
     let steps = stops.len() - 1;
     let at = t.clamp(0., 1.) * steps as f32;
     let i = (at.floor() as usize).min(steps - 1);
-    data::mix_css(stops[i], stops[i + 1], at - i as f32)
+    motion::mix_css(stops[i], stops[i + 1], at - i as f32)
 }
 
 /// The gray of the "Thinking" shimmer at `x` (0 to 1 across the word), `t` (0 to 1) into its 1.8s: a band of

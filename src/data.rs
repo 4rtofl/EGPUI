@@ -9,13 +9,14 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use gpui::{
-    AnyElement, App, Bounds, Div, ElementId, FillOptions, FocusHandle, FontFeatures, Hsla, IntoElement, KeyDownEvent,
-    MouseButton, ParentElement, PathBuilder, PathStyle, Pixels, Refineable, RenderOnce, Rgba, SharedString, Stateful,
-    StyleRefinement, Styled, Window, canvas, deferred, div, point, prelude::*, px, relative,
+    AnyElement, App, Bounds, ClickEvent, Div, ElementId, FillOptions, FocusHandle, FontFeatures, Hsla, IntoElement,
+    KeyDownEvent, KeyUpEvent, KeyboardButton, KeyboardClickEvent, ParentElement, PathBuilder, PathStyle, Pixels,
+    Refineable, RenderOnce, Rgba, ScrollHandle, SharedString, Stateful, StyleRefinement, Styled, Window, canvas,
+    deferred, div, point, prelude::*, px, relative,
 };
 
 use crate::icon::{Icon, IconName};
-use crate::motion::{Easing, Spring, Transition, Tween, lerp};
+use crate::motion::{Easing, Spring, Transition, Tween};
 use crate::pressable::Pointer;
 use crate::theme::{ActiveTheme, Theme};
 use crate::vector::{self, Contour, P};
@@ -52,23 +53,6 @@ pub(crate) fn over(ground: Hsla, color: Hsla) -> Hsla {
     .into()
 }
 
-/// Two colors mixed as a CSS transition mixes them: in sRGB, with premultiplied alpha.
-pub(crate) fn mix_css(a: Hsla, b: Hsla, t: f32) -> Hsla {
-    let (a, b): (Rgba, Rgba) = (a.into(), b.into());
-    let alpha = lerp(a.a, b.a, t);
-    if alpha <= 0. {
-        return gpui::transparent_black();
-    }
-    let channel = |x: f32, y: f32| lerp(x * a.a, y * b.a, t) / alpha;
-    Rgba {
-        r: channel(a.r, b.r),
-        g: channel(a.g, b.g),
-        b: channel(a.b, b.b),
-        a: alpha,
-    }
-    .into()
-}
-
 struct ColorMotion {
     from: Hsla,
     to: Hsla,
@@ -95,7 +79,10 @@ pub(crate) fn transition_color(
         if t >= 1. {
             (motion.to, true)
         } else {
-            (mix_css(motion.from, motion.to, tween.easing.apply(t)), false)
+            (
+                crate::motion::mix_css(motion.from, motion.to, tween.easing.apply(t)),
+                false,
+            )
         }
     };
     let (color, done) = state.update(cx, |motion, _| {
@@ -614,15 +601,86 @@ pub(crate) fn tab_focus(window: &mut Window, cx: &mut App, key: impl Into<Elemen
         .tab_stop(enabled)
 }
 
-/// Makes `element` a `<button>` that has `focus`: Tab moves the focus on (Shift+Tab back), Enter and Space click it
-/// (GPUI's own), and a press does not focus it, as a click shows no `:focus-visible` ring in a browser.
+/// Makes `element` a `<button>` that has `focus`: Tab reaches it while `focus` is a tab stop (the window's root moves
+/// the focus), a press focuses it as in Chrome, and Enter and Space click it (GPUI's own click, on their key up) only
+/// when the key went down on it ([`crate::focus::accepts_click`]).
 pub(crate) fn tab_button(element: Stateful<Div>, focus: &FocusHandle) -> Stateful<Div> {
+    let handle = focus.clone();
     element
         .track_focus(focus)
-        .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
-        .on_key_down(|event: &KeyDownEvent, window, cx| {
-            crate::focus::tab(event, window, cx);
+        .capture_key_up(move |event: &KeyUpEvent, window, cx| {
+            // GPUI runs all of an element's click listeners for one key; stopping the click before them keeps a key
+            // that went down on another element (a dialog closing onto its trigger) from clicking this one.
+            let button = match event.keystroke.key.as_str() {
+                "enter" => KeyboardButton::Enter,
+                "space" => KeyboardButton::Space,
+                _ => return,
+            };
+            let click = ClickEvent::Keyboard(KeyboardClickEvent {
+                button,
+                bounds: Bounds::default(),
+            });
+            if handle.is_focused(window) && !crate::focus::accepts_click(&handle, &click, cx) {
+                window.prevent_default();
+            }
         })
+}
+
+/// Whether a click is one `key` makes on the keyboard, or one of the mouse: a link takes Enter only, a checkbox
+/// Space only (GPUI clicks a focused element on both).
+pub(crate) fn clicked_by(event: &ClickEvent, key: KeyboardButton) -> bool {
+    match event {
+        ClickEvent::Keyboard(click) => click.button == key,
+        _ => true,
+    }
+}
+
+/// Scrolls `scroll` as Chrome scrolls a focused scrolling box for the key of `event`, and tells whether it moved:
+/// ↑ ↓ (← → when not `vertical`) by 40px, Page Up and Page Down by 87.5% of the box, Home and End to its ends, and
+/// Space (Shift+Space back) by a page when the box itself has the focus (`own`; a button in it takes Space).
+pub(crate) fn scroll_by_key(scroll: &ScrollHandle, event: &KeyDownEvent, own: bool, vertical: bool) -> bool {
+    let keystroke = &event.keystroke;
+    let modifiers = keystroke.modifiers;
+    if modifiers.control || modifiers.alt || modifiers.platform || modifiers.function {
+        return false;
+    }
+    let shift = modifiers.shift;
+    let size = scroll.bounds().size;
+    let page = f32::from(if vertical { size.height } else { size.width }) * 0.875;
+    let far = f32::INFINITY;
+    let step = match (keystroke.key.as_str(), vertical) {
+        ("up", true) | ("left", false) if !shift => -40.,
+        ("down", true) | ("right", false) if !shift => 40.,
+        ("pageup", true) if !shift => -page,
+        ("pagedown", true) if !shift => page,
+        ("home", true) if !shift => -far,
+        ("end", true) if !shift => far,
+        ("space", true) if own => {
+            if shift {
+                -page
+            } else {
+                page
+            }
+        }
+        _ => return false,
+    };
+    let offset = scroll.offset();
+    let max = scroll.max_offset();
+    let (now, most) = if vertical {
+        (-f32::from(offset.y), f32::from(max.height))
+    } else {
+        (-f32::from(offset.x), f32::from(max.width))
+    };
+    let next = (now + step).clamp(0., most.max(0.));
+    if (next - now).abs() < 0.5 {
+        return false;
+    }
+    scroll.set_offset(if vertical {
+        point(offset.x, px(-next))
+    } else {
+        point(px(-next), offset.y)
+    });
+    true
 }
 
 /// The ring color of EasyUI's `focus` classes: `ring-neutral-400/70`, `dark:ring-white/40`.
@@ -634,9 +692,9 @@ pub(crate) fn focus_ring_color(theme: &Theme) -> Hsla {
     }
 }
 
-/// What a focused button of radius `radius` shows: its `focus-visible:ring-2` in `ring`, and the page's
-/// `:focus-visible` outline (2px of `indicator_active`, 2px out), which its `outline-none` does not take away. Put them
-/// last in a parent of the button's size.
+/// What a button of radius `radius` shows while [`crate::focus::is_focus_visible`]: its `focus-visible:ring-2` in
+/// `ring`, and the page's `:focus-visible` outline (2px of `indicator_active`, 2px out), which its `outline-none` does
+/// not take away. Put them last in a parent of the button's size.
 pub(crate) fn focus_rings(radius: Pixels, ring: Hsla, theme: &Theme) -> [Div; 2] {
     [
         crate::focus::outline(radius, 2., 0., ring),
@@ -770,7 +828,7 @@ impl ButtonLook {
         let state = crate::pressable::pointer(window, cx, &id);
         let pointer = *state.read(cx);
         let focus = tab_focus(window, cx, child_id(&id, "focus"), self.enabled);
-        let focused = self.enabled && focus.is_focused(window);
+        let focused = self.enabled && crate::focus::is_focus_visible(&focus, window, cx);
         let scale = crate::motion::animate(
             window,
             cx,
@@ -817,11 +875,14 @@ impl ButtonLook {
                         element.child(crate::focus::focus_visible(radius, theme.indicator_active))
                     })
             });
-        (
-            tab_button(crate::pressable::track_pointer(element, &state), &focus),
-            pointer,
-            scale,
-        )
+        let element = crate::pressable::track_pointer(element, &state);
+        // A disabled button takes no focus, from Tab or from a press.
+        let element = if self.enabled {
+            tab_button(element, &focus)
+        } else {
+            element
+        };
+        (element, pointer, scale)
     }
 }
 
@@ -975,8 +1036,6 @@ impl RenderOnce for NativeSelect {
                     if matches!(key, "space" | "enter" | "up" | "down") {
                         set_open(true, cx);
                         cx.stop_propagation();
-                    } else {
-                        crate::focus::tab(event, window, cx);
                     }
                     return;
                 }
@@ -1081,6 +1140,7 @@ impl RenderOnce for NativeSelect {
             .items_center()
             .cursor_pointer()
             .whitespace_nowrap();
+        // Chrome matches a `<select>` with `:focus-visible` however it got the focus, as it does a text field.
         let focused = focus.is_focused(window);
         if focused && let Some(color) = self.focus_border {
             self.style.border_color = Some(color);
@@ -1093,7 +1153,6 @@ impl RenderOnce for NativeSelect {
         let radius = radius.unwrap_or(px(0.));
         field_box
             .track_focus(&focus)
-            .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
             // Its keys open and pick on key down; GPUI's click on key up would toggle it again.
             .on_click(move |event, _, cx| {
                 if event.mouse_position().is_some() {
