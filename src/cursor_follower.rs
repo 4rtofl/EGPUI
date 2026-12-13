@@ -17,7 +17,7 @@ use gpui::{
     StyleRefinement, Styled, Window, anchored, canvas, deferred, div, point, px,
 };
 
-use crate::motion::{self, Easing, Spring, Tween};
+use crate::motion::{self, Spring, Tween};
 use crate::theme::ActiveTheme;
 
 /// A disc that trails the pointer anywhere in the window on a spring, drawn above everything else.
@@ -171,7 +171,7 @@ impl RenderOnce for CursorFollower {
                     cx,
                     "opacity",
                     if visible { 1. } else { 0. },
-                    Tween::new(0.15, Easing::EASE_IN_OUT),
+                    Tween::ease_in_out(0.15),
                 ),
             )
         });

@@ -1,7 +1,13 @@
+use std::rc::Rc;
+
 use egpui::TailwindText;
-use egpui::{ActiveTheme, Meteors, motion::Easing};
+use egpui::{
+    ActiveTheme, Meteors, focus,
+    motion::{self, Easing, Tween},
+};
 use gpui::{
-    Animation, AnimationExt, AnyView, App, Context, FontWeight, Hsla, SharedString, Window, div, prelude::*, px, rgb,
+    Animation, AnimationExt, AnyView, App, Bounds, Context, Div, ElementId, FontWeight, Hsla, MouseButton,
+    MouseMoveEvent, MouseUpEvent, Pixels, SharedString, Stateful, Window, canvas, div, prelude::*, px, rgb,
 };
 
 struct Preset {
@@ -46,8 +52,201 @@ fn hex(color: u32) -> Hsla {
     rgb(color).into()
 }
 
+fn key(id: &ElementId, name: &'static str) -> ElementId {
+    ElementId::NamedChild(Box::new(id.clone()), name.into())
+}
+
+/// A demo `<button>` named `id` with corners of `radius`: a tab stop that Enter and Space click (GPUI clicks the
+/// focused element), with `index.css`'s `:focus-visible` outline (2px of `indicator_active`, 2px out) after a key
+/// moved the focus to it. The demos' buttons are `transition-colors` or `transition-all`, which move the outline's
+/// color from `outline-ring/50` over 150ms.
+pub(super) fn demo_button(
+    id: impl Into<ElementId>,
+    radius: Pixels,
+    window: &mut Window,
+    cx: &mut App,
+) -> Stateful<Div> {
+    let id = id.into();
+    let handle = window
+        .use_keyed_state(key(&id, "focus"), cx, |_, cx| cx.focus_handle().tab_stop(true))
+        .read(cx)
+        .clone();
+    let visible = focus::is_focus_visible(&handle, window, cx);
+    let shown = motion::animate(window, cx, key(&id, "outline"), visible as u8 as f32, Tween::TAILWIND);
+    let theme = cx.theme();
+    let color = motion::mix_css(theme.accent_ring.opacity(0.5), theme.indicator_active, shown);
+    div()
+        .id(id)
+        .relative()
+        .track_focus(&handle)
+        .when(visible, |button| button.child(outline(radius, 2., 2., color)))
+}
+
+/// CSS's `outline`: a line of `width` around a box with corners of `radius`, `offset` outside it.
+pub(super) fn outline(radius: Pixels, width: f32, offset: f32, color: Hsla) -> Div {
+    let out = px(-(width + offset));
+    div()
+        .absolute()
+        .top(out)
+        .left(out)
+        .right(out)
+        .bottom(out)
+        .rounded(radius + px(width + offset))
+        .border(px(width))
+        .border_color(color)
+}
+
+#[derive(Default)]
+struct Drag {
+    bounds: Bounds<Pixels>,
+    dragging: bool,
+}
+
+/// Chrome's `<input type="range" class="accent-white">` in the dark, as easyui.site shows it: a 16px high box with a
+/// track 8px high in its middle (1px of #858585 around it, white up to the thumb's center and #3b3b3b after it) and a
+/// white thumb 16px across. A tab stop with `index.css`'s outline (2px of `indicator_active`, 2px out, square): ← and
+/// ↓ move it a step down, → and ↑ a step up, Page Down and Page Up a tenth of the range, Home and End to its ends; a
+/// press or a drag moves it to the pointer. Meteors' and Scroll Velocity Text's demos have one each.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn range(
+    id: &'static str,
+    value: f32,
+    (min, max, step): (f32, f32, f32),
+    width: Pixels,
+    on_change: impl Fn(&f32, &mut Window, &mut App) + 'static,
+    window: &mut Window,
+    cx: &mut App,
+) -> Stateful<Div> {
+    let id = ElementId::from(id);
+    let handle = window
+        .use_keyed_state(key(&id, "focus"), cx, |_, cx| cx.focus_handle().tab_stop(true))
+        .read(cx)
+        .clone();
+    let drag = window.use_keyed_state(key(&id, "drag"), cx, |_, _| Drag::default());
+    let theme = cx.theme().clone();
+    let on_change = Rc::new(on_change);
+    let snap = move |v: f32| (min + ((v - min) / step).round() * step).clamp(min, max);
+    let at = move |x: Pixels, bounds: Bounds<Pixels>| {
+        let travel = (f32::from(bounds.size.width) - 16.).max(1.);
+        let t = ((f32::from(x - bounds.origin.x) - 8.) / travel).clamp(0., 1.);
+        snap(min + t * (max - min))
+    };
+    let change = {
+        let on_change = on_change.clone();
+        move |next: f32, window: &mut Window, cx: &mut App| {
+            if next != value {
+                on_change(&next, window, cx);
+            }
+        }
+    };
+    let change = Rc::new(change);
+    let center = 8. + (f32::from(width) - 16.) * ((value - min) / (max - min)).clamp(0., 1.);
+    let grey = hex(0x858585);
+
+    let follow = {
+        let (drag, change) = (drag.clone(), change.clone());
+        canvas(
+            {
+                let drag = drag.clone();
+                move |bounds, _, cx| drag.update(cx, |drag, _| drag.bounds = bounds)
+            },
+            move |_, _, window, cx| {
+                if !drag.read(cx).dragging {
+                    return;
+                }
+                let (moving, change) = (drag.clone(), change.clone());
+                window.on_mouse_event(move |event: &MouseMoveEvent, phase, window, cx| {
+                    if phase.bubble() {
+                        let bounds = moving.read(cx).bounds;
+                        change(at(event.position.x, bounds), window, cx);
+                    }
+                });
+                let up = drag.clone();
+                window.on_mouse_event(move |event: &MouseUpEvent, phase, _, cx| {
+                    if phase.bubble() && event.button == MouseButton::Left {
+                        up.update(cx, |drag, cx| {
+                            drag.dragging = false;
+                            cx.notify();
+                        });
+                    }
+                });
+            },
+        )
+        .absolute()
+        .size_full()
+    };
+
+    div()
+        .id(id)
+        .relative()
+        .flex_none()
+        .w(width)
+        .h(px(16.))
+        .cursor_pointer()
+        .track_focus(&handle)
+        .on_key_down({
+            let change = change.clone();
+            move |event, window, cx| {
+                let keystroke = &event.keystroke;
+                if keystroke.modifiers.modified() {
+                    return;
+                }
+                let page = ((max - min) / 10.).max(step);
+                let next = match keystroke.key.as_str() {
+                    "right" | "up" => value + step,
+                    "left" | "down" => value - step,
+                    "pageup" => value + page,
+                    "pagedown" => value - page,
+                    "home" => min,
+                    "end" => max,
+                    _ => return,
+                };
+                cx.stop_propagation();
+                change(snap(next), window, cx);
+            }
+        })
+        .on_mouse_down(MouseButton::Left, {
+            let drag = drag.clone();
+            move |event, window, cx| {
+                let bounds = drag.read(cx).bounds;
+                drag.update(cx, |drag, cx| {
+                    drag.dragging = true;
+                    cx.notify();
+                });
+                change(at(event.position.x, bounds), window, cx);
+            }
+        })
+        .child(
+            div()
+                .absolute()
+                .left_0()
+                .right_0()
+                .top(px(4.))
+                .h(px(8.))
+                .rounded(px(4.))
+                .border_1()
+                .border_color(grey)
+                .bg(hex(0x3b3b3b))
+                .overflow_hidden()
+                .child(div().h_full().w(px(center - 1.)).bg(hex(0xffffff))),
+        )
+        .child(
+            div()
+                .absolute()
+                .top_0()
+                .left(px(center - 8.))
+                .size_4()
+                .rounded_full()
+                .bg(hex(0xffffff)),
+        )
+        .child(follow)
+        .when(focus::is_focus_visible(&handle, window, cx), |range| {
+            range.child(outline(px(0.), 2., 2., theme.indicator_active))
+        })
+}
+
 impl Render for MeteorsPage {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme().clone();
         let preset = &PRESETS[self.preset];
         let (head, trail) = (hex(preset.head), hex(preset.trail));
@@ -70,8 +269,7 @@ impl Render for MeteorsPage {
                     .gap_1p5()
                     .children(PRESETS.iter().enumerate().map(|(index, item)| {
                         let selected = index == self.preset;
-                        div()
-                            .id(SharedString::from(item.label))
+                        demo_button(SharedString::from(item.label), theme.rounded_md(), window, cx)
                             .flex()
                             .items_center()
                             .gap_1p5()
@@ -105,22 +303,6 @@ impl Render for MeteorsPage {
                     })),
             );
 
-        // EasyUI's range input (10 to 40) as two steps of 5.
-        let step = |id: &'static str, label: &'static str, delta: isize, cx: &mut Context<Self>| {
-            div()
-                .id(id)
-                .px_1p5()
-                .rounded(theme.rounded())
-                .border_1()
-                .border_color(hex(0x363636))
-                .cursor_pointer()
-                .hover(|button| button.text_color(hex(0xffffff)))
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    this.count = (this.count as isize + delta).clamp(10, 40) as usize;
-                    cx.notify();
-                }))
-                .child(label)
-        };
         let count = div()
             .flex()
             .items_center()
@@ -128,7 +310,18 @@ impl Render for MeteorsPage {
             .tw_text_xs()
             .text_color(hex(0xa3a3a3))
             .child("Count:")
-            .child(step("fewer", "−", -5, cx))
+            .child(range(
+                "count",
+                self.count as f32,
+                (10., 40., 1.),
+                px(80.),
+                cx.listener(|this, value: &f32, _, cx| {
+                    this.count = value.round() as usize;
+                    cx.notify();
+                }),
+                window,
+                cx,
+            ))
             .child(
                 div()
                     .w_5()
@@ -136,8 +329,7 @@ impl Render for MeteorsPage {
                     .text_size(px(11.))
                     .text_color(theme.text_primary)
                     .child(self.count.to_string()),
-            )
-            .child(step("more", "+", 5, cx));
+            );
 
         let toolbar = div()
             .flex()
@@ -271,8 +463,7 @@ impl Render for MeteorsPage {
             )
             .child(
                 div().relative().flex().items_center().gap_2().pt_4().child(
-                    div()
-                        .id("explore")
+                    demo_button("explore", theme.rounded_xl(), window, cx)
                         .px_4()
                         .py_2()
                         .rounded(theme.rounded_xl())

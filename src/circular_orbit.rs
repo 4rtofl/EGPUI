@@ -17,7 +17,7 @@ use gpui::{
     canvas, div, hsla, img, point, prelude::*, px, relative,
 };
 
-use crate::tailwind;
+use crate::tailwind::{self, BREAKPOINT_MD, BREAKPOINT_SM, TailwindText};
 use crate::theme::ActiveTheme;
 
 const TILE_RADIUS: f32 = 6.;
@@ -326,14 +326,7 @@ impl RenderOnce for CircularOrbit {
             .collect();
         let in_front = tiles.split_off(behind_title);
 
-        let viewport = f32::from(window.viewport_size().width);
-        let title_size = if viewport >= 768. {
-            gpui::rems(6.)
-        } else if viewport >= 640. {
-            gpui::rems(4.5)
-        } else {
-            gpui::rems(3.)
-        };
+        let viewport = window.viewport_size().width;
         let title_color = if dark {
             theme.text_primary
         } else {
@@ -343,8 +336,16 @@ impl RenderOnce for CircularOrbit {
             div()
                 .whitespace_nowrap()
                 .font_weight(FontWeight::NORMAL)
-                .line_height(relative(1.))
-                .text_size(title_size)
+                // `text-5xl sm:text-7xl md:text-8xl leading-none`: their line height is 1 already.
+                .map(|title| {
+                    if viewport >= BREAKPOINT_MD {
+                        title.tw_text_8xl()
+                    } else if viewport >= BREAKPOINT_SM {
+                        title.tw_text_7xl()
+                    } else {
+                        title.tw_text_5xl()
+                    }
+                })
                 .text_color(title_color)
                 .child(self.title),
         );
@@ -371,7 +372,7 @@ impl RenderOnce for CircularOrbit {
             .relative()
             .flex()
             .w_full()
-            .min_h(px((viewport * 0.9).min(600.)))
+            .min_h((viewport * 0.9).min(px(600.)))
             .items_center()
             .justify_center()
             .overflow_hidden();

@@ -5,6 +5,8 @@ use gpui::{
     relative, rgb,
 };
 
+use super::meteors::demo_button;
+
 pub fn build(_: &mut Window, cx: &mut App) -> AnyView {
     cx.new(|_| WaveTransitionPage {
         paid: false,
@@ -100,7 +102,7 @@ fn amount() -> Div {
 }
 
 impl Render for WaveTransitionPage {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let dark = cx.theme().is_dark();
         let base = card(dark)
             .child(
@@ -144,9 +146,9 @@ impl Render for WaveTransitionPage {
             )));
 
         let label: SharedString = if self.paid { "Done" } else { "Confirm" }.into();
-        let button = div()
-            .id("confirm")
-            .relative()
+        // `focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3B82F6]`: the same outline as
+        // `index.css`'s, whose `indicator_active` is #3B82F6.
+        let button = demo_button("confirm", px(9999.), window, cx)
             .flex()
             .w_full()
             .justify_center()
