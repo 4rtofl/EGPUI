@@ -37,6 +37,11 @@ impl Spring {
     pub const RESPONSIVE: Self = Self::new(320., 24., 0.7);
     /// `springSoft`: following the pointer.
     pub const SOFT: Self = Self::new(150., 22., 0.9);
+    /// framer-motion's spring for `x`, `y` and `rotate` when the element gives no transition.
+    pub const FRAMER_TRANSFORM: Self = Self::new(500., 25., 1.);
+    /// framer-motion's spring for `scale` when the element gives no transition, unless the target is 0 (then the
+    /// damping is `2 * sqrt(550)`, a spring that does not overshoot).
+    pub const FRAMER_SCALE: Self = Self::new(550., 30., 1.);
 
     /// A spring of these parameters.
     pub const fn new(stiffness: f32, damping: f32, mass: f32) -> Self {
@@ -45,6 +50,43 @@ impl Spring {
             damping,
             mass,
         }
+    }
+
+    /// framer-motion's `{ type: "spring", duration, bounce }` (`duration` in seconds): the damping ratio is
+    /// `1 - bounce`, and the stiffness is the one whose motion has settled within `duration`, found as
+    /// framer-motion's `findSpring` finds it (Newton's method from `5 / duration`, 12 steps).
+    pub fn from_duration(duration: f32, bounce: f32) -> Self {
+        const SAFE_MIN: f32 = 0.001;
+        let ratio = (1. - bounce).clamp(0.05, 1.);
+        let duration = duration.clamp(0.01, 10.);
+        let envelope = |w: f32| -> f32 {
+            if ratio < 1. {
+                let decay = w * ratio;
+                SAFE_MIN - decay / (w * (1. - ratio * ratio).sqrt()) * (-decay * duration).exp()
+            } else {
+                -SAFE_MIN + (-w * duration).exp() * (w * duration + 1.)
+            }
+        };
+        let derivative = |w: f32| -> f32 {
+            if ratio < 1. {
+                let decay = w * ratio;
+                let e = ratio * ratio * w * w * duration;
+                let g = w * w * (1. - ratio * ratio).sqrt();
+                let factor = if -envelope(w) + SAFE_MIN > 0. { -1. } else { 1. };
+                factor * (-e * (-decay * duration).exp()) / g
+            } else {
+                (-w * duration).exp() * (-w * duration * duration)
+            }
+        };
+        let mut w = 5. / duration;
+        for _ in 1..12 {
+            w -= envelope(w) / derivative(w);
+        }
+        if !w.is_finite() {
+            return Self::DEFAULT;
+        }
+        let stiffness = w * w;
+        Self::new(stiffness, ratio * 2. * stiffness.sqrt(), 1.)
     }
 
     /// The position and the velocity `t` seconds after leaving `from` for `to` at `velocity` (units a second).
@@ -140,6 +182,12 @@ impl Easing {
     pub const EASE_OUT: Self = Self::CubicBezier(0., 0., 0.58, 1.);
     /// `"easeInOut"`
     pub const EASE_IN_OUT: Self = Self::CubicBezier(0.42, 0., 0.58, 1.);
+    /// CSS's `ease`, a `transition` that names no curve.
+    pub const CSS_EASE: Self = Self::CubicBezier(0.25, 0.1, 0.25, 1.);
+    /// Tailwind's curve for its `transition-*` and `duration-*` classes (`--default-transition-timing-function`).
+    pub const TAILWIND: Self = Self::CubicBezier(0.4, 0., 0.2, 1.);
+    /// framer-motion's curve for a tween when the element gives no transition.
+    pub const FRAMER_TWEEN: Self = Self::CubicBezier(0.25, 0.1, 0.35, 1.);
 
     /// The eased progress at `t` (0 to 1).
     pub fn apply(self, t: f32) -> f32 {
@@ -220,10 +268,26 @@ impl Tween {
     pub const EASE_SOFT: Self = Self::new(0.32, Easing::CubicBezier(0.22, 1., 0.36, 1.));
     /// `easeFast`: fast property changes.
     pub const EASE_FAST: Self = Self::new(0.2, Easing::CubicBezier(0.2, 0., 0., 1.));
+    /// framer-motion's tween for the values it does not move with a spring (opacity, colors) when the element gives
+    /// no transition: 0.3 seconds.
+    pub const FRAMER_DEFAULT: Self = Self::new(0.3, Easing::FRAMER_TWEEN);
+    /// Tailwind's `transition`, `transition-colors` and the other `transition-*` classes without `duration-*`:
+    /// 150ms.
+    pub const TAILWIND: Self = Self::tailwind(0.15);
 
     /// A tween of `duration` seconds.
     pub const fn new(duration: f32, easing: Easing) -> Self {
         Self { duration, easing }
+    }
+
+    /// Tailwind's `transition-*` with `duration-*` (`duration` in seconds): its curve, [`Easing::TAILWIND`].
+    pub const fn tailwind(duration: f32) -> Self {
+        Self::new(duration, Easing::TAILWIND)
+    }
+
+    /// framer-motion's tween when a transition gives only a `duration` (seconds): `easeInOut`.
+    pub const fn ease_in_out(duration: f32) -> Self {
+        Self::new(duration, Easing::EASE_IN_OUT)
     }
 
     /// A one-shot GPUI animation along this tween.
@@ -319,7 +383,8 @@ impl Motion {
 
 /// framer-motion's `animate`: the value to draw now for `target`. The first frame `key` is drawn, it is `target`;
 /// when a later frame asks for another target, it moves there with `transition` (a spring keeps its velocity) and
-/// draws frames until it arrives.
+/// draws frames until it arrives. As in framer-motion, a transition that changes while the target stays the same
+/// does not restart the motion: it is used from the next target on.
 ///
 /// `key` names the value among the others drawn in the same view: give each value its own.
 pub fn animate(
@@ -352,7 +417,7 @@ pub fn animate_from(
         transition,
     });
     let (value, done) = state.update(cx, |motion, _| {
-        if motion.to != target || motion.transition != transition {
+        if motion.to != target {
             let (value, velocity, _) = motion.sample(now);
             *motion = Motion {
                 from: value,
@@ -380,9 +445,35 @@ pub fn presence(
     shown: bool,
     transition: impl Into<Transition>,
 ) -> Option<f32> {
+    presence_with_initial(window, cx, key, shown, true, transition)
+}
+
+/// [`presence`] with `AnimatePresence`'s `initial`: with `initial` false (`initial={false}`), an element shown on the
+/// first frame is drawn shown at once, and only later changes move.
+pub fn presence_with_initial(
+    window: &mut Window,
+    cx: &mut App,
+    key: impl Into<ElementId>,
+    shown: bool,
+    initial: bool,
+    transition: impl Into<Transition>,
+) -> Option<f32> {
     let target = if shown { 1. } else { 0. };
-    let value = animate_from(window, cx, key, 0., target, transition);
+    let start = if initial { 0. } else { target };
+    let value = animate_from(window, cx, key, start, target, transition);
     (shown || value != 0.).then_some(value)
+}
+
+/// framer-motion's keyframes without `times`: the value at progress `t` (0 to 1) through `values`, spaced evenly,
+/// each step along `easing`.
+pub fn keyframes(values: &[f32], t: f32, easing: Easing) -> f32 {
+    let steps = values.len().saturating_sub(1);
+    if steps == 0 {
+        return values.first().copied().unwrap_or(0.);
+    }
+    let t = t.clamp(0., 1.) * steps as f32;
+    let step = (t.floor() as usize).min(steps - 1);
+    values[step] + (values[step + 1] - values[step]) * easing.apply(t - step as f32)
 }
 
 /// `a` at `t` = 0 and `b` at `t` = 1, in between on the line between them (and past them when `t` overshoots).
@@ -424,6 +515,18 @@ mod tests {
             let (x, v) = spring.at(0., 1., 3., 8.);
             assert!((x - 1.).abs() < 1e-3 && v.abs() < 1e-2, "{spring:?}: {x} {v}");
         }
+    }
+
+    // Values of framer-motion's findSpring for transitions EasyUI writes; a slip in Newton's step still converges
+    // to some spring.
+    #[test]
+    fn duration_springs_match_framer_motion() {
+        let near = |spring: Spring, stiffness: f32, damping: f32| {
+            (spring.stiffness - stiffness).abs() < 0.5 && (spring.damping - damping).abs() < 0.1
+        };
+        assert!(near(Spring::from_duration(0.34, 0.), 737.5, 54.3));
+        assert!(near(Spring::from_duration(0.3, 0.08), 790.7, 51.7));
+        assert!(near(Spring::from_duration(0.45, 0.08), 351.4, 34.5));
     }
 
     #[test]

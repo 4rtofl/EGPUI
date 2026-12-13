@@ -9,7 +9,7 @@
 //! - The keyboard (arrows, Home, End, Escape) works once the chart has been clicked; Tab does not reach it, and no
 //!   focus ring is drawn. A press outside the chart clears the selection, which covers the original's `onBlur`.
 //! - The bars change from their entrance tween to springs at 1.2s, or when the last bar has grown in if that is
-//!   later: `egpui::motion` restarts an animation whose transition changes, which framer-motion does not.
+//!   later.
 //! - `prefers-reduced-motion` is not read: turn the motion off with [`BarChart::animated`].
 
 use std::{rc::Rc, time::Instant};
