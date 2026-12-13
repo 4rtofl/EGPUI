@@ -16,10 +16,11 @@ use gpui::{
     Pixels, RenderOnce, SharedString, Styled, Task, Window, canvas, div, prelude::*, px, relative, rgb,
 };
 
+use crate::focus::{focus_ring, is_focus_visible};
 use crate::icon::{Icon, IconName};
 use crate::motion::Tween;
 use crate::motion::{self, Spring};
-use crate::showcase::{child_id, pointer, pulse_opacity, tracked_mono};
+use crate::showcase::{child_id, pointer, pulse_opacity, tab_stop, tracked_mono};
 use crate::tailwind::TailwindText;
 use crate::tailwind::{AMBER_400, AMBER_500, EMERALD_400, EMERALD_500, NEUTRAL_500, ROSE_400, ROSE_500, WHITE};
 use crate::theme::{ActiveTheme, Theme};
@@ -322,7 +323,7 @@ impl RenderOnce for ExpandableDataRow {
                     cx,
                     child_id(&key, "hovered"),
                     if pointer.hovered { 1. } else { 0. },
-                    Tween::tailwind(0.15),
+                    Tween::TAILWIND,
                 );
                 let rotation = motion::animate(
                     window,
@@ -358,8 +359,11 @@ impl RenderOnce for ExpandableDataRow {
                         })
                     }
                 };
+                let header_focus = tab_stop(window, cx, child_id(&key, "toggle-focus"));
+                let header_focus_shown = is_focus_visible(&header_focus, window, cx);
                 let header = div()
                     .id(child_id(&key, "toggle"))
+                    .relative()
                     .w_full()
                     .map(|header| {
                         if small {
@@ -369,11 +373,16 @@ impl RenderOnce for ExpandableDataRow {
                         }
                     })
                     .cursor_pointer()
+                    .track_focus(&header_focus)
                     .on_click(toggle)
                     .child(if wide {
                         wide_row(window, cx, &key, item, is_expanded, rotation, &theme).into_any_element()
                     } else {
                         narrow_row(item, rotation, &theme).into_any_element()
+                    })
+                    // `focus-ring`: the table's `overflow-hidden` cuts off its sides.
+                    .when(header_focus_shown, |header| {
+                        header.child(focus_ring(px(0.), theme.accent_ring))
                     });
                 let details = (is_expanded || unfolded != 0.).then(|| {
                     let measured = window.use_keyed_state(child_id(&key, "measured"), cx, |_, _| Measured::default());
@@ -412,7 +421,7 @@ impl RenderOnce for ExpandableDataRow {
                         .when(unfolded != 1., |panel| panel.h(height * unfolded.max(0.)))
                         .child(div().relative().child(content).child(measure))
                 });
-                let ground = motion::mix(
+                let ground = motion::mix_css(
                     theme.surface_raised.opacity(0.),
                     theme.surface_raised.opacity(0.6),
                     hovered,
@@ -839,6 +848,16 @@ fn details(
         |name: &'static str, label: &'static str, icon: IconName, icon_color: Hsla, run: ButtonAction| {
             let button_key = child_id(key, name);
             let pointer = pointer(window, cx, child_id(&button_key, "pointer"));
+            let focus = tab_stop(window, cx, child_id(&button_key, "focus"));
+            let focus_shown = is_focus_visible(&focus, window, cx);
+            // `transition-colors`
+            let hovered = motion::animate(
+                window,
+                cx,
+                child_id(&button_key, "hover"),
+                if pointer.hovered { 1. } else { 0. },
+                Tween::TAILWIND,
+            );
             let button = div()
                 .id(button_key)
                 .relative()
@@ -849,26 +868,23 @@ fn details(
                 .px_2p5()
                 .py_1p5()
                 .rounded(theme.rounded_lg())
-                .bg(if pointer.hovered {
-                    rgb(0x171717).into()
-                } else {
-                    theme.surface_raised
-                })
+                .bg(motion::mix_css(theme.surface_raised, rgb(0x171717), hovered))
                 .border_1()
                 .border_color(theme.border)
                 .tw_text_xs()
-                .text_color(if pointer.hovered {
-                    theme.text_primary
-                } else {
-                    theme.text_secondary
-                })
+                .text_color(motion::mix_css(theme.text_secondary, theme.text_primary, hovered))
                 .cursor_pointer()
+                .track_focus(&focus)
                 .on_click(move |_, window, cx| {
                     cx.stop_propagation();
                     run(window, cx);
                 })
                 .child(label)
-                .child(Icon::new(icon).size(px(12.)).color(icon_color));
+                .child(Icon::new(icon).size(px(12.)).color(icon_color))
+                // `focus-ring`
+                .when(focus_shown, |button| {
+                    button.child(focus_ring(theme.rounded_lg(), theme.accent_ring))
+                });
             pointer.track(button)
         };
     let (copy_icon, copy_color) = if copied {
