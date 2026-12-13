@@ -10,8 +10,8 @@
 //!   both are kept here, the release starting from rest.
 //! - The card's value crossfades without its 2px blur, and its chart's glow (`feGaussianBlur`) is wider, fainter
 //!   lines under it. The indicator has no `backdrop-blur`.
-//! - The letter-spacing of the card's labels is drawn by spacing their characters apart; `tracking-wide` on the tabs
-//!   and the negative tracking of the value go.
+//! - The letter-spacing of the card's labels is drawn by `text::TrackedText`, which paints each glyph after the
+//!   spacing of the characters before it; `tracking-wide` on the tabs and the negative tracking of the value go.
 //! - The card's chart is drawn at its box's width by 116px as EasyUI stretches it, its circles and lines keeping
 //!   their shape.
 //! - The selected range's pill shows behind its label. On easyui.site its `-z-10` puts it under the card's own ground
@@ -19,6 +19,8 @@
 //! - The screen-reader button (`sr-only`) is an empty tab stop after the content, refreshing on Enter and Space; its
 //!   text is not read out, as GPUI has no accessibility tree. `className` and `prefers-reduced-motion` are not
 //!   taken.
+//! - The card's value, its whole part and its cents, sit on one baseline (`items-baseline`) by the top margins
+//!   `text::baseline_margins` gives: GPUI's text gives taffy no baseline, and `items_baseline()` lines the bottoms up.
 
 mod financial_stats_card;
 

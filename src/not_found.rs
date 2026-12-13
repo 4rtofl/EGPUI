@@ -11,8 +11,9 @@
 //!   The ambient lights' blurred radial gradients and the glow under the glass are blurred box shadows.
 //! - The strokes' round joins are bevels with a disc over each corner.
 //! - The heading's gradient is drawn as horizontal strips of the text, each in the gradient's color there.
-//! - The letter-spacing of the label above the heading is drawn by spacing its characters apart, and the heading's
-//!   `tracking-[-0.03em]` by drawing its glyphs closer, which breaks its lines at the words itself.
+//! - The letter-spacing of the label above the heading and the heading's `tracking-[-0.03em]` are drawn by
+//!   `text::TrackedText` and its shaped line, which paint each glyph after the spacing of the characters before it;
+//!   the heading breaks its lines at the words itself.
 //! - Without a browser, the path is not read from the location, the "Go back" button shows only when `on_back`,
 //!   `on_secondary_action` or `secondary_action_label` is given, and links run `on_navigate` (opening `http(s)` links
 //!   when it is not given) in place of `LinkComponent`. `include_document_metadata` sets the window's title.
@@ -33,11 +34,12 @@ use gpui::{
 use crate::focus::{is_focus_visible, outline_with_border};
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Spring, Transition, Tween};
-use crate::showcase::{child_id, gradient_at, pointer, scale_box, tab_stop, tracked_text};
+use crate::showcase::{child_id, gradient_at, pointer, scale_box, tab_stop};
 use crate::tailwind::TailwindShadow;
 use crate::tailwind::{
     NEUTRAL_100, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500, NEUTRAL_600, NEUTRAL_700, NEUTRAL_950, WHITE,
 };
+use crate::text::{TrackedLine, TrackedText};
 use crate::theme::{ActiveTheme, gaussian_shadow};
 
 /// The illustration's stage, which is scaled to the illustration's width.
@@ -956,35 +958,10 @@ fn gradient_text(
         underline: None,
         strikethrough: None,
     };
-    let shaped = window.text_system().shape_line(text.clone(), font_size, &[run], None);
-    let spacing = font_size * tracking;
+    let shaped = TrackedLine::shape(window, text.clone(), font_size, run, font_size * tracking);
+    let chars: Vec<char> = text.chars().collect();
     // Where each character starts, with the spacing of those before it, and where the text ends.
-    let chars: Vec<(usize, char)> = text.char_indices().collect();
-    let glyph_x = |byte: usize| {
-        shaped
-            .runs
-            .iter()
-            .flat_map(|run| &run.glyphs)
-            .find(|glyph| glyph.index == byte)
-            .map(|glyph| glyph.position.x)
-    };
-    let mut starts: Vec<Pixels> = chars
-        .iter()
-        .enumerate()
-        .map(|(index, (byte, _))| glyph_x(*byte).unwrap_or(px(0.)) + spacing * index as f32)
-        .collect();
-    starts.push(shaped.width + spacing * chars.len() as f32);
-    // Each glyph: its character, its font and id, and its offset from where its character starts.
-    let glyphs: Vec<(usize, gpui::FontId, gpui::GlyphId, Pixels)> = shaped
-        .runs
-        .iter()
-        .flat_map(|run| run.glyphs.iter().map(move |glyph| (run.font_id, glyph)))
-        .filter_map(|(font_id, glyph)| {
-            let index = chars.iter().position(|(byte, _)| *byte == glyph.index)?;
-            let start = glyph_x(glyph.index).unwrap_or(glyph.position.x);
-            Some((index, font_id, glyph.id, glyph.position.x - start))
-        })
-        .collect();
+    let starts = shaped.starts.clone();
     let (ascent, descent) = (shaped.ascent, shaped.descent);
     // Lines of whole words, as `[first, end)` character ranges, the spaces between lines left out.
     let mut lines: Vec<(usize, usize)> = Vec::new();
@@ -992,7 +969,7 @@ fn gradient_text(
     let mut line_end = 0;
     let mut index = 0;
     while index < chars.len() {
-        let word_end = (index..chars.len()).find(|&i| chars[i].1 == ' ').unwrap_or(chars.len());
+        let word_end = (index..chars.len()).find(|&i| chars[i] == ' ').unwrap_or(chars.len());
         if line_end > line_start && available > px(0.) && starts[word_end] - starts[line_start] > available {
             lines.push((line_start, line_end));
             line_start = index;
@@ -1028,14 +1005,9 @@ fn gradient_text(
                             let line_width = starts[*end] - starts[*first];
                             let left = bounds.origin.x + (bounds.size.width - line_width) / 2.;
                             let baseline = bounds.origin.y + line_height * row as f32 + padding_top + ascent;
-                            for (index, font_id, glyph_id, offset) in
-                                glyphs.iter().filter(|(index, ..)| (*first..*end).contains(index))
-                            {
-                                let x = left + starts[*index] - starts[*first] + *offset;
-                                window
-                                    .paint_glyph(point(x, baseline), *font_id, *glyph_id, font_size, color)
-                                    .ok();
-                            }
+                            shaped.paint_glyphs(point(left - starts[*first], baseline), color, window, |glyph| {
+                                (*first..*end).contains(&glyph.char_index)
+                            });
                         }
                     });
                 }
@@ -1141,10 +1113,6 @@ impl RenderOnce for NotFound {
             .clone()
             .unwrap_or_else(|| format!("Error {}", self.error_code).into())
             .to_uppercase();
-        let badge_font = gpui::Font {
-            weight: FontWeight::MEDIUM,
-            ..font(theme.font_sans.clone())
-        };
         let badge = risen(rise(window, cx, &id, "badge", 0.15))
             .mt_2()
             .flex()
@@ -1152,7 +1120,7 @@ impl RenderOnce for NotFound {
             .text_size(px(11.5))
             .font_weight(FontWeight::MEDIUM)
             .text_color(neutral(NEUTRAL_500))
-            .child(tracked_text(window, &badge_text, badge_font.clone(), 11.5, 0.22));
+            .child(TrackedText::new(badge_text, 0.22));
 
         let heading = risen(rise(window, cx, &id, "title", 0.22))
             .id(child_id(&id, "heading"))
@@ -1414,10 +1382,6 @@ impl RenderOnce for NotFound {
                     card.track(element).into_any_element()
                 })
                 .collect();
-            let label_font = gpui::Font {
-                weight: FontWeight::MEDIUM,
-                ..font(theme.font_sans.clone())
-            };
             risen(rise(window, cx, &id, "suggestions", 0.5))
                 .mt_12()
                 .w_full()
@@ -1429,13 +1393,7 @@ impl RenderOnce for NotFound {
                         .text_size(px(11.5))
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(neutral(NEUTRAL_600))
-                        .child(tracked_text(
-                            window,
-                            "MAYBE YOU WERE LOOKING FOR",
-                            label_font,
-                            11.5,
-                            0.18,
-                        )),
+                        .child(TrackedText::new("MAYBE YOU WERE LOOKING FOR", 0.18)),
                 )
                 .child(
                     div()

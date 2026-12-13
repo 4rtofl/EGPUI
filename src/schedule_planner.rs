@@ -36,6 +36,8 @@
 //! - The stripes of the overview's bar are polygons clipped to each rounded segment.
 //! - `tracking-*`, the `title` and `aria-*` attributes, `className` and `MotionConfig`'s `reducedMotion` are left out.
 //! - The drop that framer-motion's `Reorder.Item` makes when let go keeps no velocity from the drag.
+//! - The overview's title and dates sit on one baseline (`items-baseline`) by the top margins
+//!   `text::baseline_margins` gives: GPUI's text gives taffy no baseline, and `items_baseline()` lines the bottoms up.
 
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -49,12 +51,14 @@ use gpui::{
     linear_gradient, point, prelude::*, px, relative,
 };
 
-use crate::data::{self, ButtonLook, Ground, TwShadow, child_id, hex, tabular_nums, transition_color};
+use crate::data::{self, ButtonLook, Ground, TwShadow, child_id, hex, transition_color};
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Spring, Tween};
 use crate::overlay::{self, SpringValue};
 use crate::pressable::{self, Pointer};
 use crate::tailwind as tw;
+use crate::tailwind::TailwindText;
+use crate::text::{baseline, baseline_margins};
 use crate::text_input::{TextInput, TextInputEvent};
 use crate::theme::{ActiveTheme, Theme, shadow};
 use crate::vector::P;
@@ -2094,7 +2098,8 @@ impl SchedulePlanner {
                             .child(format_weekday_short(&day)),
                     )
                     .child(
-                        tabular_nums(semibold(text(div(), 15.)))
+                        semibold(text(div(), 15.))
+                            .tw_tabular_nums()
                             .text_color(if today {
                                 colors.hex(tw::TEAL_700, tw::TEAL_300)
                             } else {
@@ -2234,7 +2239,8 @@ impl SchedulePlanner {
             .border_r_1()
             .border_color(colors.border)
             .children((0..24).map(|hour| {
-                tabular_nums(text(div(), 11.))
+                text(div(), 11.)
+                    .tw_tabular_nums()
                     .h(px(HOUR_PX))
                     .flex()
                     .justify_end()
@@ -2440,7 +2446,8 @@ impl SchedulePlanner {
             )
             .when(height >= 38., |block| {
                 block.child(
-                    tabular_nums(text(div(), 11.))
+                    text(div(), 11.)
+                        .tw_tabular_nums()
                         .mt(px(2.))
                         .opacity(0.75)
                         .child(format_range(start as i32, task.duration as i32)),
@@ -2552,7 +2559,8 @@ impl SchedulePlanner {
         let (number, pointer, focused) = plain_button(window, cx, &number_id);
         let is_today = *day == self.today;
         let open_day = day.clone();
-        let number = tabular_nums(medium(number.text_size(px(12.)).line_height(px(18.))))
+        let number = medium(number.text_size(px(12.)).line_height(px(18.)))
+            .tw_tabular_nums()
             .size(px(24.))
             .flex()
             .items_center()
@@ -2972,7 +2980,8 @@ impl SchedulePlanner {
         let open_task = task.clone();
         let teal = colors.hex(tw::TEAL_600, tw::TEAL_400);
         let badge = task.logged_minutes.filter(|minutes| *minutes > 0).map(|minutes| {
-            tabular_nums(medium(div().text_size(px(10.5)).line_height(px(15.75))))
+            medium(div().text_size(px(10.5)).line_height(px(15.75)))
+                .tw_tabular_nums()
                 .flex()
                 .items_center()
                 .gap(px(2.))
@@ -3151,7 +3160,8 @@ impl SchedulePlanner {
                 .child(div().size_2().rounded_full().bg(*color))
                 .child(div().flex_1().child(*label))
                 .child(
-                    tabular_nums(div())
+                    div()
+                        .tw_tabular_nums()
                         .text_color(colors.muted)
                         .child(format!("{count} {}", if *count == 1 { "task" } else { "tasks" })),
                 )
@@ -3165,18 +3175,27 @@ impl SchedulePlanner {
                 .px_4()
                 .pb_2()
                 .pt(px(14.))
-                .child(
+                .child({
+                    // `items-baseline` (GPUI aligns the bottoms): the 11.5px title and the 11px dates.
+                    let [title, dates] = baseline_margins([baseline(11.5, 17.25), baseline(11., 16.5)]);
                     div()
                         .flex()
-                        .items_baseline()
+                        .items_start()
                         .justify_between()
-                        .child(text(div(), 11.5).text_color(colors.faint).child("Tasks overview"))
                         .child(
-                            tabular_nums(text(div(), 11.))
+                            text(div(), 11.5)
+                                .mt(title)
+                                .text_color(colors.faint)
+                                .child("Tasks overview"),
+                        )
+                        .child(
+                            text(div(), 11.)
+                                .tw_tabular_nums()
+                                .mt(dates)
                                 .text_color(colors.faint)
                                 .child(format!("{} – {end}", format_month_day(&days[0]))),
-                        ),
-                )
+                        )
+                })
                 .child(semibold(text(div(), 15.)).mt(px(2.)).child("Everything at a glance"))
                 .child(div().mt_3().flex().h(px(10.)).gap(px(3.)).children(bar))
                 .child(div().mt_2().children(list)),

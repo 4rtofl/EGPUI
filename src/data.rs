@@ -1,18 +1,17 @@
 //! What the components of EasyUI's data group share (Data Table, Advanced Data Table, Schedule Planner and AI
 //! Response): framer-motion's springs given by `duration` and `bounce`, icons drawn from SVG path data (arcs too),
-//! buttons that Tab reaches and the rings of their `focus` classes, Tailwind's `tabular-nums`, colors laid over a
-//! ground, CSS's color transitions, and a native `<select>`.
+//! buttons that Tab reaches and the rings of their `focus` classes, colors laid over a ground, CSS's color
+//! transitions, and a native `<select>`.
 
 use std::f32::consts::{PI, TAU};
 use std::rc::Rc;
-use std::sync::Arc;
 use std::time::Instant;
 
 use gpui::{
-    AnyElement, App, Bounds, ClickEvent, Div, ElementId, FillOptions, FocusHandle, FontFeatures, Hsla, IntoElement,
-    KeyDownEvent, KeyUpEvent, KeyboardButton, KeyboardClickEvent, ParentElement, PathBuilder, PathStyle, Pixels,
-    Refineable, RenderOnce, Rgba, ScrollHandle, SharedString, Stateful, StyleRefinement, Styled, Window, canvas,
-    deferred, div, point, prelude::*, px, relative,
+    AnyElement, App, Bounds, ClickEvent, Div, ElementId, FillOptions, FocusHandle, Hsla, IntoElement, KeyDownEvent,
+    KeyUpEvent, KeyboardButton, KeyboardClickEvent, ParentElement, PathBuilder, PathStyle, Pixels, Refineable,
+    RenderOnce, Rgba, ScrollHandle, SharedString, Stateful, StyleRefinement, Styled, Window, canvas, deferred, div,
+    point, prelude::*, px, relative,
 };
 
 use crate::icon::{Icon, IconName};
@@ -28,13 +27,6 @@ pub(crate) const EASE_OUT: Easing = Easing::CubicBezier(0.23, 1., 0.32, 1.);
 /// The id `name` under `id`: the key of one of the values a component keeps.
 pub(crate) fn child_id(id: &ElementId, name: impl Into<SharedString>) -> ElementId {
     ElementId::NamedChild(Box::new(id.clone()), name.into())
-}
-
-/// Tailwind's `tabular-nums`: the font's figures of one width.
-pub(crate) fn tabular_nums<E: Styled>(mut element: E) -> E {
-    element.text_style().get_or_insert_with(Default::default).font_features =
-        Some(FontFeatures(Arc::new(vec![("tnum".into(), 1)])));
-    element
 }
 
 /// `color` laid over `ground`, as the browser composites a translucent background over what is under it.

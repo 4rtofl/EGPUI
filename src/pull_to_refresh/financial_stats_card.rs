@@ -5,19 +5,20 @@ use std::time::{Duration, Instant};
 
 use gpui::{
     Animation, AnimationExt, AnyElement, App, Bounds, ElementId, FontWeight, Hsla, IntoElement, MouseButton,
-    ParentElement, PathBuilder, Pixels, Point, RenderOnce, SharedString, Styled, Window, canvas, div, font,
+    ParentElement, PathBuilder, Pixels, Point, RenderOnce, SharedString, Styled, Window, canvas, div,
     linear_color_stop, linear_gradient, point, prelude::*, px, relative, rgb, rgba, size,
 };
 
 use crate::focus::{focus_ring, focus_visible, is_focus_visible};
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Spring, Tween};
-use crate::showcase::{child_id, pointer, tab_stop, tracked_text};
+use crate::showcase::{child_id, pointer, tab_stop};
 use crate::tailwind::TailwindShadow;
 use crate::tailwind::TailwindText;
 use crate::tailwind::{
     NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500, NEUTRAL_800, NEUTRAL_900, WHITE,
 };
+use crate::text::{TrackedText, baseline, baseline_margins};
 use crate::theme::{ActiveTheme, Theme, shadow};
 
 /// A time range's figures and chart.
@@ -426,14 +427,22 @@ impl RenderOnce for FinancialStatsCard {
                 _ => (text.to_string(), "00".to_string()),
             }
         };
+        // The whole part and the cents on one baseline (`items-baseline`): GPUI aligns the bottoms, so they are
+        // aligned at the top with these margins.
+        let (integer_size, decimal_size) = if sm { (38., 26.) } else { (34., 24.) };
+        let [integer_top, decimal_top] = baseline_margins([
+            baseline(integer_size, integer_size),
+            baseline(decimal_size, decimal_size),
+        ]);
         let value_text = |text: &SharedString| {
             let (integer, decimal) = split(text);
             div()
                 .flex()
-                .items_baseline()
+                .items_start()
                 .child(
                     div()
-                        .text_size(px(if sm { 38. } else { 34. }))
+                        .mt(integer_top)
+                        .text_size(px(integer_size))
                         .font_weight(FontWeight::BOLD)
                         .line_height(relative(1.))
                         .text_color(if dark { hex(WHITE) } else { hex(NEUTRAL_900) })
@@ -442,7 +451,8 @@ impl RenderOnce for FinancialStatsCard {
                 .when(!decimal.is_empty(), |value| {
                     value.child(
                         div()
-                            .text_size(px(if sm { 26. } else { 24. }))
+                            .mt(decimal_top)
+                            .text_size(px(decimal_size))
                             .font_weight(FontWeight::SEMIBOLD)
                             .line_height(relative(1.))
                             .ml_0p5()
@@ -812,11 +822,7 @@ impl RenderOnce for FinancialStatsCard {
             );
 
         let metrics = self.show_metrics.then(|| {
-            let label_font = gpui::Font {
-                weight: FontWeight::MEDIUM,
-                ..font(theme.font_sans.clone())
-            };
-            let metric = |window: &mut Window, label: &str, value: SharedString| {
+            let metric = |label: &'static str, value: SharedString| {
                 div()
                     .flex()
                     .flex_col()
@@ -826,7 +832,7 @@ impl RenderOnce for FinancialStatsCard {
                             .text_size(px(10.))
                             .font_weight(FontWeight::MEDIUM)
                             .text_color(if dark { hex(NEUTRAL_500) } else { hex(NEUTRAL_400) })
-                            .child(tracked_text(window, label, label_font.clone(), 10., 0.05)),
+                            .child(TrackedText::new(label, 0.05)),
                     )
                     .child(
                         div()
@@ -845,17 +851,9 @@ impl RenderOnce for FinancialStatsCard {
                 .pt_3()
                 .border_t_1()
                 .border_color(if dark { hex(0x242424) } else { hex(NEUTRAL_100) })
-                .child(metric(
-                    window,
-                    "24H HIGH",
-                    data.high.clone().unwrap_or("$59,140.00".into()),
-                ))
-                .child(metric(
-                    window,
-                    "24H LOW",
-                    data.low.clone().unwrap_or("$57,410.80".into()),
-                ))
-                .child(metric(window, "VOLUME", data.volume.clone().unwrap_or("$1.42B".into())))
+                .child(metric("24H HIGH", data.high.clone().unwrap_or("$59,140.00".into())))
+                .child(metric("24H LOW", data.low.clone().unwrap_or("$57,410.80".into())))
+                .child(metric("VOLUME", data.volume.clone().unwrap_or("$1.42B".into())))
         });
 
         let actions = self.show_actions.then(|| {

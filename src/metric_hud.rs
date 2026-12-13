@@ -25,6 +25,7 @@ use crate::motion::Tween;
 use crate::motion::{self, Easing, Spring};
 use crate::tailwind::TailwindText;
 use crate::tailwind::{AMBER_400, EMERALD_400, EMERALD_500, ROSE_400, ROSE_500, WHITE};
+use crate::text;
 use crate::theme::{ActiveTheme, Theme, shadow};
 
 /// Which way a [`MetricDelta`] went.
@@ -520,9 +521,9 @@ impl RenderOnce for MetricHUD {
                 let (delta_ground, delta_text, delta_border) = delta_colors(&m.delta);
                 // `items-baseline` (GPUI aligns the bottoms): the value, the unit, and the badge, whose baseline is the
                 // bottom of its first item, the 12px icon centered in a 15px line, inside 1px of border and 2px of padding.
-                let baselines = chart::baseline_margins([
-                    chart::baseline(20., 28.),
-                    chart::baseline(10., 15.),
+                let baselines = text::baseline_margins([
+                    text::mono_baseline(20., 28.),
+                    text::mono_baseline(10., 15.),
                     1. + 2. + (15. - 12.) / 2. + 12.,
                 ]);
                 let trend_icon = match m.delta.trend {

@@ -5,7 +5,8 @@
 //! - The table picks its wide or its narrow layout by the window's width (768px, Tailwind's `md`), as EasyUI's
 //!   `md:` picks by the viewport's.
 //! - A row's details unfold to their measured height, where framer-motion animates to `height: auto`.
-//! - The labels' `tracking-wider` is drawn by spacing their characters apart: GPUI has no letter-spacing.
+//! - The labels' `tracking-wider` is drawn by `text::TrackedText`, which paints each glyph after the spacing of the
+//!   characters before it: GPUI has no letter-spacing.
 //! - `avatar` and `role` of a user are kept but not drawn, as in EasyUI.
 
 use std::rc::Rc;
@@ -20,9 +21,10 @@ use crate::focus::{focus_ring, is_focus_visible, outline_with_border};
 use crate::icon::{Icon, IconName};
 use crate::motion::Tween;
 use crate::motion::{self, Spring};
-use crate::showcase::{child_id, pointer, pulse_opacity, tab_stop, tracked_mono};
+use crate::showcase::{child_id, pointer, pulse_opacity, tab_stop};
 use crate::tailwind::TailwindText;
 use crate::tailwind::{AMBER_400, AMBER_500, EMERALD_400, EMERALD_500, NEUTRAL_500, ROSE_400, ROSE_500, WHITE};
+use crate::text;
 use crate::theme::{ActiveTheme, Theme};
 
 /// The state of a [`DataRowItem`]'s account.
@@ -693,7 +695,7 @@ fn narrow_row(item: &DataRowItem, rotation: f32, theme: &Theme) -> impl IntoElem
 
 /// A label over a part of the details: 10px, capitals, spaced apart.
 fn section_label(text: &str, theme: &Theme) -> impl IntoElement {
-    tracked_mono(&text.to_uppercase(), 10., 0.05)
+    text::tracked(&text.to_uppercase(), 10., 0.05)
         .text_size(px(10.))
         .font_family(theme.font_mono.clone())
         .text_color(theme.text_subtle)

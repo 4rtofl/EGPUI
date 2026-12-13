@@ -1,10 +1,10 @@
-//! What the showcase components share: ids for their parts, framer-motion's `whileHover` and `whileTap` scales,
-//! CSS's `ease` and letter-spacing.
+//! What the showcase components share: ids for their parts, framer-motion's `whileHover` and `whileTap` scales and
+//! CSS's `ease`.
 
 use gpui::{
-    AnyElement, App, Bounds, Div, Element, ElementId, Entity, FocusHandle, Font, GlobalElementId, Hsla,
-    InspectorElementId, InteractiveElement, IntoElement, LayoutId, MouseButton, ParentElement, Pixels, Rgba,
-    SharedString, Size, Stateful, StatefulInteractiveElement, Styled, TextRun, Window, canvas, div, px,
+    AnyElement, App, Bounds, Div, Element, ElementId, Entity, FocusHandle, GlobalElementId, InspectorElementId,
+    InteractiveElement, IntoElement, LayoutId, MouseButton, ParentElement, Pixels, Rgba, SharedString, Size, Stateful,
+    StatefulInteractiveElement, Styled, Window, canvas, px,
 };
 
 use crate::motion::{self, Easing, Transition};
@@ -130,44 +130,6 @@ pub(crate) fn scale_box<E: Styled>(element: E, scale: f32, size: Size<Pixels>, p
         .py((padding.height + dy).max(px(0.)))
         .mx(-dx)
         .my(-dy)
-}
-
-/// Monospaced `text` with `tracking` (a fraction of `font_size`) after each character, as CSS's letter-spacing.
-pub(crate) fn tracked_mono(text: &str, font_size: f32, tracking: f32) -> Div {
-    let space = font_size * 0.6;
-    div().flex().children(text.chars().map(|char| {
-        let cell = div().flex_none().mr(px(font_size * tracking));
-        if char == ' ' {
-            cell.w(px(space)).into_any_element()
-        } else {
-            cell.child(char.to_string()).into_any_element()
-        }
-    }))
-}
-
-/// `text` in `font` with `tracking` (a fraction of `font_size`) after each character, as CSS's letter-spacing. Its
-/// spaces are as wide as `font`'s.
-pub(crate) fn tracked_text(window: &mut Window, text: &str, font: Font, font_size: f32, tracking: f32) -> Div {
-    let run = TextRun {
-        len: 1,
-        font,
-        color: Hsla::default(),
-        background_color: None,
-        underline: None,
-        strikethrough: None,
-    };
-    let space = window
-        .text_system()
-        .shape_line(" ".into(), px(font_size), &[run], None)
-        .width;
-    div().flex().children(text.chars().map(|char| {
-        let cell = div().flex_none().mr(px(font_size * tracking));
-        if char == ' ' {
-            cell.w(space).into_any_element()
-        } else {
-            cell.child(char.to_string()).into_any_element()
-        }
-    }))
 }
 
 /// Lays out and draws its child with a rem size of `rem`.
