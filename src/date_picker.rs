@@ -5,25 +5,26 @@
 //! - The popover fades in and out without its `scale` (0.96 to 1 in, to 0.97 out): GPUI cannot scale a calendar's
 //!   elements. It is drawn over the rest of the window, as `z-50` puts it.
 //! - Dates show as `en-US` does (`Dec 13, 2026`), whatever the locale; see [`Calendar`](crate::Calendar).
-//! - The trigger's `focus-visible` ring is not drawn.
 //! - `className` is the picker's own [`Styled`] methods: they change its root, after its own styles.
 
+use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::Duration;
 
 use gpui::{
-    App, BoxShadow, ElementId, Entity, Hsla, IntoElement, KeyDownEvent, MouseDownEvent, Refineable, RenderOnce,
-    SharedString, StyleRefinement, Styled, Window, deferred, div, point, prelude::*, px, relative,
+    App, BoxShadow, ElementId, Entity, Hsla, IntoElement, MouseDownEvent, Refineable, RenderOnce, SharedString,
+    StyleRefinement, Styled, Subscription, Window, deferred, div, point, prelude::*, px, relative,
 };
 
 use crate::Calendar;
 use crate::calendar::{CalendarDate, CalendarMode, CalendarOptions, DateRange, calendar_options, format_medium};
-use crate::card_canvas::{TextSize, flag, hex, hexa, key, measure};
+use crate::card_canvas::{flag, hex, hexa, key, measure};
+use crate::focus::{focus_from_key, focus_visible, is_focus_visible, outline};
 use crate::icon::{Icon, IconName};
-use crate::motion::{self, Easing, Spring, Tween};
+use crate::motion::{self, Spring, Tween};
 use crate::tailwind::{
     NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500, NEUTRAL_600, NEUTRAL_700, NEUTRAL_800,
-    NEUTRAL_900, NEUTRAL_950,
+    NEUTRAL_900, NEUTRAL_950, TailwindText,
 };
 use crate::theme::ActiveTheme;
 
@@ -296,9 +297,7 @@ impl RenderOnce for DateRangePicker {
 /// `{ type: "spring", stiffness: 520, damping: 38, mass: 0.7 }`
 const OPEN: Spring = Spring::new(520., 38., 0.7);
 /// `exit: { transition: { duration: 0.1 } }`, framer-motion's ease for a duration without a type.
-const CLOSE: Tween = Tween::new(0.1, Easing::EASE_IN_OUT);
-/// Tailwind's `transition-colors`.
-const COLORS: Tween = Tween::new(0.15, Easing::CubicBezier(0.4, 0., 0.2, 1.));
+const CLOSE: Tween = Tween::ease_in_out(0.1);
 /// The height `usePopover` wants for the popover when it chooses a side.
 const POPOVER_H: f32 = 340.;
 
@@ -310,6 +309,13 @@ struct ShellState {
 }
 
 type Close = Rc<dyn Fn(&mut Window, &mut App)>;
+
+/// `usePopover`'s `keydown` listener on the document, which closes an open popover on Escape.
+#[derive(Default)]
+struct Listeners {
+    _keys: Option<Subscription>,
+    escape: Rc<RefCell<Option<Close>>>,
+}
 
 fn render_shell(
     id: ElementId,
@@ -325,10 +331,17 @@ fn render_shell(
         top: false,
         closes: 0,
     });
+    // The root's handle tells whether the focus is inside the picker; the trigger's `<button>` is the tab stop.
     let focus = window
         .use_keyed_state(key(&id, "focus"), cx, |_, cx| cx.focus_handle())
         .read(cx)
         .clone();
+    let trigger_focus = window
+        .use_keyed_state(key(&id, "trigger-focus"), cx, |_, cx| cx.focus_handle())
+        .read(cx)
+        .clone()
+        .tab_stop(!props.disabled);
+    let trigger_ring = !props.disabled && is_focus_visible(&trigger_focus, window, cx);
     let (open, top) = {
         let state = state.read(cx);
         (state.open, state.top)
@@ -342,9 +355,15 @@ fn render_shell(
         cx,
         key(&id, "hover-light"),
         if hovered && !props.disabled { 1. } else { 0. },
-        COLORS,
+        Tween::TAILWIND,
     );
-    let open_light = motion::animate(window, cx, key(&id, "open-light"), if open { 1. } else { 0. }, COLORS);
+    let open_light = motion::animate(
+        window,
+        cx,
+        key(&id, "open-light"),
+        if open { 1. } else { 0. },
+        Tween::TAILWIND,
+    );
     let popover = motion::animate_from(
         window,
         cx,
@@ -359,8 +378,8 @@ fn render_shell(
     );
 
     let tone = |light: u32, dark_tone: u32| hex(if dark { dark_tone } else { light });
-    let border: Hsla = motion::mix(
-        motion::mix(
+    let border: Hsla = motion::mix_css(
+        motion::mix_css(
             tone(NEUTRAL_200, NEUTRAL_800),
             tone(NEUTRAL_300, NEUTRAL_700),
             hover_light,
@@ -372,9 +391,9 @@ fn render_shell(
 
     let trigger = {
         let state = state.clone();
-        let focus = focus.clone();
         let mut trigger = div()
             .id(key(&id, "trigger"))
+            .relative()
             .flex()
             .h_10()
             .w_full()
@@ -425,21 +444,31 @@ fn render_shell(
                         }
                         cx.notify();
                     });
-                    window.focus(&focus);
                 });
+            trigger = trigger.track_focus(&trigger_focus).when(trigger_ring, |trigger| {
+                // `focus-visible:ring-2`, and the page's outline, which `outline-none` does not take away.
+                let ring = if dark {
+                    hexa(NEUTRAL_600, 0.5)
+                } else {
+                    hexa(NEUTRAL_400, 0.4)
+                };
+                trigger
+                    .child(outline(px(14.), 2., 0., ring))
+                    .child(focus_visible(px(14.), cx.theme().indicator_active))
+            });
         }
         trigger
     };
 
     let close: Close = {
         let state = state.clone();
-        let focus = focus.clone();
+        let (focus, trigger_focus) = (focus.clone(), trigger_focus.clone());
         Rc::new(move |window: &mut Window, cx: &mut App| {
             let ticket = state.update(cx, |state, _| {
                 state.closes += 1;
                 state.closes
             });
-            let (state, focus) = (state.clone(), focus.clone());
+            let (state, focus, trigger_focus) = (state.clone(), focus.clone(), trigger_focus.clone());
             // A brief beat so that the selection's pill lands before the popover closes.
             window
                 .spawn(cx, async move |cx| {
@@ -454,7 +483,16 @@ fn render_shell(
                             last
                         });
                         if last && (window.focused(cx).is_none() || focus.contains_focused(window, cx)) {
-                            window.focus(&focus);
+                            // `triggerRef.current?.focus()` matches `:focus-visible` when the day was picked from the
+                            // keyboard, as the focus it moves from did.
+                            let from_key = window
+                                .focused(cx)
+                                .is_some_and(|focused| is_focus_visible(&focused, window, cx));
+                            if from_key {
+                                focus_from_key(&trigger_focus, window, cx);
+                            } else {
+                                window.focus(&trigger_focus);
+                            }
                         }
                     });
                 })
@@ -500,19 +538,35 @@ fn render_shell(
         root = root.child(deferred(layer).with_priority(1));
     }
 
+    // Escape anywhere closes the open popover and gives the trigger the focus back, from the key.
+    let listeners = window.use_keyed_state(key(&id, "listeners"), cx, |_, _| Listeners::default());
+    if listeners.read(cx)._keys.is_none() {
+        let (slot, own_window) = (listeners.read(cx).escape.clone(), window.window_handle());
+        let subscription = cx.observe_keystrokes(move |event, window, cx| {
+            if window.window_handle() != own_window || event.keystroke.key != "escape" {
+                return;
+            }
+            let escape = slot.borrow().clone();
+            if let Some(escape) = escape {
+                escape(window, cx);
+            }
+        });
+        listeners.update(cx, |listeners, _| listeners._keys = Some(subscription));
+    }
+    let escape: Option<Close> = open.then(|| {
+        let state = state.clone();
+        Rc::new(move |window: &mut Window, cx: &mut App| {
+            close_now(&state, cx);
+            focus_from_key(&trigger_focus, window, cx);
+        }) as Close
+    });
+    *listeners.read(cx).escape.borrow_mut() = escape;
+
     let outside = state.clone();
-    let escape = (state.clone(), focus.clone());
     root.on_mouse_down_out(move |event: &MouseDownEvent, _, cx| {
         let inside = popover_bounds.is_some_and(|bounds| bounds.contains(&event.position));
         if !inside && outside.read(cx).open {
             close_now(&outside, cx);
-        }
-    })
-    .on_key_down(move |event: &KeyDownEvent, window, cx| {
-        if event.keystroke.key == "escape" && escape.0.read(cx).open {
-            close_now(&escape.0, cx);
-            window.focus(&escape.1);
-            cx.stop_propagation();
         }
     })
 }
