@@ -10,6 +10,7 @@ use gpui::{AnyView, App, IntoElement, ParentElement, Styled, Window, div};
 mod button;
 mod dot_field;
 mod effect_controls;
+mod gravity_particle_burst;
 mod speed_warp;
 
 /// A page: EasyUI's name of the component, its slug (easyui.site/components/<slug>), and how to build it.
@@ -30,6 +31,11 @@ pub const PAGES: &[Page] = &[
         name: "Dot Field",
         slug: "dot-field",
         build: dot_field::build,
+    },
+    Page {
+        name: "Gravity Particle Burst",
+        slug: "gravity-particle-burst",
+        build: gravity_particle_burst::build,
     },
     Page {
         name: "Speed Warp",
