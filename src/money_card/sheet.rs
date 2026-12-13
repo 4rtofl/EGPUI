@@ -17,6 +17,7 @@ use crate::pointer;
 use crate::pressable::{self};
 use crate::scrollbar::{self, Scrollbar};
 use crate::tailwind::{BREAKPOINT_SM, NEUTRAL_100, NEUTRAL_200, NEUTRAL_500, NEUTRAL_900, TailwindShadow};
+use crate::text::TrackedText;
 use crate::theme::ActiveTheme;
 
 use super::art::{CLOSE, ico_scaled};
@@ -215,7 +216,8 @@ impl MoneyCard {
                             .line_height(px(27.))
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(hex(NEUTRAL_900))
-                            .child(config.title()),
+                            .flex()
+                            .child(TrackedText::new(config.title(), -0.01)),
                     )
                     .child(close_button),
             );

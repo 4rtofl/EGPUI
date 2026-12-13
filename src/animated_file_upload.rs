@@ -42,7 +42,6 @@
 //!   comes in (0.98) and goes (0.95) is left out: it fades and moves only.
 //! - The files move to their new places as framer-motion's `layout` moves them (with `springGentle`): by their
 //!   position only.
-//! - The file list's `tracking-wider` (letter spacing) is left out: GPUI has none.
 //! - A size of 1 TB or more is shown in GB (EasyUI shows `undefined` for its unit).
 //! - `className` is left out.
 
@@ -67,8 +66,12 @@ use crate::pointer::Pointer;
 use crate::pressable::{self};
 use crate::tailwind::TailwindText;
 use crate::tailwind::{BREAKPOINT_SM, EMERALD_400, EMERALD_500, ROSE_400, ROSE_500, WHITE};
+use crate::text::TrackedText;
 use crate::theme::ActiveTheme;
 use crate::truncate::TruncatedText;
+
+/// Tailwind's `tracking-wider`, in em: the file list's header.
+const TRACKING_WIDER: f32 = 0.05;
 
 /// Where a file's upload is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -1130,8 +1133,10 @@ impl AnimatedFileUpload {
                     .text_color(motion::mix_css(theme.text_subtle, theme.text_secondary, hovered))
                     .cursor_pointer()
                     .on_click(cx.listener(|this, _, _, cx| this.clear_completed(cx)))
-                    // Preflight's `button { text-transform: none }`: the header's `uppercase` leaves it.
-                    .child("Clear Completed")
+                    // Preflight's `button { text-transform: none }`: the header's `uppercase` leaves it, and its
+                    // `letter-spacing: inherit` takes the header's `tracking-wider`.
+                    .flex()
+                    .child(TrackedText::new("Clear Completed", TRACKING_WIDER))
                     .when(focus_shown, |button| {
                         button.child(focus::focus_ring(theme.rounded(), theme.accent_ring))
                     })
@@ -1168,7 +1173,7 @@ impl AnimatedFileUpload {
                     .text_size(px(11.))
                     .line_height(px(16.5))
                     .text_color(theme.text_subtle)
-                    .child(format!("FILES ({})", files.len()))
+                    .child(TrackedText::new(format!("FILES ({})", files.len()), TRACKING_WIDER))
                     .children(clear),
             )
             .child(div().flex().flex_col().gap_2().children(rows))

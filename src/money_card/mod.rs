@@ -50,10 +50,9 @@
 //! - The radial gradient of the balance panel is painted in rings; the blurs (`backdrop-blur-[2px]` of the sheet's
 //!   backdrop, `blur(3px)` of the last transaction as it changes, `blur-[9px]` of the Send button's shine) are left out
 //!   or drawn as a blurred shadow; the shadows `inset` are drawn as borders.
-//! - GPUI has no letter spacing. The `tracking-*` of the balance, "YOUR BALANCE", the last transaction's amount and
-//!   the amount typed is drawn by `text::TrackedText`, which paints each glyph after the spacing of the characters
-//!   before it; the rest (the page's `letter-spacing: -0.011em` too) is left out, so the info popover's text wraps a
-//!   word earlier. The amounts use tabular figures (`tnum`).
+//! - GPUI has no letter spacing. The `tracking-*` of the texts is drawn by `text::TrackedText`, which paints each
+//!   glyph after the spacing of the characters before it; the page's `letter-spacing: -0.011em` is left out, so the
+//!   info popover's text wraps a word earlier. The amounts use tabular figures (`tnum`).
 //! - The sheet's buttons take no focus from Tab, and show no ring; Tab stays on the sheet and its note field, Escape
 //!   closes it, and the keys type the amount as in EasyUI. Enter and Space press no button.
 //! - The bottom sheet of a narrow window (under 640px) is dragged down by its top with the mouse; GPUI has no touch.
@@ -987,12 +986,11 @@ impl MoneyCard {
                     .flex_col()
                     .child(
                         div()
-                            .truncate()
                             .text_size(px(title))
                             .line_height(px(title * 1.5))
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(hex(NEUTRAL_900))
-                            .child(TruncatedText::new(transaction.title.clone())),
+                            .child(TrackedText::new(transaction.title.clone(), -0.01).truncate()),
                     )
                     .child(
                         div()

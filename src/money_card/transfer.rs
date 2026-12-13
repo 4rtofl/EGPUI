@@ -650,7 +650,11 @@ impl MoneyCard {
                     .line_height(px(33.))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(hex(NEUTRAL_900))
-                    .child(if send { "Money sent" } else { "Request sent" }),
+                    .flex()
+                    .child(TrackedText::new(
+                        if send { "Money sent" } else { "Request sent" },
+                        -0.02,
+                    )),
             )
             .child(
                 div()
