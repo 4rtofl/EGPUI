@@ -8,6 +8,7 @@ use gpui::{
 };
 
 use super::field::{look, rings};
+use super::submit;
 use crate::focus;
 use crate::icon::{Icon, IconName};
 use crate::tailwind::TailwindText;
@@ -214,12 +215,13 @@ impl RenderOnce for Select {
                     return;
                 }
                 let key = keystroke.key.as_str();
+                // Closed, a `<select>` on macOS opens on Space and the arrows; Enter submits the form around it.
                 if !open {
-                    if matches!(key, "space" | "enter" | "up" | "down") {
+                    if matches!(key, "space" | "up" | "down") {
                         set_open(true, cx);
                         cx.stop_propagation();
-                    } else {
-                        focus::tab(event, window, cx);
+                    } else if key == "enter" {
+                        submit(window, cx);
                     }
                     return;
                 }
@@ -283,7 +285,6 @@ impl RenderOnce for Select {
                             .gap_2()
                             .rounded(theme.rounded_md())
                             .tw_text_xs()
-                            .line_height(px(16.))
                             .text_color(if enabled {
                                 theme.text_primary
                             } else {
@@ -332,7 +333,6 @@ impl RenderOnce for Select {
                     .border_1()
                     .border_color(look.border)
                     .tw_text_xs()
-                    .line_height(px(16.))
                     .text_color(theme.text_primary)
                     .when(disabled, |field| field.opacity(0.3).cursor_not_allowed())
                     .when(!disabled, |field| field.cursor_pointer())

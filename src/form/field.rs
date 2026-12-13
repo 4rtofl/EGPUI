@@ -42,7 +42,7 @@ pub(super) fn look(
     let rest = if error { red.opacity(0.5) } else { theme.border };
     let on_focus = if error { red } else { theme.border_hover };
     Look {
-        border: motion::mix(motion::mix(rest, theme.border_hover, hover), on_focus, focus),
+        border: motion::mix_css(motion::mix_css(rest, theme.border_hover, hover), on_focus, focus),
         focus,
         focused,
     }
@@ -59,7 +59,7 @@ pub(super) fn rings(look: &Look, radius: Pixels, theme: &Theme) -> impl Iterator
             radius,
             motion::lerp(3., 1., t),
             motion::lerp(0., 1., t),
-            motion::mix(theme.text_primary, theme.accent_ring, t),
+            motion::mix_css(theme.text_primary, theme.accent_ring, t),
         )
     });
     ring.into_iter().chain(line)
@@ -165,8 +165,16 @@ impl RenderOnce for Input {
         let toggle_button = toggle.then(|| {
             let input = self.input.clone();
             let toggle_hovered = toggle_hovered.clone();
+            // A `tabIndex={-1}` button: Tab passes it by, and a click focuses it, without its `focus-ring` outline
+            // (a click shows no `:focus-visible`). Focused, Enter and Space click it.
+            let focus = window
+                .use_keyed_state(("form-input-toggle-focus", id), cx, |_, cx| cx.focus_handle())
+                .read(cx)
+                .clone()
+                .tab_stop(false);
             div()
                 .id(("form-input-toggle", id))
+                .track_focus(&focus)
                 .absolute()
                 .right_3()
                 .flex()
@@ -174,13 +182,12 @@ impl RenderOnce for Input {
                 .rounded(theme.rounded())
                 .cursor_pointer()
                 .on_hover(move |hovered, _, cx| set_hovered(&toggle_hovered, *hovered, cx))
-                // A `tabIndex={-1}` button takes the focus from the field when pressed.
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                 .on_click(move |_, _, cx| input.update(cx, |input, cx| input.set_revealed(!revealed, cx)))
                 .child(
                     Icon::new(if revealed { IconName::EyeOff } else { IconName::Eye })
                         .size(px(14.))
-                        .color(motion::mix(theme.text_subtle, theme.text_primary, toggle_hover)),
+                        .color(motion::mix_css(theme.text_subtle, theme.text_primary, toggle_hover)),
                 )
         });
         let has_right = toggle || self.right_icon.is_some();
@@ -203,7 +210,6 @@ impl RenderOnce for Input {
                     .border_1()
                     .border_color(look.border)
                     .tw_text_xs()
-                    .line_height(px(16.))
                     .text_color(theme.text_primary)
                     .when(disabled, |field| field.opacity(0.3).cursor_not_allowed())
                     .when(!disabled, |field| field.cursor_text())

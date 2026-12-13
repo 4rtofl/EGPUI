@@ -45,15 +45,19 @@
 //!
 //! - The fields are [`egpui::form`](self) items (`egpui::form::Input`…), and only the `Form…` pieces are at the crate
 //!   root: names such as `Input` and `Switch` would read as the only ones of their kind there.
-//! - [`Form`] submits on Enter in a one-line field, as a browser does; a submit button calls the same handler from
-//!   its own `on_click` (GPUI has no `type="submit"`). `noValidate` has nothing to turn off.
+//! - [`Form`] submits on Enter in a one-line field, a checkbox, a radio or a closed select, as a browser does; a
+//!   submit button calls the same handler from its own `on_click` (GPUI has no `type="submit"`). `noValidate` has
+//!   nothing to turn off.
 //! - [`FormItem`]'s `error` prop is left out: EasyUI takes it and does nothing with it.
 //! - [`FormMessage`] takes its message as text ([`FormMessage::error`]), which it keeps to show while it leaves.
 //! - [`FormLabel`]'s `htmlFor` is [`FormLabel::html_for`], a [`FocusHandle`] to focus on click, and its
 //!   `tracking-tight` (letter spacing) is left out: GPUI has none.
 //! - The `:focus-visible` rings: a text field and [`Select`] show theirs while they have the focus, as a browser's
-//!   do. [`Checkbox`], [`RadioGroupItem`] and [`Switch`] take the focus from Tab only (a click shows no ring in a
-//!   browser either); the checkbox and the radio show none, as their focused `<input>` is `sr-only`.
+//!   do; [`Switch`] (a `<button>`) shows its `focus-ring` after Tab only, and a click focuses it without. The
+//!   `sr-only` `<input>`s of [`Checkbox`] and [`RadioGroupItem`] are elements of no size: tab stops that show no
+//!   ring, which a click on the box does not focus (a click on the label does).
+//! - [`Select`] takes the keys of a `<select>` on macOS: closed, Space and ↑↓ open it and Enter submits the form;
+//!   open, ↑↓ move, Enter and Space pick, Escape closes. Typing letters to jump to an option is left out.
 //! - [`Textarea`]'s `resize-y` is left out: its box is 90px high (its `min-h-[90px]`, as 2 rows are less), and
 //!   scrolls.
 //! - [`Select`]'s list, which a browser hands to the OS, is a panel below the field in the theme's colors, the
@@ -93,6 +97,28 @@ use crate::text_input::TextInput;
 
 type Handler = Rc<dyn Fn(&mut Window, &mut App) + 'static>;
 
+mod submit {
+    gpui::actions!(
+        form,
+        [
+            /// A browser's implicit submission: Enter in a one-line field, a checkbox, a radio or a closed select.
+            Submit
+        ]
+    );
+}
+
+/// Submits the [`Form`] the focused field is in, if any: what Enter does in a one-line field, a checkbox, a radio
+/// and a closed select. A button's Enter clicks it instead, and a submit button calls the form's handler itself.
+pub(crate) fn submit(window: &mut Window, cx: &mut App) {
+    window.dispatch_action(Box::new(submit::Submit), cx);
+}
+
+/// Keeps Enter in the fields inside `element` from submitting the [`Form`] around it, as `preventDefault()` on the
+/// key does.
+pub(crate) fn keep_from_submitting<E: InteractiveElement>(element: E) -> E {
+    element.on_action(|_: &submit::Submit, _, _| {})
+}
+
 /// `text-[#FF7A7A]`: the red of a required mark and of a message.
 const RED: u32 = 0xff7a7a;
 /// `#FAFAFA`: a checked box, radio and switch.
@@ -100,7 +126,8 @@ const CHECKED: u32 = 0xfafafa;
 /// `text-[11px] leading-relaxed`.
 const SMALL_LINE: f32 = 11. * 1.625;
 
-/// The `<form>`: its children in a column, 16px apart, and Enter in a one-line field inside it submits.
+/// The `<form>`: its children in a column, 16px apart. Enter in a one-line field, a checkbox, a radio or a closed
+/// select inside it submits, as in a browser.
 #[derive(IntoElement)]
 pub struct Form {
     id: ElementId,
@@ -118,7 +145,7 @@ impl Form {
         }
     }
 
-    /// Runs `handler` when Enter is pressed in a one-line field of the form.
+    /// Runs `handler` when Enter is pressed in a one-line field, a checkbox, a radio or a closed select of the form.
     pub fn on_submit(mut self, handler: impl Fn(&mut Window, &mut App) + 'static) -> Self {
         self.on_submit = Some(Rc::new(handler));
         self
@@ -140,14 +167,9 @@ impl RenderOnce for Form {
             .flex()
             .flex_col()
             .gap_4()
-            // A one-line [`TextInput`] passes Enter on; a multiline one, a select and a switch keep theirs.
-            .on_key_down(move |event, window, cx| {
-                if event.keystroke.key == "enter"
-                    && !event.keystroke.modifiers.modified()
-                    && let Some(on_submit) = &on_submit
-                {
+            .on_action(move |_: &submit::Submit, window, cx| {
+                if let Some(on_submit) = &on_submit {
                     on_submit(window, cx);
-                    cx.stop_propagation();
                 }
             })
             .children(self.children)
@@ -216,7 +238,6 @@ impl RenderOnce for FormLabel {
         div()
             .flex()
             .tw_text_xs()
-            .line_height(px(16.))
             .font_weight(FontWeight::MEDIUM)
             .text_color(theme.text_primary)
             .when_some(self.html_for, |label, handle| {

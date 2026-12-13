@@ -3,12 +3,11 @@
 use std::rc::Rc;
 
 use gpui::{
-    AnimationExt, AnyElement, App, ElementId, FocusHandle, IntoElement, MouseButton, ParentElement, RenderOnce,
-    SharedString, Styled, Window, div, prelude::*, px, rgb,
+    AnimationExt, AnyElement, App, ClickEvent, ElementId, FocusHandle, IntoElement, KeyboardButton, KeyboardClickEvent,
+    ParentElement, RenderOnce, SharedString, Styled, Window, div, prelude::*, px, rgb,
 };
 
-use super::{CHECKED, choice_text, field::set_hovered};
-use crate::focus;
+use super::{CHECKED, choice_text, field::set_hovered, submit};
 use crate::icon::{Icon, IconName};
 use crate::motion::Tween;
 use crate::motion::{self, Spring};
@@ -95,12 +94,12 @@ impl RenderOnce for Checkbox {
         // `transition-all duration-150` between the empty, hovered and checked boxes.
         let hover = motion::animate(window, cx, (id.clone(), "hover"), f(*hovered.read(cx)), Tween::TAILWIND);
         let filled = motion::animate(window, cx, (id.clone(), "filled"), f(checked), Tween::TAILWIND);
-        let border = motion::mix(
-            motion::mix(theme.border, theme.border_hover, hover),
+        let border = motion::mix_css(
+            motion::mix_css(theme.border, theme.border_hover, hover),
             rgb(CHECKED),
             filled,
         );
-        let bg = motion::mix(theme.surface_raised, rgb(CHECKED), filled);
+        let bg = motion::mix_css(theme.surface_raised, rgb(CHECKED), filled);
 
         let toggle = {
             let controlled = self.checked.is_some();
@@ -141,6 +140,8 @@ impl RenderOnce for Checkbox {
         let key_toggle = toggle.clone();
         let box_toggle = toggle.clone();
         let label_toggle = toggle;
+        let label_focus = focus.clone();
+        let disabled = self.disabled;
         div()
             .id(id.clone())
             .flex()
@@ -150,20 +151,37 @@ impl RenderOnce for Checkbox {
             .child(
                 div()
                     .id((id.clone(), "control"))
-                    .track_focus(&focus)
-                    .on_key_down(move |event, window, cx| {
-                        if event.keystroke.key == "space" && !event.keystroke.modifiers.modified() {
-                            key_toggle(window, cx);
-                            cx.stop_propagation();
-                        } else {
-                            focus::tab(event, window, cx);
-                        }
-                    })
                     .relative()
                     .mt_0p5()
                     .flex()
                     .items_center()
                     .justify_center()
+                    // The `sr-only` `<input>`: a tab stop of no size, so that a click on the box does not focus it.
+                    // Its outline is clipped away, and `focus-ring` is on the box, which takes no focus.
+                    .when(!disabled, |control| {
+                        control.child(
+                            div()
+                                .id((id.clone(), "input"))
+                                .absolute()
+                                .size_0()
+                                .track_focus(&focus)
+                                .on_key_down(|event, window, cx| {
+                                    if event.keystroke.key == "enter" && !event.keystroke.modifiers.modified() {
+                                        submit(window, cx);
+                                    }
+                                })
+                                // A checkbox toggles on Space's key up; Enter does not click it.
+                                .on_click(move |event, window, cx| {
+                                    if let ClickEvent::Keyboard(KeyboardClickEvent {
+                                        button: KeyboardButton::Space,
+                                        ..
+                                    }) = event
+                                    {
+                                        key_toggle(window, cx);
+                                    }
+                                }),
+                        )
+                    })
                     .child(
                         div()
                             .id((id.clone(), "box"))
@@ -183,8 +201,6 @@ impl RenderOnce for Checkbox {
                                 }
                             })
                             .on_hover(move |over, _, cx| set_hovered(&hovered, *over, cx))
-                            // A click shows no focus; the box would take it on mouse down, as it tracks it.
-                            .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
                             .on_click(move |_, window, cx| box_toggle(window, cx))
                             .children(check),
                     ),
@@ -192,7 +208,13 @@ impl RenderOnce for Checkbox {
             .children(choice_text(self.label, self.description, cx).map(|text| {
                 text.id((id, "label"))
                     .cursor_pointer()
-                    .on_click(move |_, window, cx| label_toggle(window, cx))
+                    // `<label htmlFor>`: it focuses the checkbox and clicks it.
+                    .on_click(move |_, window, cx| {
+                        if !disabled {
+                            window.focus(&label_focus);
+                        }
+                        label_toggle(window, cx);
+                    })
             }))
     }
 }

@@ -3,12 +3,12 @@
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, ElementId, FocusHandle, IntoElement, MouseButton, ParentElement, RenderOnce, SharedString, Styled,
-    Window, div, prelude::*, px, rgb,
+    AnyElement, App, ElementId, FocusHandle, IntoElement, ParentElement, RenderOnce, SharedString, Styled, Window, div,
+    prelude::*, px, rgb,
 };
 
 use super::{CHECKED, choice_text};
-use crate::focus::{self, focus_ring};
+use crate::focus::{focus_ring, is_focus_visible};
 use crate::motion::Tween;
 use crate::motion::{self, Spring};
 use crate::theme::ActiveTheme;
@@ -89,7 +89,7 @@ impl RenderOnce for Switch {
             .read(cx)
             .clone()
             .tab_stop(!self.disabled);
-        let focused = focus.is_focused(window);
+        let focused = is_focus_visible(&focus, window, cx);
         let f = if on { 1. } else { 0. };
         let colors = motion::animate(window, cx, (id.clone(), "colors"), f, Tween::tailwind(0.2));
         let x = motion::animate(window, cx, (id.clone(), "x"), if on { 16. } else { 2. }, Spring::SNAPPY);
@@ -114,20 +114,16 @@ impl RenderOnce for Switch {
                 }
             })
         };
-        let key_toggle = toggle.clone();
         let click_toggle = toggle.clone();
         let label_toggle = toggle;
+        // A `<button type="button">`: a tab stop unless disabled, clicked by Enter and Space too (GPUI clicks the
+        // focused element on their key up), and focused by a click without the ring.
         let track = div()
             .id((id.clone(), "switch"))
-            .track_focus(&focus)
-            .on_key_down(move |event, window, cx| {
-                let key = event.keystroke.key.as_str();
-                if matches!(key, "space" | "enter") && !event.keystroke.modifiers.modified() {
-                    key_toggle(window, cx);
-                    cx.stop_propagation();
-                } else {
-                    focus::tab(event, window, cx);
-                }
+            .when(!self.disabled, |track| {
+                track
+                    .track_focus(&focus)
+                    .on_click(move |_, window, cx| click_toggle(window, cx))
             })
             .h_5()
             .w_9()
@@ -135,8 +131,8 @@ impl RenderOnce for Switch {
             .items_center()
             .rounded_full()
             .border_1()
-            .border_color(motion::mix(theme.border, rgb(CHECKED), colors))
-            .bg(motion::mix(theme.surface_raised, rgb(CHECKED), colors))
+            .border_color(motion::mix_css(theme.border, rgb(CHECKED), colors))
+            .bg(motion::mix_css(theme.surface_raised, rgb(CHECKED), colors))
             .map(|track| {
                 if self.disabled {
                     track.cursor_not_allowed()
@@ -144,9 +140,6 @@ impl RenderOnce for Switch {
                     track.cursor_pointer()
                 }
             })
-            // A click shows no focus ring (`:focus-visible`); the switch would take the focus on mouse down.
-            .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
-            .on_click(move |_, window, cx| click_toggle(window, cx))
             .child(
                 div()
                     .ml(px(x))

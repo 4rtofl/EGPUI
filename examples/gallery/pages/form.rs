@@ -95,7 +95,6 @@ impl Render for FormPage {
                         .child(
                             div()
                                 .tw_text_sm()
-                                .line_height(px(20.))
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .text_color(theme.text_primary)
                                 .child("Interactive Form System"),
