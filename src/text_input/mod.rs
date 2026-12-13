@@ -72,8 +72,9 @@
 //! The keys a field has no use for go to its owner as [`TextInputEvent`]s, and on to the parents' key handlers and
 //! key bindings: Enter, Escape, ↑ and ↓ (in a multiline field, only from its first and its last row), Tab, and
 //! Backspace with the cursor at the start. While the IME is composing, these keys are the IME's.
-//! [`TextInput::arrow_keys_to_owner`] sends ← and → too, instead of moving the cursor (OTP Input's boxes). Tab also
-//! moves the focus to the next field (Shift+Tab to the previous) unless [`TextInput::tab_navigation`] is off.
+//! [`TextInput::arrow_keys_to_owner`] sends ← and → too, instead of moving the cursor, and
+//! [`TextInput::paste_to_owner`] ⌘V instead of pasting (OTP Input's boxes). Tab also moves the focus to the next
+//! field (Shift+Tab to the previous) unless [`TextInput::tab_navigation`] is off.
 //!
 //! Pressing the mouse outside the field takes the focus from it, as in a browser, unless [`TextInput::keep_focus`].
 //! A component whose box is larger than the field focuses it from the box's `on_mouse_down`:
@@ -87,7 +88,7 @@ use std::time::Duration;
 use gpui::{
     App, ClipboardItem, Context, CursorStyle, DefiniteLength, ElementId, EventEmitter, FocusHandle, Focusable,
     FontWeight, Hsla, KeyDownEvent, Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels,
-    Point, ScrollHandle, SharedString, Subscription, Task, Window, div, prelude::*, px,
+    Point, ScrollHandle, SharedString, Subscription, Task, TextAlign, Window, div, prelude::*, px,
 };
 
 use crate::theme::ActiveTheme;
@@ -126,6 +127,8 @@ pub enum TextInputEvent {
     },
     /// Backspace with the cursor at the start and nothing selected, which deletes nothing: an empty field's, too.
     BackspaceAtStart,
+    /// ⌘V (Ctrl+V elsewhere), with [`TextInput::paste_to_owner`]: the owner reads the clipboard itself.
+    Paste,
 }
 
 /// How long the cursor shows, then hides, while it blinks.
@@ -142,7 +145,9 @@ pub struct TextInput {
     submit_on_enter: bool,
     tab_navigation: bool,
     arrow_keys_to_owner: bool,
+    paste_to_owner: bool,
     keep_focus: bool,
+    text_align: TextAlign,
     text_size: Option<Pixels>,
     line_height: Option<DefiniteLength>,
     font_family: Option<SharedString>,
@@ -162,7 +167,8 @@ pub struct TextInput {
     selecting: bool,
     /// The scrolling of a multiline field.
     scroll: ScrollHandle,
-    /// How far a single-line field is scrolled sideways.
+    /// How far a single-line field is scrolled sideways; less than 0 where a centered or right-aligned text that
+    /// fits is moved right.
     scroll_x: Pixels,
     /// Whether the cursor moved or the text changed since the last paint: the field then scrolls to the cursor.
     follow_cursor: bool,
@@ -207,7 +213,9 @@ impl TextInput {
             submit_on_enter: false,
             tab_navigation: true,
             arrow_keys_to_owner: false,
+            paste_to_owner: false,
             keep_focus: false,
+            text_align: TextAlign::Left,
             text_size: None,
             line_height: None,
             font_family: None,
@@ -284,6 +292,19 @@ impl TextInput {
     /// cursor.
     pub fn arrow_keys_to_owner(mut self, to_owner: bool) -> Self {
         self.arrow_keys_to_owner = to_owner;
+        self
+    }
+
+    /// Sends ⌘V (Ctrl+V elsewhere) to the owner as [`TextInputEvent::Paste`] instead of pasting.
+    pub fn paste_to_owner(mut self, to_owner: bool) -> Self {
+        self.paste_to_owner = to_owner;
+        self
+    }
+
+    /// Where a single-line field puts a text narrower than itself (CSS's `text-align`). A multiline field's lines
+    /// are on the left.
+    pub fn text_align(mut self, align: TextAlign) -> Self {
+        self.text_align = align;
         self
     }
 
@@ -721,6 +742,11 @@ impl TextInput {
                 {
                     cx.write_to_clipboard(ClipboardItem::new_string(text));
                 }
+            }
+            "v" if secondary && self.paste_to_owner => {
+                cx.emit(TextInputEvent::Paste);
+                cx.stop_propagation();
+                return;
             }
             "v" if secondary => {
                 if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {

@@ -363,6 +363,15 @@ impl Element for TextElement {
             }
             let text_width = layout.lines.first().map(|line| line.width()).unwrap_or_default();
             scroll_x = scroll_x.min((text_width + caret - width).max(px(0.))).max(px(0.));
+            // A text that fits is put where the field aligns it.
+            let room = width - text_width - caret;
+            if room > px(0.) {
+                match input.text_align {
+                    TextAlign::Center => scroll_x = -room / 2.,
+                    TextAlign::Right => scroll_x = -room,
+                    _ => {}
+                }
+            }
             layout.origin.x -= scroll_x;
         }
         let cursor = (input.buffer.selected_range().is_empty() && focused && input.cursor_visible).then(|| {
