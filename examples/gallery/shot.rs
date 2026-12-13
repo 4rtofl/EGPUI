@@ -117,6 +117,8 @@ fn run(window: AnyWindowHandle, steps: Vec<Step>, cx: &mut App) {
             }};
         }
         let mut pressed = false;
+        // Writing a PNG takes about 250ms: on its own thread, it does not hold the next steps back.
+        let mut saving = Vec::new();
         for step in steps {
             let result = match step {
                 Step::Wait(ms) => {
@@ -170,7 +172,12 @@ fn run(window: AnyWindowHandle, steps: Vec<Step>, cx: &mut App) {
                                 if !picture.opaque {
                                     eprintln!("EGPUI_SHOT: {} is part transparent", path.display());
                                 }
-                                break picture.save(&path);
+                                saving.push(std::thread::spawn(move || {
+                                    picture
+                                        .save(&path)
+                                        .map_err(|error| format!("{}: {error}", path.display()))
+                                }));
+                                break Ok(());
                             }
                             Err(error) => break Err(error),
                         }
@@ -179,6 +186,13 @@ fn run(window: AnyWindowHandle, steps: Vec<Step>, cx: &mut App) {
             };
             if let Err(error) = result {
                 fail(error);
+            }
+        }
+        for saved in saving {
+            match saved.join() {
+                Ok(Ok(())) => {}
+                Ok(Err(error)) => fail(error.into()),
+                Err(_) => fail("writing a picture panicked".into()),
             }
         }
         let _ = cx.update(|cx| cx.quit());

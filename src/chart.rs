@@ -654,6 +654,32 @@ pub(crate) fn line_in_rounded_bottom(line: &[P], width: f32, height: f32, radius
     parts
 }
 
+/// A circle of radius `r` at `center` as a polygon, cut to a box `width` × `height` with bottom corners of
+/// `radius`: each point outside is moved up (or in, past the sides) to the box's edge, which keeps a convex shape
+/// to the part inside. `None` when the whole circle is inside.
+pub(crate) fn circle_in_rounded_bottom(center: P, r: f32, width: f32, height: f32, radius: f32) -> Option<Vec<P>> {
+    const STEPS: usize = 64;
+    let points: Vec<P> = (0..STEPS)
+        .map(|i| {
+            let a = i as f32 / STEPS as f32 * std::f32::consts::TAU;
+            (center.0 + r * a.cos(), center.1 + r * a.sin())
+        })
+        .collect();
+    let inside = |&(x, y): &P| (0. ..=width).contains(&x) && y <= rounded_bottom(x, width, height, radius);
+    if points.iter().all(inside) {
+        return None;
+    }
+    Some(
+        points
+            .into_iter()
+            .map(|(x, y)| {
+                let x = x.clamp(0., width);
+                (x, y.min(rounded_bottom(x, width, height, radius)))
+            })
+            .collect(),
+    )
+}
+
 /* ---------------------------------- painting ------------------------------- */
 
 fn at(origin: Point<Pixels>, p: P) -> Point<Pixels> {
@@ -779,6 +805,35 @@ pub(crate) fn fill_polygon(
     builder.close();
     if let Ok(path) = builder.build() {
         window.paint_path(path, background);
+    }
+}
+
+/// [`circle`], cut to a box `width` × `height` with bottom corners of `radius` (`overflow-hidden rounded-*`).
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn circle_in_rounded_box(
+    window: &mut Window,
+    origin: Point<Pixels>,
+    center: P,
+    r: f32,
+    fill: Hsla,
+    stroke: Option<(f32, Hsla)>,
+    (width, height, radius): (f32, f32, f32),
+) {
+    let outer = r + stroke.map_or(0., |(w, _)| w / 2.);
+    let Some(edge) = circle_in_rounded_bottom(center, outer, width, height, radius) else {
+        circle(window, origin, center, r, fill, stroke);
+        return;
+    };
+    match stroke {
+        Some((w, color)) => {
+            fill_polygon(window, origin, &edge, color);
+            if let Some(inner) = circle_in_rounded_bottom(center, r - w / 2., width, height, radius) {
+                fill_polygon(window, origin, &inner, fill);
+            } else {
+                circle(window, origin, center, r - w / 2., fill, None);
+            }
+        }
+        None => fill_polygon(window, origin, &edge, fill),
     }
 }
 
