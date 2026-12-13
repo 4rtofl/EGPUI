@@ -55,6 +55,7 @@
 //! - `whileTap` scales, `tracking-wider` and the reduced-motion settings are left out. Enter while the IME is composing
 //!   does not send.
 //! - The 6.5px under the text field are kept: they are the line box a browser puts around an inline `<textarea>`.
+//! - The message list and the thread list draw no scrollbar, where easyui.site shows its 6px one while they overflow.
 //! - The `aria-*` attributes, `title` tooltips and `className` are left out.
 
 use std::collections::{BTreeMap, HashMap};
@@ -69,7 +70,7 @@ use gpui::{
     relative, rgb,
 };
 
-use crate::focus::{accepts_click, focus_ring, focus_visible, is_focus_visible, outline};
+use crate::focus::{accepts_click, is_focus_visible, outline, outline_with_border};
 use crate::icon::{Icon, IconName};
 use crate::motion::Tween;
 use crate::motion::{self, Easing, Spring};
@@ -756,11 +757,13 @@ impl Chat {
         }
     }
 
-    /// The outline of the button `name` while a key has focused it.
+    /// The outline of the button `name` while a key has focused it, outside its border `border` wide.
+    #[allow(clippy::too_many_arguments)]
     fn ring(
         &self,
         name: &str,
         radius: gpui::Pixels,
+        border: f32,
         ring: Ring,
         theme: &Theme,
         window: &Window,
@@ -768,8 +771,8 @@ impl Chat {
     ) -> Option<Div> {
         let handle = self.focus.get(name)?;
         is_focus_visible(handle, window, cx).then(|| match ring {
-            Ring::Accent => focus_ring(radius, theme.accent_ring),
-            Ring::Page => focus_visible(radius, theme.indicator_active),
+            Ring::Accent => outline_with_border(radius, border, 1., 1., theme.accent_ring),
+            Ring::Page => outline_with_border(radius, border, 2., 2., theme.indicator_active),
         })
     }
 
@@ -836,7 +839,7 @@ impl Chat {
             .text_color(theme.text_primary)
             .child(Icon::new(IconName::Plus).size(px(14.)).color(theme.text_primary))
             .child("New Conversation")
-            .children(self.ring("new-chat", theme.rounded_xl(), Ring::Accent, &theme, window, cx));
+            .children(self.ring("new-chat", theme.rounded_xl(), 1., Ring::Accent, &theme, window, cx));
         let new_chat = self.button(
             new_chat,
             "new-chat",
@@ -864,7 +867,15 @@ impl Chat {
                 .bg(motion::mix_css(raised, raised_hover, lit))
                 .shadow(shadow_xs())
                 .child(Icon::new(IconName::X).size(px(14.)).color(ink))
-                .children(self.ring("close-sidebar", theme.rounded_xl(), Ring::Accent, &theme, window, cx));
+                .children(self.ring(
+                    "close-sidebar",
+                    theme.rounded_xl(),
+                    1.,
+                    Ring::Accent,
+                    &theme,
+                    window,
+                    cx,
+                ));
             self.button(
                 close,
                 "close-sidebar",
@@ -914,16 +925,20 @@ impl Chat {
                                         .border_color(tone(dark, hex(NEUTRAL_200).opacity(0.8), hex(NEUTRAL_700)))
                                         .shadow(shadow_xs())
                                 } else {
-                                    item.bg(hover.opacity(hover.a * lit))
+                                    item.bg(hover.opacity(lit))
                                 }
                             })
-                            .child(
-                                Icon::new(IconName::MessageSquare)
-                                    .size(px(14.))
-                                    .color(ink.opacity(ink.a * 0.5)),
-                            )
+                            .child(Icon::new(IconName::MessageSquare).size(px(14.)).color(ink.opacity(0.5)))
                             .child(div().min_w_0().truncate().child(thread.title.clone()))
-                            .children(self.ring(&name, theme.rounded_lg(), Ring::Accent, &theme, window, cx));
+                            .children(self.ring(
+                                &name,
+                                theme.rounded_lg(),
+                                if active { 1. } else { 0. },
+                                Ring::Accent,
+                                &theme,
+                                window,
+                                cx,
+                            ));
                         let id = thread.id.clone();
                         self.button(
                             item,
@@ -1018,7 +1033,7 @@ impl Chat {
                     theme.text_primary,
                     lit,
                 )))
-                .children(self.ring("menu", theme.rounded_lg(), Ring::Accent, &theme, window, cx));
+                .children(self.ring("menu", theme.rounded_lg(), 1., Ring::Accent, &theme, window, cx));
             self.button(
                 menu,
                 "menu",
@@ -1050,7 +1065,7 @@ impl Chat {
                     theme.text_primary,
                     lit,
                 )))
-                .children(self.ring("clear", theme.rounded_lg(), Ring::Accent, &theme, window, cx));
+                .children(self.ring("clear", theme.rounded_lg(), 1., Ring::Accent, &theme, window, cx));
             self.button(
                 clear,
                 "clear",
@@ -1375,7 +1390,7 @@ impl Chat {
                             ..Default::default()
                         },
                     )]))
-                    .children(self.ring(&name, px(0.), Ring::Page, &theme, window, cx));
+                    .children(self.ring(&name, px(0.), 0., Ring::Page, &theme, window, cx));
                 let id = message.id.clone();
                 self.button(
                     retry,
@@ -1448,9 +1463,9 @@ impl Chat {
                 .relative()
                 .p_1()
                 .rounded(theme.rounded())
-                .bg(ground.opacity(ground.a * lit))
+                .bg(ground.opacity(lit))
                 .child(icon)
-                .children(self.ring(&name, theme.rounded(), Ring::Accent, &theme, window, cx));
+                .children(self.ring(&name, theme.rounded(), 0., Ring::Accent, &theme, window, cx));
             let text = message.content.to_string();
             let copy_name = name.clone();
             let button = self.button(
@@ -1572,7 +1587,7 @@ impl Chat {
                 Icon::new(IconName::Copy).size(px(12.)).color(ink)
             })
             .child(if copied { "Copied" } else { "Copy" })
-            .children(self.ring(&name, px(0.), Ring::Page, &theme, window, cx));
+            .children(self.ring(&name, px(0.), 0., Ring::Page, &theme, window, cx));
         let text = code.to_owned();
         let copy_name = name.clone();
         let copy = self.button(
@@ -1602,6 +1617,8 @@ impl Chat {
                     .justify_between()
                     .px_3()
                     .py_1p5()
+                    // GPUI's `overflow_hidden` cuts square: the header keeps the block's corners itself.
+                    .rounded_t(theme.rounded_xl() - px(1.))
                     .bg(hex(NEUTRAL_950).opacity(0.8))
                     .border_b_1()
                     .border_color(hex(NEUTRAL_800))
@@ -1626,7 +1643,13 @@ impl Chat {
                     .text_size(px(11.))
                     .line_height(px(17.875))
                     .text_color(hex(NEUTRAL_200))
-                    .child(div().whitespace_nowrap().child(without_final_break(code).to_owned())),
+                    // The `<code>` in the `<pre>`: Tailwind's preflight sets it in the mono font, over `font-sans`.
+                    .child(
+                        div()
+                            .whitespace_nowrap()
+                            .font_family(theme.font_mono.clone())
+                            .child(without_final_break(code).to_owned()),
+                    ),
             )
     }
 
@@ -1664,7 +1687,7 @@ impl Chat {
                             theme.text_primary,
                             lit,
                         )))
-                        .children(self.ring(&name, px(0.), Ring::Page, &theme, window, cx));
+                        .children(self.ring(&name, px(0.), 0., Ring::Page, &theme, window, cx));
                     let id = attachment.id.clone();
                     let remove = self.button(
                         remove,
@@ -1748,13 +1771,13 @@ impl Chat {
                 .relative()
                 .p_1p5()
                 .rounded(theme.rounded_lg())
-                .bg(ground.opacity(ground.a * lit))
+                .bg(ground.opacity(lit))
                 .child(Icon::new(IconName::Paperclip).size(px(14.)).color(motion::mix_css(
                     theme.text_muted,
                     theme.text_primary,
                     lit,
                 )))
-                .children(self.ring("attach", theme.rounded_lg(), Ring::Accent, &theme, window, cx));
+                .children(self.ring("attach", theme.rounded_lg(), 0., Ring::Accent, &theme, window, cx));
             self.button(attach, "attach", true, Self::pick_files, cx)
         });
 
@@ -1803,7 +1826,7 @@ impl Chat {
             .child(icon)
             .child("Send")
             .when(enabled, |send| {
-                send.children(self.ring("send", theme.rounded_lg(), Ring::Accent, &theme, window, cx))
+                send.children(self.ring("send", theme.rounded_lg(), 0., Ring::Accent, &theme, window, cx))
             });
         let send = self.button(send, "send", enabled, Self::send, cx);
 
@@ -1871,7 +1894,10 @@ impl Render for Chat {
         });
 
         let has_threads = !self.threads.is_empty();
-        let docked = (has_threads && wide).then(|| self.sidebar(true, window, cx));
+        // GPUI's `overflow_hidden` cuts square: the parts with a ground keep the card's corners themselves.
+        let inner = theme.rounded_2xl() - px(1.);
+        let docked = (has_threads && wide).then(|| self.sidebar(true, window, cx).rounded_l(inner));
+        let has_docked = docked.is_some();
         // On a narrow window the sidebar slides in over everything (`fixed`, `transition-transform` 200ms).
         let slide = motion::animate(
             window,
@@ -1921,7 +1947,17 @@ impl Render for Chat {
 
         let header = self.header(wide, window, cx);
         let list = self.message_list(window, cx);
-        let composer = self.composer(window, cx);
+        let composer = self
+            .composer(window, cx)
+            .rounded_br(inner)
+            .when(!has_docked, |composer| composer.rounded_bl(inner));
+        let column_corners = |column: Div| {
+            if has_docked {
+                column.rounded_r(inner)
+            } else {
+                column.rounded(inner)
+            }
+        };
 
         div()
             .id(self.key("root"))
@@ -1939,7 +1975,7 @@ impl Render for Chat {
             .line_height(relative(1.5))
             .children(docked)
             .child(
-                div()
+                column_corners(div())
                     .flex_1()
                     .min_w_0()
                     .flex()

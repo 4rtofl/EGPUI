@@ -43,6 +43,7 @@
 //! - The sheet is dragged by the mouse on its handle (a browser's `pointerdown` takes touch too).
 //! - The page does not stop scrolling while the sheet is open: GPUI has no page to lock.
 //! - `letter-spacing` (`tracking-*`) is left out: GPUI has none.
+//! - The list draws no scrollbar, where easyui.site shows its 6px one while the list overflows.
 //! - A button that a key moved the focus to shows `focusRing`'s ring and, around it, the page's `:focus-visible`
 //!   outline, which EasyUI's `outline-none` does not take away; so do the search field whenever it has the focus, and
 //!   the list (without a search field) when a key opened it.
@@ -974,7 +975,7 @@ impl ModelPicker {
                         // `focus:ring-2`, faded in with `transition-shadow`.
                         .when(ring > 0., |field| {
                             let color = tone(dark, hex(NEUTRAL_400).opacity(0.5), gpui::white().opacity(0.25));
-                            field.child(outline(radius, 2., 0., color.opacity(color.a * ring)))
+                            field.child(outline(radius, 2., 0., color.opacity(ring)))
                         })
                         // The page's `:focus-visible` outline, which `outline-none` leaves on a text field.
                         .when(focused, |field| {
@@ -994,6 +995,8 @@ impl ModelPicker {
             |_, _, _, _| {},
         )
         .absolute()
+        .top_0()
+        .left_0()
         .size_full();
 
         let mut content = div().relative().child(measure_content);
@@ -1245,6 +1248,8 @@ impl ModelPicker {
             |_, _, _, _| {},
         )
         .absolute()
+        .top_0()
+        .left_0()
         .size_full();
 
         let hover_id = model.id.clone();
@@ -1403,6 +1408,8 @@ impl ModelPicker {
             |_, _, _, _| {},
         )
         .absolute()
+        .top_0()
+        .left_0()
         .size_full();
 
         let close_ring = is_focus_visible(&self.close_button, window, cx);
@@ -1690,6 +1697,8 @@ impl Render for ModelPicker {
             |_, _, _, _| {},
         )
         .absolute()
+        .top_0()
+        .left_0()
         .size_full();
 
         let trigger = div()

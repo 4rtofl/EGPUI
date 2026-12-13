@@ -53,7 +53,7 @@ use gpui::{
     Render, SharedString, Styled, Subscription, Window, div, prelude::*, px, relative, rgb,
 };
 
-use crate::focus::{accepts_click, focus_ring, is_focus_visible, outline};
+use crate::focus::{accepts_click, focus_ring, is_focus_visible, outline_with_border};
 use crate::icon::{Icon, IconName};
 use crate::motion::Tween;
 use crate::motion::{self, Spring};
@@ -460,8 +460,8 @@ impl Render for FAQ {
                     // `focus-visible:ring-2 ring-[var(--indicator-active)]`, then `.focus-ring`'s outline over it.
                     .when(focused, |field| {
                         field
-                            .child(outline(radius, 2., 0., theme.indicator_active))
-                            .child(outline(radius, 1., 1., theme.accent_ring))
+                            .child(outline_with_border(radius, 1., 2., 0., theme.indicator_active))
+                            .child(outline_with_border(radius, 1., 1., 1., theme.accent_ring))
                     }),
             );
         }
@@ -511,7 +511,13 @@ impl Render for FAQ {
                         .child(category)
                         // `.focus-ring:focus-visible`.
                         .when(ring, |pill| {
-                            pill.child(focus_ring(theme.rounded_lg(), theme.accent_ring))
+                            pill.child(outline_with_border(
+                                theme.rounded_lg(),
+                                if selected { 1. } else { 0. },
+                                1.,
+                                1.,
+                                theme.accent_ring,
+                            ))
                         })
                         .into_any_element()
                 })
@@ -559,6 +565,7 @@ impl Render for FAQ {
         }
 
         let separated = self.variant == FAQVariant::Separated;
+        let count = items.len();
         let rows: Vec<AnyElement> = items
             .iter()
             .enumerate()
@@ -590,9 +597,11 @@ impl Render for FAQ {
                             .child(item.question.clone()),
                     )
                     .children(item.badge.clone().map(|badge| {
-                        div().flex().child(
+                        // An `inline-block` on a line of the `<div>` (16px, line-height 24px): with its `mt-1`,
+                        // its top is 7px down the line.
+                        div().h(px(24.)).flex().items_start().child(
                             div()
-                                .mt_1()
+                                .mt(px(7.))
                                 .px_1p5()
                                 .py_0p5()
                                 .rounded(theme.rounded())
@@ -625,6 +634,12 @@ impl Render for FAQ {
                         header
                             .text_color(theme.text_primary)
                             .bg(theme.surface_raised.opacity(hover))
+                            // GPUI's `overflow_hidden` cuts square: the first and the last header keep the
+                            // box's corners themselves.
+                            .when(index == 0, |header| header.rounded_t(theme.rounded_xl() - px(1.)))
+                            .when(index + 1 == count && shown <= 0., |header| {
+                                header.rounded_b(theme.rounded_xl() - px(1.))
+                            })
                     })
                     .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
                         if *hovered {

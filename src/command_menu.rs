@@ -49,6 +49,7 @@
 //!   are [`Dialog`]'s (no backdrop blur).
 //! - As in EasyUI, the query and the selection stay when the menu closes and opens again, and the list does not
 //!   scroll to the selected row as ↑ and ↓ move it.
+//! - The list draws no scrollbar, where a browser shows the page's 6px one while the list overflows.
 
 use std::rc::Rc;
 
@@ -515,6 +516,8 @@ impl Render for CommandMenu {
             .justify_between()
             .px_4()
             .py_2()
+            // GPUI's `overflow_hidden` cuts square: the footer keeps the panel's corners itself.
+            .rounded_b(theme.rounded_xl() - px(1.))
             .bg(theme.surface_raised)
             .border_t_1()
             .border_color(theme.border)
