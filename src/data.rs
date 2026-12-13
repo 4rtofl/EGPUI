@@ -684,6 +684,269 @@ pub(crate) fn scroll_by_key(scroll: &ScrollHandle, event: &KeyDownEvent, own: bo
     true
 }
 
+/// How wide easyui.site's scrollbars are: `::-webkit-scrollbar { width: 6px; height: 6px }`.
+pub(crate) const SCROLLBAR: f32 = 6.;
+
+/// easyui.site's scrollbar (`src/styles/index.css`'s `::-webkit-scrollbar`), which Chrome puts at the end of every box
+/// that scrolls and overflows: a track of `--bg` [`SCROLLBAR`] px thick, the box's content that much narrower, with a
+/// fully rounded thumb of `--border` (`--border-hover` under the pointer). The thumb can be dragged; a press on the
+/// track pages toward it. Lay it over the box's last [`SCROLLBAR`] px (along its right edge, or its bottom edge when
+/// not `vertical`) while [`Scrollbar::shown`]: its length is the box's, and the content behind `scroll` is the box's
+/// length plus the scroll's `max_offset`.
+#[derive(IntoElement)]
+pub(crate) struct Scrollbar {
+    id: ElementId,
+    scroll: ScrollHandle,
+    vertical: bool,
+    corner: Pixels,
+}
+
+impl Scrollbar {
+    pub(crate) fn new(id: ElementId, scroll: &ScrollHandle, vertical: bool) -> Self {
+        Self {
+            id,
+            scroll: scroll.clone(),
+            vertical,
+            corner: px(0.),
+        }
+    }
+
+    /// The radius of a corner of the box at the start of the track (its top right, or its bottom left), which
+    /// `overflow: hidden` rounds the track and the thumb by.
+    pub(crate) fn corner(mut self, radius: Pixels) -> Self {
+        self.corner = radius;
+        self
+    }
+
+    /// Whether the box behind `scroll` overflows (as its last layout found), so that Chrome gives it a scrollbar.
+    pub(crate) fn shown(scroll: &ScrollHandle, vertical: bool) -> bool {
+        let max = scroll.max_offset();
+        (if vertical { max.height } else { max.width }) > px(0.5)
+    }
+}
+
+/// An empty canvas to put after a scrolling box, that calls `changed` when the box starts or stops overflowing
+/// (`drawn` tells whether its [`Scrollbar`] is drawn), so that its view draws the scrollbar or takes it away. The box
+/// knows whether it overflows only after its layout.
+pub(crate) fn watch_overflow(
+    scroll: &ScrollHandle,
+    vertical: bool,
+    drawn: bool,
+    changed: impl FnOnce(&mut App) + 'static,
+) -> impl IntoElement {
+    let scroll = scroll.clone();
+    canvas(
+        move |_, _, cx| {
+            if Scrollbar::shown(&scroll, vertical) != drawn {
+                changed(cx);
+            }
+        },
+        |_, _, _, _| {},
+    )
+    .absolute()
+    .size_0()
+}
+
+/// Where a scrollbar's thumb lies along a track `track` long, for content `max` longer than the track scrolled `at`
+/// along it: its start and its length. Chrome makes the thumb the track's share that the box shows.
+pub(crate) fn scrollbar_thumb(track: f32, max: f32, at: f32) -> (f32, f32) {
+    if track <= 0. || max <= 0. {
+        return (0., track.max(0.));
+    }
+    let length = (track * track / (track + max)).clamp(SCROLLBAR.min(track), track);
+    let start = (track - length) * (at / max).clamp(0., 1.);
+    (start, length)
+}
+
+#[derive(Clone, Copy, Default)]
+struct ScrollbarDrag {
+    /// The pointer and the scroll along the track when the thumb was pressed.
+    from: Option<(f32, f32)>,
+}
+
+impl RenderOnce for Scrollbar {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let theme = cx.theme();
+        let (track_color, thumb_color, thumb_hover) = (theme.bg, theme.border, theme.border_hover);
+        let drag = window.use_keyed_state(child_id(&self.id, "drag"), cx, |_, _| ScrollbarDrag::default());
+        let Self {
+            scroll,
+            vertical,
+            corner,
+            ..
+        } = self;
+        canvas(
+            |bounds, window, _| window.insert_hitbox(bounds, gpui::HitboxBehavior::Normal),
+            move |bounds, hitbox, window, cx| {
+                let along = move |p: gpui::Point<Pixels>| f32::from(if vertical { p.y } else { p.x });
+                let max = f32::from(if vertical {
+                    scroll.max_offset().height
+                } else {
+                    scroll.max_offset().width
+                });
+                if max <= 0. {
+                    return;
+                }
+                let origin = along(bounds.origin);
+                let track = f32::from(if vertical {
+                    bounds.size.height
+                } else {
+                    bounds.size.width
+                });
+                let at = -along(scroll.offset());
+                let (start, length) = scrollbar_thumb(track, max, at);
+                let thumb = if vertical {
+                    Bounds::new(
+                        point(bounds.origin.x, bounds.origin.y + px(start)),
+                        gpui::size(bounds.size.width, px(length)),
+                    )
+                } else {
+                    Bounds::new(
+                        point(bounds.origin.x + px(start), bounds.origin.y),
+                        gpui::size(px(length), bounds.size.height),
+                    )
+                };
+                let dragging = drag.read(cx).from.is_some();
+                let hovered = dragging || (hitbox.is_hovered(window) && thumb.contains(&window.mouse_position()));
+                let corner = f32::from(corner);
+                paint_fill(
+                    window,
+                    &[clipped_bar(bounds, bounds, 0., corner, vertical)],
+                    track_color,
+                );
+                paint_fill(
+                    window,
+                    &[clipped_bar(thumb, bounds, SCROLLBAR / 2., corner, vertical)],
+                    if hovered { thumb_hover } else { thumb_color },
+                );
+
+                // The thumb's color follows the pointer.
+                let over = hitbox.clone();
+                window.on_mouse_event(move |event: &gpui::MouseMoveEvent, phase, window, _| {
+                    if phase.bubble()
+                        && !dragging
+                        && hovered != (over.is_hovered(window) && thumb.contains(&event.position))
+                    {
+                        window.refresh();
+                    }
+                });
+                let press = hitbox.clone();
+                let handle = scroll.clone();
+                let state = drag.clone();
+                window.on_mouse_event(move |event: &gpui::MouseDownEvent, phase, window, cx| {
+                    if !phase.bubble() || event.button != gpui::MouseButton::Left || !press.is_hovered(window) {
+                        return;
+                    }
+                    let pointer = along(event.position);
+                    if thumb.contains(&event.position) {
+                        state.update(cx, |drag, _| drag.from = Some((pointer, at)));
+                    } else {
+                        // A press on the track pages toward it, as PageUp and PageDown do.
+                        let page = track * 0.875;
+                        let next = if pointer < origin + start { at - page } else { at + page };
+                        let next = -next.clamp(0., max);
+                        let offset = handle.offset();
+                        handle.set_offset(if vertical {
+                            point(offset.x, px(next))
+                        } else {
+                            point(px(next), offset.y)
+                        });
+                    }
+                    window.prevent_default();
+                    cx.stop_propagation();
+                    window.refresh();
+                });
+                if let Some((from, scrolled)) = drag.read(cx).from {
+                    let handle = scroll.clone();
+                    window.on_mouse_event(move |event: &gpui::MouseMoveEvent, phase, window, _| {
+                        if !phase.capture() {
+                            return;
+                        }
+                        let room = (track - length).max(1.);
+                        let next = -(scrolled + (along(event.position) - from) * max / room).clamp(0., max);
+                        let offset = handle.offset();
+                        handle.set_offset(if vertical {
+                            point(offset.x, px(next))
+                        } else {
+                            point(px(next), offset.y)
+                        });
+                        window.refresh();
+                    });
+                    let state = drag.clone();
+                    window.on_mouse_event(move |event: &gpui::MouseUpEvent, phase, window, cx| {
+                        if phase.capture() && event.button == gpui::MouseButton::Left {
+                            state.update(cx, |drag, _| drag.from = None);
+                            window.refresh();
+                        }
+                    });
+                }
+            },
+        )
+        .size_full()
+    }
+}
+
+/// The outline of `bar` (rounded by `round` at its ends) inside `track`, whose start corner on the outer edge is
+/// rounded by `corner`, as the scrolling box's `overflow: hidden` rounds it: a polygon in window pixels.
+fn clipped_bar(bar: Bounds<Pixels>, track: Bounds<Pixels>, round: f32, corner: f32, vertical: bool) -> Vec<P> {
+    // Work along the bar (`a`) and across it (`b`, toward the box's outer edge).
+    let (a0, a1, b0, b1) = if vertical {
+        (
+            f32::from(bar.top()),
+            f32::from(bar.bottom()),
+            f32::from(bar.left()),
+            f32::from(bar.right()),
+        )
+    } else {
+        (
+            f32::from(bar.left()),
+            f32::from(bar.right()),
+            f32::from(bar.top()),
+            f32::from(bar.bottom()),
+        )
+    };
+    let (track_start, outer) = if vertical {
+        (f32::from(track.top()), f32::from(track.right()))
+    } else {
+        (f32::from(track.left()), f32::from(track.bottom()))
+    };
+    let middle = (b0 + b1) / 2.;
+    let half = (b1 - b0) / 2.;
+    // How far across the bar reaches at `a`: its rounded ends, and the box's rounded corner.
+    let span = |a: f32| -> (f32, f32) {
+        let end = round.min((a1 - a0) / 2.);
+        let from_end = (a - a0).min(a1 - a);
+        let (mut low, mut high) = if end > 0. && from_end < end {
+            let d = end - from_end;
+            let w = (end * end - d * d).max(0.).sqrt() * half / end;
+            (middle - w, middle + w)
+        } else {
+            (b0, b1)
+        };
+        if corner > 0. && a < track_start + corner {
+            let d = track_start + corner - a;
+            let reach = outer - corner + (corner * corner - d * d).max(0.).sqrt();
+            high = high.min(reach);
+            low = low.min(high);
+        }
+        (low, high)
+    };
+    let steps = ((a1 - a0) / 0.25).ceil().max(1.) as usize;
+    let samples: Vec<(f32, (f32, f32))> = (0..=steps)
+        .map(|i| {
+            let a = a0 + (a1 - a0) * i as f32 / steps as f32;
+            (a, span(a))
+        })
+        .collect();
+    let mut points: Vec<P> = samples.iter().map(|&(a, (low, _))| (a, low)).collect();
+    points.extend(samples.iter().rev().map(|&(a, (_, high))| (a, high)));
+    if vertical {
+        points.into_iter().map(|(a, b)| (b, a)).collect()
+    } else {
+        points
+    }
+}
+
 /// The ring color of EasyUI's `focus` classes: `ring-neutral-400/70`, `dark:ring-white/40`.
 pub(crate) fn focus_ring_color(theme: &Theme) -> Hsla {
     if theme.is_dark() {
@@ -1178,6 +1441,21 @@ impl RenderOnce for NativeSelect {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn scrollbar_thumb_is_the_share_of_the_box_shown() {
+        // Data Table's demo on easyui.site: a 520px box over 12 rows of 62.9px under a 45px header; Chrome drew a
+        // thumb 338px long.
+        let content = 45. + 12. * 62.9;
+        let (start, length) = scrollbar_thumb(520., content - 520., 0.);
+        assert_eq!(start, 0.);
+        assert!((length - 338.).abs() < 1.);
+        // Scrolled to the end, the thumb reaches the end of the track.
+        let (start, length) = scrollbar_thumb(520., content - 520., content - 520.);
+        assert!((start + length - 520.).abs() < 0.01);
+        // Nothing to scroll: the thumb fills the track.
+        assert_eq!(scrollbar_thumb(520., 0., 0.), (0., 520.));
+    }
 
     #[test]
     fn arcs_go_round_the_right_way() {

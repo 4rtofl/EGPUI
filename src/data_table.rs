@@ -61,6 +61,10 @@
 //!   selected row cut at the bottom edge of the scrolled list keeps its square corners.
 //! - The rows scroll below the header rather than under it, so the header's 90% ground and `backdrop-blur` never
 //!   show a row through it. Its shadow while scrolled is drawn below it, as in EasyUI.
+//! - The scrollbar of the rows is drawn by the table as easyui.site styles every `::-webkit-scrollbar`: 6px wide at
+//!   the right edge (the rows are 6px narrower while it shows), a round thumb of `border` (`border-hover` under the
+//!   pointer) on a track of `bg`, cut by the card's rounded corner. Dragging the thumb and pressing the track scroll
+//!   the rows; the OS's overlay scrollbars and its setting to hide them are not followed.
 //! - `min-w-[560px]` and the sideways scrolling it gives a narrow table are left out: below the card breakpoint
 //!   (640px by default) the rows are cards anyway.
 //! - The native `<select>` of the card mode's sort menu is a field that opens a list of its options below it.
@@ -2159,13 +2163,28 @@ impl<T: DataTableRow> Render for DataTable<T> {
             let scroller = data::tab_focus(window, cx, child_id(&self.id, "scroller"), true);
             let outline = crate::focus::is_focus_visible(&scroller, window, cx) && self.footer;
             let scroll = self.scroll.0.borrow().base_handle.clone();
+            // Chrome gives the overflowing box easyui.site's 6px scrollbar, past the header and the rows.
+            let bar = data::Scrollbar::shown(&scroll, true).then(|| {
+                div()
+                    .absolute()
+                    .top_0()
+                    .right_0()
+                    .bottom_0()
+                    .w(px(data::SCROLLBAR))
+                    .child(
+                        data::Scrollbar::new(child_id(&self.id, "scrollbar"), &scroll, true)
+                            .corner(theme.rounded_2xl()),
+                    )
+            });
+            let inset = if bar.is_some() { data::SCROLLBAR } else { 0. };
+            let scroll_seen = scroll.clone();
             let own = scroller.clone();
             let shadow = scrolled.then(|| {
                 div()
                     .absolute()
                     .top(px(HEADER_HEIGHT))
                     .left_0()
-                    .right_0()
+                    .right(px(inset))
                     .h(px(24.))
                     .overflow_hidden()
                     .child(
@@ -2202,6 +2221,7 @@ impl<T: DataTableRow> Render for DataTable<T> {
                                 cx.notify();
                             }
                         }))
+                        .pr(px(inset))
                         .child(header)
                         .child(
                             div()
@@ -2212,6 +2232,13 @@ impl<T: DataTableRow> Render for DataTable<T> {
                                 .children(empty),
                         )
                         .children(shadow)
+                        .children(bar)
+                        .child(data::watch_overflow(&scroll_seen, true, inset > 0., {
+                            let entity = cx.entity().downgrade();
+                            move |cx| {
+                                entity.update(cx, |_, cx| cx.notify()).ok();
+                            }
+                        }))
                         // The page's `:focus-visible` outline: the table's `overflow-hidden` cuts all of it but the
                         // bottom edge, which lies over the footer.
                         .when(outline, |scroller| {
