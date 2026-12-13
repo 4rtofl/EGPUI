@@ -1,7 +1,7 @@
 use egpui::{ActiveTheme, SpeedWarp};
 use gpui::{AnyView, App, Context, FontWeight, SharedString, Window, div, prelude::*, px};
 
-use super::effect_controls::{drop_shadow_text, focusable, round_corners};
+use super::effect_controls::{drop_shadow_text, focusable, page_ground, round_corners};
 use egpui::TailwindShadow;
 use egpui::TailwindText;
 
@@ -101,7 +101,7 @@ impl Render for SpeedWarpPage {
                                     )),
                             ),
                     )
-                    .child(round_corners(theme.rounded_2xl(), theme.bg, theme.border)),
+                    .child(round_corners(theme.rounded_2xl(), page_ground(cx), theme.border)),
             )
             .child(
                 div()

@@ -1,7 +1,7 @@
 use egpui::{ActiveTheme, SparkleCursorMode, SparkleShape, SparklesCore};
 use gpui::{AnyView, App, Context, FontWeight, SharedString, Window, div, prelude::*, px, rgb};
 
-use super::effect_controls::{Slider, focusable, muted, round_corners, toolbar};
+use super::effect_controls::{Slider, focusable, muted, page_ground, round_corners, toolbar};
 use egpui::TailwindShadow;
 use egpui::TailwindText;
 
@@ -209,7 +209,11 @@ impl Render for SparklesCorePage {
                                     ),
                             ),
                     )
-                    .child(round_corners(theme.rounded_2xl(), theme.bg, rgb(0x363636).into())),
+                    .child(round_corners(
+                        theme.rounded_2xl(),
+                        page_ground(cx),
+                        rgb(0x363636).into(),
+                    )),
             )
     }
 }

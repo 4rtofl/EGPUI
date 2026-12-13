@@ -1,7 +1,9 @@
 use egpui::{ActiveTheme, ShootingStars};
 use gpui::{AnyView, App, Context, FontWeight, Hsla, Window, div, prelude::*, px, rgb};
 
-use super::effect_controls::{Slider, checkbox, focusable_with_border, muted, round_corners, swatch, toolbar};
+use super::effect_controls::{
+    Slider, checkbox, focusable_with_border, muted, page_ground, round_corners, swatch, toolbar,
+};
 use egpui::TailwindShadow;
 use egpui::TailwindText;
 
@@ -177,7 +179,11 @@ impl Render for ShootingStarsPage {
                                     ),
                             ),
                     )
-                    .child(round_corners(theme.rounded_2xl(), theme.bg, rgb(0x363636).into())),
+                    .child(round_corners(
+                        theme.rounded_2xl(),
+                        page_ground(cx),
+                        rgb(0x363636).into(),
+                    )),
             )
     }
 }

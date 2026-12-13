@@ -53,6 +53,17 @@ pub fn focusable_with_border(
     })
 }
 
+/// The ground of the gallery's page, as `main.rs` paints it: easyui.site's Preview panel, `bg-[#F1F1F2]
+/// dark:bg-[#18181B]`. [`round_corners`] paints it over the corners of the demos' rounded boxes.
+pub fn page_ground(cx: &App) -> Hsla {
+    if cx.theme().is_dark() {
+        rgb(0x18181b)
+    } else {
+        rgb(0xf1f1f2)
+    }
+    .into()
+}
+
 /// Paints the page's `ground` over the corners that a box rounded by `radius` cuts off, and the box's 1px `border`
 /// along them: a browser clips the children of an `overflow-hidden` rounded box to its curve, GPUI to a rectangle.
 /// Put it last in the box.
