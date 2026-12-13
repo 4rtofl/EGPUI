@@ -38,6 +38,7 @@ pub mod mac_os_folder_cards;
 pub mod profile_card;
 pub mod reveal_card;
 pub mod spotlight_card;
+pub mod stacked_cards;
 pub mod story_card;
 
 pub use assets::{Assets, init};
@@ -55,4 +56,5 @@ pub use mac_os_folder_cards::{MacOSFolderCardItem, MacOSFolderCards};
 pub use profile_card::ProfileCard;
 pub use reveal_card::RevealCard;
 pub use spotlight_card::SpotlightCard;
+pub use stacked_cards::{StackedCard, StackedCards};
 pub use story_card::{StoryCard, StoryCards};

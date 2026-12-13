@@ -15,6 +15,7 @@ mod mac_os_folder_cards;
 mod profile_card;
 mod reveal_card;
 mod spotlight_card;
+mod stacked_cards;
 mod story_card;
 
 /// A page: EasyUI's name of the component, its slug (easyui.site/components/<slug>), and how to build it.
@@ -65,6 +66,11 @@ pub const PAGES: &[Page] = &[
         name: "Spotlight Card",
         slug: "spotlight-card",
         build: spotlight_card::build,
+    },
+    Page {
+        name: "Stacked Cards",
+        slug: "stacked-cards",
+        build: stacked_cards::build,
     },
     Page {
         name: "Story Cards",
