@@ -1,7 +1,7 @@
 use egpui::{ActiveTheme, SpeedWarp};
 use gpui::{AnyView, App, Context, FontWeight, SharedString, Window, div, prelude::*, px};
 
-use super::effect_controls::round_corners;
+use super::effect_controls::{focusable, round_corners};
 use egpui::TailwindText;
 
 pub fn build(_: &mut Window, cx: &mut App) -> AnyView {
@@ -18,7 +18,7 @@ struct SpeedWarpPage {
 }
 
 impl Render for SpeedWarpPage {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme().clone();
         let white = gpui::white();
         let chip = |id: SharedString, label: SharedString, selected: bool| {
@@ -70,8 +70,7 @@ impl Render for SpeedWarpPage {
                             .px_4()
                             .child(
                                 div()
-                                    .text_size(px(48.))
-                                    .line_height(px(48.))
+                                    .tw_text_5xl()
                                     .font_weight(FontWeight::EXTRA_BOLD)
                                     .text_color(white)
                                     .child("Engage Warp Drive"),
@@ -86,7 +85,6 @@ impl Render for SpeedWarpPage {
                                     .border_1()
                                     .border_color(white.opacity(0.1))
                                     .tw_text_sm()
-                                    .line_height(px(20.))
                                     .font_family(theme.font_mono.clone())
                                     .text_color(white.opacity(0.8))
                                     .child(format!(
@@ -122,17 +120,15 @@ impl Render for SpeedWarpPage {
                                     .child("Warp Speed:"),
                             )
                             .children([12., 28., 48., 70.].into_iter().enumerate().map(|(index, speed)| {
-                                chip(
-                                    format!("speed-{index}").into(),
-                                    format!("Warp {}", index + 1).into(),
-                                    self.speed == speed,
-                                )
-                                .px_2p5()
-                                .py_1()
-                                .on_click(cx.listener(move |this, _, _, cx| {
-                                    this.speed = speed;
-                                    cx.notify();
-                                }))
+                                let id: SharedString = format!("speed-{index}").into();
+                                let chip = chip(id.clone(), format!("Warp {}", index + 1).into(), self.speed == speed)
+                                    .px_2p5()
+                                    .py_1()
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        this.speed = speed;
+                                        cx.notify();
+                                    }));
+                                focusable(chip, id, theme.rounded_lg(), window, cx)
                             })),
                     )
                     .child(
@@ -148,18 +144,16 @@ impl Render for SpeedWarpPage {
                                     .child("Star Density:"),
                             )
                             .children([300, 650, 1000].map(|count| {
-                                chip(
-                                    format!("count-{count}").into(),
-                                    count.to_string().into(),
-                                    self.star_count == count,
-                                )
-                                .rounded(theme.rounded())
-                                .px_2()
-                                .py_0p5()
-                                .on_click(cx.listener(move |this, _, _, cx| {
-                                    this.star_count = count;
-                                    cx.notify();
-                                }))
+                                let id: SharedString = format!("count-{count}").into();
+                                let chip = chip(id.clone(), count.to_string().into(), self.star_count == count)
+                                    .rounded(theme.rounded())
+                                    .px_2()
+                                    .py_0p5()
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        this.star_count = count;
+                                        cx.notify();
+                                    }));
+                                focusable(chip, id, theme.rounded(), window, cx)
                             })),
                     ),
             )

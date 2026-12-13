@@ -13,8 +13,8 @@
 //! - ロケットの `scale`（1 から 1.1）は、中心を保って、箱・アイコン・炎の大きさを動かす。炎の `scale`・`scaleY` は、
 //!   炎の場所の大きさを変えずに、描く大きさを変える
 //! - 炎の `bg-gradient-to-b`（Tailwind v4 では oklab で色を混ぜる）は、sRGB で混ぜた色の帯で描く。`blur-[0.5px]` は無い
-//! - ロケットの箱の `shadow-inner`（内側の影）と、ボタンの `focus-ring`、押している間の `active:scale-[0.97]`、
-//!   hover の色の変化の時間（`transition`）は無い
+//! - ロケットの箱の `shadow-inner`（内側の影）と、押している間の `active:scale-[0.97]`、hover の色の変化の時間
+//!   （`transition`）は無い
 //! - 元は `title`・`description`・`metric` を使わず、そのまま `<div>` に渡す。`title` は、部品に重ねたポインターの横に出る
 //!   説明（HTML の `title`）になるので、同じく出す。`description` と `metric` は何も出さない
 //! - コールバックの `on_launch`・`on_reset` は、渡すものが無いので `Fn(&mut Window, &mut App)` にする
@@ -23,11 +23,12 @@
 use std::{f32::consts::PI, rc::Rc, time::Duration, time::Instant};
 
 use gpui::{
-    Animation, AnimationExt, App, Bounds, ContentMask, ElementId, FontWeight, IntoElement, ParentElement, Pixels,
-    Point, RenderOnce, SharedString, Styled, Window, canvas, div, point, prelude::*, px, radians, rgb,
+    Animation, AnimationExt, App, Bounds, ContentMask, ElementId, FocusHandle, FontWeight, IntoElement, ParentElement,
+    Pixels, Point, RenderOnce, SharedString, Styled, Window, canvas, div, point, prelude::*, px, radians, rgb,
 };
 
-use crate::canvas_2d::{FrameClock, Mesh, Rng, Stop, faded, gradient_at, keyframes, rgba};
+use crate::canvas_2d::{FrameClock, Mesh, Rng, Stop, faded, gradient_at, rgba};
+use crate::focus::{focus_ring, is_focus_visible};
 use crate::html_title;
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Spring, Tween};
@@ -180,6 +181,9 @@ struct Popper {
     scale: f32,
     clock: FrameClock,
     rng: Rng,
+    /// The two `<button>`s: tab stops.
+    launch_focus: FocusHandle,
+    again_focus: FocusHandle,
 }
 
 impl Popper {
@@ -309,7 +313,7 @@ fn flame(window: &mut Window, center: Point<Pixels>, (width, height): (f32, f32)
 impl RenderOnce for RocketPartyPopper {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let default_launched = self.default_launched;
-        let popper = window.use_keyed_state(self.id.clone(), cx, |_, _| Popper {
+        let popper = window.use_keyed_state(self.id.clone(), cx, |_, cx| Popper {
             status: if default_launched {
                 Status::Celebrating
             } else {
@@ -328,12 +332,24 @@ impl RenderOnce for RocketPartyPopper {
             scale: 1.,
             clock: FrameClock::default(),
             rng: Rng::new(),
+            launch_focus: cx.focus_handle().tab_stop(true),
+            again_focus: cx.focus_handle().tab_stop(true),
         });
         let theme = cx.theme().clone();
-        let (status, face, shown, launched_at) = {
+        let (status, face, shown, launched_at, launch_focus, again_focus) = {
             let popper = popper.read(cx);
-            (popper.status, popper.face, popper.shown, popper.launched_at)
+            (
+                popper.status,
+                popper.face,
+                popper.shown,
+                popper.launched_at,
+                popper.launch_focus.clone(),
+                popper.again_focus.clone(),
+            )
         };
+        // Disabled while launching, the button leaves the tab order but keeps the focus and its outline, as in Chrome.
+        let launch_visible = is_focus_visible(&launch_focus, window, cx);
+        let again_visible = is_focus_visible(&again_focus, window, cx);
         let wanted = if status == Status::Celebrating {
             Face::Celebration
         } else {
@@ -373,18 +389,14 @@ impl RenderOnce for RocketPartyPopper {
         let key = |name: &'static str| ElementId::from((self.id.clone(), format!("{name}-{shown}")));
         let content = match face {
             Face::Launchpad => {
-                let exit = Tween::new(0.18, Easing::EASE_IN_OUT);
+                let exit = Tween::ease_in_out(0.18);
                 let opacity = motion::animate_from(
                     window,
                     cx,
                     key("launchpad"),
                     0.,
                     if leaving { 0. } else { 1. },
-                    if leaving {
-                        exit
-                    } else {
-                        Tween::new(0.3, Easing::CubicBezier(0.25, 0.1, 0.35, 1.))
-                    },
+                    if leaving { exit } else { Tween::FRAMER_DEFAULT },
                 );
                 if leaving && opacity == 0. {
                     self.change_face(&popper, wanted, window, cx);
@@ -400,11 +412,11 @@ impl RenderOnce for RocketPartyPopper {
                         &theme,
                         Flight {
                             launching: true,
-                            y: keyframes(&[-2., -170.], None, LAUNCH_EASE, t),
-                            scale: keyframes(&[1., 1.1], None, LAUNCH_EASE, t),
-                            opacity: keyframes(&[1., 1., 0.8, 0.], None, LAUNCH_EASE, t),
-                            flame_scale: keyframes(&[1., 1.3, 1.1], None, Easing::EASE_IN_OUT, flame_t),
-                            flame_opacity: keyframes(&[0.9, 1., 0.], None, Easing::EASE_IN_OUT, flame_t),
+                            y: motion::keyframes(&[-2., -170.], t, LAUNCH_EASE),
+                            scale: motion::keyframes(&[1., 1.1], t, LAUNCH_EASE),
+                            opacity: motion::keyframes(&[1., 1., 0.8, 0.], t, LAUNCH_EASE),
+                            flame_scale: motion::keyframes(&[1., 1.3, 1.1], flame_t, Easing::EASE_IN_OUT),
+                            flame_opacity: motion::keyframes(&[0.9, 1., 0.], flame_t, Easing::EASE_IN_OUT),
                         },
                     )
                     .into_any_element()
@@ -432,9 +444,11 @@ impl RenderOnce for RocketPartyPopper {
                             "bob",
                             Animation::new(Duration::from_secs_f32(2.2)).repeat(),
                             |rocket, delta| {
-                                rocket
-                                    .relative()
-                                    .top(px(keyframes(&[0., -2.5, 0.], None, Easing::EASE_IN_OUT, delta)))
+                                rocket.relative().top(px(motion::keyframes(
+                                    &[0., -2.5, 0.],
+                                    delta,
+                                    Easing::EASE_IN_OUT,
+                                )))
                             },
                         )
                         .into_any_element()
@@ -474,6 +488,7 @@ impl RenderOnce for RocketPartyPopper {
                         div().pt_1().child(
                             div()
                                 .id("launch")
+                                .relative()
                                 .flex()
                                 .items_center()
                                 .gap_2()
@@ -483,16 +498,22 @@ impl RenderOnce for RocketPartyPopper {
                                 .bg(rgb(0xfafafa))
                                 .text_color(rgb(0x050505))
                                 .tw_text_xs()
-                                .line_height(px(16.))
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .shadow_sm()
                                 .cursor_pointer()
                                 .when(launching, |button| button.opacity(0.5))
                                 .when(!launching, |button| {
-                                    button.hover(|button| button.bg(gpui::white())).on_click({
-                                        let launch = launch.clone();
-                                        move |_, window, cx| launch(window, cx)
-                                    })
+                                    button
+                                        .hover(|button| button.bg(gpui::white()))
+                                        .track_focus(&launch_focus)
+                                        .on_click({
+                                            let launch = launch.clone();
+                                            move |_, window, cx| launch(window, cx)
+                                        })
+                                })
+                                // `.focus-ring:focus-visible`
+                                .when(launch_visible, |button| {
+                                    button.child(focus_ring(theme.rounded_xl(), theme.accent_ring))
                                 })
                                 .child(Icon::new(IconName::Sparkles).size(px(14.)).color(rgb(0x050505)))
                                 .child(if launching {
@@ -521,6 +542,7 @@ impl RenderOnce for RocketPartyPopper {
                     .child(
                         div()
                             .id("launch-again")
+                            .relative()
                             .flex()
                             .items_center()
                             .gap_2()
@@ -531,11 +553,14 @@ impl RenderOnce for RocketPartyPopper {
                             .border_1()
                             .border_color(theme.border)
                             .tw_text_xs()
-                            .line_height(px(16.))
                             .font_weight(FontWeight::MEDIUM)
                             .text_color(theme.text_primary)
                             .shadow_sm()
                             .cursor_pointer()
+                            .track_focus(&again_focus)
+                            .when(again_visible, |button| {
+                                button.child(focus_ring(theme.rounded_xl(), theme.accent_ring))
+                            })
                             .hover(|button| {
                                 button
                                     .bg(rgb(0x262626))
@@ -661,8 +686,8 @@ fn rocket(theme: &crate::theme::Theme, flight: Flight) -> gpui::Div {
             "flicker",
             Animation::new(Duration::from_secs_f32(1.2)).repeat(),
             |room, delta| {
-                let scale_y = keyframes(&[0.8, 1.2, 0.8], None, Easing::EASE_IN_OUT, delta);
-                let opacity = keyframes(&[0.4, 0.7, 0.4], None, Easing::EASE_IN_OUT, delta);
+                let scale_y = motion::keyframes(&[0.8, 1.2, 0.8], delta, Easing::EASE_IN_OUT);
+                let opacity = motion::keyframes(&[0.4, 0.7, 0.4], delta, Easing::EASE_IN_OUT);
                 room.child(
                     canvas(
                         |_, _, _| {},

@@ -21,7 +21,6 @@ impl Render for Title {
             .border_color(theme.border)
             .bg(theme.surface_raised)
             .tw_text_xs()
-            .line_height(px(16.))
             .text_color(theme.text_primary)
             .shadow_md()
             .child(self.0.clone())

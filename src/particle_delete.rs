@@ -15,9 +15,8 @@
 //! - 行が動くときの `layout="position"` は、行の高さと間から行の場所を計算し、前の場所からばねで動かす
 //! - アイコンは元と同じ path を、線の端と角を丸くして描く（lucide のアイコンではないので `Icon` を使わない）
 //! - 行の上に重ねたポインターの横に出る説明（HTML の `title`）は、GPUI の tooltip で出す
-//! - カードの内側の影（`inset 0 1px 0`）、`focus-visible` の枠、行が消えたあとにキーボードのフォーカスを隣の行へ移す働き、
-//!   読み上げ用の文（`sr-only`・`aria-live`）、押している間の `active:scale-[0.92]`、hover の色の変化の時間（`transition`）
-//!   と、下線の位置（`underline-offset-4`）は無い
+//! - カードの内側の影（`inset 0 1px 0`）、読み上げ用の文（`sr-only`・`aria-live`）、押している間の `active:scale-[0.92]`、
+//!   hover の色の変化の時間（`transition`）と、下線の位置（`underline-offset-4`）は無い
 //! - 元の `useParticleDelete`・`particleDelete()`・`restoreParticleDelete()` の働きは `ParticleDeleteContainer` で使う。
 //!   中身を作る関数に [`ParticleDeleteHandle`] を渡すので、そこから消し始める
 //! - `prefers-reduced-motion` で、粒の代わりに 160ms で薄くする働きは無い
@@ -25,11 +24,13 @@
 use std::{collections::HashMap, f32::consts::PI, rc::Rc, sync::OnceLock, time::Instant};
 
 use gpui::{
-    AnyElement, App, Bounds, BoxShadow, ContentMask, ElementId, Entity, FontWeight, Hsla, IntoElement, ParentElement,
-    Pixels, RenderOnce, SharedString, Styled, Window, canvas, deferred, div, fill, point, prelude::*, px, rgb, size,
+    AnyElement, App, Bounds, BoxShadow, ContentMask, ElementId, Entity, FocusHandle, FontWeight, Hsla, IntoElement,
+    ParentElement, Pixels, RenderOnce, SharedString, Styled, Window, canvas, deferred, div, fill, point, prelude::*,
+    px, rgb, size,
 };
 
 use crate::canvas_2d::{Rng, rgba};
+use crate::focus::{self, focus_visible, is_focus_visible, outline};
 use crate::html_title;
 use crate::motion::{self, Easing, Spring, Tween};
 use crate::svg_path::{self, Subpath};
@@ -38,8 +39,10 @@ use crate::tailwind::{
 };
 use crate::theme::ActiveTheme;
 
-/// framer-motion's `{ type: "spring", duration: 0.45, bounce: 0 }`: critically damped, at rest in 0.45 s.
-const SPRING: Spring = Spring::new(420.8, 41.03, 1.);
+/// framer-motion's `{ type: "spring", duration: 0.45, bounce: 0 }`.
+fn spring() -> Spring {
+    Spring::from_duration(0.45, 0.)
+}
 
 /// The soft edge of the mask, in % of the sweep.
 const SOFT: f32 = 14.;
@@ -525,12 +528,50 @@ struct List {
     /// The count before the last change and when it changed, while it slides out.
     previous_count: Option<(usize, Instant)>,
     rng: Rng,
+    /// The `<button>`s, tab stops: the header's "Restore", the empty list's "Restore resources", and each row's delete.
+    restore_focus: FocusHandle,
+    empty_focus: FocusHandle,
+    delete_focus: HashMap<SharedString, FocusHandle>,
+    /// For each row dissolving, the row whose delete button gets the focus once it is gone (the one below it, or else
+    /// above), and whether a key had moved the focus to its own button.
+    focus_next: HashMap<SharedString, (Option<SharedString>, bool)>,
+    /// The same, for the rows gone since the last frame.
+    pending_focus: Vec<(Option<SharedString>, bool)>,
+}
+
+/// One `<button>`'s focus: its handle, whether it has the focus, and whether it shows `:focus-visible`.
+#[derive(Clone)]
+struct ButtonFocus {
+    handle: FocusHandle,
+    focused: bool,
+    visible: bool,
+}
+
+impl ButtonFocus {
+    fn new(handle: FocusHandle, window: &Window, cx: &App) -> Self {
+        Self {
+            focused: handle.is_focused(window),
+            visible: is_focus_visible(&handle, window, cx),
+            handle,
+        }
+    }
+}
+
+/// The buttons' `outline-none focus-visible:ring-2 focus-visible:ring-white/40 focus-visible:ring-offset-2
+/// focus-visible:ring-offset-[#0b0b0c]`, under `index.css`'s `:focus-visible` outline, which wins over
+/// `outline-none` (2px of `--indicator-active`, 2px out): the outline covers the white ring, which lies in the same
+/// 2px, and leaves the ring's offset of the card's color.
+fn focus_rings(radius: Pixels, indicator: Hsla) -> [gpui::Div; 2] {
+    [
+        outline(radius, 2., 0., rgb(CARD).into()),
+        focus_visible(radius, indicator),
+    ]
 }
 
 impl RenderOnce for ParticleDelete {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let initial_count = self.initial_items.len();
-        let list = window.use_keyed_state(self.id.clone(), cx, |_, _| List {
+        let list = window.use_keyed_state(self.id.clone(), cx, |_, cx| List {
             removed: Vec::new(),
             dissolving: Vec::new(),
             rows: HashMap::new(),
@@ -539,35 +580,67 @@ impl RenderOnce for ParticleDelete {
             count: initial_count,
             previous_count: None,
             rng: Rng::new(),
+            restore_focus: cx.focus_handle().tab_stop(true),
+            empty_focus: cx.focus_handle().tab_stop(true),
+            delete_focus: HashMap::new(),
+            focus_next: HashMap::new(),
+            pending_focus: Vec::new(),
         });
+        let indicator = cx.theme().indicator_active;
         let now = Instant::now();
         let id = self.id.clone();
         let key = |name: String| ElementId::from((id.clone(), name));
 
-        let (items, removed_count, busy_ids, inner_height, count, previous_count) = list.update(cx, |list, _| {
-            let items: Vec<ParticleDeleteItem> = self
-                .initial_items
-                .iter()
-                .filter(|item| !list.removed.contains(&item.id))
-                .cloned()
-                .collect();
-            if items.len() != list.count {
-                list.previous_count = Some((list.count, now));
-                list.count = items.len();
+        let (items, removed_count, busy_ids, inner_height, count, previous_count, pending_focus) =
+            list.update(cx, |list, _| {
+                let items: Vec<ParticleDeleteItem> = self
+                    .initial_items
+                    .iter()
+                    .filter(|item| !list.removed.contains(&item.id))
+                    .cloned()
+                    .collect();
+                if items.len() != list.count {
+                    list.previous_count = Some((list.count, now));
+                    list.count = items.len();
+                }
+                let busy: Vec<SharedString> = list.dissolving.iter().map(|(id, _)| id.clone()).collect();
+                (
+                    items,
+                    list.removed.len(),
+                    busy,
+                    list.inner_height,
+                    list.count,
+                    list.previous_count,
+                    std::mem::take(&mut list.pending_focus),
+                )
+            });
+
+        // "Keep keyboard focus on something sensible after a row disappears": the neighbour's delete button, or else
+        // the empty list's "Restore resources", or else the header's "Restore". Focusing a disabled button (the
+        // neighbour dissolving too) does nothing.
+        for (neighbour, from_key) in pending_focus {
+            let target = {
+                let list = list.read(cx);
+                match neighbour.filter(|id| items.iter().any(|item| item.id == *id)) {
+                    Some(id) if busy_ids.contains(&id) => None,
+                    Some(id) => list.delete_focus.get(&id).cloned(),
+                    None if items.is_empty() => Some(list.empty_focus.clone()),
+                    None => Some(list.restore_focus.clone()),
+                }
+            };
+            if let Some(target) = target {
+                window.defer(cx, move |window, cx| {
+                    if from_key {
+                        focus::focus_from_key(&target, window, cx);
+                    } else {
+                        window.focus(&target);
+                    }
+                });
             }
-            let busy: Vec<SharedString> = list.dissolving.iter().map(|(id, _)| id.clone()).collect();
-            (
-                items,
-                list.removed.len(),
-                busy,
-                list.inner_height,
-                list.count,
-                list.previous_count,
-            )
-        });
+        }
 
         // The card's height follows its content's, after the content has been measured once.
-        let height = inner_height.map(|target| motion::animate(window, cx, key("height".into()), target, SPRING));
+        let height = inner_height.map(|target| motion::animate(window, cx, key("height".into()), target, spring()));
 
         // The count slides up when it changes: AnimatePresence mode="popLayout".
         let count_ease = Easing::CubicBezier(0.23, 1., 0.32, 1.);
@@ -620,8 +693,10 @@ impl RenderOnce for ParticleDelete {
             cx,
             key("restore".into()),
             removed_count > 0,
-            Tween::new(0.18, Easing::EASE_IN_OUT),
+            Tween::ease_in_out(0.18),
         );
+        let restore_focus = ButtonFocus::new(list.read(cx).restore_focus.clone(), window, cx);
+        let empty_focus = ButtonFocus::new(list.read(cx).empty_focus.clone(), window, cx);
         let header = div()
             .flex()
             .h_9()
@@ -672,7 +747,12 @@ impl RenderOnce for ParticleDelete {
                         .child(icon(Glyph::Restore, 12., rgb(NEUTRAL_500).into()))
                         .child(label)
                         .when(entering, |button| {
-                            button.on_click(move |_, window, cx| restore(window, cx))
+                            button
+                                .track_focus(&restore_focus.handle)
+                                .on_click(move |_, window, cx| restore(window, cx))
+                        })
+                        .when(restore_focus.visible, |button| {
+                            button.children(focus_rings(px(14.), indicator))
                         }),
                 )
             });
@@ -703,6 +783,7 @@ impl RenderOnce for ParticleDelete {
                 .child(
                     div()
                         .id("restore-resources")
+                        .relative()
                         .rounded(px(14.))
                         .px_2p5()
                         .py_1p5()
@@ -713,8 +794,12 @@ impl RenderOnce for ParticleDelete {
                         .text_decoration_color(gpui::white().opacity(0.2))
                         .cursor_pointer()
                         .hover(|button| button.text_color(gpui::white()))
+                        .track_focus(&empty_focus.handle)
                         .on_click(move |_, window, cx| restore(window, cx))
-                        .child("Restore resources"),
+                        .child("Restore resources")
+                        .when(empty_focus.visible, |button| {
+                            button.children(focus_rings(px(14.), indicator))
+                        }),
                 )
                 .into_any_element()
         } else {
@@ -731,9 +816,9 @@ impl RenderOnce for ParticleDelete {
                 .map(|(index, item)| {
                     let busy = busy_ids.contains(&item.id);
                     let target = index as f32 * ROW_STEP;
-                    let position = motion::animate(window, cx, key(format!("row-{}", item.id)), target, SPRING);
+                    let position = motion::animate(window, cx, key(format!("row-{}", item.id)), target, spring());
                     let comeback = returns[index];
-                    let entering = Tween::new(0.25, Easing::EASE_IN_OUT);
+                    let entering = Tween::ease_in_out(0.25);
                     let shown = motion::animate_from(
                         window,
                         cx,
@@ -742,13 +827,27 @@ impl RenderOnce for ParticleDelete {
                         1.,
                         entering,
                     );
+                    let handle = list.update(cx, |list, cx| {
+                        list.delete_focus
+                            .entry(item.id.clone())
+                            .or_insert_with(|| cx.focus_handle().tab_stop(true))
+                            .clone()
+                    });
+                    // Disabled while its row dissolves, the button leaves the tab order, but keeps the focus and its
+                    // outline, as in Chrome (measured on easyui.site), under the row's mask.
+                    let button_focus = ButtonFocus::new(handle, window, cx);
+                    let neighbour = items.get(index + 1).or(index.checked_sub(1).and_then(|i| items.get(i)));
                     let delete = {
                         let (list, item, options) = (list.clone(), item.clone(), self.options.clone());
-                        move |_: &gpui::ClickEvent, _: &mut Window, cx: &mut App| {
+                        let neighbour = neighbour.map(|item| item.id.clone());
+                        let handle = button_focus.handle.clone();
+                        move |_: &gpui::ClickEvent, window: &mut Window, cx: &mut App| {
+                            let from_key = is_focus_visible(&handle, window, cx);
                             list.update(cx, |list, cx| {
                                 if list.dissolving.iter().any(|(id, _)| *id == item.id) {
                                     return;
                                 }
+                                list.focus_next.insert(item.id.clone(), (neighbour.clone(), from_key));
                                 match list.rows.get(&item.id).copied() {
                                     Some(rect) if rect.size.width > px(0.) && rect.size.height > px(0.) => {
                                         let dissolve = Dissolve::new(rect, &options, &mut list.rng);
@@ -760,7 +859,7 @@ impl RenderOnce for ParticleDelete {
                             });
                         }
                     };
-                    row(&list, item, busy, delete)
+                    row(&list, item, busy, &button_focus, indicator, delete)
                         .relative()
                         .top(px(position - target + 8. * (1. - shown)))
                         .opacity(shown)
@@ -826,6 +925,13 @@ impl RenderOnce for ParticleDelete {
                     if busy {
                         window.request_animation_frame();
                     }
+                    list.update(cx, |list, _| {
+                        for id in &finished {
+                            if let Some(next) = list.focus_next.remove(id) {
+                                list.pending_focus.push(next);
+                            }
+                        }
+                    });
                     if let Some(on_item_deleted) = &on_item_deleted {
                         for id in finished {
                             if let Some(item) = items.iter().find(|item| item.id == id).cloned() {
@@ -894,6 +1000,8 @@ fn row(
     list: &Entity<List>,
     item: &ParticleDeleteItem,
     busy: bool,
+    focus: &ButtonFocus,
+    indicator: Hsla,
     delete: impl Fn(&gpui::ClickEvent, &mut Window, &mut App) + 'static,
 ) -> gpui::Stateful<gpui::Div> {
     let white = gpui::white();
@@ -942,6 +1050,8 @@ fn row(
         .bg(white.opacity(0.025))
         .px_3()
         .py_2p5()
+        // `focus-within:bg-white/[0.045]`
+        .when(focus.focused, |row| row.bg(white.opacity(0.045)))
         .when(!busy, |row| {
             row.shadow(ring(0.06))
                 .hover(|row| row.bg(white.opacity(0.045)).shadow(ring(0.11)))
@@ -1008,6 +1118,7 @@ fn row(
         .child(
             div()
                 .id("delete")
+                .relative()
                 .group(delete_group.clone())
                 .mr(px(-4.))
                 .flex()
@@ -1016,14 +1127,17 @@ fn row(
                 .items_center()
                 .justify_center()
                 .rounded(px(14.))
-                .opacity(0.)
+                // `opacity-0`, and `group-focus-within:opacity-100`, `focus-visible:opacity-100`
+                .opacity(if focus.focused { 1. } else { 0. })
                 .when(!busy, |button| {
                     button
                         .cursor_pointer()
                         .group_hover(group.clone(), |button| button.opacity(1.))
                         .hover(|button| button.bg(Hsla::from(rgb(ROSE_500)).opacity(0.1)))
+                        .track_focus(&focus.handle)
                         .on_click(delete)
                 })
+                .when(focus.visible, |button| button.children(focus_rings(px(14.), indicator)))
                 .child(
                     div()
                         .relative()

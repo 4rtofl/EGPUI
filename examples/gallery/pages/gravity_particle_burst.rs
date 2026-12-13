@@ -1,6 +1,6 @@
 use egpui::TailwindText;
 use egpui::{ActiveTheme, GravityParticleBurst};
-use gpui::{AnyView, App, Context, Window, div, prelude::*, px};
+use gpui::{AnyView, App, Context, Window, div, prelude::*};
 
 pub fn build(_: &mut Window, cx: &mut App) -> AnyView {
     cx.new(|_| GravityParticleBurstPage).into()
@@ -20,7 +20,6 @@ impl Render for GravityParticleBurstPage {
             .child(
                 div()
                     .tw_text_xs()
-                    .line_height(px(16.))
                     .text_color(cx.theme().text_subtle)
                     .child("Click or tap to emit gravity-driven particles."),
             )

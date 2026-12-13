@@ -1,7 +1,9 @@
 use std::time::Duration;
 
-use egpui::{ActiveTheme, CarDirection, CarSize, CarSmokePageTransition, SmokeDensity, tailwind};
+use egpui::{ActiveTheme, CarDirection, CarSize, CarSmokePageTransition, SmokeDensity, TailwindText, tailwind};
 use gpui::{AnyView, App, Context, FontWeight, SharedString, Task, Window, div, prelude::*, px, rgb};
+
+use super::effect_controls::focusable;
 
 pub fn build(_: &mut Window, cx: &mut App) -> AnyView {
     cx.new(|_| CarSmokePageTransitionPage {
@@ -43,6 +45,7 @@ fn segmented<T: Copy + PartialEq + 'static>(
     options: &[(T, &'static str)],
     selected: T,
     padding_x: f32,
+    window: &mut Window,
     cx: &mut Context<CarSmokePageTransitionPage>,
     pick: fn(&mut CarSmokePageTransitionPage, T),
 ) -> impl IntoElement {
@@ -57,7 +60,7 @@ fn segmented<T: Copy + PartialEq + 'static>(
         .border_color(theme.border)
         .children(options.iter().enumerate().map(|(index, &(value, label))| {
             let chosen = value == selected;
-            div()
+            let button = div()
                 .id((id, index))
                 .px(px(padding_x))
                 .py_1()
@@ -82,7 +85,8 @@ fn segmented<T: Copy + PartialEq + 'static>(
                     pick(page, value);
                     cx.notify();
                 }))
-                .child(label)
+                .child(label);
+            focusable(button, (id, index), theme.rounded_lg(), window, cx)
         }))
 }
 
@@ -99,6 +103,37 @@ impl Render for CarSmokePageTransitionPage {
                 .child(text)
         };
         let divider = || small.then(|| div().w_px().h_4().bg(theme.border));
+        // The showcase's trigger: a `<button>` inside the component's own, so a second tab stop.
+        let launch = div()
+            .id("launch")
+            .flex()
+            .items_center()
+            .gap_2()
+            .rounded(theme.rounded_xl())
+            .px_6()
+            .py_3()
+            .bg(theme.text_primary)
+            .text_color(theme.bg)
+            .font_weight(FontWeight::MEDIUM)
+            .map(|button| {
+                if small {
+                    button.tw_text_sm()
+                } else {
+                    button.tw_text_xs()
+                }
+            })
+            .shadow_md()
+            .cursor_pointer()
+            .hover(|button| button.opacity(0.9))
+            .child("Launch Transition")
+            .child(
+                div()
+                    .font_family(theme.font_mono.clone())
+                    .tw_text_xs()
+                    .opacity(0.6)
+                    .child("→"),
+            );
+        let launch = focusable(launch, "launch", theme.rounded_xl(), window, cx);
         div()
             .w_full()
             .py_4()
@@ -130,13 +165,13 @@ impl Render for CarSmokePageTransitionPage {
                                     .on_transition_complete({
                                         let page = cx.entity();
                                         move |_, cx| page.update(cx, |page, cx| page.complete(cx))
-                                    }),
+                                    })
+                                    .child(launch),
                             )
                             .child(
                                 div()
                                     .font_family(theme.font_mono.clone())
-                                    .text_size(px(12.))
-                                    .line_height(px(16.))
+                                    .tw_text_xs()
                                     .text_color(theme.text_muted)
                                     .child(match &self.status {
                                         Some(status) => div()
@@ -160,12 +195,13 @@ impl Render for CarSmokePageTransitionPage {
                             .border_1()
                             .border_color(theme.border)
                             .font_family(theme.font_mono.clone())
-                            .text_size(px(12.))
+                            .tw_text_xs()
                             .child(segmented(
                                 "direction",
                                 &[(CarDirection::LeftToRight, "LTR"), (CarDirection::RightToLeft, "RTL")],
                                 self.direction,
                                 10.,
+                                window,
                                 cx,
                                 |page, value| page.direction = value,
                             ))
@@ -185,6 +221,7 @@ impl Render for CarSmokePageTransitionPage {
                                         ],
                                         self.smoke_density,
                                         8.,
+                                        window,
                                         cx,
                                         |page, value| page.smoke_density = value,
                                     )),
@@ -201,6 +238,7 @@ impl Render for CarSmokePageTransitionPage {
                                         &[(CarSize::Sm, "SM"), (CarSize::Md, "MD"), (CarSize::Lg, "LG")],
                                         self.car_size,
                                         8.,
+                                        window,
                                         cx,
                                         |page, value| page.car_size = value,
                                     )),

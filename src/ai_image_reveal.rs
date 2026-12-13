@@ -23,14 +23,15 @@
 use std::{f32::consts::TAU, rc::Rc, sync::Arc, time::Instant};
 
 use gpui::{
-    Animation, AnimationExt, App, Corners, ElementId, FontWeight, Hsla, ImageSource, ImgResourceLoader, IntoElement,
-    ObjectFit, ParentElement, RenderImage, RenderOnce, Rgba, SharedString, Styled, StyledImage, Window, canvas, div,
-    img, point, prelude::*, px, rgb,
+    Animation, AnimationExt, App, Corners, ElementId, FocusHandle, FontWeight, Hsla, ImageSource, ImgResourceLoader,
+    IntoElement, ObjectFit, ParentElement, RenderImage, RenderOnce, Rgba, SharedString, Styled, StyledImage, Window,
+    canvas, div, img, point, prelude::*, px, rgb,
 };
 
 use crate::canvas_2d::{self, Ellipse, Gradient, radial_gradient, rgba};
+use crate::focus::{is_focus_visible, outline};
 use crate::motion::{self, Easing, Tween};
-use crate::tailwind::{NEUTRAL_200, NEUTRAL_300, NEUTRAL_500, NEUTRAL_600, NEUTRAL_700, NEUTRAL_900};
+use crate::tailwind::{NEUTRAL_200, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500, NEUTRAL_600, NEUTRAL_700, NEUTRAL_900};
 use crate::theme::ActiveTheme;
 
 const DARK_COLORS: [u32; 6] = [0x8ea2ff, 0x7ee8d6, 0xffd28a, 0xff9bb8, 0xc4b0ff, 0xf4f4f5];
@@ -482,6 +483,8 @@ struct Reveal {
     bitmap: Vec<u8>,
     picture: Option<Arc<RenderImage>>,
     picture_scale: usize,
+    /// The "Try again" `<button>`: a tab stop while it is shown.
+    try_again: FocusHandle,
 }
 
 impl Reveal {
@@ -529,7 +532,7 @@ impl Reveal {
 
 impl RenderOnce for AIImageReveal {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let reveal = window.use_keyed_state(self.id.clone(), cx, |_, _| Reveal {
+        let reveal = window.use_keyed_state(self.id.clone(), cx, |_, cx| Reveal {
             size: None,
             field: None,
             field_for: None,
@@ -548,6 +551,7 @@ impl RenderOnce for AIImageReveal {
             bitmap: Vec::new(),
             picture: None,
             picture_scale: 0,
+            try_again: cx.focus_handle().tab_stop(true),
         });
         let theme = cx.theme().clone();
         let dark = theme.is_dark();
@@ -799,7 +803,7 @@ impl RenderOnce for AIImageReveal {
             if waiting_now {
                 Tween::new(0.3, EASE_OUT)
             } else {
-                Tween::new(0.2, Easing::EASE_IN_OUT)
+                Tween::ease_in_out(0.2)
             },
         )
         .map(|shown| {
@@ -866,6 +870,8 @@ impl RenderOnce for AIImageReveal {
 
         let error = (phase == Phase::Error).then(|| {
             let reveal = reveal.clone();
+            let focus = reveal.read(cx).try_again.clone();
+            let focus_visible = is_focus_visible(&focus, window, cx);
             div()
                 .absolute()
                 .inset_0()
@@ -885,6 +891,7 @@ impl RenderOnce for AIImageReveal {
                 .child(
                     div()
                         .id("try-again")
+                        .relative()
                         .flex()
                         .h_9()
                         .items_center()
@@ -896,7 +903,12 @@ impl RenderOnce for AIImageReveal {
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(if dark { rgb(NEUTRAL_900).into() } else { gpui::white() })
                         .cursor_pointer()
+                        .track_focus(&focus)
                         .child("Try again")
+                        // `focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-400`
+                        .when(focus_visible, |button| {
+                            button.child(outline(px(18.), 2., 0., rgb(NEUTRAL_400).into()))
+                        })
                         .on_click(move |_, _, cx| {
                             reveal.update(cx, |reveal, cx| {
                                 reveal.run += 1;

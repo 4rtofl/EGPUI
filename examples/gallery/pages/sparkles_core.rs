@@ -1,7 +1,7 @@
 use egpui::{ActiveTheme, SparkleCursorMode, SparkleShape, SparklesCore};
 use gpui::{AnyView, App, Context, FontWeight, SharedString, Window, div, prelude::*, px, rgb};
 
-use super::effect_controls::{Slider, muted, round_corners, toolbar};
+use super::effect_controls::{Slider, focusable, muted, round_corners, toolbar};
 use egpui::TailwindText;
 
 pub fn build(_: &mut Window, cx: &mut App) -> AnyView {
@@ -72,7 +72,7 @@ pub fn tab(id: SharedString, label: &'static str, selected: bool) -> gpui::State
 }
 
 impl Render for SparklesCorePage {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme().clone();
         let entity = cx.entity();
         div()
@@ -89,20 +89,24 @@ impl Render for SparklesCorePage {
                             .items_center()
                             .gap_3()
                             .child(tabs().children(SHAPES.map(|(shape, label)| {
-                                tab(format!("shape-{label}").into(), label, self.shape == shape).on_click(cx.listener(
+                                let id: SharedString = format!("shape-{label}").into();
+                                let tab = tab(id.clone(), label, self.shape == shape).on_click(cx.listener(
                                     move |this, _, _, cx| {
                                         this.shape = shape;
                                         cx.notify();
                                     },
-                                ))
+                                ));
+                                focusable(tab, id, px(11.2), window, cx)
                             })))
                             .child(tabs().children(CURSOR_MODES.map(|(mode, label)| {
-                                tab(format!("cursor-{label}").into(), label, self.cursor_mode == mode).on_click(
-                                    cx.listener(move |this, _, _, cx| {
+                                let id: SharedString = format!("cursor-{label}").into();
+                                let tab = tab(id.clone(), label, self.cursor_mode == mode).on_click(cx.listener(
+                                    move |this, _, _, cx| {
                                         this.cursor_mode = mode;
                                         cx.notify();
-                                    }),
-                                )
+                                    },
+                                ));
+                                focusable(tab, id, px(11.2), window, cx)
                             }))),
                     )
                     .child(
@@ -184,8 +188,7 @@ impl Render for SparklesCorePage {
                                     )
                                     .child(
                                         div()
-                                            .text_size(px(48.))
-                                            .line_height(px(48.))
+                                            .tw_text_5xl()
                                             .font_weight(FontWeight::BOLD)
                                             .text_color(theme.text_primary)
                                             .child("Sparkles Core"),
@@ -195,7 +198,6 @@ impl Render for SparklesCorePage {
                                             .mt_3()
                                             .max_w(px(384.))
                                             .tw_text_sm()
-                                            .line_height(px(20.))
                                             .text_center()
                                             .text_color(rgb(0xa3a3a3))
                                             .child(
