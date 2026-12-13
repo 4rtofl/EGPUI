@@ -1,14 +1,19 @@
 use std::time::Instant;
 
 use egpui::TailwindText;
-use egpui::{ActiveTheme, Icon, IconName, ScrollVelocityText, motion::Easing};
+use egpui::{ActiveTheme, Icon, IconName, ScrollVelocityText, focus, motion::Easing};
 use gpui::{
-    AnyView, App, Context, FontWeight, Hsla, ScrollHandle, SharedString, Window, div, point, prelude::*, px, rgb,
+    AnyView, App, Context, FocusHandle, FontWeight, Hsla, ScrollHandle, SharedString, Window, div, point, prelude::*,
+    px, rgb,
 };
 
+use super::meteors::{demo_button, outline, range};
+
 pub fn build(_: &mut Window, cx: &mut App) -> AnyView {
-    cx.new(|_| ScrollVelocityTextPage {
+    cx.new(|cx| ScrollVelocityTextPage {
         scroll: ScrollHandle::new(),
+        // Chrome stops Tab at a scroll container that has nothing focusable in it, and scrolls it with the keys.
+        area_focus: cx.focus_handle().tab_stop(true),
         glide: None,
         intensity: 1.2,
     })
@@ -24,6 +29,7 @@ struct Glide {
 
 struct ScrollVelocityTextPage {
     scroll: ScrollHandle,
+    area_focus: FocusHandle,
     glide: Option<Glide>,
     intensity: f32,
 }
@@ -49,6 +55,12 @@ fn hex(color: u32) -> Hsla {
     rgb(color).into()
 }
 
+/// A number as JavaScript writes it in a template string: no trailing zeros (`1`, `1.2`).
+fn js_number(value: f32) -> String {
+    let text = format!("{value:.1}");
+    text.strip_suffix(".0").map(str::to_string).unwrap_or(text)
+}
+
 impl Render for ScrollVelocityTextPage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme().clone();
@@ -63,9 +75,8 @@ impl Render for ScrollVelocityTextPage {
             }
         }
 
-        let button = |id: &'static str, icon: IconName, label: &'static str, primary: bool| {
-            div()
-                .id(id)
+        let mut button = |id: &'static str, icon: IconName, label: &'static str, primary: bool| {
+            demo_button(id, theme.rounded_lg(), window, cx)
                 .flex()
                 .items_center()
                 .gap_1()
@@ -88,30 +99,18 @@ impl Render for ScrollVelocityTextPage {
                         button.text_color(hex(0xffffff))
                     }
                 })
+                .group(id)
                 .child(
                     Icon::new(icon)
                         .size(px(if primary { 14. } else { 12. }))
-                        .color(if primary { hex(0xffffff) } else { hex(0xa3a3a3) }),
+                        .color(if primary { hex(0xffffff) } else { hex(0xa3a3a3) })
+                        .when(!primary, |icon| icon.group_hover_color(id, hex(0xffffff))),
                 )
                 .child(label)
         };
-        // EasyUI's range input (0.5 to 2.5, by 0.1) as two steps.
-        let step = |id: &'static str, label: &'static str, delta: f32, cx: &mut Context<Self>| {
-            div()
-                .id(id)
-                .px_1p5()
-                .rounded(theme.rounded())
-                .border_1()
-                .border_color(hex(0x363636))
-                .cursor_pointer()
-                .hover(|button| button.text_color(hex(0xffffff)))
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    this.intensity = ((this.intensity + delta) * 10.).round().clamp(5., 25.) / 10.;
-                    cx.notify();
-                }))
-                .child(label)
-        };
-
+        let down = button("down", IconName::MoveDown, "Scroll Down", true);
+        let up = button("up", IconName::MoveUp, "Scroll Up", true);
+        let reset = button("reset", IconName::RotateCw, "Reset", false);
         let toolbar = div()
             .flex()
             .items_center()
@@ -128,18 +127,9 @@ impl Render for ScrollVelocityTextPage {
                     .flex()
                     .items_center()
                     .gap_2()
-                    .child(
-                        button("down", IconName::MoveDown, "Scroll Down", true)
-                            .on_click(cx.listener(|this, _, _, cx| this.glide(None, 120., cx))),
-                    )
-                    .child(
-                        button("up", IconName::MoveUp, "Scroll Up", true)
-                            .on_click(cx.listener(|this, _, _, cx| this.glide(None, -120., cx))),
-                    )
-                    .child(
-                        button("reset", IconName::RotateCw, "Reset", false)
-                            .on_click(cx.listener(|this, _, _, cx| this.glide(Some(0.), 0., cx))),
-                    ),
+                    .child(down.on_click(cx.listener(|this, _, _, cx| this.glide(None, 120., cx))))
+                    .child(up.on_click(cx.listener(|this, _, _, cx| this.glide(None, -120., cx))))
+                    .child(reset.on_click(cx.listener(|this, _, _, cx| this.glide(Some(0.), 0., cx)))),
             )
             .child(
                 div()
@@ -148,16 +138,26 @@ impl Render for ScrollVelocityTextPage {
                     .gap_1p5()
                     .text_color(hex(0xa3a3a3))
                     .child("Intensity:")
-                    .child(step("weaker", "−", -0.1, cx))
+                    .child(range(
+                        "intensity",
+                        self.intensity,
+                        (0.5, 2.5, 0.1),
+                        px(64.),
+                        cx.listener(|this, value: &f32, _, cx| {
+                            this.intensity = (value * 10.).round() / 10.;
+                            cx.notify();
+                        }),
+                        window,
+                        cx,
+                    ))
                     .child(
                         div()
                             .w_6()
                             .font_family(theme.font_mono.clone())
                             .text_size(px(11.))
                             .text_color(theme.text_primary)
-                            .child(SharedString::from(format!("{}x", self.intensity))),
-                    )
-                    .child(step("stronger", "+", 0.1, cx)),
+                            .child(SharedString::from(format!("{}x", js_number(self.intensity)))),
+                    ),
             );
 
         let track = div()
@@ -197,8 +197,7 @@ impl Render for ScrollVelocityTextPage {
                             .max_letter_spacing(0.6)
                             .max_scale(1.4)
                             .fade_start(0.6)
-                            .text_size(gpui::rems(3.75))
-                            .line_height(gpui::relative(1.))
+                            .tw_text_6xl()
                             .font_weight(FontWeight::BLACK)
                             .text_color(theme.text_primary)
                             .font_family(theme.font_mono.clone()),
@@ -224,6 +223,7 @@ impl Render for ScrollVelocityTextPage {
                     .child("End of velocity track · Scroll back up to restore rest state"),
             );
 
+        let radius = theme.rounded_2xl();
         let area = div()
             .id("track")
             .relative()
@@ -231,14 +231,56 @@ impl Render for ScrollVelocityTextPage {
             .h(px(380.))
             .overflow_y_scroll()
             .track_scroll(&self.scroll)
-            .rounded(theme.rounded_2xl())
+            .track_focus(&self.area_focus)
+            .on_key_down(cx.listener(|this, event: &gpui::KeyDownEvent, _, cx| {
+                // Chrome's keys for a focused scroll container: 40px a line, 87.5% of its height a page.
+                let keystroke = &event.keystroke;
+                let page = f32::from(this.scroll.bounds().size.height) * 0.875;
+                let shift = keystroke.modifiers.shift;
+                if (gpui::Modifiers {
+                    shift: false,
+                    ..keystroke.modifiers
+                })
+                .modified()
+                {
+                    return;
+                }
+                let (to, by) = match keystroke.key.as_str() {
+                    "down" => (None, 40.),
+                    "up" => (None, -40.),
+                    "pagedown" => (None, page),
+                    "pageup" => (None, -page),
+                    "space" => (None, if shift { -page } else { page }),
+                    "home" => (Some(0.), 0.),
+                    "end" => (Some(f32::MAX), 0.),
+                    _ => return,
+                };
+                cx.stop_propagation();
+                this.glide(to, by, cx);
+            }))
+            .rounded(radius)
             .border_1()
             .border_color(hex(0x363636))
             .bg(theme.bg)
             .p_6()
             .shadow_2xl()
             .child(track);
+        // Chrome's `outline: auto` in the dark, as easyui.site shows it (no rule of `index.css` matches a scroll
+        // container): 1px of #101010 each side of the edge, and over it 2px of `outline-ring/50` inside the edge.
+        let ring = focus::is_focus_visible(&self.area_focus, window, cx).then(|| {
+            div()
+                .absolute()
+                .inset_0()
+                .child(outline(radius, 2., -1., hex(0x101010)))
+                .child(outline(radius, 2., -2., theme.accent_ring.opacity(0.5)))
+        });
 
-        div().w_full().flex().flex_col().gap_4().child(toolbar).child(area)
+        div()
+            .w_full()
+            .flex()
+            .flex_col()
+            .gap_4()
+            .child(toolbar)
+            .child(div().relative().child(area).children(ring))
     }
 }

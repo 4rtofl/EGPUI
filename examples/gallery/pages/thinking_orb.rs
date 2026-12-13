@@ -2,6 +2,8 @@ use egpui::TailwindText;
 use egpui::{ActiveTheme, Appearance, Theme, ThinkingOrb, ThinkingOrbState};
 use gpui::{AnyView, App, Context, Div, FontWeight, Hsla, SharedString, Stateful, Window, div, prelude::*, px, rgb};
 
+use super::meteors::demo_button;
+
 pub fn build(_: &mut Window, cx: &mut App) -> AnyView {
     let appearance = cx.theme().appearance;
     cx.new(|_| ThinkingOrbPage {
@@ -38,9 +40,15 @@ fn capitalized(name: &str) -> String {
 }
 
 /// A small option button of the control panel.
-fn option(id: impl Into<SharedString>, label: impl Into<SharedString>, active: bool, theme: &Theme) -> Stateful<Div> {
-    let button = div()
-        .id(id.into())
+fn option(
+    id: impl Into<SharedString>,
+    label: impl Into<SharedString>,
+    active: bool,
+    theme: &Theme,
+    window: &mut Window,
+    cx: &mut App,
+) -> Stateful<Div> {
+    let button = demo_button(id.into(), theme.rounded(), window, cx)
         .flex_1()
         .flex()
         .justify_center()
@@ -75,7 +83,7 @@ fn label(text: &'static str, theme: &Theme) -> Div {
 }
 
 impl Render for ThinkingOrbPage {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme().clone();
         if theme.appearance != self.appearance {
             self.appearance = theme.appearance;
@@ -153,8 +161,7 @@ impl Render for ThinkingOrbPage {
                     .gap_1p5()
                     .children(ThinkingOrbState::ALL.map(|state| {
                         let active = state == self.state;
-                        let button = div()
-                            .id(state.name())
+                        let button = demo_button(state.name(), theme.rounded_lg(), window, cx)
                             .px_2p5()
                             .py_1()
                             .rounded(theme.rounded_lg())
@@ -191,12 +198,18 @@ impl Render for ThinkingOrbPage {
             .gap_1()
             .child(label("", &theme).child(format!("SIZE ({}PX)", self.size)))
             .child(div().flex().gap_1().children([40., 64., 80., 110.].map(|size: f32| {
-                option(format!("size-{size}"), size.to_string(), self.size == size, &theme).on_click(cx.listener(
-                    move |this, _, _, cx| {
-                        this.size = size;
-                        cx.notify();
-                    },
-                ))
+                option(
+                    format!("size-{size}"),
+                    size.to_string(),
+                    self.size == size,
+                    &theme,
+                    window,
+                    cx,
+                )
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.size = size;
+                    cx.notify();
+                }))
             })));
         let speeds = div()
             .flex_1()
@@ -210,6 +223,8 @@ impl Render for ThinkingOrbPage {
                     format!("{speed}x"),
                     self.speed == speed,
                     &theme,
+                    window,
+                    cx,
                 )
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.speed = speed;
@@ -228,6 +243,8 @@ impl Render for ThinkingOrbPage {
                     if dark { "Dark (White)" } else { "Light (Dark)" },
                     dark,
                     &theme,
+                    window,
+                    cx,
                 )
                 .font_weight(FontWeight::MEDIUM)
                 .when(!dark, |button| button.text_color(theme.text_primary))
@@ -248,6 +265,8 @@ impl Render for ThinkingOrbPage {
                     if self.paused { "Paused" } else { "Playing" },
                     self.paused,
                     &theme,
+                    window,
+                    cx,
                 )
                 .font_weight(FontWeight::MEDIUM)
                 .when(!self.paused, |button| button.text_color(theme.text_primary))

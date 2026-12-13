@@ -1,6 +1,10 @@
 use egpui::TailwindText;
-use egpui::{ActiveTheme, GlitchIntensity, GlitchText, GlitchTrigger, GlitchVariant, Icon, IconName, Theme};
-use gpui::{AnyView, App, Context, Div, FontWeight, Hsla, SharedString, Window, div, prelude::*, px, rgb};
+use egpui::{ActiveTheme, GlitchIntensity, GlitchText, GlitchTrigger, GlitchVariant, Icon, IconName, TextInput, Theme};
+use gpui::{
+    AnyView, App, Context, Div, Entity, FontWeight, Hsla, MouseButton, SharedString, Window, div, prelude::*, px, rgb,
+};
+
+use super::meteors::{demo_button, outline};
 
 const VARIANTS: [(GlitchVariant, &str); 5] = [
     (GlitchVariant::RgbSplit, "rgb-split"),
@@ -19,15 +23,24 @@ const INTENSITIES: [(GlitchIntensity, &str); 3] = [
     (GlitchIntensity::Medium, "medium"),
     (GlitchIntensity::High, "high"),
 ];
-// EasyUI's demo lets the text be edited; text input belongs to another group of components, so it is fixed here.
 const TEXT: &str = "EASYUI KINETIC MOTION";
 
-pub fn build(_: &mut Window, cx: &mut App) -> AnyView {
-    cx.new(|_| GlitchTextPage {
-        variant: 0,
-        trigger: 0,
-        intensity: 1,
-        key: 0,
+pub fn build(window: &mut Window, cx: &mut App) -> AnyView {
+    cx.new(|cx| {
+        let input = cx.new(|cx| {
+            TextInput::new(window, cx)
+                .default_value(TEXT)
+                .placeholder("Type text to animate...")
+                .placeholder_color(hex(0x737373))
+        });
+        cx.observe(&input, |_, _, cx| cx.notify()).detach();
+        GlitchTextPage {
+            variant: 0,
+            trigger: 0,
+            intensity: 1,
+            key: 0,
+            input,
+        }
     })
     .into()
 }
@@ -37,6 +50,7 @@ struct GlitchTextPage {
     trigger: usize,
     intensity: usize,
     key: usize,
+    input: Entity<TextInput>,
 }
 
 fn hex(color: u32) -> Hsla {
@@ -68,51 +82,64 @@ fn tag(text: String, theme: &Theme) -> Div {
 }
 
 impl Render for GlitchTextPage {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme().clone();
-        let tab = |id: SharedString, label: &'static str, active: bool, upper: bool| {
-            div()
-                .id(id)
-                .map(|tab| {
-                    if upper {
-                        tab.px_2().py_0p5()
-                    } else {
-                        tab.px_2p5().py_1()
-                    }
-                })
-                .rounded(if upper { theme.rounded() } else { theme.rounded_md() })
-                .text_size(px(11.))
-                .font_weight(FontWeight::MEDIUM)
-                .whitespace_nowrap()
-                .cursor_pointer()
-                .map(|tab| {
-                    if active {
-                        tab.bg(hex(0xffffff))
-                            .text_color(hex(0x000000))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .when(!upper, |tab| tab.shadow_sm())
-                    } else {
-                        tab.text_color(hex(0xa3a3a3)).hover(|tab| tab.text_color(hex(0xffffff)))
-                    }
-                })
-                .child(if upper { label.to_uppercase() } else { label.to_string() })
-        };
+        let tab =
+            |id: SharedString, label: &'static str, active: bool, upper: bool, window: &mut Window, cx: &mut App| {
+                let radius = if upper { theme.rounded() } else { theme.rounded_md() };
+                demo_button(id, radius, window, cx)
+                    .map(|tab| {
+                        if upper {
+                            tab.px_2().py_0p5()
+                        } else {
+                            tab.px_2p5().py_1()
+                        }
+                    })
+                    .rounded(radius)
+                    .text_size(px(11.))
+                    .font_weight(FontWeight::MEDIUM)
+                    .whitespace_nowrap()
+                    .cursor_pointer()
+                    .map(|tab| {
+                        if active {
+                            tab.bg(hex(0xffffff))
+                                .text_color(hex(0x000000))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .when(!upper, |tab| tab.shadow_sm())
+                        } else {
+                            tab.text_color(hex(0xa3a3a3)).hover(|tab| tab.text_color(hex(0xffffff)))
+                        }
+                    })
+                    .child(if upper { label.to_uppercase() } else { label.to_string() })
+            };
 
         let variants = tabs(&theme).children(VARIANTS.iter().enumerate().map(|(index, &(_, label))| {
-            tab(format!("variant-{label}").into(), label, index == self.variant, false).on_click(cx.listener(
-                move |this, _, _, cx| {
-                    this.variant = index;
-                    cx.notify();
-                },
-            ))
+            tab(
+                format!("variant-{label}").into(),
+                label,
+                index == self.variant,
+                false,
+                window,
+                cx,
+            )
+            .on_click(cx.listener(move |this, _, _, cx| {
+                this.variant = index;
+                cx.notify();
+            }))
         }));
         let triggers = tabs(&theme).children(TRIGGERS.iter().enumerate().map(|(index, &(_, label))| {
-            tab(format!("trigger-{label}").into(), label, index == self.trigger, false).on_click(cx.listener(
-                move |this, _, _, cx| {
-                    this.trigger = index;
-                    cx.notify();
-                },
-            ))
+            tab(
+                format!("trigger-{label}").into(),
+                label,
+                index == self.trigger,
+                false,
+                window,
+                cx,
+            )
+            .on_click(cx.listener(move |this, _, _, cx| {
+                this.trigger = index;
+                cx.notify();
+            }))
         }));
         let intensities = tabs(&theme).children(INTENSITIES.iter().enumerate().map(|(index, &(_, label))| {
             tab(
@@ -120,6 +147,8 @@ impl Render for GlitchTextPage {
                 label,
                 index == self.intensity,
                 true,
+                window,
+                cx,
             )
             .on_click(cx.listener(move |this, _, _, cx| {
                 this.intensity = index;
@@ -141,48 +170,65 @@ impl Render for GlitchTextPage {
             .child(variants)
             .child(div().flex().items_center().gap_3().child(triggers).child(intensities));
 
-        let editor = div()
+        // A text field shows `focus-visible:ring-2 focus-visible:ring-[var(--indicator-active)]` whenever it has the
+        // focus (it wins over `focus:ring-1 focus:ring-white`, which Tailwind puts first).
+        let focused = self.input.read(cx).is_focused(window);
+        let radius = theme.rounded_xl();
+        let field = div()
+            .id("text")
+            .relative()
+            .flex_1()
+            .px_3()
+            .py_2()
+            .rounded(radius)
+            .bg(hex(0x202020))
+            .border_1()
+            .border_color(hex(0x363636))
+            .tw_text_sm()
+            .text_color(theme.text_primary)
+            .cursor_text()
+            .on_mouse_down(MouseButton::Left, {
+                let input = self.input.clone();
+                move |_, window, cx| input.read(cx).focus(window)
+            })
+            .child(self.input.clone())
+            .when(focused, |field| {
+                field.child(outline(radius, 2., 0., theme.indicator_active))
+            });
+        let retrigger = demo_button("retrigger", radius, window, cx)
             .flex()
+            .flex_none()
             .items_center()
-            .gap_2()
+            .gap_1p5()
+            .px_3()
+            .py_2()
+            .rounded(radius)
+            .bg(hex(0x202020))
+            .border_1()
+            .border_color(hex(0x363636))
+            .tw_text_xs()
+            .text_color(hex(0xa3a3a3))
+            .cursor_pointer()
+            .group("retrigger")
+            .hover(|button| button.text_color(hex(0xffffff)))
+            .on_click(cx.listener(|this, _, _, cx| {
+                this.key += 1;
+                cx.notify();
+            }))
             .child(
-                div()
-                    .flex_1()
-                    .px_3()
-                    .py_2()
-                    .rounded(theme.rounded_xl())
-                    .bg(hex(0x202020))
-                    .border_1()
-                    .border_color(hex(0x363636))
-                    .tw_text_sm()
-                    .text_color(theme.text_primary)
-                    .child(TEXT),
+                Icon::new(IconName::RotateCw)
+                    .size(px(14.))
+                    .color(hex(0xa3a3a3))
+                    .group_hover_color("retrigger", hex(0xffffff)),
             )
-            .child(
-                div()
-                    .id("retrigger")
-                    .flex()
-                    .flex_none()
-                    .items_center()
-                    .gap_1p5()
-                    .px_3()
-                    .py_2()
-                    .rounded(theme.rounded_xl())
-                    .bg(hex(0x202020))
-                    .border_1()
-                    .border_color(hex(0x363636))
-                    .tw_text_xs()
-                    .text_color(hex(0xa3a3a3))
-                    .cursor_pointer()
-                    .hover(|button| button.text_color(hex(0xffffff)))
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        this.key += 1;
-                        cx.notify();
-                    }))
-                    .child(Icon::new(IconName::RotateCw).size(px(14.)).color(hex(0xa3a3a3)))
-                    .child("Retrigger"),
-            );
+            .child("Retrigger");
+        let editor = div().flex().items_center().gap_2().child(field).child(retrigger);
 
+        // `text || 'EASYUI KINETIC MOTION'`
+        let text = match self.input.read(cx).value() {
+            "" => TEXT.to_string(),
+            value => value.to_string(),
+        };
         let (variant, variant_name) = VARIANTS[self.variant];
         let (trigger, trigger_name) = TRIGGERS[self.trigger];
         let (intensity, intensity_name) = INTENSITIES[self.intensity];
@@ -222,15 +268,14 @@ impl Render for GlitchTextPage {
                                 "glitch-{}-{variant_name}-{trigger_name}-{intensity_name}",
                                 self.key
                             )),
-                            TEXT,
+                            text,
                         )
                         .variant(variant)
                         .trigger(trigger)
                         .intensity(intensity)
                         .color1(hex(0xffffff))
                         .color2(hex(0x737373))
-                        .text_size(gpui::rems(3.))
-                        .line_height(gpui::relative(1.))
+                        .tw_text_5xl()
                         .font_weight(FontWeight::BLACK)
                         .text_color(theme.text_primary)
                         .font_family(theme.font_mono.clone()),
