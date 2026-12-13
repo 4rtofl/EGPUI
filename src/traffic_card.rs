@@ -587,8 +587,6 @@ impl RenderOnce for TrafficCard {
             .border_color(ring_border)
             .opacity(ring_opacity);
 
-        let mut tip_shadow = shadow_lg();
-        tip_shadow.insert(0, ring(&theme));
         let tooltip = div()
             .absolute()
             .left(px(tip_x))
@@ -603,7 +601,7 @@ impl RenderOnce for TrafficCard {
             .px_2p5()
             .py_2()
             .text_size(px(11.))
-            .shadow(tip_shadow)
+            .shadow(shadow_lg())
             .opacity(tip_opacity)
             .children(active.and_then(|a| points.get(a)).map(|point| {
                 let a = active.unwrap_or(0);
@@ -650,7 +648,8 @@ impl RenderOnce for TrafficCard {
                             })
                         }),
                     ))
-            }));
+            }))
+            .child(ring(&theme, theme.rounded_xl()));
 
         let focus = state.read(cx).focus.clone();
         let focus_visible = n > 1 && focus::is_focus_visible(&focus, window, cx);

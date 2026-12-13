@@ -1186,9 +1186,10 @@ pub(crate) fn shadow_lg() -> Vec<BoxShadow> {
     ]
 }
 
-/// `ring-1 ring-black/[0.07] dark:ring-white/[0.07]`, as a box shadow.
-pub(crate) fn ring(theme: &Theme) -> BoxShadow {
-    shadow(0., 0., 0., 1., ring_color(theme))
+/// `ring-1 ring-black/[0.07] dark:ring-white/[0.07]` around a box with corners of `radius`: a line, which leaves the
+/// box uncovered (a GPUI box shadow would also paint under it). Put it last in the box, which must be positioned.
+pub(crate) fn ring(theme: &Theme, radius: Pixels) -> Div {
+    focus::outline(radius, 1., 0., ring_color(theme))
 }
 
 pub(crate) fn ring_color(theme: &Theme) -> Hsla {
@@ -1404,8 +1405,6 @@ impl RenderOnce for Tooltip {
         } else {
             white(0.95)
         };
-        let mut shadows = shadow_lg();
-        shadows.insert(0, ring(&theme));
         let probe_state = state.clone();
         div()
             .absolute()
@@ -1418,7 +1417,7 @@ impl RenderOnce for Tooltip {
             .py_2()
             .text_size(px(12.))
             .line_height(relative(1.5))
-            .shadow(shadows)
+            .shadow(shadow_lg())
             .opacity(opacity)
             .child(probe(probe_state, |state, bounds| {
                 let size = (
@@ -1435,6 +1434,7 @@ impl RenderOnce for Tooltip {
                 changed
             }))
             .children(self.children)
+            .child(ring(&theme, theme.rounded_xl()))
     }
 }
 
