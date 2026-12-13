@@ -10,8 +10,8 @@
 use std::rc::Rc;
 
 use gpui::{
-    App, BoxShadow, ElementId, FontWeight, IntoElement, MouseMoveEvent, ParentElement, Pixels, RenderOnce,
-    SharedString, Styled, Window, div, point, prelude::*, px, rgb,
+    App, ElementId, FontWeight, IntoElement, MouseMoveEvent, ParentElement, Pixels, RenderOnce, SharedString, Styled,
+    Window, div, prelude::*, px, rgb,
 };
 
 use crate::focus::{self, focus_ring};
@@ -120,12 +120,7 @@ impl RenderOnce for FloatingActionDock {
             .bg(theme.surface.alpha(0.9))
             .border_1()
             .border_color(theme.border)
-            .shadow(vec![BoxShadow {
-                color: gpui::black().alpha(0.5),
-                offset: point(px(0.), px(12.)),
-                blur_radius: px(32.),
-                spread_radius: px(0.),
-            }])
+            .shadow(vec![crate::theme::shadow(0., 12., 32., 0., gpui::black().alpha(0.5))])
             .on_mouse_move({
                 let mouse_x = mouse_x.clone();
                 move |event: &MouseMoveEvent, _, cx| {

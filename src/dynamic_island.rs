@@ -22,9 +22,9 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use gpui::{
-    Animation, AnimationExt, AnyElement, App, BoxShadow, DispatchPhase, ElementId, Entity, FontWeight, Hsla, Image,
-    ImageFormat, ImageSource, IntoElement, MouseDownEvent, ParentElement, RenderOnce, SharedString, Styled, Window,
-    canvas, div, img, point, prelude::*, px, rgb, white,
+    Animation, AnimationExt, AnyElement, App, DispatchPhase, ElementId, Entity, FontWeight, Hsla, Image, ImageFormat,
+    ImageSource, IntoElement, MouseDownEvent, ParentElement, RenderOnce, SharedString, Styled, Window, canvas, div,
+    img, prelude::*, px, rgb, white,
 };
 
 use crate::focus::{self, focus_ring};
@@ -629,33 +629,13 @@ impl RenderOnce for DynamicIsland {
         };
         let shadows = if colors.dark {
             vec![
-                BoxShadow {
-                    color: gpui::black().alpha(0.7),
-                    offset: point(px(0.), px(16.)),
-                    blur_radius: px(40.),
-                    spread_radius: px(-8.),
-                },
-                BoxShadow {
-                    color: white().alpha(0.06),
-                    offset: point(px(0.), px(0.)),
-                    blur_radius: px(0.),
-                    spread_radius: px(1.),
-                },
+                crate::theme::shadow(0., 16., 40., -8., gpui::black().alpha(0.7)),
+                crate::theme::shadow(0., 0., 0., 1., white().alpha(0.06)),
             ]
         } else {
             vec![
-                BoxShadow {
-                    color: gpui::black().alpha(0.12),
-                    offset: point(px(0.), px(12.)),
-                    blur_radius: px(32.),
-                    spread_radius: px(-6.),
-                },
-                BoxShadow {
-                    color: gpui::black().alpha(0.04),
-                    offset: point(px(0.), px(0.)),
-                    blur_radius: px(0.),
-                    spread_radius: px(1.),
-                },
+                crate::theme::shadow(0., 12., 32., -6., gpui::black().alpha(0.12)),
+                crate::theme::shadow(0., 0., 0., 1., gpui::black().alpha(0.04)),
             ]
         };
         div()

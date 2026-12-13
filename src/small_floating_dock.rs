@@ -14,8 +14,8 @@
 use std::rc::Rc;
 
 use gpui::{
-    App, BoxShadow, ElementId, FontWeight, Hsla, IntoElement, ParentElement, RenderOnce, ScrollHandle, SharedString,
-    Styled, Window, div, point, prelude::*, px, rgb,
+    App, ElementId, FontWeight, Hsla, IntoElement, ParentElement, RenderOnce, ScrollHandle, SharedString, Styled,
+    Window, div, prelude::*, px, rgb,
 };
 
 use crate::focus;
@@ -282,12 +282,7 @@ impl RenderOnce for SmallFloatingDock {
             .bg(theme.surface.alpha(0.9))
             .border_1()
             .border_color(theme.border)
-            .shadow(vec![BoxShadow {
-                color: gpui::black().alpha(0.6),
-                offset: point(px(0.), px(12.)),
-                blur_radius: px(40.),
-                spread_radius: px(0.),
-            }])
+            .shadow(vec![crate::theme::shadow(0., 12., 40., 0., gpui::black().alpha(0.6))])
             .opacity(shown.clamp(0., 1.))
             .on_hover({
                 let state = state.clone();

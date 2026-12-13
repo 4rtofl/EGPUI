@@ -17,8 +17,8 @@
 use std::rc::Rc;
 
 use gpui::{
-    App, BoxShadow, ElementId, FontWeight, Hsla, IntoElement, ParentElement, RenderOnce, ScrollHandle, SharedString,
-    Styled, Window, div, point, prelude::*, px, rgb,
+    App, ElementId, FontWeight, Hsla, IntoElement, ParentElement, RenderOnce, ScrollHandle, SharedString, Styled,
+    Window, div, prelude::*, px, rgb,
 };
 
 use crate::focus::{self, focus_ring};
@@ -496,19 +496,9 @@ impl RenderOnce for ScrollProgressNav {
                 .bg(hsla(0xfafafa))
         });
 
-        let mut shadows = vec![BoxShadow {
-            color: gpui::black().alpha(0.6),
-            offset: point(px(0.), px(10.)),
-            blur_radius: px(30.),
-            spread_radius: px(0.),
-        }];
+        let mut shadows = vec![crate::theme::shadow(0., 10., 30., 0., gpui::black().alpha(0.6))];
         if floating {
-            shadows.push(BoxShadow {
-                color: gpui::white().alpha(0.05),
-                offset: point(px(0.), px(0.)),
-                blur_radius: px(0.),
-                spread_radius: px(1.),
-            });
+            shadows.push(crate::theme::shadow(0., 0., 0., 1., gpui::white().alpha(0.05)));
         }
         let nav = div()
             .relative()

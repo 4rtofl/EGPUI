@@ -13,8 +13,8 @@
 use std::rc::Rc;
 
 use gpui::{
-    App, BoxShadow, ElementId, FontWeight, Hsla, IntoElement, KeyDownEvent, ParentElement, RenderOnce, SharedString,
-    Styled, Window, div, point, prelude::*, px, rgb,
+    App, ElementId, FontWeight, Hsla, IntoElement, KeyDownEvent, ParentElement, RenderOnce, SharedString, Styled,
+    Window, div, prelude::*, px, rgb,
 };
 
 use crate::focus::{self, focus_ring};
@@ -301,12 +301,7 @@ impl RenderOnce for PillNavigation {
                     .h(bounds.size.height)
                     .rounded_full()
                     .bg(hsla(0xfafafa))
-                    .shadow(vec![BoxShadow {
-                        color: gpui::black().alpha(0.35),
-                        offset: point(px(0.), px(2.)),
-                        blur_radius: px(8.),
-                        spread_radius: px(0.),
-                    }]),
+                    .shadow(vec![crate::theme::shadow(0., 2., 8., 0., gpui::black().alpha(0.35))]),
             );
         }
         for (index, item) in items.iter().enumerate() {
@@ -404,12 +399,7 @@ impl RenderOnce for PillNavigation {
                 .border_color(hsla(0x171717))
                 .bg(theme.bg.alpha(0.9))
                 .p_1()
-                .shadow(vec![BoxShadow {
-                    color: gpui::black().alpha(0.35),
-                    offset: point(px(0.), px(8.)),
-                    blur_radius: px(20.),
-                    spread_radius: px(0.),
-                }])
+                .shadow(vec![crate::theme::shadow(0., 8., 20., 0., gpui::black().alpha(0.35))])
                 .child(measure(&measured, sub_slot(item_index, None)));
             let sub_index = item
                 .children
