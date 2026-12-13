@@ -52,8 +52,8 @@
 //!   speed to the browser.
 //! - The sidebar on a narrow window is drawn over the whole window as EasyUI's `fixed` one is; its backdrop's
 //!   `backdrop-blur-xs` is left out.
-//! - `whileTap` scales, `tracking-wider` and the reduced-motion settings are left out. Enter while the IME is composing
-//!   does not send.
+//! - `whileTap` scales and the reduced-motion settings are left out. Enter while the IME is composing does not send.
+//! - `tracking-wider` (letter spacing) is a [`TrackedText`](crate::text::TrackedText): GPUI's text has none.
 //! - The 6.5px under the text field are kept: they are the line box a browser puts around an inline `<textarea>`.
 //! - The `aria-*` attributes, `title` tooltips and `className` are left out.
 
@@ -82,6 +82,7 @@ use crate::tailwind::{
     BREAKPOINT_MD, BREAKPOINT_SM, EMERALD_400, EMERALD_500, NEUTRAL_50, NEUTRAL_100, NEUTRAL_200, NEUTRAL_300,
     NEUTRAL_400, NEUTRAL_600, NEUTRAL_700, NEUTRAL_800, NEUTRAL_900, NEUTRAL_950, ROSE_500, TailwindText,
 };
+use crate::text::TrackedText;
 use crate::text_input::{TextInput, TextInputEvent};
 use crate::theme::{ActiveTheme, Theme, shadow};
 use crate::truncate::TruncatedText;
@@ -975,7 +976,7 @@ impl Chat {
                             .line_height(px(40. / 3.))
                             .font_weight(FontWeight::MEDIUM)
                             .text_color(theme.text_muted)
-                            .child(title.to_uppercase()),
+                            .child(TrackedText::new(title.to_uppercase(), 0.05)),
                     )
                     .children(items)
                     .into_any_element()
@@ -1648,7 +1649,7 @@ impl Chat {
             cx,
         );
         let language = if language.is_empty() {
-            "code".to_owned()
+            "CODE".to_owned()
         } else {
             language.to_uppercase()
         };
@@ -1691,7 +1692,7 @@ impl Chat {
                             .text_size(px(9.))
                             .line_height(px(14.625))
                             .font_weight(FontWeight::SEMIBOLD)
-                            .child(language),
+                            .child(TrackedText::new(language, 0.05)),
                     )
                     .child(copy),
             )

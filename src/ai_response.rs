@@ -40,8 +40,8 @@
 //! - The table and the code scroll sideways without easyui.site's 6px scrollbar.
 //! - Letter spacing is drawn word by word with `text::TrackedText`: the headings' `tracking-[-0.02em]`, easyui.site's
 //!   -0.011em on `p`, and the content's `tracking-[-0.003em]` that its quotes, lists, tables and inline code keep.
-//!   Links (whose underline `TrackedText` does not paint), the header's title (cut with "…"), the code block, the
-//!   sources and the buttons have no spacing: they are a little longer than on easyui.site.
+//!   The header's title has its `tracking-[-0.01em]`. Links (whose underline `TrackedText` does not paint), the code
+//!   block, the sources and the buttons have no spacing: they are a little longer than on easyui.site.
 //! - Links open with `cx.open_url`. `title` tooltips, `aria-*`, `sourceType` (EasyUI shows it nowhere) and
 //!   `className` are left out.
 //! - `useReducedMotion` is not followed: GPUI does not read the system's setting.
@@ -1063,11 +1063,12 @@ impl AIResponseHeader {
             .child(icon)
             .child(
                 div()
-                    .truncate()
+                    .min_w_0()
                     .text_size(px(13.))
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(ink.strong())
-                    .child(TruncatedText::new(self.title)),
+                    // `truncate tracking-[-0.01em]`
+                    .child(TrackedText::new(self.title, -0.01).truncate()),
             )
             .children(badge.map(|badge| {
                 div()

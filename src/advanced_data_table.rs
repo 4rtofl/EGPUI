@@ -56,9 +56,8 @@
 //! - `whileTap={{ scale: 0.96 }}` shrinks a button's ground and edge; its icon and label keep their size.
 //! - `title` tooltips, `aria-*`, `accentColor` (EasyUI sets a CSS variable that nothing reads), `priority` (EasyUI
 //!   reads it nowhere) and `className` are left out.
-//! - The title's `tracking-tight` is left out: the title is cut with "…" by `truncate::TruncatedText`, which has no
-//!   letter spacing (`text::TrackedText` has spacing and does not cut). Nor is the letter spacing the texts take from
-//!   easyui.site's `body` (-0.011em), so they are about 2% longer.
+//! - The letter spacing the texts take from easyui.site's `body` (-0.011em) is left out, so they are about 2% longer.
+//!   The title's `tracking-tight` is drawn with `text::TrackedText`.
 //! - `useReducedMotion` is not followed: GPUI does not read the system's setting.
 
 use std::cell::RefCell;
@@ -80,6 +79,7 @@ use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Spring, Tween, transition_color};
 use crate::tailwind::TailwindText;
 use crate::tailwind::{BREAKPOINT_SM, ROSE_500};
+use crate::text::TrackedText;
 use crate::text_input::{TextInput, TextInputEvent};
 use crate::theme::{ActiveTheme, Theme};
 use crate::truncate::TruncatedText;
@@ -755,11 +755,11 @@ impl<T: AdvancedDataTableRow> AdvancedDataTable<T> {
             .children(self.title.clone().map(|title| {
                 div()
                     .min_w_0()
-                    .truncate()
                     .tw_text_sm()
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(colors.fg)
-                    .child(TruncatedText::new(title))
+                    // `truncate tracking-tight`
+                    .child(TrackedText::new(title, -0.025).truncate())
             }))
             .children(pill);
 

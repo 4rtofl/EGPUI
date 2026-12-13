@@ -4,7 +4,7 @@ use egpui::tailwind::{
     NEUTRAL_800, NEUTRAL_900, WHITE,
 };
 use egpui::theme::{ActiveTheme, shadow};
-use egpui::{CandlestickChart, CandlestickChartTheme};
+use egpui::{CandlestickChart, CandlestickChartTheme, TrackedText};
 use gpui::{AnyView, App, Context, Div, FocusHandle, Hsla, Window, div, prelude::*, px, rgb, rgba};
 
 pub fn build(_: &mut Window, cx: &mut App) -> AnyView {
@@ -172,7 +172,7 @@ impl Render for CandlestickPage {
                                     .text_size(px(10.))
                                     .font_weight(gpui::FontWeight::MEDIUM)
                                     .text_color(color(NEUTRAL_500))
-                                    .child("MARKET DATA · NASDAQ"),
+                                    .child(TrackedText::new("MARKET DATA · NASDAQ", 0.16)),
                             )
                             .child(
                                 div()
@@ -180,7 +180,7 @@ impl Render for CandlestickPage {
                                     .text_size(px(14.))
                                     .font_weight(gpui::FontWeight::SEMIBOLD)
                                     .text_color(color(if dark { NEUTRAL_100 } else { NEUTRAL_900 }))
-                                    .child("Candlestick chart preview"),
+                                    .child(TrackedText::new("Candlestick chart preview", -0.01)),
                             ),
                     )
                     .child(
