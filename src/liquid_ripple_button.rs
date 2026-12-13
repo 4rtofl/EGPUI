@@ -268,11 +268,9 @@ impl RenderOnce for LiquidRippleButton {
             .min_h_12()
             .items_center()
             .justify_center()
-            .px_6()
-            .py_3()
-            .when(!primary, |button| {
-                button.border_1().border_color(gpui::transparent_black())
-            })
+            // The border is drawn by the ground below; the padding makes room for it.
+            .px(px(if primary { 24. } else { 25. }))
+            .py(px(if primary { 12. } else { 13. }))
             .text_sm()
             .font_weight(FontWeight::MEDIUM)
             .text_color(text)
