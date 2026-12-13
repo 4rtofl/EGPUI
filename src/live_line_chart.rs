@@ -611,7 +611,7 @@ impl RenderOnce for LiveLineChart {
                             (scrub.x, MT + ih),
                             1.,
                             &[2., 3.],
-                            cross.opacity(cross.a * scrub_opacity),
+                            cross.opacity(scrub_opacity),
                         );
                         chart::circle(
                             window,

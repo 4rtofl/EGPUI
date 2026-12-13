@@ -557,7 +557,7 @@ impl RenderOnce for Earnings {
                             (cur_x, SPARK_H),
                             1.,
                             &[2., 3.],
-                            dash.opacity(dash.a * scrub_opacity),
+                            dash.opacity(scrub_opacity),
                         );
                         chart::circle(
                             window,
@@ -915,7 +915,7 @@ impl RenderOnce for Earnings {
                 .rounded(theme.rounded_2xl())
                 .px_2p5()
                 .py_2()
-                .bg(on_ground.opacity(on_ground.a * on_t))
+                .bg(on_ground.opacity(on_t))
                 .opacity(opacity)
                 .on_hover(move |hovered, _, cx| {
                     enter_state.update(cx, |s, cx| {

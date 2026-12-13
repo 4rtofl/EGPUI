@@ -509,7 +509,7 @@ impl RenderOnce for ActivityHeatmap {
                     w,
                     h,
                     radius: 3f32.min(cw / 4.) * scale,
-                    color: color.opacity(color.a * e),
+                    color: color.opacity(e),
                 }
             })
             .collect();
@@ -676,7 +676,7 @@ impl RenderOnce for ActivityHeatmap {
                                 w,
                                 h,
                                 5.,
-                                band_color.opacity(band_color.a * opacity),
+                                band_color.opacity(opacity),
                             );
                         }
                     }

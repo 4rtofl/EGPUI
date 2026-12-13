@@ -370,7 +370,7 @@ impl RenderOnce for StatCard {
                             (cur_x, H),
                             1.,
                             &[2., 3.],
-                            dash.opacity(dash.a * scrub_opacity),
+                            dash.opacity(scrub_opacity),
                         );
                         chart::circle(
                             window,

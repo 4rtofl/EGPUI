@@ -881,7 +881,7 @@ impl RenderOnce for CandlestickChart {
                 .px_2()
                 .text_size(px(10.5))
                 .font_weight(FontWeight::MEDIUM)
-                .bg(pal.raised.opacity(pal.raised.a * t))
+                .bg(pal.raised.opacity(t))
                 .text_color(motion::mix_css(pal.muted, pal.text, t))
                 .hover(move |style| style.bg(hover_ground))
                 .child(
@@ -890,7 +890,7 @@ impl RenderOnce for CandlestickChart {
                         .inset_0()
                         .rounded(theme.rounded_md())
                         .border_1()
-                        .border_color(pal.border.opacity(pal.border.a * t)),
+                        .border_color(pal.border.opacity(t)),
                 )
                 .child(frame.label.clone())
                 .children(chart::focus_outlines(
