@@ -46,7 +46,6 @@
 //!   [`Dialog`]'s (no backdrop blur).
 //! - As in EasyUI, the highlight under the selected row shows at once (its `motion.div` has a transition and nothing
 //!   to animate), and the list does not scroll to the selected row as ↑ and ↓ move it.
-//! - The list draws no scrollbar, where easyui.site shows its 6px one while the list overflows.
 //! - The panel keeps `shadow-elevated`, which easyui.site's stylesheet leaves without a shadow.
 
 use std::rc::Rc;
@@ -54,7 +53,7 @@ use std::time::Duration;
 
 use gpui::{
     App, ClickEvent, Context, ElementId, Entity, FocusHandle, FontWeight, IntoElement, ParentElement, Render,
-    SharedString, Styled, Subscription, Window, div, prelude::*, px, relative,
+    ScrollHandle, SharedString, Styled, Subscription, Window, div, point, prelude::*, px, relative,
 };
 
 use crate::catalog;
@@ -64,6 +63,7 @@ use crate::focus::{accepts_click, is_focus_visible, outline_with_border};
 use crate::icon::{Icon, IconName};
 use crate::motion;
 use crate::motion::Tween;
+use crate::scrollbar::{self, Scrollbar};
 use crate::tailwind::{BREAKPOINT_SM, TailwindText};
 use crate::text_input::{TextInput, TextInputEvent};
 use crate::theme::ActiveTheme;
@@ -248,6 +248,7 @@ pub struct SpotlightSearch {
     on_navigate_docs: Option<DocsHandler>,
     esc: FocusHandle,
     esc_hovered: bool,
+    scroll: ScrollHandle,
     shortcut: Option<Subscription>,
     _subscriptions: Vec<Subscription>,
 }
@@ -284,6 +285,7 @@ impl SpotlightSearch {
             on_navigate_docs: None,
             esc,
             esc_hovered: false,
+            scroll: ScrollHandle::new(),
             shortcut: None,
             _subscriptions: subscriptions,
         }
@@ -363,6 +365,7 @@ impl SpotlightSearch {
         if open {
             self.query.update(cx, |query, cx| query.clear(cx));
             self.selected = 0;
+            self.scroll.set_offset(point(px(0.), px(0.)));
             cx.spawn_in(window, async move |this, cx| {
                 cx.background_executor().timer(Duration::from_millis(30)).await;
                 this.update_in(cx, |this, window, cx| {
@@ -633,6 +636,8 @@ impl Render for SpotlightSearch {
             div().flex().flex_col().gap_0p5().children(rows).into_any_element()
         };
 
+        let bar_id = ElementId::from(("spotlight-scrollbar", id));
+        let shown = Scrollbar::shown(&self.scroll, true);
         Dialog::new(("spotlight-search", id))
             .open(self.open)
             .on_open_change(cx.listener(|this, open: &bool, window, cx| {
@@ -657,11 +662,26 @@ impl Render for SpotlightSearch {
             .child(search)
             .child(
                 div()
-                    .id(("spotlight-list", id))
-                    .max_h(px(340.))
-                    .overflow_y_scroll()
-                    .p_1p5()
-                    .child(list),
+                    .relative()
+                    .child(
+                        div()
+                            .id(("spotlight-list", id))
+                            .max_h(px(340.))
+                            .overflow_y_scroll()
+                            .track_scroll(&self.scroll)
+                            .p_1p5()
+                            // Chrome takes the scrollbar's width from the list's content.
+                            .when(shown, |list| list.pr(px(6. + scrollbar::WIDTH)))
+                            .child(list),
+                    )
+                    // The list is the panel's last box: its `overflow-hidden` cuts the bar by the corner inside its
+                    // border.
+                    .when(shown, |parent| {
+                        parent.child(
+                            Scrollbar::new(bar_id.clone(), &self.scroll, true).end_corner(theme.rounded_2xl() - px(1.)),
+                        )
+                    })
+                    .child(scrollbar::watch_overflow(bar_id, &self.scroll, true, shown, window, cx)),
             )
     }
 }

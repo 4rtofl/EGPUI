@@ -21,7 +21,7 @@ use crate::theme::ActiveTheme;
 
 /// How thick easyui.site's scrollbars are: `::-webkit-scrollbar { width: 6px; height: 6px }`. Chrome takes it from the
 /// box's content: the box's content is this much narrower (or lower) while the bar is shown.
-pub(crate) const WIDTH: f32 = 6.;
+pub const WIDTH: f32 = 6.;
 
 /// easyui.site's scrollbar for the box behind `scroll`: a track of `--bg` [`WIDTH`] px thick, with a fully rounded
 /// thumb of `--border` (`--border-hover` under the pointer, and while dragged). The thumb is as long as the track's
@@ -33,7 +33,7 @@ pub(crate) const WIDTH: f32 = 6.;
 /// `vertical`), as long as the parent: put it in a `relative` parent of the scrolling box's size while
 /// [`Scrollbar::shown`]. The content behind `scroll` is the track's length plus the scroll's `max_offset`.
 #[derive(IntoElement)]
-pub(crate) struct Scrollbar {
+pub struct Scrollbar {
     id: ElementId,
     scroll: ScrollHandle,
     vertical: bool,
@@ -42,7 +42,9 @@ pub(crate) struct Scrollbar {
 }
 
 impl Scrollbar {
-    pub(crate) fn new(id: ElementId, scroll: &ScrollHandle, vertical: bool) -> Self {
+    /// The bar of the box behind `scroll`, along its right edge (`vertical`) or its bottom edge; `id` keys its
+    /// drag.
+    pub fn new(id: ElementId, scroll: &ScrollHandle, vertical: bool) -> Self {
         Self {
             id,
             scroll: scroll.clone(),
@@ -55,19 +57,19 @@ impl Scrollbar {
     /// The radius of the box's corner at the start of the track (its top right, or its bottom left when not
     /// `vertical`), which the box's `overflow: hidden` and `border-radius` cut the track and the thumb by. GPUI's
     /// `overflow_hidden` cuts only to the box's rectangle, so the bar cuts itself.
-    pub(crate) fn corner(mut self, radius: Pixels) -> Self {
+    pub fn corner(mut self, radius: Pixels) -> Self {
         self.start_corner = radius;
         self
     }
 
     /// The radius of the box's corner at the end of the track (its bottom right), as [`Scrollbar::corner`].
-    pub(crate) fn end_corner(mut self, radius: Pixels) -> Self {
+    pub fn end_corner(mut self, radius: Pixels) -> Self {
         self.end_corner = radius;
         self
     }
 
     /// Whether the box behind `scroll` overflows (as its last layout found), so that Chrome gives it a scrollbar.
-    pub(crate) fn shown(scroll: &ScrollHandle, vertical: bool) -> bool {
+    pub fn shown(scroll: &ScrollHandle, vertical: bool) -> bool {
         let max = scroll.max_offset();
         (if vertical { max.height } else { max.width }) > px(0.5)
     }
@@ -77,7 +79,7 @@ impl Scrollbar {
 /// overflowing (`drawn` tells whether its [`Scrollbar`] is drawn this frame), so that the view adds the scrollbar or
 /// takes it away. The box knows whether it overflows only after its layout; `id` keys the state that draws the view
 /// again.
-pub(crate) fn watch_overflow(
+pub fn watch_overflow(
     id: ElementId,
     scroll: &ScrollHandle,
     vertical: bool,

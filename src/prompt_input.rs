@@ -62,8 +62,8 @@ use std::time::{Duration, Instant, SystemTime};
 use gpui::{
     AnyElement, App, Bounds, ClickEvent, Context, ElementId, Entity, ExternalPaths, FocusHandle, FontWeight, Hsla,
     IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, ObjectFit, ParentElement, PathBuilder, PathPromptOptions,
-    Pixels, Render, SharedString, Styled, StyledImage, Subscription, Task, Window, canvas, div, img, prelude::*, px,
-    relative, rgb,
+    Pixels, Render, ScrollHandle, SharedString, Styled, StyledImage, Subscription, Task, Window, canvas, div, img,
+    prelude::*, px, relative, rgb,
 };
 
 use crate::focus::{self, accepts_click, focus_visible, is_focus_visible, outline};
@@ -72,6 +72,7 @@ use crate::motion::Spring;
 use crate::motion::{self, Easing, Tween};
 use crate::overlay::{arc_points, auto_height, overlay};
 use crate::path_icon::{PathIcon, round_dot};
+use crate::scrollbar::{self, Scrollbar};
 use crate::tailwind::{
     BREAKPOINT_SM, NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500, NEUTRAL_600, NEUTRAL_700,
     NEUTRAL_800, NEUTRAL_900, ROSE_500,
@@ -368,6 +369,7 @@ pub struct PromptInput {
     picker_typed: String,
     picker_typed_reset: Option<Task<()>>,
     picker_bounds: Bounds<Pixels>,
+    picker_scroll: ScrollHandle,
 }
 
 impl PromptInput {
@@ -421,6 +423,7 @@ impl PromptInput {
             picker_typed: String::new(),
             picker_typed_reset: None,
             picker_bounds: Bounds::default(),
+            picker_scroll: ScrollHandle::new(),
         }
     }
 
@@ -923,6 +926,8 @@ impl PromptInput {
             .position(|model| Some(&model.id) == selected.as_ref())
             .unwrap_or(0);
         self.picker_open = true;
+        // EasyUI's list comes anew each time it opens, scrolled to its top.
+        self.picker_scroll.set_offset(gpui::point(px(0.), px(0.)));
         let list = self.focus_handle("picker-list", cx);
         window.on_next_frame(move |window, cx| {
             if by_key {
@@ -1463,6 +1468,8 @@ impl PromptInput {
 
         let list_handle = self.focus_handle("picker-list", cx);
         let ring = is_focus_visible(&list_handle, window, cx);
+        let bar_id = self.key("picker-scrollbar");
+        let bar_shown = Scrollbar::shown(&self.picker_scroll, true);
         let wrap = self.picker_bounds;
         let list = div()
             .absolute()
@@ -1494,9 +1501,12 @@ impl PromptInput {
                     .min_h_0()
                     .flex_shrink()
                     .overflow_y_scroll()
+                    .track_scroll(&self.picker_scroll)
                     .rounded(theme.rounded_2xl())
                     .bg(tone(dark, gpui::white(), hex(0x161617)))
                     .p_1p5()
+                    // Chrome takes the scrollbar's width from the list's content.
+                    .when(bar_shown, |list| list.pr(px(6. + scrollbar::WIDTH)))
                     .shadow(vec![
                         shadow(0., 20., 25., -5., gpui::black().opacity(0.1)),
                         shadow(0., 8., 10., -6., gpui::black().opacity(0.1)),
@@ -1504,6 +1514,22 @@ impl PromptInput {
                     .on_key_down(cx.listener(Self::on_picker_key))
                     .children(rows),
             )
+            // The list's own `rounded-2xl` cuts its bar at both ends.
+            .when(bar_shown, |list| {
+                list.child(
+                    Scrollbar::new(bar_id.clone(), &self.picker_scroll, true)
+                        .corner(theme.rounded_2xl())
+                        .end_corner(theme.rounded_2xl()),
+                )
+            })
+            .child(scrollbar::watch_overflow(
+                bar_id,
+                &self.picker_scroll,
+                true,
+                bar_shown,
+                window,
+                cx,
+            ))
             // `ring-1`: outside the box, which the scrolling list would cut.
             .child(outline(
                 theme.rounded_2xl(),

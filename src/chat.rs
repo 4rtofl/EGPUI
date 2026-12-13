@@ -55,7 +55,6 @@
 //! - `whileTap` scales, `tracking-wider` and the reduced-motion settings are left out. Enter while the IME is composing
 //!   does not send.
 //! - The 6.5px under the text field are kept: they are the line box a browser puts around an inline `<textarea>`.
-//! - The message list and the thread list draw no scrollbar, where easyui.site shows its 6px one while they overflow.
 //! - The `aria-*` attributes, `title` tooltips and `className` are left out.
 
 use std::collections::{BTreeMap, HashMap};
@@ -76,6 +75,7 @@ use crate::motion::Tween;
 use crate::motion::{self, Easing, Spring};
 use crate::overlay::{auto_height, overlay};
 use crate::prompt_input::{mime_of, to_fixed};
+use crate::scrollbar::{self, Scrollbar};
 use crate::tailwind::{
     BREAKPOINT_MD, BREAKPOINT_SM, EMERALD_400, EMERALD_500, NEUTRAL_50, NEUTRAL_100, NEUTRAL_200, NEUTRAL_300,
     NEUTRAL_400, NEUTRAL_600, NEUTRAL_700, NEUTRAL_800, NEUTRAL_900, NEUTRAL_950, ROSE_500, TailwindText,
@@ -461,6 +461,7 @@ pub struct Chat {
     focus: HashMap<String, FocusHandle>,
     scroll: ScrollHandle,
     scroll_from: Option<(f32, Instant)>,
+    threads_scroll: ScrollHandle,
 }
 
 impl Chat {
@@ -501,6 +502,7 @@ impl Chat {
             hovered: None,
             focus: HashMap::new(),
             scroll: ScrollHandle::new(),
+            threads_scroll: ScrollHandle::new(),
             // The list scrolls to its end when it first shows, as the effect runs on mount.
             scroll_from: Some((0., Instant::now())),
         }
@@ -890,6 +892,8 @@ impl Chat {
 
         let active_id = self.active_thread_id.clone();
         let threads = self.threads.clone();
+        let threads_bar_id = self.key("threads-scrollbar");
+        let threads_bar = Scrollbar::shown(&self.threads_scroll, true);
         let groups: Vec<AnyElement> = group_threads(&threads)
             .into_iter()
             .map(|(title, list)| {
@@ -997,16 +1001,38 @@ impl Chat {
             )
             .child(
                 div()
-                    .id(self.key("threads"))
+                    .relative()
                     .flex_1()
                     .min_h_0()
-                    .overflow_y_scroll()
-                    .p_2p5()
                     .flex()
                     .flex_col()
-                    .gap_3()
-                    .tw_text_xs()
-                    .children(groups),
+                    .child(
+                        div()
+                            .id(self.key("threads"))
+                            .flex_1()
+                            .min_h_0()
+                            .overflow_y_scroll()
+                            .track_scroll(&self.threads_scroll)
+                            .p_2p5()
+                            // Chrome takes the scrollbar's width from the list's content.
+                            .when(threads_bar, |list| list.pr(px(10. + scrollbar::WIDTH)))
+                            .flex()
+                            .flex_col()
+                            .gap_3()
+                            .tw_text_xs()
+                            .children(groups),
+                    )
+                    .when(threads_bar, |parent| {
+                        parent.child(Scrollbar::new(threads_bar_id.clone(), &self.threads_scroll, true))
+                    })
+                    .child(scrollbar::watch_overflow(
+                        threads_bar_id,
+                        &self.threads_scroll,
+                        true,
+                        threads_bar,
+                        window,
+                        cx,
+                    )),
             )
     }
 
@@ -1233,19 +1259,35 @@ impl Chat {
             .iter()
             .map(|message| self.message(message, sm, window, cx))
             .collect();
-        div()
+        let pad = if sm { 20. } else { 14. };
+        let bar_id = self.key("messages-scrollbar");
+        let shown = Scrollbar::shown(&self.scroll, true);
+        let list = div()
             .id(self.key("messages"))
             .flex_1()
             .min_h_0()
             .overflow_y_scroll()
             .track_scroll(&self.scroll)
-            .p(px(if sm { 20. } else { 14. }))
+            .p(px(pad))
+            // Chrome takes the scrollbar's width from the list's content.
+            .when(shown, |list| list.pr(px(pad + scrollbar::WIDTH)))
             .flex()
             .flex_col()
             .gap(px(if sm { 16. } else { 12. }))
             .children(rows)
             // The `bottomRef` after the last message: the list's gap comes after it too.
-            .child(div())
+            .child(div());
+        div()
+            .relative()
+            .flex_1()
+            .min_h_0()
+            .flex()
+            .flex_col()
+            .child(list)
+            .when(shown, |parent| {
+                parent.child(Scrollbar::new(bar_id.clone(), &self.scroll, true))
+            })
+            .child(scrollbar::watch_overflow(bar_id, &self.scroll, true, shown, window, cx))
             .into_any_element()
     }
 
@@ -1602,6 +1644,17 @@ impl Chat {
         } else {
             language.to_uppercase()
         };
+        let scroll = window
+            .use_keyed_state(self.key(format!("{name}-scroll-handle")), cx, |_, _| {
+                ScrollHandle::new()
+            })
+            .read(cx)
+            .clone();
+        let bar_id = self.key(format!("{name}-scrollbar"));
+        let shown = Scrollbar::shown(&scroll, false);
+        // The `<pre>` is the block's last box: the block's `overflow-hidden` cuts the bar by its corners inside its
+        // border.
+        let corner = theme.rounded_xl() - px(1.);
         div()
             .rounded(theme.rounded_xl())
             .border_1()
@@ -1639,7 +1692,10 @@ impl Chat {
                     .id(self.key(format!("{name}-scroll")))
                     .max_w_full()
                     .overflow_x_scroll()
+                    .track_scroll(&scroll)
                     .p_3()
+                    // Chrome adds the scrollbar's height to the box's.
+                    .when(shown, |code| code.pb(px(12. + scrollbar::WIDTH)))
                     .text_size(px(11.))
                     .line_height(px(17.875))
                     .text_color(hex(NEUTRAL_200))
@@ -1651,6 +1707,14 @@ impl Chat {
                             .child(without_final_break(code).to_owned()),
                     ),
             )
+            .when(shown, |block| {
+                block.child(
+                    Scrollbar::new(bar_id.clone(), &scroll, false)
+                        .corner(corner)
+                        .end_corner(corner),
+                )
+            })
+            .child(scrollbar::watch_overflow(bar_id, &scroll, false, shown, window, cx))
     }
 
     /// `ChatComposer`.

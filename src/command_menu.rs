@@ -49,13 +49,12 @@
 //!   are [`Dialog`]'s (no backdrop blur).
 //! - As in EasyUI, the query and the selection stay when the menu closes and opens again, and the list does not
 //!   scroll to the selected row as ↑ and ↓ move it.
-//! - The list draws no scrollbar, where a browser shows the page's 6px one while the list overflows.
 
 use std::rc::Rc;
 
 use gpui::{
     App, ClipboardItem, Context, Entity, FontWeight, Hsla, IntoElement, KeyDownEvent, ParentElement, Render,
-    SharedString, Styled, Subscription, Window, div, prelude::*, px, relative, rgb,
+    ScrollHandle, SharedString, Styled, Subscription, Window, div, point, prelude::*, px, relative, rgb,
 };
 
 use crate::catalog;
@@ -65,6 +64,7 @@ use crate::icon::{Icon, IconName};
 use crate::motion;
 use crate::motion::Tween;
 use crate::path_icon::PathIcon;
+use crate::scrollbar::{self, Scrollbar};
 use crate::tailwind::{BREAKPOINT_SM, TailwindText};
 use crate::text_input::{TextInput, TextInputEvent};
 use crate::theme::{ActiveTheme, shadow};
@@ -209,6 +209,7 @@ pub struct CommandMenu {
     on_close: Option<Handler>,
     on_select_component: Option<ComponentHandler>,
     on_navigate_docs: Option<DocsHandler>,
+    scroll: ScrollHandle,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -231,6 +232,7 @@ impl CommandMenu {
             on_close: None,
             on_select_component: None,
             on_navigate_docs: None,
+            scroll: ScrollHandle::new(),
             _subscriptions: subscriptions,
         }
     }
@@ -266,6 +268,9 @@ impl CommandMenu {
         }
         self.open = open;
         self.focus_query = open;
+        if open {
+            self.scroll.set_offset(point(px(0.), px(0.)));
+        }
         cx.notify();
     }
 
@@ -533,6 +538,8 @@ impl Render for CommandMenu {
             )
             .child(div().text_color(theme.text_subtle).child("EasyUI"));
 
+        let bar_id = gpui::ElementId::from(("command-menu-scrollbar", id));
+        let shown = Scrollbar::shown(&self.scroll, true);
         Dialog::new(("command-menu", id))
             .open(self.open)
             .on_open_change(cx.listener(|this, open: &bool, window, cx| {
@@ -559,11 +566,22 @@ impl Render for CommandMenu {
                     .child(search)
                     .child(
                         div()
-                            .id(("command-menu-list", id))
-                            .max_h(px(320.))
-                            .overflow_y_scroll()
-                            .p_1p5()
-                            .child(results),
+                            .relative()
+                            .child(
+                                div()
+                                    .id(("command-menu-list", id))
+                                    .max_h(px(320.))
+                                    .overflow_y_scroll()
+                                    .track_scroll(&self.scroll)
+                                    .p_1p5()
+                                    // Chrome takes the scrollbar's width from the list's content.
+                                    .when(shown, |list| list.pr(px(6. + scrollbar::WIDTH)))
+                                    .child(results),
+                            )
+                            .when(shown, |parent| {
+                                parent.child(Scrollbar::new(bar_id.clone(), &self.scroll, true))
+                            })
+                            .child(scrollbar::watch_overflow(bar_id, &self.scroll, true, shown, window, cx)),
                     )
                     .child(footer),
             )

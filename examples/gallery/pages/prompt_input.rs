@@ -1,5 +1,6 @@
 use std::time::Duration;
 
+use egpui::scrollbar::{self, Scrollbar};
 use egpui::tailwind::{
     NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500, NEUTRAL_600, NEUTRAL_800, NEUTRAL_900,
 };
@@ -131,6 +132,9 @@ impl Render for PromptInputPage {
         let theme = cx.theme().clone();
         let dark = theme.is_dark();
         let wide = f32::from(window.viewport_size().width) >= 640.;
+        let side = if wide { 24. } else { 12. };
+        let bar_id = gpui::ElementId::from("prompt-input-messages-scrollbar");
+        let bar_shown = Scrollbar::shown(&self.scroll, true);
         let messages = self.messages.iter().map(|message| {
             if message.user {
                 div()
@@ -210,34 +214,58 @@ impl Render for PromptInputPage {
                 .text_color(tone(dark, NEUTRAL_800, rgb(NEUTRAL_200)))
                 .child(
                     div()
-                        .id("prompt-input-messages")
+                        .relative()
                         .min_h_0()
                         .flex_1()
-                        .overflow_y_scroll()
-                        .track_scroll(&self.scroll)
-                        .px(px(if wide { 24. } else { 12. }))
-                        .pt_6()
+                        .flex()
+                        .flex_col()
                         .child(
                             div()
-                                .mx_auto()
-                                .flex()
-                                .max_w(px(768.))
-                                .flex_col()
-                                .gap_5()
-                                .pb_6()
-                                .when(self.messages.is_empty(), |list| {
-                                    list.child(
-                                        div()
-                                            .py_16()
-                                            .flex()
-                                            .justify_center()
-                                            .text_size(px(14.))
-                                            .text_color(rgb(NEUTRAL_500))
-                                            .child("Say something to start. Your message streams back a reply."),
-                                    )
-                                })
-                                .children(messages),
-                        ),
+                                .id("prompt-input-messages")
+                                .min_h_0()
+                                .flex_1()
+                                .overflow_y_scroll()
+                                .track_scroll(&self.scroll)
+                                .px(px(side))
+                                // Chrome takes the page's 6px scrollbar from the list's content.
+                                .when(bar_shown, |list| list.pr(px(side + scrollbar::WIDTH)))
+                                .pt_6()
+                                .child(
+                                    div()
+                                        .mx_auto()
+                                        .flex()
+                                        .max_w(px(768.))
+                                        .flex_col()
+                                        .gap_5()
+                                        .pb_6()
+                                        .when(self.messages.is_empty(), |list| {
+                                            list.child(
+                                                div()
+                                                    .py_16()
+                                                    .flex()
+                                                    .justify_center()
+                                                    .text_size(px(14.))
+                                                    .text_color(rgb(NEUTRAL_500))
+                                                    .child(
+                                                        "Say something to start. Your message streams back a reply.",
+                                                    ),
+                                            )
+                                        })
+                                        .children(messages),
+                                ),
+                        )
+                        // The card's `overflow-hidden` cuts the bar by its top corner inside the border.
+                        .when(bar_shown, |list| {
+                            list.child(Scrollbar::new(bar_id.clone(), &self.scroll, true).corner(px(23.)))
+                        })
+                        .child(scrollbar::watch_overflow(
+                            bar_id,
+                            &self.scroll,
+                            true,
+                            bar_shown,
+                            window,
+                            cx,
+                        )),
                 )
                 .child(
                     div()
