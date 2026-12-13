@@ -128,7 +128,7 @@ impl RenderOnce for PathIcon {
 }
 
 /// A round dot as wide as a line: its round end, or a round join.
-fn round_dot(window: &mut Window, center: Point<Pixels>, width: f32, color: Hsla) {
+pub(crate) fn round_dot(window: &mut Window, center: Point<Pixels>, width: f32, color: Hsla) {
     let radius = px(width / 2.);
     window.paint_quad(
         fill(

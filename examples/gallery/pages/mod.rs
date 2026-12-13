@@ -53,6 +53,7 @@ mod otp_input;
 mod payment_status;
 mod peek_card;
 mod press_button;
+mod prompt_input;
 mod rainbow_button;
 mod scrollvelocitytext;
 mod settle_modal;
@@ -312,6 +313,11 @@ pub const PAGES: &[Page] = &[
         name: "PressButton",
         slug: "press-button",
         build: press_button::build,
+    },
+    Page {
+        name: "Prompt Input",
+        slug: "prompt-input",
+        build: prompt_input::build,
     },
     Page {
         name: "Rainbow Button",
