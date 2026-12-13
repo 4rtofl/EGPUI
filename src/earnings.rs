@@ -1032,9 +1032,16 @@ impl RenderOnce for Earnings {
                                     .text_size(px(11.5))
                                     .text_color(muted())
                                     .children(s.change.filter(|c| *c != 0.).map(|change| {
+                                        // Geist has no ▲ or ▼: the browser takes them from the system font.
                                         div()
+                                            .flex()
                                             .text_color(chart::hex(if up { EMERALD_500 } else { ROSE_500 }))
-                                            .child(format!("{} {}", if up { "▲" } else { "▼" }, pct_text(change.abs())))
+                                            .child(div().font_family(".SystemUIFont").child(if up {
+                                                "▲"
+                                            } else {
+                                                "▼"
+                                            }))
+                                            .child(format!(" {}", pct_text(change.abs())))
                                     }))
                                     .child(pct_text(share)),
                             ),
