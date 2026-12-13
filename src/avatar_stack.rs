@@ -20,6 +20,7 @@ use gpui::{
     prelude::*, px, rgb,
 };
 
+use crate::canvas_2d;
 use crate::focus;
 use crate::motion::{self, Spring};
 use crate::pressable::{border_box, child_id};
@@ -489,36 +490,22 @@ fn square_photo(key: ElementId, src: &SharedString, window: &mut Window, cx: &mu
     Some(photo)
 }
 
-/// A 32-bit BMP of the `side` × `side` square at (`left`, `top`) of BGRA pixels `width` wide. Its rows are stored top
-/// first (a negative height).
+/// A 32-bit BMP of the `side` × `side` square at (`left`, `top`) of BGRA pixels `width` wide, made by
+/// [`canvas_2d::bmp`].
 fn square_bmp(bgra: &[u8], width: usize, side: usize, left: usize, top: usize) -> Vec<u8> {
-    const HEADERS: u32 = 14 + 40;
-    let pixels = (side * side * 4) as u32;
-    let side = side as i32;
-    let mut bmp = Vec::with_capacity((HEADERS + pixels) as usize);
-    bmp.extend_from_slice(b"BM");
-    bmp.extend_from_slice(&(HEADERS + pixels).to_le_bytes());
-    bmp.extend_from_slice(&0u32.to_le_bytes());
-    bmp.extend_from_slice(&HEADERS.to_le_bytes());
-    bmp.extend_from_slice(&40u32.to_le_bytes());
-    bmp.extend_from_slice(&side.to_le_bytes());
-    bmp.extend_from_slice(&(-side).to_le_bytes());
-    bmp.extend_from_slice(&1u16.to_le_bytes());
-    bmp.extend_from_slice(&32u16.to_le_bytes());
-    // No compression, the size of the pixels, then no resolution and no palette.
-    bmp.extend_from_slice(&0u32.to_le_bytes());
-    bmp.extend_from_slice(&pixels.to_le_bytes());
-    bmp.extend_from_slice(&[0; 16]);
-    for row in top..top + side as usize {
-        let start = (row * width + left) * 4;
-        bmp.extend_from_slice(&bgra[start..start + side as usize * 4]);
+    let mut out = Vec::new();
+    let pixels = canvas_2d::bmp(&mut out, side, side);
+    for (row, line) in pixels.chunks_exact_mut(side * 4).enumerate() {
+        let start = ((top + row) * width + left) * 4;
+        line.copy_from_slice(&bgra[start..start + side * 4]);
     }
-    bmp
+    out
 }
 
 #[cfg(test)]
 mod tests {
     use super::{initials, square_bmp};
+    use crate::canvas_2d::BMP_HEADER;
 
     #[test]
     fn initials_take_the_first_two_words() {
@@ -535,8 +522,8 @@ mod tests {
         let bmp = square_bmp(&bgra, 2, 2, 0, 0);
         assert_eq!(&bmp[..2], b"BM");
         assert_eq!(i32::from_le_bytes(bmp[22..26].try_into().unwrap()), -2);
-        assert_eq!(&bmp[54..], &bgra[..16]);
+        assert_eq!(&bmp[BMP_HEADER..], &bgra[..16]);
         let lower = square_bmp(&bgra, 2, 2, 0, 1);
-        assert_eq!(&lower[54..], &bgra[8..24]);
+        assert_eq!(&lower[BMP_HEADER..], &bgra[8..24]);
     }
 }
