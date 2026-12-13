@@ -28,11 +28,14 @@ mod icon_names;
 pub mod motion;
 pub mod tailwind;
 pub mod theme;
+mod vector;
 
 pub mod button;
+pub mod meteors;
 
 pub use assets::{Assets, init};
 pub use icon::{Icon, IconName};
 pub use theme::{ActiveTheme, Appearance, Theme};
 
 pub use button::{Button, ButtonSize, ButtonVariant};
+pub use meteors::Meteors;
