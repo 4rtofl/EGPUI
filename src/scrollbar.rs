@@ -17,6 +17,7 @@ use gpui::{
     MouseUpEvent, PathBuilder, PathStyle, Pixels, Point, ScrollHandle, Window, canvas, div, point, prelude::*, px,
 };
 
+use crate::layout;
 use crate::theme::ActiveTheme;
 
 /// How thick easyui.site's scrollbars are: `::-webkit-scrollbar { width: 6px; height: 6px }`. Chrome takes it from the
@@ -89,18 +90,7 @@ pub fn watch_overflow(
 ) -> impl IntoElement {
     let redraw = window.use_keyed_state(ElementId::NamedChild(Box::new(id), "overflow".into()), cx, |_, _| ());
     let scroll = scroll.clone();
-    canvas(
-        move |_, _, cx| {
-            if Scrollbar::shown(&scroll, vertical) != drawn {
-                redraw.update(cx, |_, cx| cx.notify());
-            }
-        },
-        |_, _, _, _| {},
-    )
-    .absolute()
-    .top_0()
-    .left_0()
-    .size_0()
+    layout::write_bounds(&redraw, move |_, _| Scrollbar::shown(&scroll, vertical) != drawn)
 }
 
 /// Where a scrollbar's thumb lies along a track `track` long, for content `max` longer than the track, scrolled `at`
