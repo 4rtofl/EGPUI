@@ -33,6 +33,7 @@ use crate::tailwind::{
     BREAKPOINT_SM, NEUTRAL_50, NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500, NEUTRAL_600,
     NEUTRAL_700, NEUTRAL_800, NEUTRAL_900, NEUTRAL_950,
 };
+use crate::text::TrackedText;
 use crate::theme::ActiveTheme;
 use {crate::pointer::Hover, crate::tailwind::ShadowSize};
 
@@ -698,7 +699,8 @@ impl RenderOnce for ProductTour {
                         .text_size(px(15.))
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(hsla(if dark { NEUTRAL_50 } else { NEUTRAL_900 }))
-                        .child(step.title),
+                        // `tracking-tight`
+                        .child(TrackedText::new(step.title, -0.025).wrap()),
                 )
                 .child(
                     div()

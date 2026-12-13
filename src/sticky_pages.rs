@@ -8,7 +8,7 @@
 //! - `rounded`・`shadow`・`border` は、EasyUI では宣言だけで描かれない。ここでは説明どおりに描く: 上の角を
 //!   `rounded-t-3xl` で丸め、Tailwind の `shadow-2xl` を上向きにした影を付け、上の縁に `white/10` の 1px の線を引く。
 //! - `pageHeight` は CSS の文字列の代わりに px で受け、既定はウィンドウの高さ（`100vh`）。
-//! - `tracking-widest`・`tracking-tight`（字の間隔）は無い。`className` は無い。
+//! - `className` は無い。
 
 use gpui::{
     AnyElement, App, ElementId, FontWeight, Hsla, IntoElement, ParentElement, Pixels, RenderOnce, ScrollHandle,
@@ -19,6 +19,7 @@ use crate::layout::{slot_probe_in, use_slots};
 use crate::nav_layout::key;
 use crate::tailwind::TailwindText;
 use crate::tailwind::{SKY_400, SKY_800, SKY_950, SLATE_400, WHITE};
+use crate::text::TrackedText;
 use crate::theme::ActiveTheme;
 
 /// A page of a [`StickyPages`], given as data.
@@ -240,7 +241,8 @@ fn default_content(page: StickyPageItem, index: usize, total: usize, mono: Share
                 .tw_text_xs()
                 .font_family(mono.clone())
                 .text_color(hsla(SLATE_400))
-                .child(format!("{} • 0{} / 0{total}", subtitle.to_uppercase(), index + 1))
+                // `tracking-widest`
+                .child(TrackedText::new(format!("{} • 0{} / 0{total}", subtitle.to_uppercase(), index + 1), 0.1).wrap())
         }))
         .children(page.title.map(|title| {
             div()
@@ -248,7 +250,8 @@ fn default_content(page: StickyPageItem, index: usize, total: usize, mono: Share
                 .line_height(relative(1.25))
                 .font_weight(FontWeight::EXTRA_BOLD)
                 .text_color(hsla(WHITE))
-                .child(title)
+                // `tracking-tight`
+                .child(TrackedText::new(title, -0.025).wrap())
         }))
         .children(page.description.map(|description| {
             div()

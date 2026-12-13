@@ -1,5 +1,6 @@
 use egpui::TailwindShadow;
 use egpui::TailwindText;
+use egpui::text::TrackedText;
 use egpui::{ActiveTheme, Icon, IconName, StickyPageItem, StickyPages};
 use gpui::{AnyView, App, Context, FontWeight, Hsla, ScrollHandle, Window, div, prelude::*, px, rgb};
 
@@ -180,7 +181,8 @@ impl Render for StickyPagesPage {
                                             .tw_text_xs()
                                             .font_family(mono.clone())
                                             .text_color(faint)
-                                            .child("SCROLL CONTAINER"),
+                                            // `tracking-wider`
+                                            .child(TrackedText::new("SCROLL CONTAINER", 0.05)),
                                     )
                                     .child(
                                         div()

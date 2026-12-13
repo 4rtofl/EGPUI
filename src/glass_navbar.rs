@@ -16,7 +16,7 @@
 //!   止める（`body` の `overflow: hidden`）動きは無い。
 //! - `md:`（768px）・`sm:`（640px）は、ウィンドウの幅で分ける。640px 以上 768px 未満でメニューを開いたときは、`cta` を
 //!   メニューの中に出さない（GPUI では 1 つの要素を 2 か所に描けない）。
-//! - `backdrop-blur-md`・`tracking-tight` と `aria-*`・`className` は無い。
+//! - `backdrop-blur-md` と `aria-*`・`className` は無い。
 
 use std::rc::Rc;
 
@@ -34,6 +34,7 @@ use crate::nav_layout::{key, key_n, on_top, on_window_key, sticky_offset};
 use crate::pointer::Hover;
 use crate::tailwind::TailwindText;
 use crate::tailwind::{BREAKPOINT_MD, BREAKPOINT_SM, TailwindShadow};
+use crate::text::TrackedText;
 use crate::theme::ActiveTheme;
 
 type ClickHandler = Rc<dyn Fn(&mut Window, &mut App) + 'static>;
@@ -420,7 +421,8 @@ impl RenderOnce for GlassNavbar {
                         .font_weight(FontWeight::SEMIBOLD)
                         .tw_text_sm()
                         .text_color(theme.text_primary)
-                        .child("EasyUI"),
+                        // `tracking-tight`
+                        .child(TrackedText::new("EasyUI", -0.025)),
                 )
                 .into_any_element()
         });
