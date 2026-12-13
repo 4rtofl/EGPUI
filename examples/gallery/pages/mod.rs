@@ -17,6 +17,7 @@ mod button;
 mod circular_orbit;
 mod combobox;
 mod cursor_follower;
+mod data_table;
 mod directional_tooltip;
 mod drag_to_confirm;
 mod draw_checkbox;
@@ -126,6 +127,11 @@ pub const PAGES: &[Page] = &[
         name: "Cursor Follower",
         slug: "cursor-follower",
         build: cursor_follower::build,
+    },
+    Page {
+        name: "Data Table",
+        slug: "data-table",
+        build: data_table::build,
     },
     Page {
         name: "DirectionalTooltip",
