@@ -44,6 +44,7 @@ pub mod pricing;
 pub mod pull_to_refresh;
 pub mod recovery_ledger;
 pub mod selection_basket;
+pub mod wallet_card;
 
 pub use assets::{Assets, init};
 pub use icon::{Icon, IconName};
@@ -67,3 +68,4 @@ pub use pull_to_refresh::{
 };
 pub use recovery_ledger::{LedgerDetails, LedgerEntry, LedgerVariant, RecoveryLedger};
 pub use selection_basket::{SelectionAction, SelectionActionVariant, SelectionBasket, SelectionBasketMode};
+pub use wallet_card::WalletCard;

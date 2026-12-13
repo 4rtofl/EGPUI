@@ -32,7 +32,7 @@ use gpui::{
 
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Spring, Transition, Tween};
-use crate::showcase::{child_id, duration_spring, pointer, scale_box, tailwind_transition, tracked_text};
+use crate::showcase::{child_id, duration_spring, gradient_at, pointer, scale_box, tailwind_transition, tracked_text};
 use crate::tailwind::{
     NEUTRAL_100, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500, NEUTRAL_600, NEUTRAL_700, NEUTRAL_950, WHITE,
 };
@@ -180,35 +180,6 @@ pub fn clip_band(polygon: &[Vec2], along_x: bool, lo: f32, hi: f32) -> Vec<Vec2>
         return above;
     }
     clip(above, &|value| value <= hi, hi)
-}
-
-/// The color at `t` of a gradient with `stops` (offset, straight RGBA), mixed as CSS mixes them, premultiplied.
-pub fn gradient_at(stops: &[(f32, [f32; 4])], t: f32) -> Rgba {
-    let index = stops
-        .iter()
-        .position(|(offset, _)| *offset >= t)
-        .unwrap_or(stops.len() - 1);
-    let (a, b) = if index == 0 {
-        (stops[0], stops[0])
-    } else {
-        (stops[index - 1], stops[index])
-    };
-    let f = if b.0 > a.0 {
-        ((t - a.0) / (b.0 - a.0)).clamp(0., 1.)
-    } else {
-        1.
-    };
-    let alpha = a.1[3] + (b.1[3] - a.1[3]) * f;
-    let channel = |i: usize| {
-        let premultiplied = a.1[i] * a.1[3] + (b.1[i] * b.1[3] - a.1[i] * a.1[3]) * f;
-        if alpha > 0. { premultiplied / alpha } else { 0. }
-    };
-    Rgba {
-        r: channel(0),
-        g: channel(1),
-        b: channel(2),
-        a: alpha,
-    }
 }
 
 const fn rgba_stop(offset: f32, r: u8, g: u8, b: u8, a: f32) -> (f32, [f32; 4]) {
@@ -1453,7 +1424,7 @@ impl RenderOnce for NotFound {
 
 #[cfg(test)]
 mod tests {
-    use super::{clip_band, float_offset, gradient_at};
+    use super::{clip_band, float_offset};
 
     fn area(polygon: &[(f32, f32)]) -> f32 {
         (0..polygon.len())
@@ -1483,15 +1454,6 @@ mod tests {
             .sum();
         assert!((total - whole).abs() < 1e-3);
         assert!(clip_band(&notched, true, 20., 30.).is_empty());
-    }
-
-    #[test]
-    fn mixes_gradient_stops_premultiplied() {
-        let stops = [(0., [1., 0., 0., 1.]), (1., [0., 0., 1., 0.])];
-        let middle = gradient_at(&stops, 0.5);
-        // A stop with no alpha lends no color.
-        assert!((middle.r - 1.).abs() < 1e-4 && middle.b.abs() < 1e-4);
-        assert!((middle.a - 0.5).abs() < 1e-4);
     }
 
     #[test]

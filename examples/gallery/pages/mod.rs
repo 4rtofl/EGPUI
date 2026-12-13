@@ -21,6 +21,7 @@ mod pricing;
 mod pull_to_refresh;
 mod recovery_ledger;
 mod selection_basket;
+mod wallet_card;
 
 /// A page: EasyUI's name of the component, its slug (easyui.site/components/<slug>), and how to build it.
 pub struct Page {
@@ -100,6 +101,11 @@ pub const PAGES: &[Page] = &[
         name: "Selection Basket",
         slug: "selection-basket",
         build: selection_basket::build,
+    },
+    Page {
+        name: "Wallet Card",
+        slug: "wallet-card",
+        build: wallet_card::build,
     },
 ];
 
