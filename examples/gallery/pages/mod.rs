@@ -7,10 +7,13 @@
 use egpui::{ActiveTheme, Theme};
 use gpui::{AnyView, App, IntoElement, ParentElement, Styled, Window, div};
 
+mod airport_matrix_clock;
 mod alert;
+mod animated_number;
 mod animated_tabs;
 mod avatar_stack;
 mod badge;
+mod batch_gesture_tray;
 mod book_call_button;
 mod branching_submenu;
 mod breadcrumb;
@@ -19,11 +22,15 @@ mod button;
 mod circular_orbit;
 mod combobox;
 mod cursor_follower;
+mod density_lens;
+mod dependency_trace;
+mod depth_corridor;
 mod directional_tooltip;
 mod drag_to_confirm;
 mod draw_checkbox;
 mod dynamic_island;
 mod evil_eye;
+mod expandable_data_row;
 mod expandable_search;
 mod floating_action_dock;
 mod focus_mode;
@@ -49,19 +56,25 @@ mod morphing_mega_menu;
 mod morphing_shape_loader;
 mod neon_edge_button;
 mod nimbu_mirchi;
+mod not_found;
 mod notification_bell;
 mod notification_stack;
 mod orbital_loading_ring;
 mod origin_dropdown;
 mod otp_input;
+mod payment_receipt_printer;
 mod payment_status;
 mod peek_card;
 mod pill_navigation;
 mod press_button;
+mod pricing;
 mod product_tour;
+mod pull_to_refresh;
 mod rainbow_button;
+mod recovery_ledger;
 mod scroll_progress_nav;
 mod scrollvelocitytext;
+mod selection_basket;
 mod settle_modal;
 mod sheet;
 mod sidebar;
@@ -82,6 +95,7 @@ mod typewriter_button;
 mod undo_toast;
 mod unfold_accordion;
 mod velocity_toast;
+mod wallet_card;
 mod wave_transition;
 
 /// A page: EasyUI's name of the component, its slug (easyui.site/components/<slug>), and how to build it.
@@ -94,9 +108,19 @@ pub struct Page {
 /// The pages, in the order of EasyUI's names.
 pub const PAGES: &[Page] = &[
     Page {
+        name: "Airport Matrix Clock",
+        slug: "airport-matrix-clock",
+        build: airport_matrix_clock::build,
+    },
+    Page {
         name: "Alert",
         slug: "alert",
         build: alert::build,
+    },
+    Page {
+        name: "Animated Number Morph",
+        slug: "animated-number",
+        build: animated_number::build,
     },
     Page {
         name: "Animated Tabs",
@@ -112,6 +136,11 @@ pub const PAGES: &[Page] = &[
         name: "Badge",
         slug: "badge",
         build: badge::build,
+    },
+    Page {
+        name: "Batch Gesture Tray",
+        slug: "batch-gesture-tray",
+        build: batch_gesture_tray::build,
     },
     Page {
         name: "Book Call Button",
@@ -154,6 +183,21 @@ pub const PAGES: &[Page] = &[
         build: cursor_follower::build,
     },
     Page {
+        name: "Density Lens",
+        slug: "density-lens",
+        build: density_lens::build,
+    },
+    Page {
+        name: "Dependency Trace",
+        slug: "dependency-trace",
+        build: dependency_trace::build,
+    },
+    Page {
+        name: "Depth Corridor",
+        slug: "depth-corridor",
+        build: depth_corridor::build,
+    },
+    Page {
         name: "DirectionalTooltip",
         slug: "directional-tooltip",
         build: directional_tooltip::build,
@@ -177,6 +221,11 @@ pub const PAGES: &[Page] = &[
         name: "Evil Eye",
         slug: "evil-eye",
         build: evil_eye::build,
+    },
+    Page {
+        name: "Expandable Data Row",
+        slug: "expandable-data-row",
+        build: expandable_data_row::build,
     },
     Page {
         name: "Expandable Search",
@@ -304,6 +353,11 @@ pub const PAGES: &[Page] = &[
         build: nimbu_mirchi::build,
     },
     Page {
+        name: "Not Found",
+        slug: "not-found",
+        build: not_found::build,
+    },
+    Page {
         name: "Notification Bell",
         slug: "notification-bell",
         build: notification_bell::build,
@@ -329,6 +383,11 @@ pub const PAGES: &[Page] = &[
         build: otp_input::build,
     },
     Page {
+        name: "Payment Receipt Printer",
+        slug: "payment-receipt-printer",
+        build: payment_receipt_printer::build,
+    },
+    Page {
         name: "Payment Status",
         slug: "payment-status",
         build: payment_status::build,
@@ -349,14 +408,29 @@ pub const PAGES: &[Page] = &[
         build: press_button::build,
     },
     Page {
+        name: "Pricing",
+        slug: "pricing",
+        build: pricing::build,
+    },
+    Page {
         name: "Product Tour",
         slug: "product-tour",
         build: product_tour::build,
     },
     Page {
+        name: "Pull to Refresh",
+        slug: "pull-to-refresh",
+        build: pull_to_refresh::build,
+    },
+    Page {
         name: "Rainbow Button",
         slug: "rainbow-button",
         build: rainbow_button::build,
+    },
+    Page {
+        name: "Recovery Ledger",
+        slug: "recovery-ledger",
+        build: recovery_ledger::build,
     },
     Page {
         name: "Scroll Progress Navigation",
@@ -367,6 +441,11 @@ pub const PAGES: &[Page] = &[
         name: "Scroll Velocity Text",
         slug: "scrollvelocitytext",
         build: scrollvelocitytext::build,
+    },
+    Page {
+        name: "Selection Basket",
+        slug: "selection-basket",
+        build: selection_basket::build,
     },
     Page {
         name: "SettleModal",
@@ -467,6 +546,11 @@ pub const PAGES: &[Page] = &[
         name: "VelocityToast",
         slug: "velocity-toast",
         build: velocity_toast::build,
+    },
+    Page {
+        name: "Wallet Card",
+        slug: "wallet-card",
+        build: wallet_card::build,
     },
     Page {
         name: "Wave Transition",
