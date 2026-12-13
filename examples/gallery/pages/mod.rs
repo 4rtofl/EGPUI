@@ -8,6 +8,7 @@ use egpui::{ActiveTheme, Theme};
 use gpui::{AnyView, App, IntoElement, ParentElement, Styled, Window, div};
 
 mod button;
+mod combobox;
 mod draw_checkbox;
 mod expandable_search;
 mod form;
@@ -28,6 +29,11 @@ pub const PAGES: &[Page] = &[
         name: "Button",
         slug: "button",
         build: button::build,
+    },
+    Page {
+        name: "Combobox",
+        slug: "combobox",
+        build: combobox::build,
     },
     Page {
         name: "DrawCheckbox",

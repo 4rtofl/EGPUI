@@ -30,6 +30,7 @@ pub mod tailwind;
 pub mod theme;
 
 pub mod button;
+pub mod combobox;
 pub mod draw_checkbox;
 pub mod expandable_search;
 mod focus;
@@ -44,6 +45,7 @@ pub use icon::{Icon, IconName};
 pub use theme::{ActiveTheme, Appearance, Theme};
 
 pub use button::{Button, ButtonSize, ButtonVariant};
+pub use combobox::{Combobox, ComboboxAlign, ComboboxOption};
 pub use draw_checkbox::DrawCheckbox;
 pub use expandable_search::ExpandableSearch;
 pub use form::{Form, FormControl, FormDescription, FormItem, FormLabel, FormMessage};
