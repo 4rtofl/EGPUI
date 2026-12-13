@@ -9,6 +9,7 @@ use gpui::{AnyView, App, IntoElement, ParentElement, Styled, Window, div};
 
 mod activity_heatmap;
 mod ai_agent_activity;
+mod ai_image_reveal;
 mod airport_matrix_clock;
 mod alert;
 mod animated_number;
@@ -25,6 +26,7 @@ mod butterfly;
 mod button;
 mod calendar;
 mod candlestick_chart;
+mod car_smoke_page_transition;
 mod chart_demo_data;
 mod circular_orbit;
 mod combobox;
@@ -35,10 +37,13 @@ mod dependency_trace;
 mod depth_corridor;
 mod directional_tooltip;
 mod donut_chart;
+mod dot_field;
+mod dot_shader;
 mod drag_to_confirm;
 mod draw_checkbox;
 mod dynamic_island;
 mod earnings;
+mod effect_controls;
 mod evil_eye;
 mod expandable_data_row;
 mod expandable_search;
@@ -48,7 +53,9 @@ mod form;
 mod funnel_chart;
 mod glass_navbar;
 mod glitch_text;
+mod glyph_matrix;
 mod gooey_menu;
+mod gravity_particle_burst;
 mod hamburger_menu;
 mod interactive_area_chart;
 mod interactive_timeline;
@@ -78,6 +85,7 @@ mod orbital_loading_ring;
 mod origin_dropdown;
 mod otp_input;
 mod package_box;
+mod particle_delete;
 mod payment_receipt_printer;
 mod payment_status;
 mod peek_card;
@@ -91,16 +99,20 @@ mod pull_to_refresh;
 mod rainbow_button;
 mod recovery_ledger;
 mod reveal_card;
+mod rocket_party_popper;
 mod scroll_progress_nav;
 mod scrollvelocitytext;
 mod selection_basket;
 mod settle_modal;
 mod sheet;
+mod shooting_stars;
 mod sidebar;
 mod skeleton;
 mod slide_pagination;
 mod small_floating_dock;
 mod smooth_accordion;
+mod sparkles_core;
+mod speed_warp;
 mod split_button;
 mod spotlight_card;
 mod spring_select;
@@ -141,6 +153,11 @@ pub const PAGES: &[Page] = &[
         name: "AI Agent Activity",
         slug: "ai-agent-activity",
         build: ai_agent_activity::build,
+    },
+    Page {
+        name: "AI Image Reveal",
+        slug: "ai-image-reveal",
+        build: ai_image_reveal::build,
     },
     Page {
         name: "Airport Matrix Clock",
@@ -223,6 +240,11 @@ pub const PAGES: &[Page] = &[
         build: candlestick_chart::build,
     },
     Page {
+        name: "Car Smoke Page Transition",
+        slug: "car-smoke-page-transition",
+        build: car_smoke_page_transition::build,
+    },
+    Page {
         name: "Circular Orbit",
         slug: "circular-orbit",
         build: circular_orbit::build,
@@ -266,6 +288,16 @@ pub const PAGES: &[Page] = &[
         name: "Donut Chart",
         slug: "donut-chart",
         build: donut_chart::build,
+    },
+    Page {
+        name: "Dot Field",
+        slug: "dot-field",
+        build: dot_field::build,
+    },
+    Page {
+        name: "Dot Shader",
+        slug: "dot-shader",
+        build: dot_shader::build,
     },
     Page {
         name: "Drag to Confirm",
@@ -333,9 +365,19 @@ pub const PAGES: &[Page] = &[
         build: glitch_text::build,
     },
     Page {
+        name: "Glyph Matrix",
+        slug: "glyph-matrix",
+        build: glyph_matrix::build,
+    },
+    Page {
         name: "Gooey Menu",
         slug: "gooey-menu",
         build: gooey_menu::build,
+    },
+    Page {
+        name: "Gravity Particle Burst",
+        slug: "gravity-particle-burst",
+        build: gravity_particle_burst::build,
     },
     Page {
         name: "Hamburger Menu",
@@ -483,6 +525,11 @@ pub const PAGES: &[Page] = &[
         build: package_box::build,
     },
     Page {
+        name: "Particle Delete",
+        slug: "particle-delete",
+        build: particle_delete::build,
+    },
+    Page {
         name: "Payment Receipt Printer",
         slug: "payment-receipt-printer",
         build: payment_receipt_printer::build,
@@ -548,6 +595,11 @@ pub const PAGES: &[Page] = &[
         build: reveal_card::build,
     },
     Page {
+        name: "Rocket Party Popper",
+        slug: "rocket-party-popper",
+        build: rocket_party_popper::build,
+    },
+    Page {
         name: "Scroll Progress Navigation",
         slug: "scroll-progress-nav",
         build: scroll_progress_nav::build,
@@ -573,6 +625,11 @@ pub const PAGES: &[Page] = &[
         build: sheet::build,
     },
     Page {
+        name: "Shooting Stars",
+        slug: "shooting-stars",
+        build: shooting_stars::build,
+    },
+    Page {
         name: "Sidebar",
         slug: "sidebar",
         build: sidebar::build,
@@ -596,6 +653,16 @@ pub const PAGES: &[Page] = &[
         name: "Smooth Accordion",
         slug: "smooth-accordion",
         build: smooth_accordion::build,
+    },
+    Page {
+        name: "Sparkles Core",
+        slug: "sparkles-core",
+        build: sparkles_core::build,
+    },
+    Page {
+        name: "Speed Warp",
+        slug: "speed-warp",
+        build: speed_warp::build,
     },
     Page {
         name: "Split Button",

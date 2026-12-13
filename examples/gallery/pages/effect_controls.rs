@@ -1,0 +1,259 @@
+//! The controls the effects' pages share: what the demos build with `<input type="range">`, checkboxes and round
+//! color buttons, and the corners of a rounded box that GPUI does not clip.
+
+use std::rc::Rc;
+
+use egpui::{Icon, IconName};
+use gpui::{
+    App, BoxShadow, DispatchPhase, ElementId, Hsla, IntoElement, MouseButton, MouseDownEvent, MouseMoveEvent,
+    MouseUpEvent, ParentElement, Path, Pixels, RenderOnce, SharedString, Stateful, Styled, Window, canvas, div, point,
+    prelude::*, px, rgb,
+};
+
+/// Paints the page's `ground` over the corners that a box rounded by `radius` cuts off, and the box's 1px `border`
+/// along them: a browser clips the children of an `overflow-hidden` rounded box to its curve, GPUI to a rectangle.
+/// Put it last in the box.
+pub fn round_corners(radius: Pixels, ground: Hsla, border: Hsla) -> impl IntoElement {
+    canvas(
+        |_, _, _| {},
+        move |bounds, _, window, _| {
+            let r = f32::from(radius);
+            let solid = point(0., 1.);
+            let corners = [
+                (bounds.origin, 1., 1.),
+                (bounds.top_right(), -1., 1.),
+                (bounds.bottom_left(), 1., -1.),
+                (bounds.bottom_right(), -1., -1.),
+            ];
+            for (corner, sx, sy) in corners {
+                let center = point(corner.x + px(r * sx), corner.y + px(r * sy));
+                let arc = |radius: f32, i: usize| {
+                    let angle = i as f32 / 12. * std::f32::consts::FRAC_PI_2;
+                    point(
+                        center.x - px(radius * angle.cos() * sx),
+                        center.y - px(radius * angle.sin() * sy),
+                    )
+                };
+                let mut outside = Path::new(corner);
+                let mut line = Path::new(corner);
+                for i in 0..12 {
+                    outside.push_triangle((corner, arc(r, i), arc(r, i + 1)), (solid, solid, solid));
+                    let (a, b, c, d) = (arc(r, i), arc(r, i + 1), arc(r - 1., i + 1), arc(r - 1., i));
+                    line.push_triangle((a, b, c), (solid, solid, solid));
+                    line.push_triangle((a, c, d), (solid, solid, solid));
+                }
+                window.paint_path(outside, ground);
+                window.paint_path(line, border);
+            }
+        },
+    )
+    .absolute()
+    .inset_0()
+    .size_full()
+}
+
+/// The demos' tool bar: `rounded-xl bg-[#202020] border border-[#363636] text-xs`.
+pub fn toolbar() -> gpui::Div {
+    div()
+        .flex()
+        .flex_wrap()
+        .items_center()
+        .justify_between()
+        .gap_3()
+        .p_3()
+        .rounded(px(19.6))
+        .bg(rgb(0x202020))
+        .border_1()
+        .border_color(rgb(0x363636))
+        .text_xs()
+        .line_height(px(16.))
+}
+
+/// A round button of `color`: `w-5 h-5 rounded-full border`, larger with a ring when `selected`.
+pub fn swatch(id: impl Into<ElementId>, color: u32, selected: bool) -> Stateful<gpui::Div> {
+    let white = gpui::white();
+    let size = if selected { px(22.) } else { px(20.) };
+    div()
+        .id(id)
+        .size(size)
+        .when(selected, |swatch| swatch.m(px(-1.)))
+        .flex_none()
+        .rounded_full()
+        .border_1()
+        .bg(rgb(color))
+        .cursor_pointer()
+        .when(selected, |swatch| {
+            swatch.border_color(white).shadow(vec![BoxShadow {
+                color: white.opacity(0.5),
+                offset: point(px(0.), px(0.)),
+                blur_radius: px(0.),
+                spread_radius: px(2.),
+            }])
+        })
+        .when(!selected, |swatch| {
+            swatch
+                .border_color(white.opacity(0.2))
+                .opacity(0.7)
+                .hover(|swatch| swatch.opacity(1.))
+        })
+}
+
+type ChangeHandler = Rc<dyn Fn(f32, &mut Window, &mut App)>;
+
+/// `<input type="range">` with `accent-white`: drag along it, or click it, to pick a whole number from `min` to `max`.
+#[derive(IntoElement)]
+pub struct Slider {
+    id: ElementId,
+    value: f32,
+    min: f32,
+    max: f32,
+    width: Pixels,
+    on_change: ChangeHandler,
+}
+
+impl Slider {
+    pub fn new(
+        id: impl Into<ElementId>,
+        value: f32,
+        (min, max): (f32, f32),
+        width: Pixels,
+        on_change: impl Fn(f32, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        Self {
+            id: id.into(),
+            value,
+            min,
+            max,
+            width,
+            on_change: Rc::new(on_change),
+        }
+    }
+}
+
+impl RenderOnce for Slider {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let dragging = window.use_keyed_state(self.id.clone(), cx, |_, _| false);
+        let Self {
+            value,
+            min,
+            max,
+            width,
+            on_change,
+            ..
+        } = self;
+        let fraction = ((value - min) / (max - min)).clamp(0., 1.);
+        const THUMB: f32 = 14.;
+        let white = gpui::white();
+        div()
+            .id(self.id)
+            .relative()
+            .flex_none()
+            .w(width)
+            .h(px(THUMB))
+            .cursor_pointer()
+            .child(
+                div()
+                    .absolute()
+                    .left_0()
+                    .right_0()
+                    .top(px(THUMB / 2. - 2.))
+                    .h(px(4.))
+                    .rounded_full()
+                    .bg(rgb(0x5a5a5a)),
+            )
+            .child(
+                div()
+                    .absolute()
+                    .left_0()
+                    .top(px(THUMB / 2. - 2.))
+                    .w((width - px(THUMB)) * fraction + px(THUMB / 2.))
+                    .h(px(4.))
+                    .rounded_full()
+                    .bg(white),
+            )
+            .child(
+                div()
+                    .absolute()
+                    .left((width - px(THUMB)) * fraction)
+                    .top_0()
+                    .size(px(THUMB))
+                    .rounded_full()
+                    .bg(white),
+            )
+            .child(
+                canvas(
+                    |_, _, _| {},
+                    move |bounds, _, window, _| {
+                        let value_at = move |x: Pixels| {
+                            let room = f32::from(bounds.size.width) - THUMB;
+                            let fraction = ((f32::from(x - bounds.origin.x) - THUMB / 2.) / room).clamp(0., 1.);
+                            (min + (max - min) * fraction).round()
+                        };
+                        window.on_mouse_event({
+                            let (dragging, on_change) = (dragging.clone(), on_change.clone());
+                            move |event: &MouseDownEvent, phase, window, cx| {
+                                if phase == DispatchPhase::Bubble
+                                    && event.button == MouseButton::Left
+                                    && bounds.contains(&event.position)
+                                {
+                                    dragging.write(cx, true);
+                                    on_change(value_at(event.position.x), window, cx);
+                                }
+                            }
+                        });
+                        window.on_mouse_event({
+                            let dragging = dragging.clone();
+                            move |event: &MouseMoveEvent, phase, window, cx| {
+                                if phase == DispatchPhase::Bubble && *dragging.read(cx) {
+                                    on_change(value_at(event.position.x), window, cx);
+                                }
+                            }
+                        });
+                        window.on_mouse_event(move |_: &MouseUpEvent, phase, _, cx| {
+                            if phase == DispatchPhase::Bubble && *dragging.read(cx) {
+                                dragging.write(cx, false);
+                            }
+                        });
+                    },
+                )
+                .absolute()
+                .inset_0()
+                .size_full(),
+            )
+    }
+}
+
+/// `<input type="checkbox">` with `accent-white`, and its label.
+pub fn checkbox(id: impl Into<ElementId>, checked: bool, label: impl Into<SharedString>) -> Stateful<gpui::Div> {
+    let white = gpui::white();
+    div()
+        .id(id)
+        .flex()
+        .items_center()
+        .gap_1p5()
+        .cursor_pointer()
+        .child(
+            div()
+                .size(px(13.))
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded(px(3.))
+                .when(checked, |box_| box_.bg(white))
+                .when(!checked, |box_| box_.border_1().border_color(rgb(0x8a8a8a)))
+                .when(checked, |box_| {
+                    box_.child(
+                        Icon::new(IconName::Check)
+                            .size(px(11.))
+                            .stroke_width(3.)
+                            .color(rgb(0x111111)),
+                    )
+                }),
+        )
+        .child(label.into())
+}
+
+/// A label in the tool bar's muted gray.
+pub fn muted(text: impl Into<SharedString>) -> impl IntoElement {
+    div().text_color(rgb(0xa3a3a3)).child(text.into())
+}

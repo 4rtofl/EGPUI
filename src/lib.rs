@@ -38,6 +38,7 @@ mod vector;
 
 pub mod activity_heatmap;
 pub mod ai_agent_activity;
+pub mod ai_image_reveal;
 pub mod airport_matrix_clock;
 pub mod alert;
 pub mod animated_number;
@@ -54,6 +55,8 @@ pub mod butterfly;
 pub mod button;
 pub mod calendar;
 pub mod candlestick_chart;
+mod canvas_2d;
+pub mod car_smoke_page_transition;
 pub mod chart;
 pub mod circular_orbit;
 pub mod combobox;
@@ -65,6 +68,8 @@ pub mod depth_corridor;
 pub mod dialog;
 pub mod directional_tooltip;
 pub mod donut_chart;
+pub mod dot_field;
+pub mod dot_shader;
 pub mod drag_to_confirm;
 pub mod draw_checkbox;
 pub mod dynamic_island;
@@ -79,8 +84,11 @@ pub mod form;
 pub mod funnel_chart;
 pub mod glass_navbar;
 pub mod glitch_text;
+pub mod glyph_matrix;
 pub mod gooey_menu;
+pub mod gravity_particle_burst;
 pub mod hamburger_menu;
+mod html_title;
 pub mod interactive_area_chart;
 pub mod interactive_timeline;
 pub mod intro_loader;
@@ -109,6 +117,7 @@ pub mod orbital_loading_ring;
 pub mod origin_dropdown;
 pub mod otp_input;
 pub mod package_box;
+pub mod particle_delete;
 pub mod payment_receipt_printer;
 pub mod payment_status;
 pub mod peek_card;
@@ -122,16 +131,20 @@ pub mod pull_to_refresh;
 pub mod rainbow_button;
 pub mod recovery_ledger;
 pub mod reveal_card;
+pub mod rocket_party_popper;
 pub mod scroll_progress_nav;
 pub mod scrollvelocitytext;
 pub mod selection_basket;
 pub mod settle_modal;
 pub mod sheet;
+pub mod shooting_stars;
 pub mod sidebar;
 pub mod skeleton;
 pub mod slide_pagination;
 pub mod small_floating_dock;
 pub mod smooth_accordion;
+pub mod sparkles_core;
+pub mod speed_warp;
 pub mod split_button;
 pub mod spotlight_card;
 pub mod spring_select;
@@ -142,6 +155,7 @@ pub mod stepper;
 pub mod sticky_pages;
 pub mod story_card;
 pub mod stretch_switch;
+mod svg_path;
 pub mod text_input;
 pub mod text_scramble_decoder;
 pub mod thinking_orb;
@@ -164,6 +178,7 @@ pub use ai_agent_activity::{
     AIAgentActivity, ActivityStatus, ActivityType, ActivityValue, AgentActivityDetails, AgentActivityItemData,
     JsonValue,
 };
+pub use ai_image_reveal::AIImageReveal;
 pub use airport_matrix_clock::{AirportMatrixCity, AirportMatrixClock, AirportMatrixCountry, AirportMatrixFormat};
 pub use alert::{Alert, AlertDescription, AlertTitle, AlertTone};
 pub use animated_number::AnimatedNumber;
@@ -182,6 +197,7 @@ pub use calendar::{Calendar, CalendarDate, CalendarMode, CalendarOptions, DateRa
 pub use candlestick_chart::{
     CandlestickBar, CandlestickChart, CandlestickChartTheme, CandlestickTime, CandlestickTimeframe,
 };
+pub use car_smoke_page_transition::{CarDirection, CarSize, CarSmokePageTransition, CarVerticalPosition, SmokeDensity};
 pub use circular_orbit::{CircularOrbit, OrbitItem};
 pub use combobox::{Combobox, ComboboxAlign, ComboboxOption};
 pub use cursor_follower::CursorFollower;
@@ -192,6 +208,8 @@ pub use depth_corridor::{DepthCorridor, DepthLayer};
 pub use dialog::{Dialog, DialogPlacement};
 pub use directional_tooltip::{DirectionalTooltip, TooltipAlign, TooltipSide};
 pub use donut_chart::{DonutChart, DonutChartVariant, DonutDatum};
+pub use dot_field::DotField;
+pub use dot_shader::DotShader;
 pub use drag_to_confirm::{DragConfirmActionType, DragConfirmSize, DragConfirmVariant, DragToConfirm};
 pub use draw_checkbox::DrawCheckbox;
 pub use dynamic_island::{
@@ -209,7 +227,9 @@ pub use form::{Form, FormControl, FormDescription, FormItem, FormLabel, FormMess
 pub use funnel_chart::{FunnelChart, FunnelStage};
 pub use glass_navbar::{GlassNavbar, GlassNavbarVariant, NavItem};
 pub use glitch_text::{GlitchIntensity, GlitchText, GlitchTrigger, GlitchVariant};
+pub use glyph_matrix::{GlyphMatrix, GlyphText};
 pub use gooey_menu::{GooeyMenu, GooeyMenuAlign, GooeyOptionColor};
+pub use gravity_particle_burst::GravityParticleBurst;
 pub use hamburger_menu::HamburgerMenu;
 pub use interactive_area_chart::{ChartPoint, InteractiveAreaChart};
 pub use interactive_timeline::InteractiveTimeline;
@@ -239,6 +259,10 @@ pub use orbital_loading_ring::{OrbitalLoadingRing, OrbitalVariant};
 pub use origin_dropdown::{DropdownSide, OriginDropdown, OriginDropdownItem};
 pub use otp_input::OTPInput;
 pub use package_box::{PackageBox, PackageBoxColors, PackageSlip, PackageSlipItem};
+pub use particle_delete::{
+    DissolveDirection, ParticleDelete, ParticleDeleteContainer, ParticleDeleteHandle, ParticleDeleteIcon,
+    ParticleDeleteItem, ParticleDeleteOptions,
+};
 pub use payment_receipt_printer::{PaperTheme, PaymentReceiptPrinter, ReceiptAmount, ReceiptItem, ReceiptStatus};
 pub use payment_status::{PaymentLifecycleStatus, PaymentStatus};
 pub use peek_card::{PeekCard, PeekPlacement};
@@ -254,11 +278,13 @@ pub use pull_to_refresh::{
 pub use rainbow_button::{RainbowButton, RainbowButtonSize, RainbowButtonVariant};
 pub use recovery_ledger::{LedgerDetails, LedgerEntry, LedgerVariant, RecoveryLedger};
 pub use reveal_card::RevealCard;
+pub use rocket_party_popper::RocketPartyPopper;
 pub use scroll_progress_nav::{NavSectionItem, ScrollProgressNav, ScrollProgressNavMode, ScrollProgressNavPosition};
 pub use scrollvelocitytext::ScrollVelocityText;
 pub use selection_basket::{SelectionAction, SelectionActionVariant, SelectionBasket, SelectionBasketMode};
 pub use settle_modal::{SettleModal, SettleModalSize};
 pub use sheet::{Sheet, SheetSide};
+pub use shooting_stars::{MeteorShower, ShootingStars, SpaceBackground};
 pub use sidebar::{Sidebar, SidebarChild, SidebarItem, SidebarSection, SidebarTrigger};
 pub use skeleton::{Skeleton, SkeletonAvatar, SkeletonReveal, SkeletonText};
 pub use slide_pagination::SlidePagination;
@@ -267,6 +293,8 @@ pub use small_floating_dock::{
     SmallFloatingDockVariant,
 };
 pub use smooth_accordion::SmoothAccordion;
+pub use sparkles_core::{SparkleCursorMode, SparkleDirection, SparkleShape, Sparkles, SparklesCore};
+pub use speed_warp::SpeedWarp;
 pub use split_button::{SplitButton, SplitButtonOption, SplitButtonSize, SplitButtonVariant};
 pub use spotlight_card::SpotlightCard;
 pub use spring_select::{SpringSelect, SpringSelectOption};
