@@ -13,6 +13,7 @@ mod button;
 mod chart_demo_data;
 mod donut_chart;
 mod funnel_chart;
+mod interactive_area_chart;
 mod live_line_chart;
 mod stat_card;
 mod traffic_card;
@@ -50,6 +51,11 @@ pub const PAGES: &[Page] = &[
         name: "Funnel Chart",
         slug: "funnel-chart",
         build: funnel_chart::build,
+    },
+    Page {
+        name: "Interactive Area Chart",
+        slug: "interactive-area-chart",
+        build: interactive_area_chart::build,
     },
     Page {
         name: "Live Line Chart",

@@ -487,6 +487,17 @@ pub fn to_fixed(x: f64, digits: usize) -> String {
     }
 }
 
+/// `rng`: mulberry32, the seeded random numbers of EasyUI's sample data (from 0 to 1).
+pub(crate) fn rng(seed: u32) -> impl FnMut() -> f64 {
+    let mut seed = seed;
+    move || {
+        seed = seed.wrapping_add(0x6d2b_79f5);
+        let mut t = (seed ^ (seed >> 15)).wrapping_mul(1 | seed);
+        t = t.wrapping_add((t ^ (t >> 7)).wrapping_mul(61 | t)) ^ t;
+        f64::from(t ^ (t >> 14)) / 4_294_967_296.
+    }
+}
+
 /// `niceStep`: a round step (1, 2, 2.5 or 5 times a power of ten) at least `raw`.
 pub fn nice_step(raw: f64) -> f64 {
     if raw.is_nan() || raw <= 0. || !raw.is_finite() {
