@@ -20,6 +20,7 @@ mod payment_receipt_printer;
 mod pricing;
 mod pull_to_refresh;
 mod recovery_ledger;
+mod selection_basket;
 
 /// A page: EasyUI's name of the component, its slug (easyui.site/components/<slug>), and how to build it.
 pub struct Page {
@@ -94,6 +95,11 @@ pub const PAGES: &[Page] = &[
         name: "Recovery Ledger",
         slug: "recovery-ledger",
         build: recovery_ledger::build,
+    },
+    Page {
+        name: "Selection Basket",
+        slug: "selection-basket",
+        build: selection_basket::build,
     },
 ];
 
