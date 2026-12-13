@@ -16,7 +16,7 @@ use gpui::{
     Pixels, RenderOnce, SharedString, Styled, Task, Window, canvas, div, prelude::*, px, relative, rgb,
 };
 
-use crate::focus::{focus_ring, is_focus_visible};
+use crate::focus::{focus_ring, is_focus_visible, outline_with_border};
 use crate::icon::{Icon, IconName};
 use crate::motion::Tween;
 use crate::motion::{self, Spring};
@@ -883,7 +883,7 @@ fn details(
                 .child(Icon::new(icon).size(px(12.)).color(icon_color))
                 // `focus-ring`
                 .when(focus_shown, |button| {
-                    button.child(focus_ring(theme.rounded_lg(), theme.accent_ring))
+                    button.child(outline_with_border(theme.rounded_lg(), 1., 1., 1., theme.accent_ring))
                 });
             pointer.track(button)
         };

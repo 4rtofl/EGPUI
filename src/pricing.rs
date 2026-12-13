@@ -20,7 +20,7 @@ use gpui::{
     rgb,
 };
 
-use crate::focus::{is_focus_visible, outline};
+use crate::focus::{is_focus_visible, outline_with_border};
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Spring, Transition, Tween};
 use crate::showcase::{child_id, pointer, tab_stop, tracked_text};
@@ -518,18 +518,25 @@ fn card(
             .child(cta(window, cx, &key, &cta_focus, tier, featured, at, theme))
             .when(ring > 0., |card| {
                 let radius = theme.rounded_2xl();
-                card.children(ring_shadows(radius, ring, theme.indicator_active.opacity(0.4), theme))
+                card.children(ring_shadows(
+                    radius,
+                    1.,
+                    ring,
+                    theme.indicator_active.opacity(0.4),
+                    theme,
+                ))
             });
     pointer.track(card)
 }
 
 /// Tailwind's `ring-2 ring-offset-2 ring-offset-bg` around a box with corners of `radius`: 2px of the page's color
 /// out of the box, then 2px of `color`. `shown` (0 to 1) grows them from nothing, as a transition of the shadows does.
-fn ring_shadows(radius: gpui::Pixels, shown: f32, color: Hsla, theme: &Theme) -> [gpui::Div; 2] {
+/// `border` is the box's own.
+fn ring_shadows(radius: gpui::Pixels, border: f32, shown: f32, color: Hsla, theme: &Theme) -> [gpui::Div; 2] {
     let width = 2. * shown;
     [
-        outline(radius, width, 0., theme.bg.opacity(shown)),
-        outline(radius, width, width, color.opacity(shown)),
+        outline_with_border(radius, border, width, 0., theme.bg.opacity(shown)),
+        outline_with_border(radius, border, width, width, color.opacity(shown)),
     ]
 }
 
@@ -678,6 +685,6 @@ fn cta(
         .child(pointer.track(button))
         // `focus-visible:outline-none focus-visible:ring-2 ring-[var(--indicator-active)]/50 ring-offset-2`
         .when(focus_shown, |wrapper| {
-            wrapper.children(ring_shadows(radius, 1., theme.indicator_active.opacity(0.5), theme))
+            wrapper.children(ring_shadows(radius, 0., 1., theme.indicator_active.opacity(0.5), theme))
         })
 }

@@ -21,6 +21,7 @@ use gpui::{
     Window, canvas, div, linear_color_stop, linear_gradient, prelude::*, px, rgb,
 };
 
+use crate::focus::outline;
 use crate::motion::{self, Spring};
 use crate::showcase::{RemScaled, child_id};
 use crate::theme::{ActiveTheme, shadow};
@@ -237,10 +238,7 @@ impl RenderOnce for DensityLens {
                         .child(content)
                 });
 
-            let mut shadows = vec![shadow(0., 8., 32., 0., gpui::black().opacity(0.6))];
-            if self.show_border {
-                shadows.push(shadow(0., 0., 0., 1., rgb(0x4a4a4a).into()));
-            }
+            let shadows = vec![shadow(0., 8., 32., 0., gpui::black().opacity(0.6))];
             div()
                 .absolute()
                 .left(px(x + (size - shown) / 2.))
@@ -275,6 +273,9 @@ impl RenderOnce for DensityLens {
                             .border_1()
                             .border_color(theme.border),
                     )
+                    // `ring-1 ring-[#4A4A4A]`, as a line around the lens: a spread shadow in GPUI paints under its
+                    // see-through ground too.
+                    .child(outline(px(radius), 1., 0., rgb(0x4a4a4a).into()))
                 })
         });
 

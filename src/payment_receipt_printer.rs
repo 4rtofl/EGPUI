@@ -22,7 +22,7 @@ use gpui::{
     linear_gradient, percentage, point, prelude::*, px, relative, rgb, size,
 };
 
-use crate::focus::{focus_ring, is_focus_visible};
+use crate::focus::{is_focus_visible, outline_with_border};
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Spring, Tween};
 use crate::showcase::{child_id, pointer, tab_stop, tracked_mono, tracked_text};
@@ -1188,7 +1188,7 @@ fn action_button(
         .child(label)
         // `focus-ring`
         .when(focus_shown, |button| {
-            button.child(focus_ring(theme.rounded_lg(), theme.accent_ring))
+            button.child(outline_with_border(theme.rounded_lg(), 1., 1., 1., theme.accent_ring))
         });
     pointer.track(button)
 }

@@ -26,7 +26,7 @@ use gpui::{
     Pixels, RenderOnce, Styled, Task, Window, anchored, canvas, deferred, div, fill, point, prelude::*, px, rgb, size,
 };
 
-use crate::focus::{focus_visible, is_focus_visible};
+use crate::focus::{focus_visible, is_focus_visible, outline_with_border};
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Spring, Transition, Tween};
 use crate::showcase::{child_id, tab_stop, tracked_mono};
@@ -1286,7 +1286,13 @@ fn select(
                 )
                 // `outline-none` gives way to the page's `:focus-visible` outline.
                 .when(focus_shown, |field| {
-                    field.child(focus_visible(theme.rounded_md(), theme.indicator_active))
+                    field.child(outline_with_border(
+                        theme.rounded_md(),
+                        1.,
+                        2.,
+                        2.,
+                        theme.indicator_active,
+                    ))
                 }),
         )
         .child(div().absolute().top_full().left_0().children(list))

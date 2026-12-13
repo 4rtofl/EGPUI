@@ -30,7 +30,7 @@ use gpui::{
     linear_color_stop, linear_gradient, point, prelude::*, px, relative, rgb, rgba, size,
 };
 
-use crate::focus::{focus_visible, is_focus_visible, outline};
+use crate::focus::{is_focus_visible, outline_with_border};
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Spring, Transition, Tween};
 use crate::showcase::{child_id, gradient_at, pointer, scale_box, tab_stop, tracked_text};
@@ -894,10 +894,10 @@ struct PageState {
 /// The page's `focus` classes on a box with corners of `radius`: `ring-offset-2 ring-offset-[#15161b]`, then the
 /// page's `:focus-visible` outline over the `ring-2 ring-white/60`, which it covers (`outline-none` does not take the
 /// outline away, as the page's rule comes later).
-fn focus_marks(radius: Pixels, color: Hsla) -> [gpui::Div; 2] {
+fn focus_marks(radius: Pixels, border: f32, color: Hsla) -> [gpui::Div; 2] {
     [
-        outline(radius, 2., 0., rgb(0x15161b).into()),
-        focus_visible(radius, color),
+        outline_with_border(radius, border, 2., 0., rgb(0x15161b).into()),
+        outline_with_border(radius, border, 2., 2., color),
     ]
 }
 
@@ -1262,7 +1262,7 @@ impl RenderOnce for NotFound {
                     .child(house(neutral(NEUTRAL_950)))
                     .child(home_label)
                     .when(home_focus_shown, |button| {
-                        button.children(focus_marks(px(22. * home_scale), theme.indicator_active))
+                        button.children(focus_marks(px(22. * home_scale), 0., theme.indicator_active))
                     }),
                 home_scale,
                 home.size,
@@ -1318,7 +1318,7 @@ impl RenderOnce for NotFound {
                         })
                         .child(back_label.clone())
                         .when(back_focus_shown, |button| {
-                            button.children(focus_marks(px(22. * scale), theme.indicator_active))
+                            button.children(focus_marks(px(22. * scale), 1., theme.indicator_active))
                         }),
                     scale,
                     back.size,
@@ -1405,7 +1405,7 @@ impl RenderOnce for NotFound {
                                     .child(description)
                             }))
                             .when(focus_shown, |card| {
-                                card.children(focus_marks(theme.rounded_2xl() * scale, theme.indicator_active))
+                                card.children(focus_marks(theme.rounded_2xl() * scale, 1., theme.indicator_active))
                             }),
                         scale,
                         card.size,
