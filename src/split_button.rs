@@ -545,6 +545,8 @@ impl Render for SplitButton {
                             |_, _, _, _| {},
                         )
                         .absolute()
+                        .top_0()
+                        .left_0()
                         .size_full()
                     })
                     .into_any_element(),
@@ -637,7 +639,8 @@ impl Render for SplitButton {
                     Placement::Top => menu.bottom(relative(1.)).mb(px(8. - shift)),
                 })
                 .min_w(px(160.))
-                .p_1()
+                // `p-1` and the 1px border, which the ground below draws out of the flow.
+                .p(px(5.))
                 .opacity(progress.clamp(0., 1.))
                 .child(
                     // `origin-top-right`: the ground grows from the menu's top right corner.
@@ -671,6 +674,8 @@ impl Render for SplitButton {
                         |_, _, _, _| {},
                     )
                     .absolute()
+                    .top_0()
+                    .left_0()
                     .size_full(),
                 );
             deferred(placed).with_priority(1)

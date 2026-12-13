@@ -14,6 +14,8 @@
 //!   and the negative tracking of the value go.
 //! - The card's chart is drawn at its box's width by 116px as EasyUI stretches it, its circles and lines keeping
 //!   their shape.
+//! - The selected range's pill shows behind its label. On easyui.site its `-z-10` puts it under the card's own ground
+//!   (the nearest stacking context is outside the card), which hides it; the pill is kept as the source means it.
 //! - The screen-reader button (`sr-only`) is an empty tab stop after the content, refreshing on Enter and Space; its
 //!   text is not read out, as GPUI has no accessibility tree. `className` and `prefers-reduced-motion` are not
 //!   taken.

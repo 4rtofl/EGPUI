@@ -2,6 +2,8 @@
 //!
 //! ## EasyUI との違い
 //!
+//! - バーの地は 90% の不透明さで、その下に影が透けて少し暗くなる。GPUI の `BoxShadow` は要素の下にも描き、CSS の
+//!   `box-shadow` は要素の外だけに描くため。
 //! - リンク（`<a href>`・`brandHref`・`target="_blank"`）の代わりに、押されたリンクの `href` を
 //!   [`GlassNavbar::on_navigate`] に渡す。
 //! - `sticky` は、[`GlassNavbar::scroll`] に渡したスクロールする要素の上端で止まるように、毎フレーム位置をずらす（親の
@@ -19,8 +21,8 @@
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, BoxShadow, ElementId, FontWeight, Hsla, IntoElement, ParentElement, RenderOnce, ScrollHandle,
-    SharedString, Styled, Window, div, point, prelude::*, px, rgb,
+    AnyElement, App, ElementId, FontWeight, Hsla, IntoElement, ParentElement, RenderOnce, ScrollHandle, SharedString,
+    Styled, Window, div, prelude::*, px, rgb,
 };
 
 use crate::focus::{self, focus_ring};
@@ -603,7 +605,14 @@ impl RenderOnce for GlassNavbar {
                                 ),
                             )
                             .when(focus_visible, |toggle| {
-                                toggle.child(focus_ring(theme.rounded_lg(), theme.accent_ring))
+                                // The toggle has a border: the ring goes outside it.
+                                toggle.child(focus::outline_with_border(
+                                    theme.rounded_lg(),
+                                    1.,
+                                    1.,
+                                    1.,
+                                    theme.accent_ring,
+                                ))
                             }),
                     ),
             );
@@ -659,7 +668,15 @@ impl RenderOnce for GlassNavbar {
                                 }
                             })
                             .when(focus_visible, |link| {
-                                link.child(focus_ring(theme.rounded_lg(), theme.accent_ring))
+                                // The current link has a border: the ring goes outside it.
+                                let border = if current { 1. } else { 0. };
+                                link.child(focus::outline_with_border(
+                                    theme.rounded_lg(),
+                                    border,
+                                    1.,
+                                    1.,
+                                    theme.accent_ring,
+                                ))
                             })
                             .child(
                                 div()
@@ -746,12 +763,7 @@ impl RenderOnce for GlassNavbar {
                         .border_color(theme.border)
                         .px_5()
                         .py_2p5()
-                        .shadow(vec![BoxShadow {
-                            color: gpui::black().alpha(0.5),
-                            offset: point(px(0.), px(12.)),
-                            blur_radius: px(32.),
-                            spread_radius: px(0.),
-                        }])
+                        .shadow(vec![crate::theme::shadow(0., 12., 32., 0., gpui::black().alpha(0.5))])
                 } else {
                     bar.w_full().border_b_1().border_color(theme.border).px_8().py_3p5()
                 }

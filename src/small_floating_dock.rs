@@ -2,7 +2,8 @@
 //!
 //! ## EasyUI との違い
 //!
-//! - `fixed` の代わりに、親の中で `absolute` に置く。親（`relative` にする）を画面いっぱいにすると `fixed` と同じになる。
+//! - `fixed z-50` は、ウィンドウと同じ大きさの層をウィンドウの左上から（`anchored`）、ほかの要素の後に（`deferred`）
+//!   描いて写す。そのため Tab で移る順も、ページのほかの要素の後になる。
 //! - div は拡大・縮小できない（`scale`）ので、全体の `scale`（0.92・0.95・1）は、余白・ボタン・アイコン・文字の大きさを
 //!   掛けて描き、中心が動かないように位置をずらす。ボタンの `whileHover`（`scale: 1.12`）と `whileTap`（`scale: 0.95`）は、
 //!   ボタンの場所の大きさを保ったまま、中のボタンを大きさを変えて描く。吹き出しの `scale` と数の札の `scale` も同じ。
@@ -14,14 +15,14 @@
 use std::rc::Rc;
 
 use gpui::{
-    App, BoxShadow, ElementId, FontWeight, Hsla, IntoElement, ParentElement, RenderOnce, ScrollHandle, SharedString,
-    Styled, Window, div, point, prelude::*, px, rgb,
+    App, ElementId, FontWeight, Hsla, IntoElement, ParentElement, RenderOnce, ScrollHandle, SharedString, Styled,
+    Window, anchored, deferred, div, point, prelude::*, px, rgb,
 };
 
 use crate::focus;
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Spring, Tween};
-use crate::nav_layout::{Hover, Press, key, key_n, ring, use_tab_stop};
+use crate::nav_layout::{Hover, Press, key, key_n, use_tab_stop};
 use crate::tailwind::TailwindShadow;
 use crate::tailwind::{ROSE_500, WHITE};
 use crate::theme::ActiveTheme;
@@ -107,13 +108,13 @@ impl SmallFloatingDockItem {
     }
 }
 
-/// A small capsule of round action buttons floating at the bottom of its parent, that grows a little when hovered.
+/// A small capsule of round action buttons floating at the bottom of the window, that grows a little when hovered.
 ///
 /// ```no_run
 /// use egpui::{IconName, SmallFloatingDock, SmallFloatingDockItem, SmallFloatingDockPosition};
 /// use gpui::{ParentElement, Styled};
 /// # fn view() -> impl gpui::IntoElement {
-/// gpui::div().relative().size_full().child(
+/// gpui::div().child(
 ///     SmallFloatingDock::new("actions")
 ///         .position(SmallFloatingDockPosition::BottomCenter)
 ///         .items([
@@ -282,12 +283,7 @@ impl RenderOnce for SmallFloatingDock {
             .bg(theme.surface.alpha(0.9))
             .border_1()
             .border_color(theme.border)
-            .shadow(vec![BoxShadow {
-                color: gpui::black().alpha(0.6),
-                offset: point(px(0.), px(12.)),
-                blur_radius: px(40.),
-                spread_radius: px(0.),
-            }])
+            .shadow(vec![crate::theme::shadow(0., 12., 40., 0., gpui::black().alpha(0.6))])
             .opacity(shown.clamp(0., 1.))
             .on_hover({
                 let state = state.clone();
@@ -403,6 +399,8 @@ impl RenderOnce for SmallFloatingDock {
                     )
                 })
                 .children(badge);
+            // The buttons that are not active have a border, which the ring goes outside.
+            let border = if active { 0. } else { 1. };
             button = if active {
                 button.font_weight(FontWeight::SEMIBOLD).tw_shadow_xs()
             } else {
@@ -413,7 +411,7 @@ impl RenderOnce for SmallFloatingDock {
             }
             // `focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white`
             if !item.disabled && focus::is_focus_visible(&focus[index], window, cx) {
-                button = button.child(ring(px(9999.), 2., gpui::white()));
+                button = button.child(focus::outline_with_border(px(9999.), border, 2., 0., gpui::white()));
             }
 
             let tooltip = (self.variant == SmallFloatingDockVariant::IconOnly && tooltip == Some(index)).then(|| {
@@ -485,12 +483,20 @@ impl RenderOnce for SmallFloatingDock {
         }
 
         let row = div().absolute().bottom(px(bottom)).flex();
-        match self.position {
+        let row = match self.position {
             SmallFloatingDockPosition::BottomRight => row.right(px(side_offset)),
             SmallFloatingDockPosition::BottomLeft => row.left(px(side_offset)),
             SmallFloatingDockPosition::BottomCenter => row.left_0().w_full().justify_center(),
         }
-        .child(nav)
+        .child(nav);
+        // `fixed z-50`: a layer as large as the window, from its top left corner, drawn over everything else.
+        let viewport = window.viewport_size();
+        deferred(
+            anchored()
+                .position(point(px(0.), px(0.)))
+                .child(div().w(viewport.width).h(viewport.height).child(row)),
+        )
+        .with_priority(50)
         .into_any_element()
     }
 }

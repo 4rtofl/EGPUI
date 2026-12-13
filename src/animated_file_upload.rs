@@ -36,8 +36,9 @@
 //!   disk, and its type (`File.type`) is told from its extension, as browsers do (`.ts` is `video/mp2t`).
 //! - `onFilesSelected` gets the paths, and `uploadHandler` returns a [`Task`] whose error is the message
 //!   (`err.message`; an empty one shows `'Upload failed'`) and reports its progress through an [`UploadProgress`].
-//! - The drop zone's `scale` (1.01 while files are over it) scales its ground and border, and the icon's box's
-//!   (1.08) its ground, border and icon, about their centers: GPUI cannot scale an element. A file's `scale` as it
+//! - The drop zone's `scale` (1.01 while files are over it) scales its ground and border, its icon's box and its text
+//!   (their sizes), and the icon's box's (1.08) its ground, border and icon, about their centers: GPUI cannot scale an
+//!   element. A file's `scale` as it
 //!   comes in (0.98) and goes (0.95) is left out: it fades and moves only.
 //! - The files move to their new places as framer-motion's `layout` moves them (with `springGentle`): by their
 //!   position only.
@@ -744,25 +745,26 @@ impl AnimatedFileUpload {
             .bg(motion::mix(rgb(0x0e0e0e), rgb(0x141414), lift))
             .when(!disabled, |ground| ground.border_dashed());
 
+        // `scale: 1.01` scales the whole zone about its centre: its centred content grows by `scale` in place.
         let box_scale = motion::lerp(1., 1.08, lift);
         let icon_box = div()
             .relative()
-            .top(px(-3. * lift))
-            .size_10()
-            .mb_3()
+            .top(px(-3. * lift * scale))
+            .size(px(40. * scale))
+            .mb(px(12. * scale))
             .flex()
             .items_center()
             .justify_center()
             .child(
                 pressable::scaled(box_scale)
-                    .rounded(theme.rounded_lg() * box_scale)
+                    .rounded(theme.rounded_lg() * box_scale * scale)
                     .bg(theme.surface_raised)
                     .border_1()
                     .border_color(theme.border),
             )
             .child(
                 Icon::new(IconName::Upload)
-                    .size(px(20.))
+                    .size(px(20. * scale))
                     .scale(box_scale)
                     .color(motion::mix_css(theme.text_subtle, hsla(WHITE), icon_white)),
             );
@@ -840,20 +842,29 @@ impl AnimatedFileUpload {
             }))
             .child(ground)
             .child(icon_box)
+            // `w_full`: a text sized by its content is placed at the width taffy measured first, off the centre.
             .child(
                 div()
                     .relative()
+                    .w_full()
                     .flex()
                     .flex_col()
-                    .gap_1()
+                    .gap(px(4. * scale))
                     .child(
                         div()
-                            .tw_text_sm()
+                            .text_size(px(14. * scale))
+                            .line_height(px(20. * scale))
                             .font_weight(FontWeight::MEDIUM)
                             .text_color(theme.text_primary)
                             .child(self.drop_title.clone()),
                     )
-                    .child(div().tw_text_xs().text_color(theme.text_secondary).child(subtitle)),
+                    .child(
+                        div()
+                            .text_size(px(12. * scale))
+                            .line_height(px(16. * scale))
+                            .text_color(theme.text_secondary)
+                            .child(subtitle),
+                    ),
             )
             .when(focused, |zone| zone.child(focus::focus_ring(radius, theme.accent_ring)))
     }
@@ -1108,7 +1119,8 @@ impl AnimatedFileUpload {
                     .text_color(motion::mix_css(theme.text_subtle, theme.text_secondary, hovered))
                     .cursor_pointer()
                     .on_click(cx.listener(|this, _, _, cx| this.clear_completed(cx)))
-                    .child("CLEAR COMPLETED")
+                    // Preflight's `button { text-transform: none }`: the header's `uppercase` leaves it.
+                    .child("Clear Completed")
                     .when(focus_shown, |button| {
                         button.child(focus::focus_ring(theme.rounded(), theme.accent_ring))
                     })

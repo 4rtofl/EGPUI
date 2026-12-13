@@ -67,13 +67,13 @@
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, BoxShadow, ElementId, Hsla, IntoElement, MouseButton, ParentElement, Pixels, Refineable,
-    RenderOnce, StyleRefinement, Styled, Window, black, div, point, prelude::*, px,
+    AnyElement, App, ElementId, Hsla, IntoElement, MouseButton, ParentElement, Pixels, Refineable, RenderOnce,
+    StyleRefinement, Styled, Window, black, div, prelude::*, px,
 };
 
 use crate::focus::is_focus_visible;
 use crate::overlay::{child_id, focus_first_inside, focused_from_key, modal_focus, modal_keys, overlay};
-use crate::theme::ActiveTheme;
+use crate::theme::{ActiveTheme, shadow};
 
 type OpenChangeHandler = Rc<dyn Fn(&bool, &mut Window, &mut App) + 'static>;
 
@@ -207,12 +207,7 @@ impl RenderOnce for Dialog {
         // `focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--indicator-active)]`: Tailwind's
         // ring is a box shadow, drawn with the popup's own.
         if is_focus_visible(&focus, window, cx) {
-            let ring = BoxShadow {
-                color: cx.theme().indicator_active,
-                offset: point(px(0.), px(0.)),
-                blur_radius: px(0.),
-                spread_radius: px(2.),
-            };
+            let ring = shadow(0., 0., 0., 2., cx.theme().indicator_active);
             let style = popup.style();
             style.box_shadow.get_or_insert_default().push(ring);
         }

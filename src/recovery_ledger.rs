@@ -15,7 +15,7 @@ use gpui::{
     RenderOnce, Result, SharedString, Styled, Task, Window, canvas, div, percentage, prelude::*, px, relative, rgb,
 };
 
-use crate::focus::{focus_ring, focus_visible, is_focus_visible};
+use crate::focus::{focus_ring, is_focus_visible, outline_with_border};
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Spring, Transition, Tween};
 use crate::showcase::{child_id, pointer, tab_stop};
@@ -452,7 +452,13 @@ fn ledger_entry(
             .child("Revert")
             // The page's `:focus-visible` outline.
             .when(focus_shown, |button| {
-                button.child(focus_visible(theme.rounded_lg(), theme.indicator_active))
+                button.child(outline_with_border(
+                    theme.rounded_lg(),
+                    1.,
+                    2.,
+                    2.,
+                    theme.indicator_active,
+                ))
             });
         button.track(element)
     });

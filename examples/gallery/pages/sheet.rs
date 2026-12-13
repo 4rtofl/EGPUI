@@ -91,12 +91,15 @@ fn field(label: &'static str, input: &Entity<TextInput>, lines: usize, window: &
     } else {
         hex(NEUTRAL_400).opacity(0.4)
     };
+    // The `<label>` is inline, so `space-y-1.5` puts no margin under it: it sits on the block's 24px line, its baseline
+    // on the 16px text's.
     div()
         .flex()
         .flex_col()
-        .gap_1p5()
         .child(
             div()
+                .h_6()
+                .pt(px(5.25))
                 .tw_text_xs()
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(hex(if dark { NEUTRAL_400 } else { NEUTRAL_600 }))
@@ -180,7 +183,7 @@ impl Render for SheetPage {
         let demo = trigger("open-sheet", "Open sheet", SheetSide::Right, window, cx);
         let others = sides.map(|(id, label, side)| trigger(id, label, side, window, cx));
         page()
-            .child(section("Demo", cx, demo))
+            .child(section("Demo", cx, div().flex().justify_center().child(demo)))
             .child(section(
                 "Other sides (drag a top or bottom sheet by its handle)",
                 cx,

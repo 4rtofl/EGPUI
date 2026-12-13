@@ -12,8 +12,8 @@
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, BoxShadow, ElementId, FontWeight, IntoElement, ParentElement, Refineable, RenderOnce,
-    SharedString, StyleRefinement, Styled, Window, div, point, prelude::*, px, rgba,
+    AnyElement, App, ElementId, FontWeight, IntoElement, ParentElement, Refineable, RenderOnce, SharedString,
+    StyleRefinement, Styled, Window, div, prelude::*, px, rgba,
 };
 
 use crate::dialog::Dialog;
@@ -23,7 +23,7 @@ use crate::motion::{self, Transition};
 use crate::motion::{Spring, Tween};
 use crate::overlay::{Ring, child_id, focus_rings, tab_stop};
 use crate::tailwind::TailwindText;
-use crate::theme::ActiveTheme;
+use crate::theme::{ActiveTheme, shadow};
 
 /// Opens a [`MorphingDialog`]: the trigger calls it from its click.
 pub type OpenDialog = Rc<dyn Fn(&mut Window, &mut App) + 'static>;
@@ -131,12 +131,7 @@ impl RenderOnce for MorphingDialog {
             .border_1()
             .border_color(theme.border)
             .bg(theme.surface)
-            .shadow(vec![BoxShadow {
-                color: rgba(0x00000099).into(),
-                offset: point(px(0.), px(20.)),
-                blur_radius: px(50.),
-                spread_radius: px(0.),
-            }])
+            .shadow(vec![shadow(0., 20., 50., 0., rgba(0x00000099).into())])
             .map(|dialog| if sm { dialog.p_8() } else { dialog.p_6() });
 
         let dialog = if is_open {

@@ -2,6 +2,8 @@
 //!
 //! ## EasyUI との違い
 //!
+//! - バーの地は 90% の不透明さで、その下に影が透けて少し暗くなる。GPUI の `BoxShadow` は要素の下にも描き、CSS の
+//!   `box-shadow` は要素の外だけに描くため。
 //! - 押したときに縮む `whileTap`（`scale: 0.88`）は、ボタンの場所の大きさを保ったまま、中のボタンとアイコンを縮めて描く。
 //!   ボタンの中の吹き出しと点は縮まない。
 //! - 項目の `icon`（ReactNode）は [`IconName`] で受け、hover で文字の色に合わせて塗り替える。
@@ -10,11 +12,11 @@
 use std::rc::Rc;
 
 use gpui::{
-    App, BoxShadow, ElementId, FontWeight, IntoElement, MouseMoveEvent, ParentElement, Pixels, RenderOnce,
-    SharedString, Styled, Window, div, point, prelude::*, px, rgb,
+    App, ElementId, FontWeight, IntoElement, MouseMoveEvent, ParentElement, Pixels, RenderOnce, SharedString, Styled,
+    Window, div, prelude::*, px, rgb,
 };
 
-use crate::focus::{self, focus_ring};
+use crate::focus;
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Spring};
 use crate::nav_layout::{Hover, Press, key, key_n, measure, use_measured, use_tab_stop};
@@ -120,12 +122,7 @@ impl RenderOnce for FloatingActionDock {
             .bg(theme.surface.alpha(0.9))
             .border_1()
             .border_color(theme.border)
-            .shadow(vec![BoxShadow {
-                color: gpui::black().alpha(0.5),
-                offset: point(px(0.), px(12.)),
-                blur_radius: px(32.),
-                spread_radius: px(0.),
-            }])
+            .shadow(vec![crate::theme::shadow(0., 12., 32., 0., gpui::black().alpha(0.5))])
             .on_mouse_move({
                 let mouse_x = mouse_x.clone();
                 move |event: &MouseMoveEvent, _, cx| {
@@ -195,12 +192,20 @@ impl RenderOnce for FloatingActionDock {
                 )
                 // `.focus-ring:focus-visible`, around the button `whileTap` scales.
                 .when(focus_visible, |button| {
-                    button.child(focus_ring(theme.rounded_xl() * scale, theme.accent_ring))
+                    // The button has a border: the ring goes outside it.
+                    button.child(focus::outline_with_border(
+                        theme.rounded_xl() * scale,
+                        1.,
+                        1.,
+                        1.,
+                        theme.accent_ring,
+                    ))
                 });
-            // `-top-8 left-1/2 -translate-x-1/2`: a row as wide as the button centers the tooltip over it.
+            // `-top-8 left-1/2 -translate-x-1/2`: a row as wide as the button centers the tooltip over it. CSS measures
+            // `-top-8` from inside the button's 1px border; the slot that holds the row has no border.
             let tooltip = div()
                 .absolute()
-                .top(px(-32.))
+                .top(px(-31.))
                 .left_0()
                 .w_full()
                 .flex()
@@ -222,10 +227,11 @@ impl RenderOnce for FloatingActionDock {
                         .tw_shadow_md()
                         .child(item.label.clone()),
                 );
+            // `-bottom-1`, from inside the button's 1px border.
             let dot = active.then(|| {
                 div()
                     .absolute()
-                    .bottom(px(-4.))
+                    .bottom(px(-3.))
                     .left_0()
                     .w_full()
                     .flex()

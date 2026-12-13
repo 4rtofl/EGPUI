@@ -420,6 +420,8 @@ impl Render for TorqueDial {
             },
         )
         .absolute()
+        .top_0()
+        .left_0()
         .size_full();
 
         let this = cx.entity().downgrade();
@@ -430,6 +432,8 @@ impl Render for TorqueDial {
             |_, _, _, _| {},
         )
         .absolute()
+        .top_0()
+        .left_0()
         .size_full();
 
         let following = self.dragging.then(|| {
@@ -552,9 +556,14 @@ impl Render for TorqueDial {
                         .text_color(theme.text_primary)
                         .child(format!("{}{}", format_value(self.value), self.unit)),
                 )
+                // The label is an inline `<span>` in a block of the page's 16px text, so its line is 24px tall and
+                // its baseline sits on that line's baseline (6.6px lower than a 10px line of its own).
                 .child(
                     div()
+                        .h(px(24.))
+                        .pt(px(6.6))
                         .text_size(px(10.))
+                        .line_height(px(15.))
                         .text_color(theme.text_subtle)
                         .child(self.label.clone()),
                 )
