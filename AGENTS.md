@@ -52,6 +52,8 @@ EGPUI で作業するエージェント（Claude Code・Codex など）が守る
 | `box-shadow`・`shadow-*` | `theme::shadow(x, y, blur, spread, color)` に CSS の数をそのまま渡す（GPUI の `blur_radius` は標準偏差で、CSS は blur の半分を標準偏差にするので、半分にして渡している）。Tailwind の `shadow-*` は `.tw_shadow_*()`。GPUI の `.shadow_*()` と、CSS の数を入れた `BoxShadow { .. }` は 2 倍ぼけるので使わない。GPUI の影は要素の内側も塗るので、`ring-*` は `focus::outline` で描く |
 | `outline`・`ring-*`・`focus-visible:*` | `focus::outline`・`focus_visible`・`focus_ring`。GPUI は absolute の子を枠の内側から置くので、枠（border）のある箱では `focus::outline_with_border` |
 | `position: absolute`（`top`・`left` 無し） | GPUI の div は、`.flex()` が無いと子を block で縦に並べ、`top`・`left` の無い absolute の子は前の子の後ろに置く。`top_0()`・`left_0()` などを付ける |
+| flex の行の中の文（`min-w-0` の無いもの） | GPUI の文は、min-content の幅を測られると折り返さない 1 行の幅を返すので、縮まずにはみ出し、隣の要素が押しつぶされる。文の要素に `min_w_0()`、隣の点や icon に `flex_none()` を付ける |
+| 枠（border）に重なる子（数の印など） | GPUI は枠を子の後に描くので、子が枠の線に横切られる。枠の外の兄弟にして重ねる |
 | `max-w-*` の中で折り返す行や文 | taffy 0.9 は、幅の決まっていない flex の要素の子を `max_w` で狭める前の幅で並べ、その高さを使い続ける。外側の要素に幅を決めるか、`max_w` を block の div に付けて中の flex を `w_full` にする |
 | 3 色以上のグラデーション・radial | `gpui::linear_gradient` は 2 色なので、重ねた div か `canvas` で描く |
 | `<canvas>` の 2D・WebGL | `gpui::canvas` の paint で `window.paint_quad`・`window.paint_path`（`gpui::PathBuilder`）を使い、`window.request_animation_frame()` で毎フレーム描く |
@@ -76,7 +78,7 @@ cargo build --example gallery --features gpui/runtime_shaders
 ```
 
 - 作った部品ごとに、`./target/debug/examples/gallery <slug>` を裏で 5 秒動かし、落ちずに動き続けることと、ログに panic が無いことを確かめます
-- 見た目は、`EGPUI_THEME=dark EGPUI_SHOT=<画像>.png ./target/debug/examples/gallery <slug>` で窓の画像を書き出して確かめます（`examples/gallery/shot.rs`。画面収録の許可は要りません）。画像は 2 倍の大きさで、sRGB です
+- 見た目は、`EGPUI_THEME=dark EGPUI_SHOT=<画像>.png ./target/debug/examples/gallery <slug>` で窓の画像を書き出して確かめます（`examples/gallery/shot.rs`。画面収録の許可は要りません）。画像は 2 倍の大きさで、sRGB です。runtime_shaders の build は起動直後のフレームが遅いので、待つ時間（`EGPUI_SHOT_DELAY_MS`）は既定で 4000 です
 - 元のコードから見た目や動きが読み取れないときは、Chrome（Claude in Chrome）で `https://easyui.site/components/<slug>` を開いて確かめてかまいません。開いたタブは閉じます
 - テストは、壊れても気付けない計算（座標・補間・並べ方）にだけ書きます
 

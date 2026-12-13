@@ -1,5 +1,6 @@
 //! `EGPUI_SHOT=<file.png>` writes a picture of the gallery's window to the file and quits, so that a page can be
-//! compared with its demo on easyui.site. `EGPUI_SHOT_DELAY_MS` (2000 by default) lets the page's animations settle.
+//! compared with its demo on easyui.site. `EGPUI_SHOT_DELAY_MS` (4000 by default) lets the page's animations settle: the first frames
+//! of a build with `gpui/runtime_shaders` are slow, and 2000 caught some of them unfinished.
 //!
 //! macOS lets an app take a picture of its own windows without the Screen Recording permission, so this works where
 //! `screencapture` cannot.
@@ -12,7 +13,7 @@ pub fn after_delay(window: AnyWindowHandle, path: PathBuf, cx: &mut App) {
     let delay = std::env::var("EGPUI_SHOT_DELAY_MS")
         .ok()
         .and_then(|delay| delay.parse().ok())
-        .unwrap_or(2000);
+        .unwrap_or(4000);
     cx.spawn(async move |cx| {
         cx.background_executor().timer(Duration::from_millis(delay)).await;
         let _ = window.update(cx, |_, window, cx| {
