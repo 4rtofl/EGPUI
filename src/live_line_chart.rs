@@ -9,7 +9,7 @@
 //!   stop it.
 //! - Nothing is drawn where the line's head would be until two readings have arrived (EasyUI leaves the dot at the
 //!   top left corner).
-//! - The readout's `tracking-[-0.035em]`: GPUI 0.2.2 has no letter spacing, so each character is laid out on its own with a margin after it. The unit is put on the value's
+//! - The readout's `tracking-[-0.035em]`: GPUI 0.2.2 has no letter spacing, so it is drawn by `text::TrackedText`, which paints each glyph after the spacing of the characters before it. The unit is put on the value's
 //!   baseline with a top margin: GPUI's text gives taffy no baseline.
 //! - The pause button's `active:scale-[0.97]` is left out: GPUI 0.2.2 has no transform.
 //! - `role="img"`, `ariaLabel`, `aria-pressed`, the live region and `className` are left out: GPUI 0.2.2 has no
@@ -27,16 +27,17 @@ use gpui::{
 };
 
 use crate::chart::{
-    self, Anchor, Baseline, Frame, TextStyle, TimestampedPoint, Tooltip, card_ground, chart_color, key, muted,
-    pct_text, tabular,
+    self, Anchor, Baseline, Frame, TextStyle, TimestampedPoint, Tooltip, card_ground, chart_color, key, muted, pct_text,
 };
 use crate::focus;
 use crate::layout::Measured;
 use crate::motion::Tween;
 use crate::motion::{self, Easing};
+use crate::tailwind::TailwindText;
 use crate::tailwind::{
     AMBER_400, EMERALD_400, EMERALD_500, NEUTRAL_50, NEUTRAL_300, NEUTRAL_600, NEUTRAL_900, ROSE_500,
 };
+use crate::text;
 use crate::theme::ActiveTheme;
 
 type Format = Rc<dyn Fn(f64) -> String>;
@@ -388,7 +389,7 @@ impl RenderOnce for LiveLineChart {
                 format!("{}s", self.window_seconds)
             };
             let value_color = chart::pick(&theme, NEUTRAL_900, NEUTRAL_50);
-            let readout_margins = chart::baseline_margins([chart::baseline(32., 32.), chart::baseline(13., 13.)]);
+            let readout_margins = text::baseline_margins([text::baseline(32., 32.), text::baseline(13., 13.)]);
             let toggle = state.clone();
             // A `<button>` with `focus` of `chart-primitives`.
             let pause_focus = window
@@ -421,7 +422,8 @@ impl RenderOnce for LiveLineChart {
                         .min_w_0()
                         .child(
                             // One line of text (`leading-none`): the unit shares the value's baseline.
-                            tabular(div())
+                            div()
+                                .tw_tabular_nums()
                                 .flex()
                                 .items_start()
                                 .text_size(px(32.))
@@ -432,7 +434,7 @@ impl RenderOnce for LiveLineChart {
                                     div()
                                         .mt(readout_margins[0])
                                         // `tracking-[-0.035em]`
-                                        .child(chart::spaced(
+                                        .child(text::tracked(
                                             &latest.map_or("—".to_string(), |v| (self.format_value)(v)),
                                             32.,
                                             -0.035,
@@ -450,7 +452,8 @@ impl RenderOnce for LiveLineChart {
                         )
                         .children(delta.map(|delta| {
                             let up = delta >= 0.;
-                            tabular(div())
+                            div()
+                                .tw_tabular_nums()
                                 .mt_1p5()
                                 .flex()
                                 .gap(px(3.))
@@ -665,7 +668,8 @@ impl RenderOnce for LiveLineChart {
         .children(scrub.map(|scrub| {
             div()
                 .child(
-                    tabular(div())
+                    div()
+                        .tw_tabular_nums()
                         .flex()
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(chart::strong(&theme))
@@ -678,11 +682,17 @@ impl RenderOnce for LiveLineChart {
                                 .child(self.unit.clone())
                         })),
                 )
-                .child(tabular(div()).mt_0p5().text_color(muted()).child(if scrub.ago < 0.5 {
-                    "now".to_string()
-                } else {
-                    format!("{}s ago", chart::to_fixed(scrub.ago, 1))
-                }))
+                .child(
+                    div()
+                        .tw_tabular_nums()
+                        .mt_0p5()
+                        .text_color(muted())
+                        .child(if scrub.ago < 0.5 {
+                            "now".to_string()
+                        } else {
+                            format!("{}s ago", chart::to_fixed(scrub.ago, 1))
+                        }),
+                )
         }));
 
         div()

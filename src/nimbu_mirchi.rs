@@ -10,6 +10,7 @@
 
 use gpui::{App, ElementId, Hsla, IntoElement, RenderOnce, SharedString, Window};
 
+use crate::canvas_2d;
 use crate::hanging::{self, SwingProps, bounding_radial, hex};
 use crate::tailwind;
 use crate::theme::ActiveTheme;
@@ -173,7 +174,7 @@ fn paint_chilli(window: &mut Window, chilli: &Chilli, transform: &Affine) {
         (1., hex(0x234f18, 1.)),
     ];
     let dark = [(0., hex(0x1e3f14, 1.)), (1., hex(0x0f2409, 1.))];
-    for contour in vector::parse_path(chilli.body) {
+    for contour in crate::svg_path::contours(chilli.body) {
         let (top, bottom) = vertical_extent(&contour.points);
         for (stops, opacity) in [(&body[..], 1.), (&dark[..], 0.35)] {
             vector::fill_linear(
@@ -191,7 +192,7 @@ fn paint_chilli(window: &mut Window, chilli: &Chilli, transform: &Affine) {
     }
 
     let shine = [(0., hex(0x9bd86a, 0.85)), (1., hex(0x9bd86a, 0.))];
-    for contour in vector::parse_path(chilli.shine) {
+    for contour in crate::svg_path::contours(chilli.shine) {
         let (top, bottom) = vertical_extent(&contour.points);
         vector::stroke_round(
             window,
@@ -207,16 +208,20 @@ fn paint_chilli(window: &mut Window, chilli: &Chilli, transform: &Affine) {
     }
 
     let (x, y) = chilli.stem;
-    let stem = transform.apply_all(&vector::ellipse(x, y, 5., 3.4, 24));
+    let stem = transform.apply_all(&canvas_2d::ellipse((x, y), 5., 3.4, 0., 24));
     vector::fill_contours(window, &[stem], Paint::Solid(hex(0x1b3a11, 1.)), 1.);
-    let tip = transform.apply_all(&vector::ellipse(x - 1.5, y - 1., 2., 1.2, 16));
+    let tip = transform.apply_all(&canvas_2d::ellipse((x - 1.5, y - 1.), 2., 1.2, 0., 16));
     vector::fill_contours(window, &[tip], Paint::Solid(hex(0x2e5a1f, 1.)), 0.8);
 }
 
 fn paint_lemon(window: &mut Window, transform: &Affine) {
     let (cx, cy, rx, ry) = (ANCHOR_X, 340., 92., 86.);
-    let ellipse =
-        |x: f32, y: f32, rx: f32, ry: f32| (vector::ellipse(x, y, rx, ry, 96), (x - rx, y - ry, rx * 2., ry * 2.));
+    let ellipse = |x: f32, y: f32, rx: f32, ry: f32| {
+        (
+            canvas_2d::ellipse((x, y), rx, ry, 0., 96),
+            (x - rx, y - ry, rx * 2., ry * 2.),
+        )
+    };
 
     let body = [
         (0., hex(0xffe36b, 1.)),
@@ -250,7 +255,7 @@ fn paint_lemon(window: &mut Window, transform: &Affine) {
         1.,
     );
 
-    for contour in vector::parse_path("M254 332 q 6 -2 10 4 q -2 8 -10 6 z") {
+    for contour in crate::svg_path::contours("M254 332 q 6 -2 10 4 q -2 8 -10 6 z") {
         let nipple = transform.apply_all(&contour.points);
         vector::fill_contours(window, &[nipple], Paint::Solid(hex(0xc28a12, 1.)), 0.85);
     }
@@ -263,7 +268,7 @@ fn paint_lemon(window: &mut Window, transform: &Affine) {
         (cx + 4., cy - 2., 1.2, 0.4),
     ];
     for (x, y, r, opacity) in pores {
-        let pore = transform.apply_all(&vector::ellipse(x, y, r, r, 16));
+        let pore = transform.apply_all(&canvas_2d::ellipse((x, y), r, r, 0., 16));
         vector::fill_contours(window, &[pore], Paint::Solid(hex(0xe0a91a, 1.)), opacity);
     }
 }
@@ -272,7 +277,7 @@ fn paint_knot(window: &mut Window, transform: &Affine) {
     let knot = [(0., hex(0x3a3a3a, 1.)), (1., hex(0x161616, 1.))];
     vector::fill_linear(
         window,
-        &vector::rounded_rect(ANCHOR_X - 28., 418., 56., 28., 6.),
+        &canvas_2d::rounded_rect(ANCHOR_X - 28., 418., 56., 28., [6.; 4]),
         Linear {
             from: (0., 418.),
             to: (0., 446.),
@@ -307,7 +312,7 @@ fn paint_strings(window: &mut Window, transform: &Affine) {
     ];
     let scale = transform.scale_factor();
     for (path, color, width) in strings {
-        for contour in vector::parse_path(path) {
+        for contour in crate::svg_path::contours(path) {
             vector::stroke_round(
                 window,
                 &transform.apply_all(&contour.points),

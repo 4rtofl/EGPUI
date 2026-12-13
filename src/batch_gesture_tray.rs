@@ -25,6 +25,7 @@ use crate::motion::Tween;
 use crate::motion::{self, Spring};
 use crate::pointer::Pointer;
 use crate::showcase::{child_id, scale_box, tab_stop};
+use crate::tailwind::ShadowSize;
 use crate::tailwind::TailwindShadow;
 use crate::tailwind::TailwindText;
 use crate::tailwind::{ROSE_400, ROSE_500, WHITE};
@@ -374,7 +375,7 @@ fn item_row(
     // row: a spread shadow in GPUI paints under the row's ground too.
     let ring_width = motion::lerp(selected, 2., ring);
     let ring_color = theme.text_primary.opacity(motion::lerp(0.1 * selected, 1., ring));
-    let shadows = vec![shadow(0., 1., 2., 0., gpui::black().opacity(0.05 * selected))];
+    let shadows = ShadowSize::Xs.colored(gpui::black().opacity(0.05 * selected));
 
     let box_bg = motion::mix_css(theme.surface_raised, theme.text_primary, selected);
     let box_border = motion::mix_css(
@@ -620,7 +621,7 @@ fn tray(
                 .gap_1p5()
                 .whitespace_nowrap()
                 // `shadow-xs`; `focus-visible:ring-2 ring-text-primary` is a line around it, below.
-                .shadow(vec![shadow(0., 1., 2., 0., gpui::black().opacity(0.05))])
+                .tw_shadow_xs()
                 .border_1()
                 .border_color(border)
                 .bg(if hovered { hover_bg } else { bg })

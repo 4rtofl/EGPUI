@@ -69,6 +69,7 @@ use crate::motion::{self, Easing, Spring, Tween};
 use crate::overlay::{SpringValue, overlay, trap_tab};
 use crate::path_icon::PathIcon;
 use crate::pointer;
+use crate::tailwind::TailwindShadow;
 use crate::tailwind::{
     BREAKPOINT_SM, NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500, NEUTRAL_600, NEUTRAL_700,
     NEUTRAL_900,
@@ -1481,7 +1482,7 @@ impl ModelPicker {
             .overflow_hidden()
             .rounded_t(px(26.))
             .bg(tone(dark, gpui::white(), hex(0x121213)))
-            .shadow(vec![shadow(0., 25., 50., -12., gpui::black().opacity(0.25))])
+            .tw_shadow_2xl()
             .pb_2()
             .occlude()
             .child(measure)

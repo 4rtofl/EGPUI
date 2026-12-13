@@ -12,6 +12,7 @@ use crate::motion::{self, Transition, Tween};
 use crate::overlay::child_id;
 use crate::pointer::Pointer;
 use crate::pressable::{self};
+use crate::tailwind::TailwindShadow;
 use crate::tailwind::{
     BLUE_500, EMERALD_50, EMERALD_600, NEUTRAL_50, NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500,
     NEUTRAL_600, NEUTRAL_900, RED_600,
@@ -23,9 +24,10 @@ use super::art::{BACK, COPY, check_mark, face, ico, ico_scaled, spinner, tx_icon
 use super::format::{self, cents, js_length, press, show_raw};
 use super::{
     EASE_OUT, FULL, MoneyCard, SheetConfig, TransferRequest, blue_ring, button_focus, focus_marks, hex, pressed_scale,
-    tabular, tracked,
 };
 use crate::motion::Spring;
+use crate::tailwind::TailwindText;
+use crate::text::TrackedText;
 
 /// The state of `TransferSheet`.
 pub(super) struct Transfer {
@@ -419,16 +421,15 @@ impl MoneyCard {
                 let label = if key == "⌫" {
                     ico_scaled(BACK, px(24.), 1.8, hex(NEUTRAL_900), scale).into_any_element()
                 } else {
-                    tabular(
-                        div()
-                            .relative()
-                            .text_size(px(22. * scale))
-                            .line_height(px(33. * scale))
-                            .font_weight(FontWeight::MEDIUM)
-                            .text_color(hex(NEUTRAL_900))
-                            .child(key),
-                    )
-                    .into_any_element()
+                    div()
+                        .relative()
+                        .text_size(px(22. * scale))
+                        .line_height(px(33. * scale))
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(hex(NEUTRAL_900))
+                        .child(key)
+                        .tw_tabular_nums()
+                        .into_any_element()
                 };
                 buttons.push(
                     button
@@ -545,7 +546,7 @@ impl MoneyCard {
                     .flex()
                     .flex_col()
                     .items_center()
-                    .child(tabular(
+                    .child(
                         div()
                             .flex()
                             .items_center()
@@ -554,29 +555,18 @@ impl MoneyCard {
                             .text_size(px(size))
                             .line_height(px(size * 1.5))
                             .font_weight(FontWeight::SEMIBOLD)
-                            .child(div().text_color(hex(NEUTRAL_300)).child(tracked(
-                                window,
-                                cx,
-                                &self.money.symbol,
-                                size,
-                                FontWeight::SEMIBOLD,
-                                true,
-                                size * -0.03,
-                            )))
+                            .child(
+                                div()
+                                    .text_color(hex(NEUTRAL_300))
+                                    .child(TrackedText::new(self.money.symbol.clone(), -0.03)),
+                            )
                             .child(
                                 div()
                                     .text_color(hex(if raw.is_empty() { NEUTRAL_300 } else { NEUTRAL_900 }))
-                                    .child(tracked(
-                                        window,
-                                        cx,
-                                        &shown,
-                                        size,
-                                        FontWeight::SEMIBOLD,
-                                        true,
-                                        size * -0.03,
-                                    )),
-                            ),
-                    ))
+                                    .child(TrackedText::new(shown.clone(), -0.03)),
+                            )
+                            .tw_tabular_nums(),
+                    )
                     .child(
                         div()
                             .mt_1()
@@ -754,7 +744,7 @@ impl MoneyCard {
                                     .child(format::format_date(transaction.date, &self.locale)),
                             ),
                     )
-                    .child(tabular(
+                    .child(
                         div()
                             .flex_none()
                             .text_size(px(16.))
@@ -765,8 +755,9 @@ impl MoneyCard {
                                 "{}{}",
                                 if incoming { "+" } else { "" },
                                 self.money.full(transaction.amount.abs())
-                            )),
-                    ))
+                            ))
+                            .tw_tabular_nums(),
+                    )
             })
             .collect();
         div().flex().flex_col().pt_1().children(items).into_any_element()
@@ -815,10 +806,7 @@ impl MoneyCard {
                     .size_6()
                     .rounded_full()
                     .bg(gpui::white())
-                    .shadow(vec![
-                        crate::theme::shadow(0., 1., 3., 0., gpui::black().opacity(0.1)),
-                        crate::theme::shadow(0., 1., 2., -1., gpui::black().opacity(0.1)),
-                    ]),
+                    .tw_shadow_sm(),
             )
             .when(switch_focus_shown, |switch| {
                 switch.children(focus_marks(FULL, Some(blue_ring()), true, cx))

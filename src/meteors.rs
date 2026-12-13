@@ -12,6 +12,7 @@ use gpui::{
     AnyElement, App, ElementId, Hsla, IntoElement, ParentElement, RenderOnce, Styled, Window, canvas, div, rgb,
 };
 
+use crate::canvas_2d;
 use crate::vector::{self, Affine, P, Paint};
 
 /// A shower of meteors streaking across its parent: put it first in a parent that is `relative()` and clips its
@@ -146,9 +147,10 @@ impl Meteors {
     fn scatter(&self) -> Vec<Meteor> {
         (0..self.number)
             .map(|_| Meteor {
-                left: (vector::random() * 800.).floor() - 200.,
-                delay: ((vector::random() * (self.max_delay - self.min_delay) + self.min_delay) * 100.).round() / 100.,
-                duration: (vector::random() * (self.max_duration - self.min_duration) + self.min_duration).floor(),
+                left: (canvas_2d::random() * 800.).floor() - 200.,
+                delay: ((canvas_2d::random() * (self.max_delay - self.min_delay) + self.min_delay) * 100.).round()
+                    / 100.,
+                duration: (canvas_2d::random() * (self.max_duration - self.min_duration) + self.min_duration).floor(),
             })
             .collect()
     }
@@ -210,8 +212,8 @@ impl RenderOnce for Meteors {
                     let head: P = transform.apply((1., 1.));
                     // `box-shadow: 0 0 8px 1px color` and the 1px ring, under the 2px head.
                     vector::glow(window, head, 2., 8., color.opacity(opacity));
-                    vector::dot(window, head, 2., ring.opacity(opacity));
-                    vector::dot(window, head, 1., color.opacity(opacity));
+                    canvas_2d::circle(window, canvas_2d::to_point(head), 2., ring.opacity(opacity));
+                    canvas_2d::circle(window, canvas_2d::to_point(head), 1., color.opacity(opacity));
                     let (from, to) = (transform.apply((0., 1.)), transform.apply((tail, 1.)));
                     vector::stroke(
                         window,

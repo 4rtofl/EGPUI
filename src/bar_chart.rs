@@ -19,13 +19,13 @@ use gpui::{
 
 use crate::chart::{
     self, Anchor, Baseline, Dot, EASE_OUT, TextStyle, Tooltip, chart_color, chart_spring, key, key_at, muted, strong,
-    tabular,
 };
 use crate::focus;
 use crate::layout::Measured;
 use crate::motion::Spring;
 use crate::motion::{self, Transition, Tween};
 use crate::tailwind::NEUTRAL_400;
+use crate::tailwind::TailwindText;
 use crate::theme::ActiveTheme;
 
 /// A series of a [`BarChart`]: the key of its values in each [`BarDatum`], its name, and its color (the chart's
@@ -462,7 +462,12 @@ impl RenderOnce for BarChart {
                             .child(Dot::new(colors[*s]))
                             .child(series.label.clone()),
                     )
-                    .child(tabular(div().text_color(strong(&theme))).child((self.format_value)(val(d, *s))))
+                    .child(
+                        div()
+                            .text_color(strong(&theme))
+                            .tw_tabular_nums()
+                            .child((self.format_value)(val(d, *s))),
+                    )
             });
             let total = (stacked && visible.len() > 1).then(|| {
                 div()
@@ -479,7 +484,9 @@ impl RenderOnce for BarChart {
                     .gap_4()
                     .child(div().text_color(muted()).child("Total"))
                     .child(
-                        tabular(div().text_color(strong(&theme)))
+                        div()
+                            .text_color(strong(&theme))
+                            .tw_tabular_nums()
                             .child((self.format_value)(visible.iter().map(|s| val(d, *s)).sum())),
                     )
             });

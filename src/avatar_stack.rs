@@ -21,7 +21,8 @@ use crate::focus;
 use crate::motion::{self, Spring};
 use crate::photo;
 use crate::pressable::{border_box, child_id};
-use crate::theme::{ActiveTheme, shadow};
+use crate::tailwind::{ShadowSize, TailwindShadow};
+use crate::theme::ActiveTheme;
 
 /// A person in an [`AvatarStack`].
 #[derive(Clone, Debug)]
@@ -287,10 +288,7 @@ impl RenderOnce for AvatarStack {
                             .line_height(px(16. * k))
                             .font_weight(FontWeight::MEDIUM)
                             .text_color(hsla(0xffffff))
-                            .shadow(vec![
-                                shadow(0., 20., 25., -5., hsla(0x000000).opacity(0.1)),
-                                shadow(0., 8., 10., -6., hsla(0x000000).opacity(0.1)),
-                            ])
+                            .tw_shadow_xl()
                             .child(name)
                             .child(tooltip_arrow(k)),
                     )
@@ -330,8 +328,7 @@ impl RenderOnce for AvatarStack {
             };
             let mut shadows = Vec::new();
             if lifted {
-                shadows.push(shadow(0., 20., 25., -5., hsla(0x000000).opacity(0.4)));
-                shadows.push(shadow(0., 8., 10., -6., hsla(0x000000).opacity(0.4)));
+                shadows.extend(ShadowSize::Xl.colored(hsla(0x000000).opacity(0.4)));
             }
             let circle = div()
                 .absolute()

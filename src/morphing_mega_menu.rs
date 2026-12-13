@@ -842,10 +842,7 @@ impl RenderOnce for MorphingMegaMenu {
                     .border_1()
                     .border_color(border)
                     .bg(surface)
-                    .shadow(vec![
-                        crate::theme::shadow(0., 20., 25., -5., gpui::black().alpha(0.05)),
-                        crate::theme::shadow(0., 8., 10., -6., gpui::black().alpha(0.05)),
-                    ])
+                    .shadow(crate::tailwind::ShadowSize::Xl.colored(gpui::black().alpha(0.05)))
                     .children(contents),
             );
 

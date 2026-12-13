@@ -13,6 +13,7 @@ use gpui::{
     Window, canvas, div, linear_color_stop, linear_gradient, px, rgb,
 };
 
+use crate::canvas_2d;
 use crate::vector::{self, P};
 
 /// A soft, glowing blob whose outline keeps morphing on springs and that leans toward the pointer.
@@ -163,7 +164,7 @@ struct Blob {
 impl Blob {
     fn retarget(&mut self, base_radius: f32, variance: f32) {
         for anchor in &mut self.anchors {
-            anchor.target = base_radius + (vector::random() * 2. - 1.) * variance;
+            anchor.target = base_radius + (canvas_2d::random() * 2. - 1.) * variance;
         }
         self.retargeted = Instant::now();
     }

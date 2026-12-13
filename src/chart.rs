@@ -11,25 +11,26 @@
 //! - `sm:` sizes are always used, as on a window wider than 640px.
 //! - `ring-1` is a 1px border on a box laid over the element (`ring`): GPUI paints a box shadow under the element
 //!   too, so a spread shadow would fill it.
-//! - Letter spacing (`tracking-*`) is drawn by `spaced`, which shapes each character and puts the spacing after it:
-//!   GPUI 0.2.2 has no letter spacing.
+//! - Letter spacing (`tracking-*`) is drawn by [`crate::text::TrackedText`]: GPUI 0.2.2 has no letter spacing.
 //! - Text of different sizes on one baseline (`items-baseline`) is aligned at the top with the margins
-//!   `baseline_margins` gives: GPUI's text gives taffy no baseline.
+//!   [`crate::text::baseline_margins`] gives: GPUI's text gives taffy no baseline.
 
-use std::{rc::Rc, sync::Arc, time::Instant};
+use std::{rc::Rc, time::Instant};
 
 use gpui::{
-    AnyElement, App, BorderStyle, Bounds, BoxShadow, Corners, DispatchPhase, Div, Element, ElementId, Entity,
-    FillOptions, FillRule, FocusHandle, Font, FontFeatures, FontStyle, FontWeight, GlobalElementId, Hitbox, Hsla,
-    InspectorElementId, IntoElement, KeyDownEvent, LayoutId, MouseDownEvent, MouseMoveEvent, ParentElement,
-    PathBuilder, PathStyle, Pixels, Point, RenderOnce, Rgba, SharedString, Styled, TextRun, Window, div, point,
-    prelude::*, px, quad, relative, rgb, size,
+    AnyElement, App, BorderStyle, Bounds, BoxShadow, Corners, DispatchPhase, Div, ElementId, Entity, FillOptions,
+    FillRule, FocusHandle, Font, FontFeatures, FontStyle, FontWeight, Hitbox, Hsla, IntoElement, KeyDownEvent,
+    MouseDownEvent, MouseMoveEvent, ParentElement, PathBuilder, PathStyle, Pixels, Point, RenderOnce, Rgba,
+    SharedString, Styled, TextRun, Window, div, point, prelude::*, px, quad, relative, size,
 };
 
 use crate::focus;
 use crate::layout;
 use crate::motion::{self, Easing, Spring, Tween};
-use crate::tailwind::{BLACK, NEUTRAL_100, NEUTRAL_400, NEUTRAL_500, NEUTRAL_700, NEUTRAL_800, NEUTRAL_900, WHITE};
+use crate::tailwind::{
+    self, BLACK, NEUTRAL_100, NEUTRAL_400, NEUTRAL_500, NEUTRAL_700, NEUTRAL_800, NEUTRAL_900, WHITE,
+};
+use crate::tailwind::{ShadowSize, TailwindShadow};
 use crate::theme::{ActiveTheme, Theme, shadow};
 
 /* ---------------------------------- colors --------------------------------- */
@@ -42,10 +43,7 @@ pub fn chart_color(index: usize) -> Hsla {
     hex(CHART_COLORS[index % CHART_COLORS.len()])
 }
 
-pub(crate) fn hex(color: u32) -> Hsla {
-    rgb(color).into()
-}
-
+pub(crate) use crate::canvas_2d::hex;
 /// `white/[alpha]` and `black/[alpha]`.
 pub(crate) fn white(alpha: f32) -> Hsla {
     hex(WHITE).alpha(alpha)
@@ -63,18 +61,6 @@ pub(crate) fn card_ground(theme: &Theme) -> Hsla {
 /// A color of the light theme or of the dark one.
 pub(crate) fn pick(theme: &Theme, light: u32, dark: u32) -> Hsla {
     hex(if theme.is_dark() { dark } else { light })
-}
-
-/// CSS's `color-mix(in srgb, a, b t)`: `t` of `b`, mixed channel by channel in sRGB.
-pub(crate) fn mix_srgb(a: Hsla, b: Hsla, t: f32) -> Hsla {
-    let (a, b): (Rgba, Rgba) = (a.into(), b.into());
-    Rgba {
-        r: motion::lerp(a.r, b.r, t),
-        g: motion::lerp(a.g, b.g, t),
-        b: motion::lerp(a.b, b.b, t),
-        a: motion::lerp(a.a, b.a, t),
-    }
-    .into()
 }
 
 /// CSS's `color-mix(in oklch, a, b t)`: `t` of `b`, mixed in OKLCH along the shorter way round the hue.
@@ -414,17 +400,6 @@ pub fn to_fixed(x: f64, digits: usize) -> String {
         format!("{sign}{int}")
     } else {
         format!("{sign}{int}.{frac}")
-    }
-}
-
-/// `rng`: mulberry32, the seeded random numbers of EasyUI's sample data (from 0 to 1).
-pub(crate) fn rng(seed: u32) -> impl FnMut() -> f64 {
-    let mut seed = seed;
-    move || {
-        seed = seed.wrapping_add(0x6d2b_79f5);
-        let mut t = (seed ^ (seed >> 15)).wrapping_mul(1 | seed);
-        t = t.wrapping_add((t ^ (t >> 7)).wrapping_mul(61 | t)) ^ t;
-        f64::from(t ^ (t >> 14)) / 4_294_967_296.
     }
 }
 
@@ -969,16 +944,16 @@ impl TextStyle {
     fn font(&self) -> Font {
         Font {
             family: self.family.clone(),
-            features: if self.tabular { tnum() } else { FontFeatures::default() },
+            features: if self.tabular {
+                tailwind::tabular_nums()
+            } else {
+                FontFeatures::default()
+            },
             fallbacks: None,
             weight: self.weight,
             style: FontStyle::Normal,
         }
     }
-}
-
-fn tnum() -> FontFeatures {
-    FontFeatures(Arc::new(vec![("tnum".into(), 1)]))
 }
 
 /// The width `text` takes in `style`.
@@ -1086,132 +1061,6 @@ pub(crate) fn on_pointer_down(
 }
 
 /* ---------------------------------- styling -------------------------------- */
-
-/// `tabular-nums`: figures of one width, so numbers do not shift as they change.
-pub(crate) fn tabular<E: Styled>(mut element: E) -> E {
-    element.text_style().get_or_insert_with(Default::default).font_features = Some(tnum());
-    element
-}
-
-/// Text of `size` px with `tracking` em after each character, as CSS's `letter-spacing` (`tracking-*`) puts it. The
-/// font, weight, features, line height and color come from the text style, as for plain text.
-pub(crate) fn spaced(text: &str, size: f32, tracking: f32) -> Div {
-    div().flex().flex_none().text_size(px(size)).child(Spaced {
-        text: text.to_string().into(),
-        tracking,
-    })
-}
-
-/// GPUI 0.2.2 has no letter spacing, so each character is shaped on its own and painted after the one before it,
-/// its advance plus the tracking along (kerning between them is lost). A `div` per character would not do: GPUI
-/// rounds the width of a text up to a whole pixel, which adds up to several pixels over a number.
-struct Spaced {
-    text: SharedString,
-    tracking: f32,
-}
-
-impl IntoElement for Spaced {
-    type Element = Self;
-
-    fn into_element(self) -> Self::Element {
-        self
-    }
-}
-
-impl Element for Spaced {
-    /// Each character's shaped line and its left edge.
-    type RequestLayoutState = Vec<(gpui::ShapedLine, Pixels)>;
-    type PrepaintState = ();
-
-    fn id(&self) -> Option<ElementId> {
-        None
-    }
-
-    fn source_location(&self) -> Option<&'static std::panic::Location<'static>> {
-        None
-    }
-
-    fn request_layout(
-        &mut self,
-        _: Option<&GlobalElementId>,
-        _: Option<&InspectorElementId>,
-        window: &mut Window,
-        cx: &mut App,
-    ) -> (LayoutId, Self::RequestLayoutState) {
-        let style = window.text_style();
-        let font_size = style.font_size.to_pixels(window.rem_size());
-        let line_height = style.line_height_in_pixels(window.rem_size());
-        let mut left = px(0.);
-        let mut lines = Vec::new();
-        for c in self.text.chars() {
-            let text: SharedString = c.to_string().into();
-            let run = style.to_run(text.len());
-            let line = window.text_system().shape_line(text, font_size, &[run], None);
-            let advance = line.width;
-            lines.push((line, left));
-            left += advance + font_size * self.tracking;
-        }
-        let layout = gpui::Style {
-            size: size(left.into(), line_height.into()),
-            flex_shrink: 0.,
-            ..Default::default()
-        };
-        (window.request_layout(layout, [], cx), lines)
-    }
-
-    fn prepaint(
-        &mut self,
-        _: Option<&GlobalElementId>,
-        _: Option<&InspectorElementId>,
-        _: Bounds<Pixels>,
-        _: &mut Self::RequestLayoutState,
-        _: &mut Window,
-        _: &mut App,
-    ) {
-    }
-
-    fn paint(
-        &mut self,
-        _: Option<&GlobalElementId>,
-        _: Option<&InspectorElementId>,
-        bounds: Bounds<Pixels>,
-        lines: &mut Self::RequestLayoutState,
-        _: &mut (),
-        window: &mut Window,
-        cx: &mut App,
-    ) {
-        for (line, left) in lines.iter() {
-            let _ = line.paint(bounds.origin + point(*left, px(0.)), bounds.size.height, window, cx);
-        }
-    }
-}
-
-/// How far below the top of its line box a line of text has its baseline: half the line height plus 0.355 em, as
-/// Geist's ascent is 1.005 em and its descent 0.295 em (JetBrains Mono's, 1.02 and 0.3 em, put it 0.005 em lower).
-pub(crate) fn baseline(size: f32, line_height: f32) -> f32 {
-    line_height / 2. + 0.355 * size
-}
-
-/// The top margins that put the baselines of a row's items on one line, as CSS's `items-baseline` and text on one
-/// line do, given each item's [`baseline`]. GPUI's text gives taffy no baseline, so `items_baseline` lines the items'
-/// bottoms up instead: lay the row out with `items_start` and these margins.
-pub(crate) fn baseline_margins<const N: usize>(baselines: [f32; N]) -> [Pixels; N] {
-    let top = baselines.iter().copied().fold(0., f32::max);
-    baselines.map(|b| px(top - b))
-}
-
-/// Tailwind 4's `shadow-sm`.
-pub(crate) fn shadow_sm() -> Vec<BoxShadow> {
-    vec![shadow(0., 1., 3., 0., black(0.1)), shadow(0., 1., 2., -1., black(0.1))]
-}
-
-/// Tailwind 4's `shadow-lg`.
-pub(crate) fn shadow_lg() -> Vec<BoxShadow> {
-    vec![
-        shadow(0., 10., 15., -3., black(0.1)),
-        shadow(0., 4., 6., -4., black(0.1)),
-    ]
-}
 
 /// `ring-1 ring-black/[0.07] dark:ring-white/[0.07]` around a box with corners of `radius`: a line, which leaves the
 /// box uncovered (a GPUI box shadow would also paint under it). Put it last in the box, which must be positioned.
@@ -1469,7 +1318,7 @@ impl RenderOnce for Tooltip {
             .py_2()
             .text_size(px(12.))
             .line_height(relative(1.5))
-            .shadow(shadow_lg())
+            .tw_shadow_lg()
             .opacity(opacity)
             .child(layout::write_bounds(&probe_state, |state, bounds| {
                 let size = (
@@ -1634,7 +1483,7 @@ impl PillStyle {
             off_hover_text: None,
             pill: hex(if dark { NEUTRAL_800 } else { WHITE }),
             pill_border: None,
-            pill_shadow: shadow_sm(),
+            pill_shadow: ShadowSize::Sm.shadows(),
             track_border: None,
             spring: Spring::from_duration(0.3, 0.15),
             color_transition: Tween::tailwind(0.15),
@@ -1964,17 +1813,6 @@ pub(crate) fn build_frame(
 
 #[cfg(test)]
 mod tests {
-
-    #[test]
-    fn baseline_margins_put_the_baselines_on_one_line() {
-        // `text-[22px]` and `text-[13px]` with `line-height: 1.5`: EasyUI's Funnel Chart draws the smaller text's
-        // content box 9px lower (measured on easyui.site: 79.8 and 88.8, the ascents 22.11 and 13.07 apart). Their
-        // line boxes, 2.2 and 1.3 above the content boxes, are 9.945 apart.
-        let [big, small] = baseline_margins([baseline(22., 33.), baseline(13., 19.5)]);
-        assert_eq!(big, px(0.));
-        assert!((f32::from(small) - 9.945).abs() < 0.01);
-    }
-
     use super::*;
 
     #[test]

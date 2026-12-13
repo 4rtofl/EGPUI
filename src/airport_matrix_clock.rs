@@ -13,8 +13,8 @@
 //!   move the mark; Enter and Space pick; Escape and Tab close). Typing a letter does not jump to an option.
 //! - The selectors keep their border color with the focus: EasyUI defines no `accent-blue`, so its
 //!   `focus-visible:border-accent-blue` colors nothing on easyui.site.
-//! - Letter-spacing (`tracking-[0.18em]`, `tracking-[0.12em]`) is drawn by spacing each character of the labels
-//!   apart: GPUI has no letter-spacing.
+//! - Letter-spacing (`tracking-[0.18em]`, `tracking-[0.12em]`) is drawn by `text::TrackedText`, which paints each
+//!   glyph of the labels after the spacing of the characters before it: GPUI has no letter-spacing.
 //! - `prefers-reduced-motion` is not read: GPUI has no such setting. The aria labels are not set: GPUI has no
 //!   accessibility tree.
 
@@ -30,9 +30,10 @@ use crate::focus::{focus_visible, is_focus_visible, outline_with_border};
 use crate::icon::{Icon, IconName};
 use crate::layout;
 use crate::motion::{self, Spring, Transition, Tween};
-use crate::showcase::{child_id, tab_stop, tracked_mono};
+use crate::showcase::{child_id, tab_stop};
 use crate::tailwind::TailwindShadow;
 use crate::tailwind::TailwindText;
+use crate::text;
 use crate::theme::{ActiveTheme, Theme};
 
 /// A country the clock has cities in.
@@ -857,9 +858,9 @@ impl RenderOnce for AirportMatrixClock {
                 .text_size(px(9.))
                 .text_color(rgb(0x8a8a8a))
                 .child(
-                    tracked_mono(&format!("{row_count} CITIES"), 9., 0.12)
-                        .child(div().px_1p5().opacity(0.5).child(tracked_mono("/", 9., 0.12)))
-                        .child(tracked_mono("IANA TIME ZONES", 9., 0.12)),
+                    text::tracked(&format!("{row_count} CITIES"), 9., 0.12)
+                        .child(div().px_1p5().opacity(0.5).child(text::tracked("/", 9., 0.12)))
+                        .child(text::tracked("IANA TIME ZONES", 9., 0.12)),
                 )
                 .into_any_element()
         };
@@ -889,7 +890,7 @@ impl RenderOnce for AirportMatrixClock {
                             .px_6()
                             .py_3()
                             .child(
-                                tracked_mono("WORLD CLOCK", 10., 0.18)
+                                text::tracked("WORLD CLOCK", 10., 0.18)
                                     .font_family(theme.font_mono.clone())
                                     .text_size(px(10.))
                                     .text_color(palette.muted),
@@ -1100,8 +1101,8 @@ fn controls(
                 .font_family(theme.font_mono.clone())
                 .text_size(px(9.))
                 .text_color(palette.muted)
-                .child(tracked_mono("ADD A CITY", 9., 0.12))
-                .child(tracked_mono(&format!("{} / 5 CITIES", selected.len()), 9., 0.12)),
+                .child(text::tracked("ADD A CITY", 9., 0.12))
+                .child(text::tracked(&format!("{} / 5 CITIES", selected.len()), 9., 0.12)),
         )
         .child(
             div().flex().gap_2().child(country_field).child(city_field).child(

@@ -3,7 +3,7 @@
 //! # EasyUI との違い
 //!
 //! - The SVG bars, bridges and chips are drawn on GPUI's `canvas`; a bridge's shape springs by its four corners.
-//! - The headline's `tracking-[-0.03em]`: GPUI 0.2.2 has no letter spacing, so each character is laid out on its own with a margin after it. The number and the words after it are put on one
+//! - The headline's `tracking-[-0.03em]`: GPUI 0.2.2 has no letter spacing, so it is drawn by `text::TrackedText`, which paints each glyph after the spacing of the characters before it. The number and the words after it are put on one
 //!   baseline with top margins: GPUI's text gives taffy no baseline.
 //! - The table for screen readers, `role="img"`, `ariaLabel` and `className` are left out: GPUI 0.2.2 has no
 //!   accessibility tree.
@@ -17,15 +17,15 @@ use gpui::{
     SharedString, Styled, Window, canvas, div, linear_color_stop, linear_gradient, point, prelude::*, px, relative,
 };
 
-use crate::chart::{
-    self, Anchor, Baseline, TextStyle, Tooltip, card_ground, key, key_at, muted, pct_text, strong, tabular,
-};
+use crate::chart::{self, Anchor, Baseline, TextStyle, Tooltip, card_ground, key, key_at, muted, pct_text, strong};
 use crate::focus;
 use crate::layout::Measured;
 use crate::motion::Spring;
 use crate::motion::Tween;
 use crate::motion::{self, Transition};
+use crate::tailwind::TailwindText;
 use crate::tailwind::{NEUTRAL_400, NEUTRAL_600, NEUTRAL_900, ROSE_400, ROSE_500, WHITE};
+use crate::text;
 use crate::theme::ActiveTheme;
 
 /// A stage of a [`FunnelChart`].
@@ -306,7 +306,7 @@ impl RenderOnce for FunnelChart {
         }
 
         let summary = (self.show_summary && n >= 2).then(|| {
-            let conversion_margins = chart::baseline_margins([chart::baseline(22., 33.), chart::baseline(13., 19.5)]);
+            let conversion_margins = text::baseline_margins([text::baseline(22., 33.), text::baseline(13., 19.5)]);
             let mut worst = 0;
             for i in 0..n - 1 {
                 if drop_pct(&values, i) > drop_pct(&values, worst) {
@@ -329,12 +329,13 @@ impl RenderOnce for FunnelChart {
                         .text_size(px(13.))
                         .text_color(strong(&theme))
                         .child(
-                            tabular(div())
+                            div()
+                                .tw_tabular_nums()
                                 .mt(conversion_margins[0])
                                 .text_size(px(22.))
                                 .font_weight(FontWeight::SEMIBOLD)
                                 // `tracking-[-0.03em]`
-                                .child(chart::spaced(&pct_text(pct(n - 1)), 22., -0.03)),
+                                .child(text::tracked(&pct_text(pct(n - 1)), 22., -0.03)),
                         )
                         .child(
                             div()
@@ -356,7 +357,8 @@ impl RenderOnce for FunnelChart {
                             self.stages[worst + 1].label
                         ))
                         .child(
-                            tabular(div())
+                            div()
+                                .tw_tabular_nums()
                                 .text_color(chart::hex(ROSE_500))
                                 .child(format!("−{}", pct_text(drop_pct(&values, worst)))),
                         ),
@@ -541,7 +543,7 @@ impl RenderOnce for FunnelChart {
                     .justify_between()
                     .gap_4()
                     .child(div().text_color(muted()).child(label))
-                    .child(tabular(div()).text_color(color).child(value))
+                    .child(div().tw_tabular_nums().text_color(color).child(value))
             };
             div()
                 .child(

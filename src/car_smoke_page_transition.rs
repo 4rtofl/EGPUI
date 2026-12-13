@@ -37,7 +37,7 @@ use gpui::{
     Point, RenderImage, RenderOnce, Styled, Window, canvas, deferred, div, fill, point, prelude::*, px, rgb, size,
 };
 
-use crate::canvas_2d::{self, Ellipse, Gradient, Mesh, Rng, Stop, gradient_at, keyframes, radial_gradient, rgba};
+use crate::canvas_2d::{self, Ellipse, Gradient, Mesh, Mix, Rng, Stop, gradient_at, keyframes, radial_gradient, rgba};
 use crate::focus::{focus_ring, is_focus_visible};
 use crate::motion::Easing;
 use crate::pressable::child_id;
@@ -618,7 +618,7 @@ fn paint_smoke(window: &mut Window, run: &Run, ltr: bool, dark: bool, viewport: 
         };
         let stops: [Stop; 2] = [(0., head), (1., rgba(0xffffff, 0.))];
         for (piece, polygon) in capsule((line.x, line.y), tail, line.width, PIECES).iter().enumerate() {
-            let color = gradient_at(&stops, (piece as f32 + 0.5) / PIECES as f32, false);
+            let color = gradient_at(&stops, (piece as f32 + 0.5) / PIECES as f32, Mix::Straight);
             if color.a > 0.002 {
                 fill_polygon(window, polygon, color.into());
             }
@@ -657,7 +657,7 @@ fn paint_smoke(window: &mut Window, run: &Run, ltr: bool, dark: bool, viewport: 
             Gradient {
                 stops: &stops,
                 bands: 20,
-                premultiplied: false,
+                mix: Mix::Straight,
                 alpha: 1.,
             },
         );

@@ -60,6 +60,7 @@ use gpui::{
 };
 
 use crate::auth_card;
+use crate::canvas_2d;
 use crate::focus;
 use crate::icon::{Icon, IconName};
 use crate::layout::auto_height;
@@ -72,7 +73,6 @@ use crate::tailwind::TailwindText;
 use crate::tailwind::{AMBER_400, BREAKPOINT_SM, EMERALD_400, EMERALD_500, ROSE_400, SKY_400, WHITE};
 use crate::text_input::{TextInput, TextInputEvent};
 use crate::theme::ActiveTheme;
-use crate::vector;
 
 /// What an event is about: its icon, and the filter it falls under.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -374,28 +374,20 @@ fn js_number(value: f64) -> String {
     }
 }
 
-/// `n` characters of `Math.random().toString(36)`.
-fn random_base36(n: usize) -> String {
-    const DIGITS: &[u8] = b"0123456789abcdefghijklmnopqrstuvwxyz";
-    (0..n)
-        .map(|_| DIGITS[((vector::random() * 36.) as usize).min(35)] as char)
-        .collect()
-}
-
 /// One of the events the live stream makes up every 3.5 seconds.
 fn live_event() -> ActivityEvent {
     let millis = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |since| since.as_millis());
-    let id = format!("live-{millis}-{}", random_base36(4));
-    let trace = || format!("trc_{}", random_base36(6));
+    let id = format!("live-{millis}-{}", canvas_2d::random_base36(4));
+    let trace = || format!("trc_{}", canvas_2d::random_base36(6));
     let types = [
         ActivityEventType::Deploy,
         ActivityEventType::Api,
         ActivityEventType::Security,
         ActivityEventType::System,
     ];
-    let event_type = types[((vector::random() * types.len() as f32) as usize).min(types.len() - 1)];
+    let event_type = types[((canvas_2d::random() * types.len() as f32) as usize).min(types.len() - 1)];
     match event_type {
         ActivityEventType::Deploy => ActivityEvent::new(
             id,

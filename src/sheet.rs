@@ -31,11 +31,12 @@ use crate::layout;
 use crate::motion::{self, Spring, Tween};
 use crate::overlay::{Ring, child_id, focus_rings, modal_focus, modal_keys, overlay, tab_stop};
 use crate::pointer;
+use crate::tailwind::TailwindShadow;
 use crate::tailwind::TailwindText;
 use crate::tailwind::{
     NEUTRAL_100, NEUTRAL_200, NEUTRAL_400, NEUTRAL_500, NEUTRAL_600, NEUTRAL_800, NEUTRAL_900, NEUTRAL_950, WHITE,
 };
-use crate::theme::{ActiveTheme, shadow};
+use crate::theme::ActiveTheme;
 
 /// The side of the window a [`Sheet`] slides in from.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -270,7 +271,7 @@ impl RenderOnce for Sheet {
             .border_color(border)
             .bg(hex(if dark { NEUTRAL_950 } else { WHITE }))
             .text_color(hex(if dark { NEUTRAL_100 } else { NEUTRAL_900 }))
-            .shadow(vec![shadow(0., 25., 50., -12., black().opacity(0.25))]);
+            .tw_shadow_2xl();
         panel = match side {
             SheetSide::Right => panel.top_0().h_full().right(-offset).border_l_1(),
             SheetSide::Left => panel.top_0().h_full().left(-offset).border_r_1(),

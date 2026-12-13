@@ -31,11 +31,12 @@ use gpui::{
     canvas, div, img, prelude::*, px, rgb,
 };
 
-use crate::canvas_2d::{self, Ellipse, Gradient, radial_gradient, rgba};
+use crate::canvas_2d::{self, Ellipse, Gradient, Mix, radial_gradient, rgba};
 use crate::focus::{is_focus_visible, outline};
 use crate::motion::{self, Easing, Tween};
+use crate::tailwind::TailwindShadow;
 use crate::tailwind::{NEUTRAL_200, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500, NEUTRAL_600, NEUTRAL_700, NEUTRAL_900};
-use crate::theme::{self, ActiveTheme};
+use crate::theme::ActiveTheme;
 
 const DARK_COLORS: [u32; 6] = [0x8ea2ff, 0x7ee8d6, 0xffd28a, 0xff9bb8, 0xc4b0ff, 0xf4f4f5];
 const LIGHT_COLORS: [u32; 6] = [0x5b6cf0, 0x0f9d8f, 0xd99a1f, 0xe5546f, 0x8a63e8, 0x27272a];
@@ -44,19 +45,6 @@ const EASE_OUT: Easing = Easing::CubicBezier(0.22, 1., 0.36, 1.);
 /// The image starts resolving when the particles are 90% landed.
 const REFINE_AT: f32 = 0.9;
 const RADIUS: f32 = 20.;
-
-/// The JavaScript `mulberry32` generator, so that the cloud starts as EasyUI's does.
-pub(crate) struct Mulberry32(u32);
-
-impl Mulberry32 {
-    pub(crate) fn next(&mut self) -> f32 {
-        self.0 = self.0.wrapping_add(0x6d2b79f5);
-        let seed = self.0;
-        let mut t = (seed ^ (seed >> 15)).wrapping_mul(1 | seed);
-        t = t.wrapping_add((t ^ (t >> 7)).wrapping_mul(61 | t)) ^ t;
-        ((t ^ (t >> 14)) as f64 / 4294967296.) as f32
-    }
-}
 
 fn ease_in_out(u: f32) -> f32 {
     if u < 0.5 {
@@ -101,16 +89,16 @@ pub(crate) struct Block {
 
 impl Field {
     pub(crate) fn new(width: f32, height: f32, cell: f32, palette: Vec<[u8; 3]>) -> Self {
-        let mut rnd = Mulberry32(7);
+        let mut rnd = canvas_2d::mulberry32(7);
         let cols = (width / cell).ceil() as usize;
         let rows = (height / cell).ceil() as usize;
         let n = cols * rows;
         let palette = if palette.is_empty() { vec![[0x88; 3]] } else { palette };
         let (cx, cy) = (width / 2., height / 2.);
         let sigma = width.min(height) * 0.2;
-        let gauss = |rnd: &mut Mulberry32| {
-            let radius = (-2. * (1. - rnd.next()).ln()).sqrt();
-            radius * (TAU * rnd.next()).cos()
+        let gauss = |rnd: &mut dyn FnMut() -> f64| {
+            let radius = (-2. * (1. - (rnd() as f32)).ln()).sqrt();
+            radius * (TAU * (rnd() as f32)).cos()
         };
         let mut field = Self {
             width,
@@ -136,16 +124,16 @@ impl Field {
         for _ in 0..n {
             field.px.push(cx + gauss(&mut rnd) * sigma * 1.15);
             field.py.push(cy + gauss(&mut rnd) * sigma);
-            field.ph.push(rnd.next() * TAU);
-            field.size.push(1. + rnd.next() * 1.6);
-            field.delay.push(rnd.next());
-            field.arc.push(rnd.next() * 2. - 1.);
-            field.nz.push(rnd.next() * 2. - 1.);
-            let color = palette[((rnd.next() * palette.len() as f32) as usize).min(palette.len() - 1)];
+            field.ph.push((rnd() as f32) * TAU);
+            field.size.push(1. + (rnd() as f32) * 1.6);
+            field.delay.push(rnd() as f32);
+            field.arc.push((rnd() as f32) * 2. - 1.);
+            field.nz.push((rnd() as f32) * 2. - 1.);
+            let color = palette[(((rnd() as f32) * palette.len() as f32) as usize).min(palette.len() - 1)];
             field.from.push(color);
         }
         for i in (1..n).rev() {
-            let j = ((rnd.next() * (i + 1) as f32) as usize).min(i);
+            let j = (((rnd() as f32) * (i + 1) as f32) as usize).min(i);
             field.perm.swap(i, j);
         }
         field
@@ -731,7 +719,7 @@ impl RenderOnce for AIImageReveal {
                     Gradient {
                         stops: &[(0., color), (1., Rgba { a: 0., ..color })],
                         bands: 32,
-                        premultiplied: true,
+                        mix: Mix::Premultiplied,
                         alpha: 1.,
                     },
                 );
@@ -871,10 +859,7 @@ impl RenderOnce for AIImageReveal {
                 .rounded_full()
                 .px_3()
                 // `shadow-sm`. GPUI also draws a shadow under the box, where it darkens the see-through background a little.
-                .shadow(vec![
-                    theme::shadow(0., 1., 3., 0., gpui::black().opacity(0.1)),
-                    theme::shadow(0., 1., 2., -1., gpui::black().opacity(0.1)),
-                ])
+                .tw_shadow_sm()
                 .bg(if dark {
                     gpui::black().opacity(0.55)
                 } else {
@@ -999,15 +984,6 @@ impl RenderOnce for AIImageReveal {
 mod tests {
     use super::*;
     use crate::canvas_2d::BMP_HEADER;
-
-    #[test]
-    fn mulberry32_matches_javascript() {
-        // mulberry32(7) in JavaScript.
-        let mut rnd = Mulberry32(7);
-        for expected in [0.011_704_753, 0.061_958_257, 0.976_907_6] {
-            assert!((rnd.next() - expected).abs() < 1e-6);
-        }
-    }
 
     #[test]
     fn bitmap_covers_the_screen_pixels_of_each_block() {

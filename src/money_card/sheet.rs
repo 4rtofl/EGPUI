@@ -15,8 +15,8 @@ use crate::motion::{self, Spring, Tween};
 use crate::overlay::{self, child_id};
 use crate::pointer;
 use crate::pressable::{self};
-use crate::tailwind::{BREAKPOINT_SM, NEUTRAL_100, NEUTRAL_200, NEUTRAL_500, NEUTRAL_900};
-use crate::theme::{ActiveTheme, shadow};
+use crate::tailwind::{BREAKPOINT_SM, NEUTRAL_100, NEUTRAL_200, NEUTRAL_500, NEUTRAL_900, TailwindShadow};
+use crate::theme::ActiveTheme;
 
 use super::art::{CLOSE, ico_scaled};
 use super::{EASE_OUT, FULL, MoneyCard, SheetConfig, blue_ring, button_focus, focus_marks, hex, pressed_scale};
@@ -308,7 +308,7 @@ impl MoneyCard {
             .bg(gpui::white())
             .text_color(hex(NEUTRAL_900))
             .font_family(cx.theme().font_sans.clone())
-            .shadow(vec![shadow(0., 25., 50., -12., gpui::black().opacity(0.25))])
+            .tw_shadow_2xl()
             .map(|panel| {
                 if desktop {
                     panel.rounded(px(28.))

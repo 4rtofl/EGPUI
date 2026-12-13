@@ -1768,7 +1768,7 @@ impl<T: AdvancedDataTableRow> AdvancedDataTable<T> {
                 };
                 let content = self.measured(&column.id, content).text_color(colors.fg.opacity(0.8));
                 let content = if column.align == ColumnAlign::Right {
-                    data::tabular_nums(content)
+                    content.tw_tabular_nums()
                 } else {
                     content
                 };
@@ -1992,17 +1992,16 @@ impl<T: AdvancedDataTableRow> AdvancedDataTable<T> {
         };
         let end = (self.page * self.page_size).min(total);
         let strong = |text: String| div().text_color(colors.fg).font_weight(FontWeight::MEDIUM).child(text);
-        let count = data::tabular_nums(
-            div()
-                .flex()
-                .flex_wrap()
-                .text_color(colors.muted)
-                .child("Showing\u{a0}")
-                .child(strong(format!("{start}\u{2013}{end}")))
-                .child("\u{a0}of\u{a0}")
-                .child(strong(total.to_string()))
-                .child("\u{a0}records"),
-        );
+        let count = div()
+            .flex()
+            .flex_wrap()
+            .text_color(colors.muted)
+            .child("Showing\u{a0}")
+            .child(strong(format!("{start}\u{2013}{end}")))
+            .child("\u{a0}of\u{a0}")
+            .child(strong(total.to_string()))
+            .child("\u{a0}records")
+            .tw_tabular_nums();
         let select = NativeSelect::new(
             child_id(&self.id, "page-size"),
             self.page_size_options.iter().map(|size| {
@@ -2140,13 +2139,13 @@ impl<T: AdvancedDataTableRow> AdvancedDataTable<T> {
                     .gap_1()
                     .child(first)
                     .child(prev)
-                    .child(data::tabular_nums(
-                        div().px_2().text_color(colors.fg.opacity(0.9)).child(format!(
-                            "{}/{}",
-                            self.page,
-                            pages.max(1)
-                        )),
-                    ))
+                    .child(
+                        div()
+                            .px_2()
+                            .text_color(colors.fg.opacity(0.9))
+                            .child(format!("{}/{}", self.page, pages.max(1)))
+                            .tw_tabular_nums(),
+                    )
                     .child(next)
                     .child(last),
             );

@@ -23,10 +23,10 @@ use gpui::{
     prelude::*, px, relative,
 };
 
+use crate::canvas_2d::{Mix, gradient_at};
 use crate::card_canvas::{
-    Align, Lettering, P2, Text, cubic, ellipse, fill, fill_clipped, fill_outside, gradient_at, hex, hexa, indexed_key,
-    key, lettered_line, paint_linear_gradient, paint_turned, quadratic, rounded_rect, soft_shadow, stroke,
-    stroke_round,
+    Align, Lettering, P2, Text, cubic, ellipse, fill, fill_clipped, fill_outside, hex, hexa, indexed_key, key,
+    lettered_line, paint_linear_gradient, paint_turned, quadratic, rounded_rect, soft_shadow, stroke, stroke_round,
 };
 use crate::focus::{focus_from_key, focus_visible, is_focus_visible};
 use crate::layout::measure;
@@ -936,7 +936,7 @@ fn paint_print(
             (hw + 1., -hh + PRINT_H * t1 + 0.3),
             (-hw - 1., -hh + PRINT_H * t1 + 0.3),
         ]);
-        let color: Hsla = gradient_at(&paper_stops, (t0 + t1) / 2.).into();
+        let color: Hsla = gradient_at(&paper_stops, (t0 + t1) / 2., Mix::Premultiplied).into();
         fill_clipped(window, &band, &[&paper], alpha(color));
     }
 
@@ -990,7 +990,7 @@ fn paint_art(window: &mut Window, art: PhotoArt, map: &dyn Fn(P2) -> P2, clip: &
             let bands = 14;
             for b in 0..bands {
                 let (t0, t1) = (b as f32 / bands as f32, (b + 1) as f32 / bands as f32);
-                let color: Hsla = gradient_at(&stops, (t0 + t1) / 2.).into();
+                let color: Hsla = gradient_at(&stops, (t0 + t1) / 2., Mix::Premultiplied).into();
                 put(
                     window,
                     rect(0., 104. * t0 - 0.3, 106., 104. * (t1 - t0) + 0.6),

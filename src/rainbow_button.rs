@@ -19,6 +19,7 @@ use gpui::{
     RenderOnce, Rgba, Styled, Window, canvas, div, fill, prelude::*, px, relative, rgb,
 };
 
+use crate::canvas_2d::{Mix, gradient_at};
 use crate::focus;
 use crate::motion::{self, Easing, Tween};
 use crate::pointer::Pointer;
@@ -198,10 +199,15 @@ fn over(a: Hsla, b: Hsla, t: f32) -> Hsla {
 
 /// EasyUI's `linear-gradient(90deg, color1, color5, color3, color4, color2)` at `t` (0 to 1 across it), mixed in sRGB.
 fn gradient(colors: &[Hsla; 5], t: f32) -> Hsla {
-    let stops = [colors[0], colors[4], colors[2], colors[3], colors[1]];
-    let t = t.rem_euclid(1.) * 4.;
-    let index = (t.floor() as usize).min(3);
-    over(stops[index + 1], stops[index], t - index as f32)
+    let stops = [
+        (0., colors[0]),
+        (0.25, colors[4]),
+        (0.5, colors[2]),
+        (0.75, colors[3]),
+        (1., colors[1]),
+    ];
+    let color = Hsla::from(gradient_at(&stops, t.rem_euclid(1.), Mix::Straight));
+    Hsla { a: 1., ..color }
 }
 
 /// The gradient's color at `x` (0 to 1 across an element) when its `background-size: 200%` image has moved by

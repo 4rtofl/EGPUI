@@ -12,8 +12,8 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use gpui::{
-    App, BoxShadow, ElementId, Entity, Hsla, IntoElement, MouseDownEvent, Refineable, RenderOnce, SharedString,
-    StyleRefinement, Styled, Subscription, Window, deferred, div, prelude::*, px, relative,
+    App, ElementId, Entity, Hsla, IntoElement, MouseDownEvent, Refineable, RenderOnce, SharedString, StyleRefinement,
+    Styled, Subscription, Window, deferred, div, prelude::*, px, relative,
 };
 
 use crate::Calendar;
@@ -23,11 +23,12 @@ use crate::focus::{focus_from_key, is_focus_visible, outline_with_border};
 use crate::icon::{Icon, IconName};
 use crate::layout::measure;
 use crate::motion::{self, Spring, Tween};
+use crate::tailwind::ShadowSize;
 use crate::tailwind::{
     BREAKPOINT_SM, NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500, NEUTRAL_600, NEUTRAL_700,
     NEUTRAL_800, NEUTRAL_900, NEUTRAL_950, TailwindText,
 };
-use crate::theme::{ActiveTheme, shadow};
+use crate::theme::ActiveTheme;
 
 /// Which edge of the trigger the popover lines up with (`align`).
 #[non_exhaustive]
@@ -520,7 +521,7 @@ fn render_shell(
             .border_color(tone(NEUTRAL_200, NEUTRAL_800))
             .bg(ground)
             .opacity(popover.clamp(0., 1.))
-            .shadow(shadow_lg(if dark {
+            .shadow(ShadowSize::Lg.colored(if dark {
                 hexa(0x000000, 0.4)
             } else {
                 hexa(NEUTRAL_900, 0.05)
@@ -578,9 +579,4 @@ fn close_now(state: &Entity<ShellState>, cx: &mut App) {
         state.closes += 1;
         cx.notify();
     });
-}
-
-/// Tailwind's `shadow-lg` in `color`.
-fn shadow_lg(color: Hsla) -> Vec<BoxShadow> {
-    vec![shadow(0., 10., 15., -3., color), shadow(0., 4., 6., -4., color)]
 }

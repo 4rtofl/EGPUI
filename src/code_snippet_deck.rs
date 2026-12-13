@@ -60,6 +60,7 @@ use crate::icon::{Icon, IconName};
 use crate::layout;
 use crate::motion;
 use crate::motion::Tween;
+use crate::tailwind::TailwindShadow;
 use crate::tailwind::{BREAKPOINT_SM, TailwindText};
 use crate::text_input::{TextInput, TextInputEvent};
 use crate::theme::{ActiveTheme, shadow};
@@ -1029,7 +1030,7 @@ impl Render for CodeSnippetDeck {
             .overflow_hidden()
             .text_color(theme.text_primary)
             .line_height(relative(1.5))
-            .shadow(vec![shadow(0., 25., 50., -12., gpui::black().opacity(0.25))])
+            .tw_shadow_2xl()
             .child(header)
             .children(config)
             .child(code_view)

@@ -19,6 +19,7 @@ use crate::motion::Tween;
 use crate::motion::{self, Spring};
 use crate::overlay::child_id;
 use crate::pointer::Pointer;
+use crate::svg_path::{self, Flatness};
 use crate::tailwind::TailwindShadow;
 use crate::tailwind::TailwindText;
 use crate::tailwind::{BREAKPOINT_SM, ROSE_400, ROSE_500, WHITE};
@@ -390,62 +391,27 @@ pub(crate) fn is_blank(text: &str) -> bool {
     text.chars().all(is_js_space)
 }
 
-const GITHUB_PATH: &str = "M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57";
-// The rest of the GitHub mark's path, after its arc: `A12.02 12.02 0 0024 12c0-6.63-5.37-12-12-12z`.
-const GITHUB_ARC_RADIUS: f32 = 12.02;
-const GITHUB_ARC_END: P = (24., 12.);
-const GITHUB_PATH_END: &str = "M24 12c0-6.63-5.37-12-12-12z";
+const GITHUB_PATH: &str = "M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0024 12c0-6.63-5.37-12-12-12z";
 const GOOGLE_PATH: &str = "M12.24 10.285V14.4h6.806c-.275 1.765-2.056 5.174-6.806 5.174-4.095 0-7.439-3.389-7.439-7.574s3.344-7.574 7.439-7.574c2.33 0 3.891.989 4.785 1.849l3.254-3.138C18.189 1.186 15.479 0 12.24 0c-6.635 0-12 5.365-12 12s5.365 12 12 12c6.926 0 11.52-4.869 11.52-11.726 0-.788-.085-1.39-.189-1.989H12.24z";
 
-/// The GitHub mark in its 24 × 24 box, as one outline: the path [`vector::parse_path`] reads, then its arc.
+/// The GitHub mark in its 24 × 24 box: its arc in lines of 3° at most.
 static GITHUB: LazyLock<Vec<Vec<P>>> = LazyLock::new(|| {
-    let mut outline: Vec<P> = vector::parse_path(GITHUB_PATH)
-        .into_iter()
-        .flat_map(|contour| contour.points)
-        .collect();
-    let from = outline.last().copied().unwrap_or((0., 0.));
-    outline.extend(svg_arc(from, GITHUB_ARC_RADIUS, false, false, GITHUB_ARC_END));
-    for contour in vector::parse_path(GITHUB_PATH_END) {
-        outline.extend(contour.points.into_iter().skip(1));
-    }
-    vec![outline]
-});
-
-static GOOGLE: LazyLock<Vec<Vec<P>>> = LazyLock::new(|| {
-    vector::parse_path(GOOGLE_PATH)
+    let flatness = Flatness {
+        arc_step: TAU / 120.,
+        ..Flatness::DEFAULT
+    };
+    svg_path::flatten(&svg_path::parse(GITHUB_PATH), flatness)
         .into_iter()
         .map(|contour| contour.points)
         .collect()
 });
 
-/// The points after `from` along SVG's `A r r 0 large sweep to` (a circular arc), one every 3 degrees or so.
-fn svg_arc(from: P, radius: f32, large: bool, sweep: bool, to: P) -> Vec<P> {
-    // SVG's endpoint-to-center conversion (SVG 1.1, F.6.5), for a circle with no rotation.
-    let (hx, hy) = ((from.0 - to.0) / 2., (from.1 - to.1) / 2.);
-    let half = hx.hypot(hy);
-    if half < 1e-6 {
-        return Vec::new();
-    }
-    let r = radius.abs().max(half);
-    let sign = if large == sweep { -1. } else { 1. };
-    let k = sign * ((r * r - half * half) / (half * half)).max(0.).sqrt();
-    let (cx, cy) = (k * hy + (from.0 + to.0) / 2., -k * hx + (from.1 + to.1) / 2.);
-    let start = (from.1 - cy).atan2(from.0 - cx);
-    let end = (to.1 - cy).atan2(to.0 - cx);
-    let mut sweep_angle = end - start;
-    if sweep && sweep_angle < 0. {
-        sweep_angle += TAU;
-    } else if !sweep && sweep_angle > 0. {
-        sweep_angle -= TAU;
-    }
-    let steps = ((sweep_angle.abs() / TAU) * 120.).ceil().max(1.) as usize;
-    (1..=steps)
-        .map(|step| {
-            let angle = start + sweep_angle * step as f32 / steps as f32;
-            (cx + r * angle.cos(), cy + r * angle.sin())
-        })
+static GOOGLE: LazyLock<Vec<Vec<P>>> = LazyLock::new(|| {
+    svg_path::contours(GOOGLE_PATH)
+        .into_iter()
+        .map(|contour| contour.points)
         .collect()
-}
+});
 
 /// `<svg className="w-3.5 h-3.5 fill-current" viewBox="0 0 24 24">` of the provider's logo, in `color`.
 fn brand_logo(provider: SocialProvider, color: Hsla) -> impl IntoElement {
@@ -483,7 +449,7 @@ mod tests {
         }
     }
 
-    // The path and its arc are joined into one outline, which a misplaced arc would push out of the 24 × 24 box.
+    // The mark is one outline, which a misplaced arc would push out of the 24 × 24 box.
     #[test]
     fn the_github_mark_fills_its_box() {
         let (mut x0, mut y0, mut x1, mut y1) = (f32::MAX, f32::MAX, f32::MIN, f32::MIN);
@@ -495,17 +461,5 @@ mod tests {
             "{x0} {y0} {x1} {y1}"
         );
         assert!(x1 > 23.9 && y1 > 23., "{x1} {y1}");
-    }
-
-    // The mark's arc runs counterclockwise on the screen, from the bottom of the circle to its right edge.
-    #[test]
-    fn svg_arc_ends_at_its_end_on_the_circle() {
-        let from = (15.175, 23.57);
-        let points = svg_arc(from, 12.02, false, false, (24., 12.));
-        let last = *points.last().unwrap();
-        assert!((last.0 - 24.).abs() < 1e-3 && (last.1 - 12.).abs() < 1e-3, "{last:?}");
-        // The arc bulges out to the bottom right, away from the chord.
-        let middle = points[points.len() / 2];
-        assert!(middle.0 > 20. && middle.1 > 19., "{middle:?}");
     }
 }

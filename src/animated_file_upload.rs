@@ -57,6 +57,7 @@ use gpui::{
 };
 
 use crate::auth_card;
+use crate::canvas_2d;
 use crate::focus;
 use crate::icon::{Icon, IconName};
 use crate::layout::Measured;
@@ -68,7 +69,6 @@ use crate::pressable::{self};
 use crate::tailwind::TailwindText;
 use crate::tailwind::{BREAKPOINT_SM, EMERALD_400, EMERALD_500, ROSE_400, ROSE_500, WHITE};
 use crate::theme::ActiveTheme;
-use crate::vector;
 
 /// Where a file's upload is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -304,14 +304,6 @@ fn file_icon(name: &str, mime: &str) -> IconName {
     }
 }
 
-/// `n` characters of `Math.random().toString(36)`.
-fn random_base36(n: usize) -> String {
-    const DIGITS: &[u8] = b"0123456789abcdefghijklmnopqrstuvwxyz";
-    (0..n)
-        .map(|_| DIGITS[((vector::random() * 36.) as usize).min(35)] as char)
-        .collect()
-}
-
 /// `animate-pulse`: to half opacity and back every 2 seconds.
 fn pulse(id: ElementId, element: Div) -> impl IntoElement {
     element.with_animation(id, Animation::new(Duration::from_secs(2)).repeat(), |element, t| {
@@ -517,9 +509,13 @@ impl AnimatedFileUpload {
             .map(|path| {
                 let name = file_name(path);
                 let size = std::fs::metadata(path).map_or(0, |metadata| metadata.len());
-                let item = UploadFileItem::new(format!("{name}-{millis}-{}", random_base36(5)), name.clone(), size)
-                    .file_type(mime_type(&name))
-                    .path(path.clone());
+                let item = UploadFileItem::new(
+                    format!("{name}-{millis}-{}", canvas_2d::random_base36(5)),
+                    name.clone(),
+                    size,
+                )
+                .file_type(mime_type(&name))
+                .path(path.clone());
                 if self.max_size > 0 && size > self.max_size {
                     item.status(FileUploadStatus::Error).error_message(format!(
                         "File exceeds maximum allowed size ({})",
@@ -595,7 +591,7 @@ impl AnimatedFileUpload {
             let mut current = 0_f64;
             loop {
                 cx.background_executor().timer(Duration::from_millis(180)).await;
-                current += f64::from((vector::random() * 18.).floor().min(17.)) + 12.;
+                current += f64::from((canvas_2d::random() * 18.).floor().min(17.)) + 12.;
                 let done = current >= 100.;
                 let complete = this.update(cx, |this, cx| {
                     let file = this.files.iter_mut().find(|file| file.id == id)?;
