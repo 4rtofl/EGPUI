@@ -9,7 +9,6 @@
 //!   across months.
 //! - The days are one tab stop, as EasyUI's roving `tabIndex` makes them, and the grid keeps the focus while the keys
 //!   move it from day to day. Enter and Space pick the focused day on key down.
-//! - `tabular-nums` is not followed: GPUI has no font features in its styles.
 
 use std::rc::Rc;
 
@@ -934,6 +933,7 @@ impl MonthLook<'_> {
                     div()
                         .text_size(px(14. * scale))
                         .line_height(px(20.))
+                        .tw_tabular_nums()
                         .child(SharedString::from(date.day.to_string())),
                 )
                 .on_hover(move |hovered, _, cx| {

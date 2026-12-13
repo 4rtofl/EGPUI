@@ -11,7 +11,7 @@
 //!   GPUI has neither. The cover's frosted strip is its gradient through its mask, without the blur.
 //! - `inset` shadows are a 1px light line along the top edge; the latch's inner shadow is not drawn.
 //! - Text that EasyUI sets in `"Hiragino Sans","Noto Sans JP",…` is in Hiragino Sans. The box's
-//!   `tracking-[0.24em]` label is drawn glyph by glyph; the cover title's `tracking-[0.02em]` is not drawn.
+//!   `tracking-[0.24em]` label is drawn glyph by glyph.
 //! - The cursor is a pointing hand over the prints (`zoom-in`) and over the opened print (`zoom-out`).
 //! - Touch is not handled: GPUI has no touch events.
 
@@ -32,6 +32,7 @@ use crate::focus::{focus_from_key, focus_visible, is_focus_visible, keyed_focus}
 use crate::layout::measure;
 use crate::motion::Spring;
 use crate::motion::{self, Easing, Transition, Tween};
+use crate::text::TrackedText;
 use crate::theme::{ActiveTheme, shadow};
 
 /// The picture on a print: one of EasyUI's three drawings.
@@ -446,7 +447,7 @@ impl RenderOnce for PhotoBox {
                                 .line_height(relative(1.))
                                 .font_weight(FontWeight::MEDIUM)
                                 .text_color(hex(0xffffff))
-                                .child(self.title.clone()),
+                                .child(TrackedText::new(self.title.clone(), 0.02).wrap()),
                         )
                         .child(
                             div()

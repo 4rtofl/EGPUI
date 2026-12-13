@@ -9,7 +9,7 @@
 //! - GPUI cannot turn text. The spine's title (`writing-mode: vertical-rl`) is a picture of the turned line that
 //!   resvg draws, in the box around where the spine shows it: a book turned out of the screen's plane squeezes the
 //!   title instead of slanting it. Text on a turned cover keeps its place but stays level, at the size of the cover's
-//!   narrower drawn side; the authors' names are drawn with their `tracking`, the rest without. `ui-serif` is Georgia; resvg finds only the system's
+//!   narrower drawn side, with its `tracking`. `ui-serif` is Georgia; resvg finds only the system's
 //!   fonts, so a Sans or Mono spine's title is in the system's sans or mono, not Geist or JetBrains Mono.
 //! - `coverImage` is not offered: GPUI cannot turn an image. Covers are EasyUI's generated ones.
 //! - A dimmed book's faces are each drawn at 38%, not as one layer at 38%.
@@ -34,8 +34,9 @@ use crate::focus::{focus_from_key, focus_visible, is_focus_visible, keyed_focus,
 use crate::motion::{self, Easing, Spring, Transition, Tween};
 use crate::tailwind::{
     AMBER_400, NEUTRAL_50, NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500, NEUTRAL_600, NEUTRAL_700,
-    NEUTRAL_800, NEUTRAL_900,
+    NEUTRAL_800, NEUTRAL_900, TailwindText,
 };
+use crate::text::TrackedText;
 use crate::theme::{ActiveTheme, gaussian_shadow, shadow};
 use {crate::layout, crate::layout::measure};
 
@@ -1065,7 +1066,7 @@ impl Bookshelf {
                     .line_height(relative(1.25))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(hex(if dark { NEUTRAL_50 } else { NEUTRAL_900 }))
-                    .child(book.title.clone()),
+                    .child(TrackedText::new(book.title.clone(), -0.025).wrap()),
             );
         if book.rating.is_some() || !book.tags.is_empty() {
             let mut row = div().mt(px(10.)).flex().flex_wrap().items_center().gap_x_3().gap_y_2();
@@ -1098,6 +1099,7 @@ impl Bookshelf {
                             .text_size(px(12.5))
                             .line_height(relative(1.5))
                             .text_color(hex(NEUTRAL_500))
+                            .tw_tabular_nums()
                             .child(format!("{rating:.1}")),
                     ),
                 );
@@ -1530,13 +1532,18 @@ fn paint_book(window: &mut Window, cx: &mut App, slot: Bounds<Pixels>, geo: &Geo
             color: fade(ink),
             align: Align::Start,
         };
-        let line_h = title.size * 1.08;
-        for (n, line) in wrap(window, &title, Lettering::PLAIN, w - left - right)
+        // `leading-[1.08] tracking-[-0.02em]`.
+        let title_lettering = Lettering {
+            spacing: -0.02,
+            line_height: 1.08,
+        };
+        let line_h = title.size * title_lettering.line_height;
+        for (n, line) in wrap(window, &title, title_lettering, w - left - right)
             .into_iter()
             .enumerate()
         {
             let at = (left, top + (n as f32 + 0.5) * line_h);
-            scene.text(
+            scene.lettered_text(
                 group,
                 &outside,
                 at,
@@ -1544,6 +1551,7 @@ fn paint_book(window: &mut Window, cx: &mut App, slot: Bounds<Pixels>, geo: &Geo
                     text: line,
                     ..title.clone()
                 },
+                Some(title_lettering),
             );
         }
         let author_size = geo.fs(7.5);
