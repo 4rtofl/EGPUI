@@ -9,6 +9,7 @@ use gpui::{AnyView, App, IntoElement, ParentElement, Styled, Window, div};
 
 mod button;
 mod morphing_dialog;
+mod notification_bell;
 mod notification_stack;
 mod settle_modal;
 mod sheet;
@@ -33,6 +34,11 @@ pub const PAGES: &[Page] = &[
         name: "Morphing Dialog",
         slug: "morphing-dialog",
         build: morphing_dialog::build,
+    },
+    Page {
+        name: "Notification Bell",
+        slug: "notification-bell",
+        build: notification_bell::build,
     },
     Page {
         name: "Notification Stack",

@@ -4,8 +4,9 @@
 use std::time::{Duration, Instant};
 
 use gpui::{
-    App, Deferred, DispatchPhase, ElementId, FocusHandle, IntoElement, KeyDownEvent, MouseMoveEvent, MouseUpEvent,
-    ParentElement, Styled, Svg, Window, anchored, canvas, deferred, div, point, prelude::*, px, svg,
+    App, Corner, Deferred, DispatchPhase, ElementId, FocusHandle, IntoElement, KeyDownEvent, MouseMoveEvent,
+    MouseUpEvent, ParentElement, Pixels, Point, Styled, Svg, Window, anchored, canvas, deferred, div, point,
+    prelude::*, px, svg,
 };
 
 use crate::assets::PREFIX;
@@ -30,6 +31,12 @@ pub(crate) fn overlay(window: &Window, content: impl IntoElement) -> Deferred {
             .child(div().relative().w(size.width).h(size.height).child(content)),
     )
     .with_priority(1)
+}
+
+/// Draws `content` over everything else, its `anchor` corner at where this is laid out (a popover's `absolute`
+/// position) moved by `offset`. It moves to stay in the window, which a browser's popover does not.
+pub(crate) fn popover(anchor: Corner, offset: Point<Pixels>, content: impl IntoElement) -> Deferred {
+    deferred(anchored().anchor(anchor).offset(offset).child(content)).with_priority(1)
 }
 
 struct ModalFocus {
