@@ -20,7 +20,7 @@ use gpui::{
     rgb, size,
 };
 
-use crate::motion::{Easing, lerp, mix};
+use crate::motion::{self, Easing, lerp, mix};
 use crate::theme::ActiveTheme;
 use crate::vector::{self, Line};
 
@@ -203,19 +203,6 @@ struct Glitch {
     released: Option<(Instant, f32)>,
 }
 
-/// The values of evenly spaced keyframes at `progress`, each segment eased in and out as framer-motion's
-/// `ease: "easeInOut"` does.
-fn keyframes(values: &[f32], progress: f32) -> f32 {
-    let segments = values.len().saturating_sub(1);
-    if segments == 0 {
-        return values.first().copied().unwrap_or(0.);
-    }
-    let at = progress.clamp(0., 1.) * segments as f32;
-    let index = (at.floor() as usize).min(segments - 1);
-    let local = Easing::EASE_IN_OUT.apply(at - index as f32);
-    lerp(values[index], values[index + 1], local)
-}
-
 /// How far a looping burst of `duration` seconds is, `elapsed` seconds in: forward, a rest, backward, a rest
 /// (framer-motion's `repeatType: "reverse"` with `repeatDelay`).
 fn looping(elapsed: f32, duration: f32, repeat_delay: f32) -> f32 {
@@ -247,8 +234,13 @@ fn layer_value(phase: Phase, continuous: bool, repeat_delay: f32, duration: f32,
         }
     };
     match phase {
-        Phase::Burst { elapsed } => keyframes(values, progress(elapsed)),
-        Phase::Release { elapsed, t } => lerp(keyframes(values, progress(elapsed)), rest, Easing::EASE_IN_OUT.apply(t)),
+        // `ease: "easeInOut"` between each two keyframes.
+        Phase::Burst { elapsed } => motion::keyframes(values, progress(elapsed), Easing::EASE_IN_OUT),
+        Phase::Release { elapsed, t } => lerp(
+            motion::keyframes(values, progress(elapsed), Easing::EASE_IN_OUT),
+            rest,
+            Easing::EASE_IN_OUT.apply(t),
+        ),
         Phase::Rest => rest,
     }
 }
@@ -724,15 +716,6 @@ mod tests {
         assert_eq!(looping(1., 0.5, 2.5), 1.);
         assert!((looping(3.25, 0.5, 2.5) - 0.5).abs() < 1e-5);
         assert_eq!(looping(4., 0.5, 2.5), 0.);
-    }
-
-    #[test]
-    fn keyframes_pass_through_each_value() {
-        let values = [0., 10., -5., 0.];
-        assert_eq!(keyframes(&values, 0.), 0.);
-        assert!((keyframes(&values, 1. / 3.) - 10.).abs() < 1e-4);
-        assert!((keyframes(&values, 2. / 3.) + 5.).abs() < 1e-4);
-        assert_eq!(keyframes(&values, 1.), 0.);
     }
 
     #[test]
