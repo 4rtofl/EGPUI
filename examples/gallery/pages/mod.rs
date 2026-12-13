@@ -37,6 +37,7 @@ mod loader;
 mod lock_input;
 mod magnetic_button;
 mod meteors;
+mod model_picker;
 mod morphing_blob;
 mod morphing_button;
 mod morphing_dialog;
@@ -231,6 +232,11 @@ pub const PAGES: &[Page] = &[
         name: "Meteors",
         slug: "meteors",
         build: meteors::build,
+    },
+    Page {
+        name: "Model Picker",
+        slug: "model-picker",
+        build: model_picker::build,
     },
     Page {
         name: "Morphing Blob",

@@ -15,7 +15,6 @@ enum Paint {
     /// `fill="none" stroke="currentColor"`, this wide in view box units.
     Stroke(f32),
     /// `fill="currentColor"`.
-    #[allow(dead_code)]
     Fill,
 }
 
@@ -44,7 +43,6 @@ impl PathIcon {
     }
 
     /// `paths` filled in `color`, `size` wide and high (a 24 by 24 view box).
-    #[allow(dead_code)]
     pub(crate) fn filled(paths: &'static [&'static str], size: Pixels, color: Hsla) -> Self {
         Self {
             paths,
@@ -57,7 +55,6 @@ impl PathIcon {
     }
 
     /// framer-motion's `pathLength`: the part of each stroked path drawn, from its start (0 to 1).
-    #[allow(dead_code)]
     pub(crate) fn length(mut self, length: f32) -> Self {
         self.length = length;
         self
