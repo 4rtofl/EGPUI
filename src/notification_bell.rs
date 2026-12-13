@@ -12,14 +12,16 @@
 //! - The panel is drawn over the window (`deferred`), which puts its buttons at the end of GPUI's tab order: Tab on
 //!   the bell moves to them, and on from the last of them to what follows the bell, as in EasyUI's DOM. Shift+Tab
 //!   from what follows the bell moves to the bell, where a browser moves to the panel's last button.
+//! - The panel's shadow also darkens the panel a little through its 95% background: GPUI draws a `BoxShadow` under the
+//!   element too, where CSS draws it only outside.
 
 use std::rc::Rc;
 use std::time::Instant;
 
 use gpui::{
-    Animation, AnimationExt, App, Bounds, BoxShadow, Corner, ElementId, FocusHandle, FontWeight, Hsla, IntoElement,
-    ParentElement, Pixels, Radians, Refineable, RenderOnce, SharedString, StyleRefinement, Styled, Window, canvas, div,
-    point, prelude::*, px, relative, rgb, rgba,
+    Animation, AnimationExt, App, Bounds, Corner, ElementId, FocusHandle, FontWeight, Hsla, IntoElement, ParentElement,
+    Pixels, Radians, Refineable, RenderOnce, SharedString, StyleRefinement, Styled, Window, canvas, div, point,
+    prelude::*, px, relative, rgb, rgba,
 };
 
 use crate::focus::is_focus_visible;
@@ -29,7 +31,7 @@ use crate::motion::{self, Easing, Spring};
 use crate::overlay::{Ring, child_id, focus_rings, popover, popover_tab, pulse, tab_stop};
 use crate::tailwind::TailwindText;
 use crate::tailwind::{ROSE_400, ROSE_500, WHITE};
-use crate::theme::{ActiveTheme, Theme};
+use crate::theme::{ActiveTheme, Theme, shadow};
 
 /// A notification of a [`NotificationBell`].
 #[derive(Clone, Debug, PartialEq)]
@@ -228,7 +230,8 @@ impl RenderOnce for NotificationBell {
             // `scale: 0 → 1` about the badge's middle.
             let scale = shown.max(0.);
             let side = if self.show_count { 18. } else { 10. };
-            let shift = -4. + side * (1. - scale) / 2.;
+            // `-top-1 -right-1` from inside the button's border, which the badge is drawn outside of (below).
+            let shift = -3. + side * (1. - scale) / 2.;
             let count = if unread > 99 {
                 "99+".to_string()
             } else {
@@ -301,8 +304,10 @@ impl RenderOnce for NotificationBell {
                     1.,
                     &[Ring::tailwind(2., hex(WHITE))],
                 ))
-                .children(badge)
         };
+        // GPUI draws a border after the children: the badge goes next to the button, so that it covers the button's
+        // border as it does in a browser.
+        let button = div().relative().flex_none().child(button).children(badge);
 
         // The panel's tab stops, in EasyUI's order.
         let mut stops = Vec::new();
@@ -624,12 +629,7 @@ impl NotificationBell {
             .bg(theme.surface.opacity(0.95))
             .border_1()
             .border_color(theme.border)
-            .shadow(vec![BoxShadow {
-                color: rgba(0x00000099).into(),
-                offset: point(px(0.), px(16.)),
-                blur_radius: px(40.),
-                spread_radius: px(0.),
-            }])
+            .shadow(vec![shadow(0., 16., 40., 0., rgba(0x00000099).into())])
             .overflow_hidden()
             .text_color(theme.text_primary)
             .font_family(theme.font_sans.clone())

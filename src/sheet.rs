@@ -20,9 +20,9 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use gpui::{
-    AnyElement, App, BoxShadow, CursorStyle, DispatchPhase, ElementId, FontWeight, Hsla, IntoElement, MouseButton,
-    MouseMoveEvent, MouseUpEvent, ParentElement, Pixels, Point, Refineable, RenderOnce, StyleRefinement, Styled,
-    Window, black, canvas, div, point, prelude::*, px, rgb,
+    AnyElement, App, CursorStyle, DispatchPhase, ElementId, FontWeight, Hsla, IntoElement, MouseButton, MouseMoveEvent,
+    MouseUpEvent, ParentElement, Pixels, Point, Refineable, RenderOnce, StyleRefinement, Styled, Window, black, canvas,
+    div, prelude::*, px, rgb,
 };
 
 use crate::focus::is_focus_visible;
@@ -33,7 +33,7 @@ use crate::tailwind::TailwindText;
 use crate::tailwind::{
     NEUTRAL_100, NEUTRAL_200, NEUTRAL_400, NEUTRAL_500, NEUTRAL_600, NEUTRAL_800, NEUTRAL_900, NEUTRAL_950, WHITE,
 };
-use crate::theme::ActiveTheme;
+use crate::theme::{ActiveTheme, shadow};
 
 /// The side of the window a [`Sheet`] slides in from.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -268,12 +268,7 @@ impl RenderOnce for Sheet {
             .border_color(border)
             .bg(hex(if dark { NEUTRAL_950 } else { WHITE }))
             .text_color(hex(if dark { NEUTRAL_100 } else { NEUTRAL_900 }))
-            .shadow(vec![BoxShadow {
-                color: black().opacity(0.25),
-                offset: point(px(0.), px(25.)),
-                blur_radius: px(50.),
-                spread_radius: px(-12.),
-            }]);
+            .shadow(vec![shadow(0., 25., 50., -12., black().opacity(0.25))]);
         panel = match side {
             SheetSide::Right => panel.top_0().h_full().right(-offset).border_l_1(),
             SheetSide::Left => panel.top_0().h_full().left(-offset).border_r_1(),
@@ -581,8 +576,12 @@ impl RenderOnce for SheetHeader {
 }
 
 impl RenderOnce for SheetTitle {
-    fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
-        let title = div().tw_text_base().font_weight(FontWeight::SEMIBOLD);
+    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        // An `<h2>`, which easyui.site's own styles give `--text-primary`.
+        let title = div()
+            .tw_text_base()
+            .font_weight(FontWeight::SEMIBOLD)
+            .text_color(cx.theme().text_primary);
         refined(title, &self.style).children(self.children)
     }
 }

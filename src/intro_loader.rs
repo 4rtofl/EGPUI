@@ -18,6 +18,8 @@
 //! - `show_lang_badge` is taken but not drawn, as in EasyUI. The greeting is not announced to screen readers
 //!   (`aria-live`): GPUI has no accessibility tree.
 //! - The timings come from the time it started, not from a repeating timer.
+//! - The Skip button's `shadow-sm` also darkens it a little through its 90% background: GPUI draws a `BoxShadow` under
+//!   the element too, where CSS draws it only outside.
 
 use std::rc::Rc;
 use std::time::{Duration, Instant};
@@ -35,7 +37,7 @@ use crate::overlay::{Ring, child_id, focus_rings, overlay, tab_stop};
 use crate::tailwind::TailwindShadow;
 use crate::tailwind::TailwindText;
 use crate::tailwind::WHITE;
-use crate::theme::{ActiveTheme, shadow};
+use crate::theme::{ActiveTheme, gaussian_shadow};
 
 /// A greeting of an [`IntroLoader`].
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -534,7 +536,8 @@ impl RenderOnce for IntroLoader {
                 div()
                     .size(size)
                     .rounded_full()
-                    .shadow(vec![shadow(0., 0., 160., 0., rgba(0xffffff09).into())]),
+                    // `blur-[80px]`: a Gaussian of standard deviation 80px.
+                    .shadow(vec![gaussian_shadow(0., 0., 80., 0., rgba(0xffffff09).into())]),
             );
 
         let mut screen = div()

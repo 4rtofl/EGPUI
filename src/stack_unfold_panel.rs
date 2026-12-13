@@ -9,12 +9,14 @@
 //!
 //! - The body's height is measured while drawing: the first frame of an open card is drawn closed.
 //! - No `aria-expanded`/`aria-controls`.
+//! - An open `minimal` card, which has no background, shows its shadow inside too: GPUI draws a `BoxShadow` under the
+//!   element as well, where CSS draws it only outside.
 
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, BoxShadow, ElementId, FontWeight, IntoElement, Refineable, RenderOnce, SharedString,
-    StyleRefinement, Styled, Window, div, point, prelude::*, px, relative, rgb, rgba,
+    AnyElement, App, ElementId, FontWeight, IntoElement, Refineable, RenderOnce, SharedString, StyleRefinement, Styled,
+    Window, div, prelude::*, px, relative, rgb, rgba,
 };
 
 use crate::focus::is_focus_visible;
@@ -24,7 +26,7 @@ use crate::overlay::{Ring, auto_height, child_id, focus_rings, tab_stop};
 use crate::smooth_accordion::item_key;
 use crate::tailwind::TailwindText;
 use crate::tailwind::WHITE;
-use crate::theme::ActiveTheme;
+use crate::theme::{ActiveTheme, shadow};
 
 /// A card of a [`StackUnfoldPanel`].
 pub struct StackCard {
@@ -326,12 +328,7 @@ impl RenderOnce for StackUnfoldPanel {
                     card_box
                         .when(!minimal, |card| card.bg(theme.surface_raised))
                         .border_color(theme.border_hover)
-                        .shadow(vec![BoxShadow {
-                            color: rgba(0x00000066).into(),
-                            offset: point(px(0.), px(8.)),
-                            blur_radius: px(30.),
-                            spread_radius: px(0.),
-                        }])
+                        .shadow(vec![shadow(0., 8., 30., 0., rgba(0x00000066).into())])
                 } else {
                     card_box
                         .when(!minimal, |card| card.bg(theme.surface))

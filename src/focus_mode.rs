@@ -16,6 +16,10 @@
 //! - A card's border does not lighten on hover: in EasyUI the animated `borderColor` is an inline style, which wins
 //!   over `hover:border-border-hover`.
 //! - No `title` tooltips.
+//! - The cards are not `overflow-hidden`: taffy sizes a grid row to a clipped item's padding only, so the cards would
+//!   lose their content. Nothing in a card reaches past its edge.
+//! - A dimmed card (20% opacity) shows its own shadow through it: GPUI draws a `BoxShadow` under the element too, where
+//!   CSS draws it only outside.
 
 use std::rc::Rc;
 use std::time::Duration;
@@ -188,14 +192,20 @@ pub fn default_items() -> Vec<FocusModeItem> {
                         .pt_2()
                         .child(
                             // `animate-pulse`.
-                            div().size_2().rounded_full().bg(hex(EMERALD_400)).with_animation(
-                                "focus-mode-live",
-                                Animation::new(Duration::from_secs(2)).repeat(),
-                                |dot, t| dot.opacity(pulse(t)),
-                            ),
+                            div()
+                                .flex_none()
+                                .size_2()
+                                .rounded_full()
+                                .bg(hex(EMERALD_400))
+                                .with_animation(
+                                    "focus-mode-live",
+                                    Animation::new(Duration::from_secs(2)).repeat(),
+                                    |dot, t| dot.opacity(pulse(t)),
+                                ),
                         )
                         .child(
                             div()
+                                .min_w_0()
                                 .text_size(px(11.))
                                 .font_family(theme.font_mono.clone())
                                 .text_color(theme.text_primary)
@@ -460,7 +470,8 @@ impl RenderOnce for FocusMode {
             cx,
             child_id(&id, "banner-space"),
             if banner.is_some() {
-                f32::from(banner_height) + 16.
+                // `banner_height` is inside the banner's 1px border; `mb-4` below it.
+                f32::from(banner_height) + 2. + 16.
             } else {
                 0.
             },
@@ -612,7 +623,9 @@ fn card(
         .gap_2()
         .mb_3()
         .child(
+            // GPUI's text is as wide as its unwrapped line at the smallest, so the title wraps only with `min_w_0`.
             div()
+                .min_w_0()
                 .children(item.category.clone().map(|category| {
                     div()
                         .text_size(px(10.))
@@ -728,7 +741,9 @@ fn card(
         .border_color(border)
         .bg(theme.surface)
         .p_5()
-        .overflow_hidden()
+        // `overflow-hidden` would let taffy size the grid's row to the padding only (its minimum for a clipped item);
+        // nothing in a card reaches past it, so it only needs the minimum width of 0 that it gives in a browser.
+        .min_w_0()
         .flex()
         .flex_col()
         .justify_between()
