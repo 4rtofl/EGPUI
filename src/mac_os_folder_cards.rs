@@ -237,12 +237,7 @@ impl RenderOnce for MacOSFolderCards {
 
         // The view that left took the focused folder or Close button with it. A browser goes on from where it was
         // on Tab; GPUI would go back to the window's first tab stop, unless the handle is still drawn there.
-        let left = window
-            .use_keyed_state(key(&id, if shown { "focus" } else { "close-focus" }), cx, |_, cx| {
-                cx.focus_handle().tab_stop(true)
-            })
-            .read(cx)
-            .clone();
+        let left = keyed_focus(window, cx, key(&id, if shown { "focus" } else { "close-focus" }), true);
         let placeholder = left
             .is_focused(window)
             .then(|| div().size_0().track_focus(&left.tab_stop(false)));

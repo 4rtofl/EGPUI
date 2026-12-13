@@ -27,7 +27,7 @@ use gpui::{
 use crate::chart::{
     self, EASE_OUT, P, PillStyle, PillSwitch, card_ground, card_shadow, key, key_at, muted, pct_text, strong,
 };
-use crate::focus;
+use crate::focus::{self, keyed_focus};
 use crate::layout::Measured;
 use crate::motion::{self, Easing, Spring, Transition, Tween};
 use crate::tailwind::TailwindText;
@@ -408,14 +408,7 @@ impl RenderOnce for Earnings {
         // (`onFocus={() => setActiveSource(s.id)}`, `onBlur={() => setActiveSource(null)}`).
         let row_focus: Vec<FocusHandle> = sources
             .iter()
-            .map(|s| {
-                window
-                    .use_keyed_state(key(&id, format!("row-focus-{}", s.id)), cx, |_, cx| {
-                        cx.focus_handle().tab_stop(true)
-                    })
-                    .read(cx)
-                    .clone()
-            })
+            .map(|s| keyed_focus(window, cx, key(&id, format!("row-focus-{}", s.id)), true))
             .collect();
         let focused_source = sources
             .iter()
