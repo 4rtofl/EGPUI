@@ -15,6 +15,14 @@ cargo build --example gallery --features gpui/runtime_shaders
 
 12 部品の gallery のページを、`./target/debug/examples/gallery <slug>` でそれぞれ 5 秒動かしました。どれも落ちずに動き続け、ログに panic はありませんでした。Wave Transition は、ページを一時的に 1.2 秒ごとに切り替わるようにして、波が走っている間も落ちないことを確かめました（確かめたあと元に戻しました）。画面は撮れないので、見た目は確かめていません。
 
+2 回目の作業（キーボードとフォーカス）のあとも、同じ 4 つと 12 ページの 5 秒の実行を通しました。キーの動きは、gallery のページに一時的に `Window::dispatch_keystroke` でキーを送る処理を入れて、フォーカスの移り先と値を記録して確かめ、そのあと処理を外しました。
+
+- Text Scramble Decoder: 再生ボタンで解き始めるとフォーカスが行に移り、そこから Tab で次へ進む
+- Meteors・Scroll Velocity Text: range が →・←・Home・End・Page Up で 1 段・端・幅の 10 分の 1 動く。スクロールの箱が Page Down・↓・End・Home・Space・Shift+Space でスクロールする
+- Wave Transition: 画面が inert になると、中のフォーカスが箱に移る。Tab は inert の画面に入ると、その先の要素へ進む
+
+`dispatch_keystroke` は key down だけを送り、`Window::modifiers` も変えないので、Enter・Space で押すこと（GPUI は key up で click を呼ぶ）と、Shift+Tab で inert の画面を戻る向きに越えることは、GPUI のソースを読んで確かめただけです。画面は撮れないので、枠の見た目は確かめていません。
+
 gallery の中身は、統合のセッションの連絡に従って `src/components/docs/detail/demos/items/<slug>.demo.tsx`（Thinking Orb は `docs/detail/demos/thinking-orb.demo.tsx`、Meteors・Glitch Text・Scroll Velocity Text はそこから読む `docs/sections/NewComponentsShowcase.tsx`）に合わせました。見本の `sm:` の大きさは、gallery の幅が広いので `sm:` の側の値にしました。
 
 ## 部品
@@ -78,7 +86,9 @@ gallery の中身は、統合のセッションの連絡に従って `src/compon
   - pulse の `color` の `"inherit"` は、元の文字の色との間を補間する
   - `tracking-wider`（scramble）と `as`（HTML の要素の名前）は無い
   - `prefers-reduced-motion` で止まる動きは無い
-- gallery: 見本の文字の入力欄は、文字入力の部品を群 `inputs` が受け持つので、入力できない枠に `EASYUI KINETIC MOTION` を出すだけにした。`tracking-widest` と `break-all` は無い
+- gallery
+  - 見本の文字の入力欄は `TextInput` で、入れた文字を Glitch Text に渡す（空なら `EASYUI KINETIC MOTION`）。フォーカスがある間は、`focus-visible:ring-2 focus-visible:ring-[var(--indicator-active)]` の 2px の ring を出す（easyui.site で、`focus:ring-1 focus:ring-white` より後に来て勝つことを確かめた）
+  - `tracking-widest` と `break-all` は無い
 
 ### Meteors（`meteors`）
 
@@ -86,7 +96,7 @@ gallery の中身は、統合のセッションの連絡に従って `src/compon
 - EasyUI との違い
   - CSS の `@keyframes`（`rotate(angle) translateX(-600px)`）は、毎フレーム `canvas` に、回した位置で流れ星の頭と尾を描いて代えた
   - `prefers-reduced-motion` で流れ星を消す動きは無い（GPUI はこの設定を読めない）
-- gallery: 見本の数の `input type="range"`（10〜40）は、GPUI に無いので、5 ずつ増減するボタンにした
+- gallery: 見本の数の `input type="range"`（10〜40）は、Chrome の暗い表示の range を easyui.site で測って写した（下の「キーボードとフォーカス」）。`<label>` の文字をクリックしても range にフォーカスは移らない
 
 ### Morphing Blob（`morphing-blob`）
 
@@ -114,8 +124,8 @@ gallery の中身は、統合のセッションの連絡に従って `src/compon
   - `transformOrigin` は CSS の文字列の代わりに、幅と高さに対する割合（0 から 1）で受ける
   - `as`（HTML の要素の名前）と、`prefers-reduced-motion` で止まる動きは無い
 - gallery
-  - `MoveDown`・`MoveUp` のアイコンは `IconName` に無いので、`ArrowDown`・`ArrowUp` にした（下の「統合する側に頼むこと」の 2）
-  - Intensity の `input type="range"`（0.5〜2.5、0.1 刻み）は、0.1 ずつ増減するボタンにした
+  - Intensity の `input type="range"`（0.5〜2.5、0.1 刻み）は、Meteors と同じ range にした
+  - スクロールの箱は、Chrome と同じく Tab で止まり、キーでスクロールする（下の「キーボードとフォーカス」）
   - 上の説明の札の `sticky` は、GPUI に無いので、スクロールと一緒に動く
   - `scrollBy({ behavior: 'smooth' })` は、0.4 秒の `EASE_IN_OUT` で `ScrollHandle::set_offset` を動かして代えた
 
@@ -125,6 +135,7 @@ gallery の中身は、統合のセッションの連絡に従って `src/compon
 - EasyUI との違い
   - 解いている間の文字の光り（`drop-shadow-[0_0_8px_rgba(52,211,153,0.35)]`）は無い（GPUI は文字に影を付けられない）
   - `tracking-tight`（字の間を詰める）は無い（GPUI に `letter-spacing` が無い）
+  - 解き始めて disabled になった再生ボタンからは、browser と同じくフォーカスが外れる。移る先は、ページの代わりに、文字とボタンの行（Tab で止まらない）にした（GPUI は描かれた要素にしかキーを送らないので、行が受けて窓へ送る）
   - `prefers-reduced-motion` で解く動きを省く動きは無い
 
 ### Thinking Orb（`thinking-orb`）
@@ -146,9 +157,25 @@ gallery の中身は、統合のセッションの連絡に従って `src/compon
   - 縁の光り（`inset` の `box-shadow`）は、内側へ少しずつ薄くなる角丸の枠を重ねて代えた
   - `source`（React の ref）は `WaveSource` で受ける。波が出る要素の中に `WaveSource::marker` を置く
   - 2 つの画面は CSS grid で重なる。ここでは、元の画面が大きさを決め、次の画面はその上に同じ大きさで重ねる
-  - `inert` と `aria-hidden` は無い。次の画面が出ている間は、元の画面にポインターが届かない
+  - `inert` は、フォーカスとポインターだけを写す。Tab は inert の画面の中で止まらず、inert になった画面の中にあったフォーカスは、ページの代わりに Wave Transition の箱に移る（GPUI は描かれた要素にしかキーを送らないので、箱が受けて窓へ送る）。次の画面が出ている間は、元の画面にポインターが届かない。戻る途中の次の画面は、inert でもポインターを受け、その下の元の画面には届かない
+  - `aria-hidden` は読み上げ用で、GPUI には読み上げが無いので使わない
   - `prefers-reduced-motion` で短くなる動きは無い
 - gallery: 受け取る人の丸の `shadow-inner`（内側の影）は、GPUI の影に `inset` が無いので無い
+
+## キーボードとフォーカス
+
+12 部品の元のソースで、browser がフォーカスを渡す要素を持つのは Text Scramble Decoder の再生ボタンだけです。ほかの部品の要素は、`role="img"`・`role="region"`・`onClick` のある `span` などで、Tab で止まりません。Wave Transition は、2 つの画面に `inert` を付けます。
+
+- Text Scramble Decoder の再生ボタン（`trigger="manual"` のとき）: disabled でない間だけ tab stop にし、Enter と Space で解き直す。Tab で移ってきたときだけ、`.focus-ring:focus-visible` の 1px の `accent_ring`・1px 外の枠を出す（`index.css` の全体の決まりより `.focus-ring` が勝つ）。`transition-all` なので、枠は、`.focus-ring` の `outline: none` が残す太さ 3px・文字の色・外へ 0px から、150ms かけてそこへ動く。`active:scale-[0.95]` と、hover の色の `transition-all`（150ms）も足した
+- Wave Transition: 上の「EasyUI との違い」のとおり
+
+gallery の見本の `<button>` も tab stop にしました（Glitch Text・Meteors・Scroll Velocity Text・Thinking Orb・Wave Transition）。並びは見本の DOM の順です。
+
+- ボタンの枠は、見本に focus の class が無いので、`index.css` の `:where(button):focus-visible`（2px の `indicator_active`、2px 外）。Wave Transition の Confirm の `focus-visible:outline-[#3B82F6]` も同じ色。見本のボタンは `transition-colors` か `transition-all` なので、枠の色は `outline-ring/50` から 150ms かけて変わる（easyui.site で、枠が出た直後の色が `accent_ring` の半分の濃さで、あとで `#3b82f6` になることを確かめた）
+- range（Meteors・Scroll Velocity Text）: easyui.site で測った、高さ 16px の箱の中ほどの高さ 8px の溝（1px の `#858585` の縁、つまみの中心までが白、その先が `#3b3b3b`）と、白い 16px の丸いつまみ。←↓ で 1 段下げ、→↑ で 1 段上げ、Page Down と Page Up で幅の 10 分の 1、Home と End で端へ動く。押したところとドラッグで動く。枠は `#3B82F6` の 2px、2px 外の四角
+- Scroll Velocity Text のスクロールの箱: 中にフォーカスを取れる要素が無いので、Chrome は Tab で止め、↑↓ で 40px、Page Up・Page Down・Space（Shift で上）で箱の高さの 87.5%、Home・End で端までスクロールする。どれも 0.4 秒の `EASE_IN_OUT` で動かす。枠は、Chrome の `outline: auto`（`index.css` の決まりは当たらない）を easyui.site で測った形: 縁の両側 1px の `#101010` に、縁の内側 2px の `outline-ring/50` を重ねる
+
+gallery の見本の部品の、Tab で止まる要素を描く関数（`demo_button`・`range`・`outline`）は `examples/gallery/pages/meteors.rs` に置き、ほかのページはそこから使います。`examples/gallery/pages/mod.rs` は共通の部分なので、新しいモジュールを足していません。
 
 ## 群の中の共通モジュール
 
@@ -160,15 +187,17 @@ gallery の中身は、統合のセッションの連絡に従って `src/compon
 ## 統合する側に頼むこと（共通の部分）
 
 1. gallery の `main.rs` で、`Application` に http client を渡してください（`with_http_client`）。いまは GPUI の既定の http client が何も取りに行かないので、Circular Orbit の Unsplash の画像が読めず、タイルの地の色だけが出ます。`main.rs` は共通の部分なので変えていません
-2. `IconName` に lucide の `MoveDown`・`MoveUp` を足すかどうか決めてください。Scroll Velocity Text の見本は、代わりに `ArrowDown`・`ArrowUp` を使っています。足したら、`examples/gallery/pages/scrollvelocitytext.rs` の 2 か所を差し替えます
-3. `Styled` の値の中で、Tailwind にあって GPUI 0.2.2 に無いもの（`text_5xl`・`text_6xl`・`mt_14`・`max_w_md`）は、`rems` と `px` で書きました。共通の部分に足す場合は、そろえて直せます
+2. `Button` が、フォーカスを持ったまま `loading` か `disabled` になると、`track_focus` を外すので、フォーカスが描かれない要素に残ります。GPUI は、フォーカスのある要素が描かれていないとき、キーを窓の root view の node にだけ送るので（`Window::focus_node_id_in_rendered_frame`）、窓の一番外の要素の `on_key_down` が呼ばれず、クリックするまで Tab が効かなくなります。browser は、disabled になったボタンからフォーカスを外してページに移します。Text Scramble Decoder の再生ボタンは、行の要素に Tab で止まらない focus handle を付けて、そこへ移しています
+3. `focus::outline`・`focus::focus_visible`・`focus::focus_ring` は `pub(crate)` なので、gallery からは使えません。gallery の見本のボタンの枠は、`examples/gallery/pages/meteors.rs` に同じ形の `outline` を書いて描いています。`pub` にするなら、そちらに置き換えます
+4. `Button` は `focus-ring transition-colors` ですが、枠はすぐ `accent_ring` で出ます。browser では、`.transition-colors` の `transition-property` に `outline-color` が入っているので、枠の色は、`.focus-ring` の `outline: none` が残す `currentcolor`（ボタンの文字の色）から 150ms かけて `accent_ring` になります（easyui.site では、`focus-ring` の無い `transition-colors` の見本のボタンで、枠の色が出た直後と 150ms 後とで違うことを確かめた）
 
 ## 決めかねて自分で決めたこと
 
 - Butterfly の 2 回反転と触角の回る中心は、EasyUI の不具合に見えますが、easyui.site の見た目を正とする決まりに従って写しました。直すなら、`src/butterfly/mod.rs` の `wing(scale, height, scene.moved)` を `false` にし、触角の中心を (98, 78) と (102, 78) にします
 - Evil Eye と Nimbu Mirchi の層の回る中心は、コードの `transformOrigin` ではなく、easyui.site で測った値にしました。framer-motion 13 の SVG の扱いで、コードの値が使われていないためです
 - Wave Transition の切り抜きの四角の大きさ（はじめは、切り抜く楕円の半径の 0.772 倍）は、四角の角が色の波の輪の外側の縁に来る値です。終わりに近づくほど楕円の外接の四角に近づき、箱を全部覆います
-- 見本の `input type="range"` は、GPUI に無いので増減のボタンにしました（Meteors・Scroll Velocity Text）
+- gallery の見本の `<button>` と range とスクロールの箱も、部品と同じく Tab で止まるようにしました。頼まれたのは部品ですが、gallery は easyui.site の見本と同じにする決まりで、見本では Tab で止まるためです
+- 前に増減のボタンで代えていた range は、Chrome の見た目を測って写しました。キーの操作を range と同じにするには、tab stop が 1 つで矢印キーで動く要素が要るためです
 
 ## 決まりから外れたこと
 
