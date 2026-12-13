@@ -633,7 +633,10 @@ impl RenderOnce for ProductTour {
             measured
                 .get(CARD_SLOT)
                 .zip(measured.get(REGION))
-                .map_or(0., |(card, region)| f32::from(card.size.height - region.size.height))
+                // The slot in the card measures inside its 1px border: add the border, top and bottom.
+                .map_or(0., |(card, region)| {
+                    f32::from(card.size.height - region.size.height) + 2.
+                })
         };
         let cw = card_width(vw);
         let (card_x, card_y) = place(
