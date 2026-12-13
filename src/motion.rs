@@ -9,7 +9,7 @@
 
 use std::time::{Duration, Instant};
 
-use gpui::{Animation, App, ElementId, Hsla, Rgba, Window};
+use gpui::{Animation, AnimationElement, AnimationExt, App, ElementId, Hsla, IntoElement, Rgba, Window};
 
 /// A damped spring, as framer-motion's `type: "spring"` with `stiffness`, `damping` and `mass`.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -142,13 +142,15 @@ impl Spring {
         }
         Duration::from_secs_f32(t)
     }
+}
 
-    /// A one-shot GPUI animation that follows this spring from 0 to 1 (its delta can pass 1 where the spring
-    /// overshoots).
-    pub fn animation(self) -> Animation {
-        let duration = self.duration();
-        let seconds = duration.as_secs_f32();
-        Animation::new(duration).with_easing(move |delta| self.at(0., 1., 0., delta * seconds).0)
+impl Curve for Spring {
+    fn duration(&self) -> Duration {
+        Spring::duration(self)
+    }
+
+    fn value(&self, t: f32) -> f32 {
+        self.at(0., 1., 0., t * Spring::duration(self).as_secs_f32()).0
     }
 }
 
@@ -209,7 +211,11 @@ impl Easing {
         };
         match self {
             Easing::Linear => t,
-            Easing::CubicBezier(x1, y1, x2, y2) => cubic_bezier(x1, y1, x2, y2, t),
+            // The curve stays within its control points: clamping there removes only the solver's rounding, which
+            // could pass 0 or 1 where GPUI's animations assert it does not.
+            Easing::CubicBezier(x1, y1, x2, y2) => {
+                cubic_bezier(x1, y1, x2, y2, t).clamp(y1.min(y2).min(0.), y1.max(y2).max(1.))
+            }
             Easing::CircIn => circ_in(t),
             Easing::CircOut => 1. - circ_in(1. - t),
             Easing::CircInOut => mirror(&circ_in, t),
@@ -299,11 +305,56 @@ impl Tween {
         Self::new(duration, Easing::EASE_IN_OUT)
     }
 
-    /// A one-shot GPUI animation along this tween.
+    /// A one-shot GPUI animation along this tween, for an easing that stays within 0 and 1: GPUI asserts, in debug
+    /// builds, that the eased delta does, so the rounding of a curve's ends is clamped. [`WithMotion::with_motion`]
+    /// takes any easing.
     pub fn animation(self) -> Animation {
-        Animation::new(Duration::from_secs_f32(self.duration)).with_easing(move |delta| self.easing.apply(delta))
+        Animation::new(Duration::from_secs_f32(self.duration))
+            .with_easing(move |delta| self.easing.apply(delta).clamp(0., 1.))
     }
 }
+
+impl Curve for Tween {
+    fn duration(&self) -> Duration {
+        Duration::from_secs_f32(self.duration)
+    }
+
+    fn value(&self, t: f32) -> f32 {
+        self.easing.apply(t)
+    }
+}
+
+/// A curve a one-shot animation follows: a [`Spring`] or a [`Tween`].
+pub trait Curve: Copy + 'static {
+    /// How long the curve takes.
+    fn duration(&self) -> Duration;
+
+    /// The value at `t`, from 0 at the start to 1 at the end of the duration: from 0 to 1, and past them where the
+    /// curve overshoots.
+    fn value(&self, t: f32) -> f32;
+}
+
+/// GPUI's `with_animation` along a [`Spring`] or a [`Tween`], once.
+pub trait WithMotion: IntoElement + 'static {
+    /// Draws the element through `animator` with the curve's value, from 0 to 1 (past 1 where a spring overshoots).
+    /// GPUI asserts, in debug builds, that an animation's eased delta stays within 0 and 1, so the animation here
+    /// runs in time and the curve is applied in the animator.
+    fn with_motion(
+        self,
+        id: impl Into<ElementId>,
+        curve: impl Curve,
+        animator: impl Fn(Self, f32) -> Self + 'static,
+    ) -> AnimationElement<Self>
+    where
+        Self: Sized,
+    {
+        self.with_animation(id, Animation::new(curve.duration()), move |element, t| {
+            animator(element, curve.value(t))
+        })
+    }
+}
+
+impl<E: IntoElement + 'static> WithMotion for E {}
 
 /// How a value moves to a new target: a spring or a tween, after an optional delay.
 #[derive(Clone, Copy, Debug, PartialEq)]
