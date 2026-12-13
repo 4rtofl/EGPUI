@@ -38,8 +38,9 @@
 //!   (`err.message`; an empty one shows `'Upload failed'`) and reports its progress through an [`UploadProgress`].
 //! - The drop zone's `scale` (1.01 while files are over it) scales its ground and border, its icon's box and its text
 //!   (their sizes), and the icon's box's (1.08) its ground, border and icon, about their centers: GPUI cannot scale an
-//!   element. A file's `scale` as it
-//!   comes in (0.98) and goes (0.95) is left out: it fades and moves only.
+//!   element. A file's `scale` as it comes in (0.98) and goes (0.95) is left out: it fades and moves only.
+//! - The progress bar is painted on a `canvas`, cut to the row's inner rounded corners: GPUI's `overflow_hidden`
+//!   cuts to a rectangle, where the row's `overflow-hidden` and `rounded-xl` cut the bar to the corners' shape.
 //! - The files move to their new places as framer-motion's `layout` moves them (with `springGentle`): by their
 //!   position only.
 //! - A size of 1 TB or more is shown in GB (EasyUI shows `undefined` for its unit).
