@@ -30,6 +30,7 @@ pub mod tailwind;
 pub mod theme;
 
 pub mod button;
+pub mod chart;
 
 pub use assets::{Assets, init};
 pub use icon::{Icon, IconName};
