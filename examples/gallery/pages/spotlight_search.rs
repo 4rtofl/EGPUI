@@ -1,17 +1,15 @@
 use egpui::TailwindText;
-use egpui::focus::is_focus_visible;
+use egpui::focus::{accepts_click, focus_visible, is_focus_visible};
 use egpui::theme::shadow;
 use egpui::{ActiveTheme, SpotlightSearch};
 use gpui::{
-    AnyView, App, ClickEvent, Context, Entity, FocusHandle, KeyDownEvent, Subscription, Window, black, div, prelude::*,
-    px, white,
+    AnyView, App, ClickEvent, Context, Entity, FocusHandle, Subscription, Window, black, div, prelude::*, px, white,
 };
 
 pub fn build(window: &mut Window, cx: &mut App) -> AnyView {
     cx.new(|cx| SpotlightSearchPage {
         search: cx.new(|cx| SpotlightSearch::new(window, cx)),
         open_focus: cx.focus_handle().tab_stop(true),
-        open_key: false,
     })
     .into()
 }
@@ -20,9 +18,6 @@ struct SpotlightSearchPage {
     search: Entity<SpotlightSearch>,
     /// The demo's `<button>`, which Tab stops at.
     open_focus: FocusHandle,
-    /// Whether Enter or Space went down on the button: the Enter that picks an item comes up on it, as the dialog
-    /// gives it the focus back, and does not open the search again.
-    open_key: bool,
 }
 
 /// easyui.site's ⌘K listener (`App.tsx`), while the page is shown: kept in the page's element state, which GPUI
@@ -46,12 +41,12 @@ impl Render for SpotlightSearchPage {
             }))
         });
 
+        // `accepts_click`: the Enter that picks an item comes up on the button, as the dialog gives it the focus back,
+        // and does not open the search again.
         let open = cx.listener(|this, event: &ClickEvent, window, cx| {
-            let from_key = std::mem::take(&mut this.open_key);
-            if event.is_keyboard() && !from_key {
-                return;
+            if accepts_click(&this.open_focus, event, cx) {
+                this.search.update(cx, |search, cx| search.set_open(true, window, cx));
             }
-            this.search.update(cx, |search, cx| search.set_open(true, window, cx));
         });
         let ring = is_focus_visible(&self.open_focus, window, cx);
 
@@ -88,12 +83,6 @@ impl Render for SpotlightSearchPage {
                         .font_family(theme.font_mono.clone())
                         .text_color(theme.text_primary)
                         .cursor_pointer()
-                        .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, _| {
-                            let keystroke = &event.keystroke;
-                            if !keystroke.modifiers.modified() && matches!(keystroke.key.as_str(), "enter" | "space") {
-                                this.open_key = true;
-                            }
-                        }))
                         .on_click(open)
                         .child("Press")
                         .child(
@@ -108,19 +97,9 @@ impl Render for SpotlightSearchPage {
                                 .child("⌘K"),
                         )
                         .child("or click to open Spotlight Search")
-                        // The page's `:focus-visible` outline: 2px of `--indicator-active`, 2px out.
+                        // The page's `:focus-visible` outline.
                         .when(ring, |button| {
-                            button.child(
-                                div()
-                                    .absolute()
-                                    .top(px(-4.))
-                                    .left(px(-4.))
-                                    .right(px(-4.))
-                                    .bottom(px(-4.))
-                                    .rounded(theme.rounded_xl() + px(4.))
-                                    .border_2()
-                                    .border_color(theme.indicator_active),
-                            )
+                            button.child(focus_visible(theme.rounded_xl(), theme.indicator_active))
                         }),
                 )
                 .child(

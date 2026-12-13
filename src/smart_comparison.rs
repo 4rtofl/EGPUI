@@ -56,8 +56,7 @@ use gpui::{
     prelude::*, px, relative, rgb,
 };
 
-use crate::command_menu::focus_after_tab;
-use crate::focus::{focus_visible, is_focus_visible, outline};
+use crate::focus::{accepts_click, focus_visible, is_focus_visible, outline};
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Spring, Tween};
 use crate::overlay::auto_height;
@@ -293,10 +292,7 @@ impl SmartComparison {
     /// A comparison with no plans: the search field and the filter on.
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let search = cx.new(|cx| TextInput::new(window, cx).placeholder("Filter capabilities..."));
-        let subscriptions = vec![cx.subscribe_in(&search, window, |_, _, event, window, cx| {
-            if matches!(event, TextInputEvent::Tab { .. }) {
-                focus_after_tab(window, cx);
-            }
+        let subscriptions = vec![cx.subscribe_in(&search, window, |_, _, event, _, cx| {
             if matches!(
                 event,
                 TextInputEvent::Change | TextInputEvent::Focus | TextInputEvent::Blur
@@ -497,7 +493,14 @@ impl SmartComparison {
                 .text_color(text)
                 .cursor_pointer()
                 .on_hover(Self::track_hover("diff".into(), cx))
-                .on_click(cx.listener(move |this, _, window, cx| toggle(this, window, cx)))
+                .on_click(cx.listener({
+                    let handle = handle.clone();
+                    move |this, event: &gpui::ClickEvent, window, cx| {
+                        if accepts_click(&handle, event, cx) {
+                            toggle(this, window, cx);
+                        }
+                    }
+                }))
                 .child(Icon::new(IconName::Funnel).size(px(12.)).color(text))
                 .child("Differences only")
                 // The page's `:focus-visible` outline: the button has no focus classes.
@@ -535,7 +538,14 @@ impl SmartComparison {
                         .text_color(motion::mix_css(rest, gpui::white(), on))
                         .cursor_pointer()
                         .on_hover(Self::track_hover(key, cx))
-                        .on_click(cx.listener(move |this, _, _, cx| this.select(id.clone(), cx)))
+                        .on_click(cx.listener({
+                            let handle = handle.clone();
+                            move |this, event: &gpui::ClickEvent, _, cx| {
+                                if accepts_click(&handle, event, cx) {
+                                    this.select(id.clone(), cx);
+                                }
+                            }
+                        }))
                         .child(plan.name.clone())
                         .when(ring, |button| {
                             button.child(focus_visible(theme.rounded_lg(), theme.indicator_active))
@@ -654,6 +664,7 @@ impl SmartComparison {
             )
         };
         let on_cta = plan.on_cta_click.clone();
+        let cta_click = cta_handle.clone();
         let cta_ring = is_focus_visible(&cta_handle, window, cx);
         let cta = div()
             .id(ElementId::Name(cta_key.clone().into()))
@@ -676,9 +687,12 @@ impl SmartComparison {
             .when(!plan.featured, |cta| cta.border_1().border_color(theme.border))
             .cursor_pointer()
             .on_hover(Self::track_hover(cta_key, cx))
-            .on_click(move |_, window, cx| {
+            .on_click(move |event, window, cx| {
                 // `e.stopPropagation()`: the card does not take the press.
                 cx.stop_propagation();
+                if !accepts_click(&cta_click, event, cx) {
+                    return;
+                }
                 if let Some(handler) = &on_cta {
                     handler(window, cx);
                 }
@@ -832,7 +846,14 @@ impl SmartComparison {
             .cursor_pointer()
             .on_hover(Self::track_hover(header_key, cx))
             // `focus-visible:outline-none`: no ring.
-            .on_click(cx.listener(move |this, _, window, cx| toggle(this, window, cx)))
+            .on_click(cx.listener({
+                let handle = handle.clone();
+                move |this, event: &gpui::ClickEvent, window, cx| {
+                    if accepts_click(&handle, event, cx) {
+                        toggle(this, window, cx);
+                    }
+                }
+            }))
             .child(
                 div()
                     .flex()
@@ -939,7 +960,14 @@ impl SmartComparison {
                             }
                             cx.notify();
                         }))
-                        .on_click(cx.listener(move |this, _, window, cx| toggle(this, window, cx)))
+                        .on_click(cx.listener({
+                            let handle = handle.clone();
+                            move |this, event: &gpui::ClickEvent, window, cx| {
+                                if accepts_click(&handle, event, cx) {
+                                    toggle(this, window, cx);
+                                }
+                            }
+                        }))
                         .child(Icon::new(IconName::Info).size(px(12.)).color(if hovered {
                             theme.text_primary
                         } else {

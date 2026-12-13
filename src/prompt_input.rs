@@ -38,9 +38,7 @@
 //!   filter by `accept` (GPUI's has no filter); a file that does not match is refused after, as EasyUI refuses a
 //!   dropped one. Pasting files is left out: GPUI's clipboard gives images, not files, and the text field pastes its
 //!   own text.
-//! - ↑ recalls a prompt from the first line of the field and ↓ from the last (EasyUI: with the caret at the very start
-//!   or end), and the caret then sits at the end: [`TextInput`] tells no caret position and cannot move it to the
-//!   start. Alt+Enter sends, as the field sends on any Enter without Shift.
+//! - Alt+Enter sends, as the field sends on any Enter without Shift.
 //! - The glow (a blurred conic gradient) is four colored, blurred shadows, one on each side, in the gradient's colors.
 //! - `transform: scale` is left out where it only presses (`active:scale-*`, `whileTap`) and on the chips and the
 //!   picker's list (which only fade); the stop square, the arrow and the ring change their size instead.
@@ -52,9 +50,7 @@
 //! - A button that a key moved the focus to shows `focusRing`'s ring and, around it, the page's `:focus-visible`
 //!   outline, which EasyUI's `outline-none` does not take away; so does the model list when a key opened it. The text
 //!   field's outline is clipped by its box, as in EasyUI.
-//! - GPUI clicks a focused button when Enter comes up, where a browser clicks on its press. A button takes the click
-//!   only from a key pressed on it, so the Enter that picks a model, which comes up on the model button, does not
-//!   open the list again.
+//! - GPUI clicks a focused button when Enter comes up, where a browser clicks on its press.
 //! - The `aria-*`, `role` and `id` attributes, the screen reader hint and `className` are left out; the
 //!   reduced-motion settings are not read.
 
@@ -70,8 +66,7 @@ use gpui::{
     relative, rgb,
 };
 
-use crate::command_menu::focus_after_tab;
-use crate::focus::{self, focus_visible, is_focus_visible, outline};
+use crate::focus::{self, accepts_click, focus_visible, is_focus_visible, outline};
 use crate::icon::{Icon, IconName};
 use crate::motion::Spring;
 use crate::motion::{self, Easing, Tween};
@@ -364,9 +359,6 @@ pub struct PromptInput {
     draft: String,
     measured: Option<Pixels>,
     glow: Glow,
-    /// The button Enter or Space went down on. GPUI clicks the focused element when the key comes up, and the key that
-    /// picks a model comes up on the model button, which takes the focus back.
-    key_target: Option<String>,
     hovered: Option<String>,
     focus: HashMap<String, FocusHandle>,
     focused_once: bool,
@@ -421,7 +413,6 @@ impl PromptInput {
             draft: String::new(),
             measured: None,
             glow: Glow::Off,
-            key_target: None,
             hovered: None,
             focus: HashMap::new(),
             focused_once: false,
@@ -819,7 +810,25 @@ impl PromptInput {
             }
             TextInputEvent::Enter => self.submit(window, cx),
             TextInputEvent::Escape if self.streaming => self.stop(window, cx),
-            TextInputEvent::Up if !self.history.is_empty() => {
+            // ↑ on the first line and ↓ on the last, which the field leaves to its owner: a `<textarea>` moves the
+            // caret to the start and to the end.
+            TextInputEvent::Up => self.input.update(cx, |input, cx| input.move_to_start(cx)),
+            TextInputEvent::Down => self.input.update(cx, |input, cx| input.move_to_end(cx)),
+            TextInputEvent::Focus | TextInputEvent::Blur => cx.notify(),
+            _ => {}
+        }
+    }
+
+    /// ↑ with the caret at the very start and ↓ with it at the very end go through the sent prompts (`onKeyDown`),
+    /// before the field moves its caret. A recalled prompt puts the caret at its start going back, and at its end
+    /// going forward, as EasyUI's `setSelectionRange(0, 0)` and a new `value` do.
+    fn on_history_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        let input = self.input.read(cx);
+        if !input.is_focused(window) || input.is_composing() || event.keystroke.modifiers.shift {
+            return;
+        }
+        match event.keystroke.key.as_str() {
+            "up" if !self.history.is_empty() && input.is_cursor_at_start() => {
                 let text = self.text(cx);
                 if self.history_index.is_none() {
                     self.draft = text.clone();
@@ -831,23 +840,25 @@ impl PromptInput {
                 if Some(next) != self.history_index || text != self.history[next] {
                     self.history_index = Some(next);
                     let recalled = self.history[next].clone();
-                    self.input.update(cx, |input, cx| input.set_value(recalled, cx));
+                    self.input.update(cx, |input, cx| {
+                        input.set_value(recalled, cx);
+                        input.move_to_start(cx);
+                    });
                     cx.notify();
+                    cx.stop_propagation();
                 }
             }
-            TextInputEvent::Down => {
-                if let Some(index) = self.history_index {
-                    let (next, text) = match index.checked_sub(1) {
-                        Some(next) => (Some(next), self.history[next].clone()),
-                        None => (None, self.draft.clone()),
-                    };
-                    self.history_index = next;
-                    self.input.update(cx, |input, cx| input.set_value(text, cx));
-                    cx.notify();
-                }
+            "down" if self.history_index.is_some() && input.is_cursor_at_end() => {
+                let index = self.history_index.unwrap_or_default();
+                let (next, text) = match index.checked_sub(1) {
+                    Some(next) => (Some(next), self.history[next].clone()),
+                    None => (None, self.draft.clone()),
+                };
+                self.history_index = next;
+                self.input.update(cx, |input, cx| input.set_value(text, cx));
+                cx.notify();
+                cx.stop_propagation();
             }
-            TextInputEvent::Focus | TextInputEvent::Blur => cx.notify(),
-            TextInputEvent::Tab { .. } => focus_after_tab(window, cx),
             _ => {}
         }
     }
@@ -991,8 +1002,8 @@ impl PromptInput {
         cx.stop_propagation();
     }
 
-    /// The handlers of a `softBtn`: hover, and `press` (given whether a key pressed it) on a click, or on Enter or
-    /// Space that went down on it.
+    /// The handlers of a `softBtn`: hover, and `press` (given whether a key pressed it) on a click. [`accepts_click`]
+    /// keeps the Enter that picks a model, which comes up on the model button, from opening the list again.
     fn soft_button<E: InteractiveElement + StatefulInteractiveElement + Styled>(
         &mut self,
         element: E,
@@ -1002,9 +1013,7 @@ impl PromptInput {
         cx: &mut Context<Self>,
     ) -> E {
         let hover_name = name.to_owned();
-        let click_name = name.to_owned();
-        let key_name = name.to_owned();
-        let key_handle = handle.clone();
+        let click_handle = handle.clone();
         element
             .track_focus(handle)
             .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
@@ -1016,19 +1025,8 @@ impl PromptInput {
                 cx.notify();
             }))
             .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
-                let key_target = this.key_target.take();
-                if event.is_keyboard() && key_target.as_deref() != Some(click_name.as_str()) {
-                    return;
-                }
-                press(this, event.is_keyboard(), window, cx);
-            }))
-            .on_key_down(cx.listener(move |this, event: &KeyDownEvent, window, _| {
-                let keystroke = &event.keystroke;
-                if key_handle.is_focused(window)
-                    && !keystroke.modifiers.modified()
-                    && matches!(keystroke.key.as_str(), "space" | "enter")
-                {
-                    this.key_target = Some(key_name.clone());
+                if accepts_click(&click_handle, event, cx) {
+                    press(this, event.is_keyboard(), window, cx);
                 }
             }))
     }
@@ -1763,6 +1761,8 @@ impl Render for PromptInput {
             .h(field_height)
             .cursor_text()
             .on_mouse_down(MouseButton::Left, move |_, window, cx| input.read(cx).focus(window))
+            // The field moves its caret on ↑ and ↓ before it tells its owner: the history sees the keys first.
+            .capture_key_down(cx.listener(Self::on_history_key))
             .child(
                 div()
                     .absolute()
