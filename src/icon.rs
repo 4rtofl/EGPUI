@@ -12,11 +12,13 @@ use crate::{assets::PREFIX, theme::ActiveTheme};
 ///
 /// GPUI fills an SVG with one color, as `currentColor` does in lucide-react; give it with [`Icon::color`], or the
 /// icon is in [`Theme::text_primary`](crate::Theme::text_primary).
-#[derive(IntoElement)]
+#[derive(Clone, Debug, IntoElement)]
 pub struct Icon {
     path: SharedString,
     size: Pixels,
     color: Option<Hsla>,
+    hover_color: Option<Hsla>,
+    group_hover_color: Option<(SharedString, Hsla)>,
     rotation: Option<Radians>,
     scale: Option<f32>,
 }
@@ -33,6 +35,8 @@ impl Icon {
             path: path.into(),
             size: px(16.),
             color: None,
+            hover_color: None,
+            group_hover_color: None,
             rotation: None,
             scale: None,
         }
@@ -47,6 +51,18 @@ impl Icon {
     /// The color the icon is drawn in.
     pub fn color(mut self, color: impl Into<Hsla>) -> Self {
         self.color = Some(color.into());
+        self
+    }
+
+    /// The color while the pointer is over the icon (`hover:text-*`).
+    pub fn hover_color(mut self, color: impl Into<Hsla>) -> Self {
+        self.hover_color = Some(color.into());
+        self
+    }
+
+    /// The color while the pointer is over the element given `.group(group)` (`group-hover:text-*`).
+    pub fn group_hover_color(mut self, group: impl Into<SharedString>, color: impl Into<Hsla>) -> Self {
+        self.group_hover_color = Some((group.into(), color.into()));
         self
     }
 
@@ -83,6 +99,12 @@ impl RenderOnce for Icon {
             .flex_none()
             .size(self.size)
             .text_color(color)
+            .when_some(self.hover_color, |svg, color| {
+                svg.hover(|style| style.text_color(color))
+            })
+            .when_some(self.group_hover_color, |svg, (group, color)| {
+                svg.group_hover(group, |style| style.text_color(color))
+            })
             .when_some(transformation, |svg, transformation| {
                 svg.with_transformation(transformation)
             })
