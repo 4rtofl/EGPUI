@@ -15,6 +15,7 @@ mod liquid_ripple_button;
 mod liquid_toggle;
 mod magnetic_button;
 mod morphing_button;
+mod morphing_icon;
 mod neon_edge_button;
 mod origin_dropdown;
 mod press_button;
@@ -73,6 +74,11 @@ pub const PAGES: &[Page] = &[
         name: "Morphing Button",
         slug: "morphing-button",
         build: morphing_button::build,
+    },
+    Page {
+        name: "Morphing Icon",
+        slug: "morphing-icon",
+        build: morphing_icon::build,
     },
     Page {
         name: "Neon Edge Button",
