@@ -53,7 +53,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use gpui::{
     Animation, AnimationExt, App, ClickEvent, Context, Div, ElementId, ExternalPaths, FocusHandle, FontWeight,
     HighlightStyle, Hsla, IntoElement, KeyDownEvent, ParentElement, PathPromptOptions, Render, SharedString, Stateful,
-    Styled, StyledText, Task, WeakEntity, Window, div, prelude::*, px, rgb,
+    Styled, StyledText, Task, WeakEntity, Window, canvas, div, prelude::*, px, rgb,
 };
 
 use crate::canvas_2d;
@@ -979,14 +979,28 @@ impl AnimatedFileUpload {
                 (file.progress / 100.) as f32,
                 Tween::new(0.15, Easing::EASE_OUT),
             );
-            div()
-                .absolute()
-                .bottom_0()
-                .left_0()
-                .right_0()
-                .h(px(2.))
-                .bg(theme.surface_raised)
-                .child(div().h_full().w(gpui::relative(width.max(0.))).bg(rgb(0xfafafa)))
+            // The row's `overflow-hidden` cuts the bar at its padding box's rounded corners (the border's radius
+            // less its width); GPUI's `overflow_hidden` cuts to a rectangle, so the bar is painted cut.
+            let radius = f32::from(theme.rounded_xl()) - 1.;
+            let (track, fill) = (theme.surface_raised, hsla(0xfafafa));
+            let width = width.max(0.);
+            div().absolute().bottom_0().left_0().right_0().h(px(2.)).child(
+                canvas(
+                    |_, _, _| (),
+                    move |bounds, _, window, _| {
+                        let (x, y) = (f32::from(bounds.origin.x), f32::from(bounds.origin.y));
+                        let (w, h) = (f32::from(bounds.size.width), f32::from(bounds.size.height));
+                        let tall = 2. * radius + h;
+                        let corners = canvas_2d::rounded_rect(x, y + h - tall, w, tall, [0., 0., radius, radius]);
+                        let bar = |share: f32| canvas_2d::rounded_rect(x, y, w * share, h, [0.; 4]);
+                        canvas_2d::fill_clipped(window, &bar(1.), &[&corners], track);
+                        if width > 0. {
+                            canvas_2d::fill_clipped(window, &bar(width), &[&corners], fill);
+                        }
+                    },
+                )
+                .size_full(),
+            )
         });
 
         div()
