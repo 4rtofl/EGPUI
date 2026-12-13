@@ -38,7 +38,7 @@ fn view_transform(bounds: Bounds<Pixels>, view: f32, scale: f32) -> Affine {
 /// Strokes the SVG path `data` of a `view` box with round ends.
 fn stroke_path(window: &mut Window, transform: &Affine, data: &str, width: f32, color: Hsla, round: bool) {
     let width = width * transform.scale_factor();
-    for contour in vector::parse_path(data) {
+    for contour in crate::svg_path::contours(data) {
         let points = transform.apply_all(&contour.points);
         if contour.closed || !round {
             vector::stroke(window, &points, contour.closed, width, Paint::Solid(color), 1.);
@@ -161,7 +161,7 @@ pub(crate) fn check_mark(color: Hsla, progress: f32, scale: f32) -> impl IntoEle
                 return;
             }
             let transform = view_transform(bounds, 24., scale);
-            let points = vector::parse_path(CHECK).remove(0).points;
+            let points = crate::svg_path::contours(CHECK).remove(0).points;
             let lengths: Vec<f32> = points
                 .windows(2)
                 .map(|pair| (pair[1].0 - pair[0].0).hypot(pair[1].1 - pair[0].1))

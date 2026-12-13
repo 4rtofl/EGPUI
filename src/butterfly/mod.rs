@@ -744,7 +744,7 @@ fn line(
 }
 
 fn path(window: &mut Window, data: &str, width: f32, opacity: f32, transform: &Affine, stops: &[(f32, Hsla)]) {
-    for contour in vector::parse_path(data) {
+    for contour in crate::svg_path::contours(data) {
         line(
             window,
             &contour.points,

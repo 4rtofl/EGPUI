@@ -141,13 +141,13 @@ fn paint_cord(window: &mut Window, transform: &Affine) {
     for side in [-1., 1.] {
         let start = (ANCHOR_X + 14. * side, 0.);
         let mut points = vec![start];
-        vector::cubic(
-            &mut points,
+        points.extend(crate::svg_path::cubic(
             start,
             (ANCHOR_X + 22. * side, 30.),
             (ANCHOR_X + 6. * side, 60.),
             (ANCHOR_X + 10. * side, 92.),
-        );
+            16,
+        ));
         // The gradient runs across the curve's own bounds, left to right.
         let (left, right) = points
             .iter()

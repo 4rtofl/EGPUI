@@ -173,7 +173,7 @@ fn paint_chilli(window: &mut Window, chilli: &Chilli, transform: &Affine) {
         (1., hex(0x234f18, 1.)),
     ];
     let dark = [(0., hex(0x1e3f14, 1.)), (1., hex(0x0f2409, 1.))];
-    for contour in vector::parse_path(chilli.body) {
+    for contour in crate::svg_path::contours(chilli.body) {
         let (top, bottom) = vertical_extent(&contour.points);
         for (stops, opacity) in [(&body[..], 1.), (&dark[..], 0.35)] {
             vector::fill_linear(
@@ -191,7 +191,7 @@ fn paint_chilli(window: &mut Window, chilli: &Chilli, transform: &Affine) {
     }
 
     let shine = [(0., hex(0x9bd86a, 0.85)), (1., hex(0x9bd86a, 0.))];
-    for contour in vector::parse_path(chilli.shine) {
+    for contour in crate::svg_path::contours(chilli.shine) {
         let (top, bottom) = vertical_extent(&contour.points);
         vector::stroke_round(
             window,
@@ -250,7 +250,7 @@ fn paint_lemon(window: &mut Window, transform: &Affine) {
         1.,
     );
 
-    for contour in vector::parse_path("M254 332 q 6 -2 10 4 q -2 8 -10 6 z") {
+    for contour in crate::svg_path::contours("M254 332 q 6 -2 10 4 q -2 8 -10 6 z") {
         let nipple = transform.apply_all(&contour.points);
         vector::fill_contours(window, &[nipple], Paint::Solid(hex(0xc28a12, 1.)), 0.85);
     }
@@ -307,7 +307,7 @@ fn paint_strings(window: &mut Window, transform: &Affine) {
     ];
     let scale = transform.scale_factor();
     for (path, color, width) in strings {
-        for contour in vector::parse_path(path) {
+        for contour in crate::svg_path::contours(path) {
             vector::stroke_round(
                 window,
                 &transform.apply_all(&contour.points),

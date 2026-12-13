@@ -2696,7 +2696,7 @@ impl RenderOnce for Sparkline {
                     },
                     1.,
                 );
-                let stroke: Vec<P> = data::partial(&line, drawn).into_iter().map(map).collect();
+                let stroke: Vec<P> = crate::svg_path::partial(&line, drawn).into_iter().map(map).collect();
                 data::paint_round_stroke(window, &stroke, false, 1.6, color);
                 if !fill {
                     vector::dot(window, map(end), 2.2, color);
@@ -2772,13 +2772,13 @@ fn monotone(points: &[P]) -> Vec<P> {
     for i in 0..n - 1 {
         let h = dx[i] / 3.;
         let (p, q) = (points[i], points[i + 1]);
-        vector::cubic(
-            &mut line,
+        line.extend(crate::svg_path::cubic(
             p,
             (p.0 + h, p.1 + t[i] * h),
             (q.0 - h, q.1 - t[i + 1] * h),
             q,
-        );
+            16,
+        ));
     }
     line
 }

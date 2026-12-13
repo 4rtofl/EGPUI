@@ -1,6 +1,6 @@
 //! Vector drawing for the motion-effects components (Butterfly, Evil Eye, Glitch Text, Meteors, Morphing Blob, Nimbu
-//! Mirchi, Scroll Velocity Text, Text Scramble Decoder, Thinking Orb and Wave Transition): SVG path data, affine
-//! transforms, gradients and single glyphs, painted from a `gpui::canvas`.
+//! Mirchi, Scroll Velocity Text, Text Scramble Decoder, Thinking Orb and Wave Transition): affine transforms,
+//! gradients and single glyphs, painted from a `gpui::canvas`. SVG path data is read by [`crate::svg_path`].
 //!
 //! Points are `(x, y)` pairs of `f32`. Shapes are flattened to polygons before they are transformed, so a transform
 //! may scale one axis more than the other (a folding wing) and the result is still exact.
@@ -12,6 +12,8 @@ use gpui::{
     Background, Corners, FillOptions, Font, FontId, GlyphId, Hsla, PathBuilder, PathStyle, Pixels, Point, Rgba,
     SharedString, TextRun, Window, bounds, fill, linear_color_stop, linear_gradient, point, px, size,
 };
+
+use crate::svg_path;
 
 /// A point.
 pub(crate) type P = (f32, f32);
@@ -100,218 +102,8 @@ impl Affine {
     }
 }
 
-/// One subpath of an SVG path, flattened.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub(crate) struct Contour {
-    pub(crate) points: Vec<P>,
-    pub(crate) closed: bool,
-}
-
+/// The lines of each Bézier curve.
 const CURVE_STEPS: usize = 16;
-
-/// The subpaths of SVG path data (`M`, `L`, `H`, `V`, `C`, `S`, `Q`, `T` and `Z`, absolute or relative), with
-/// each curve flattened to line segments.
-pub(crate) fn parse_path(data: &str) -> Vec<Contour> {
-    let tokens = tokenize(data);
-    let mut contours: Vec<Contour> = Vec::new();
-    let mut current = Contour::default();
-    let (mut x, mut y) = (0f32, 0f32);
-    let (mut start_x, mut start_y) = (0f32, 0f32);
-    // The control point a smooth curve (`S`, `T`) mirrors.
-    let mut last_cubic: Option<P> = None;
-    let mut last_quad: Option<P> = None;
-    let mut index = 0;
-    let mut command = 'M';
-
-    let flush = |current: &mut Contour, contours: &mut Vec<Contour>| {
-        if current.points.len() > 1 {
-            contours.push(std::mem::take(current));
-        } else {
-            current.points.clear();
-            current.closed = false;
-        }
-    };
-
-    while index < tokens.len() {
-        if let Token::Command(c) = tokens[index] {
-            command = c;
-            index += 1;
-            if c == 'Z' || c == 'z' {
-                current.closed = true;
-                flush(&mut current, &mut contours);
-                x = start_x;
-                y = start_y;
-                last_cubic = None;
-                last_quad = None;
-                continue;
-            }
-        }
-        let relative = command.is_ascii_lowercase();
-        let arity = match command.to_ascii_uppercase() {
-            'M' | 'L' | 'T' => 2,
-            'H' | 'V' => 1,
-            'C' => 6,
-            'S' | 'Q' => 4,
-            _ => {
-                index += 1;
-                continue;
-            }
-        };
-        let mut values = [0f32; 6];
-        for value in values.iter_mut().take(arity) {
-            match tokens.get(index) {
-                Some(Token::Number(n)) => *value = *n,
-                _ => return contours_with(contours, current),
-            }
-            index += 1;
-        }
-        let (ox, oy) = if relative { (x, y) } else { (0., 0.) };
-        let at = |i: usize| (values[i] + ox, values[i + 1] + oy);
-        match command.to_ascii_uppercase() {
-            'M' => {
-                flush(&mut current, &mut contours);
-                (x, y) = at(0);
-                (start_x, start_y) = (x, y);
-                current.points.push((x, y));
-                // Pairs after a move are lines.
-                command = if relative { 'l' } else { 'L' };
-                last_cubic = None;
-                last_quad = None;
-            }
-            'L' => {
-                (x, y) = at(0);
-                current.points.push((x, y));
-                last_cubic = None;
-                last_quad = None;
-            }
-            'H' => {
-                x = values[0] + ox;
-                current.points.push((x, y));
-                last_cubic = None;
-                last_quad = None;
-            }
-            'V' => {
-                y = values[0] + oy;
-                current.points.push((x, y));
-                last_cubic = None;
-                last_quad = None;
-            }
-            'C' | 'S' => {
-                let (c1, c2, to) = if command.eq_ignore_ascii_case(&'C') {
-                    (at(0), at(2), at(4))
-                } else {
-                    let c1 = last_cubic.map_or((x, y), |(cx, cy)| (2. * x - cx, 2. * y - cy));
-                    (c1, at(0), at(2))
-                };
-                if current.points.is_empty() {
-                    current.points.push((x, y));
-                }
-                cubic(&mut current.points, (x, y), c1, c2, to);
-                (x, y) = to;
-                last_cubic = Some(c2);
-                last_quad = None;
-            }
-            'Q' | 'T' => {
-                let (c, to) = if command.eq_ignore_ascii_case(&'Q') {
-                    (at(0), at(2))
-                } else {
-                    let c = last_quad.map_or((x, y), |(cx, cy)| (2. * x - cx, 2. * y - cy));
-                    (c, at(0))
-                };
-                if current.points.is_empty() {
-                    current.points.push((x, y));
-                }
-                quadratic(&mut current.points, (x, y), c, to);
-                (x, y) = to;
-                last_quad = Some(c);
-                last_cubic = None;
-            }
-            _ => {}
-        }
-    }
-    contours_with(contours, current)
-}
-
-fn contours_with(mut contours: Vec<Contour>, current: Contour) -> Vec<Contour> {
-    if current.points.len() > 1 {
-        contours.push(current);
-    }
-    contours
-}
-
-enum Token {
-    Command(char),
-    Number(f32),
-}
-
-fn tokenize(data: &str) -> Vec<Token> {
-    let mut tokens = Vec::new();
-    let chars: Vec<char> = data.chars().collect();
-    let mut i = 0;
-    while i < chars.len() {
-        let c = chars[i];
-        if c.is_ascii_alphabetic() && c != 'e' && c != 'E' {
-            tokens.push(Token::Command(c));
-            i += 1;
-        } else if c.is_ascii_digit() || c == '-' || c == '+' || c == '.' {
-            let start = i;
-            let mut seen_dot = false;
-            let mut seen_exp = false;
-            i += 1;
-            if c == '.' {
-                seen_dot = true;
-            }
-            while i < chars.len() {
-                let d = chars[i];
-                if d.is_ascii_digit() {
-                    i += 1;
-                } else if d == '.' && !seen_dot && !seen_exp {
-                    seen_dot = true;
-                    i += 1;
-                } else if (d == 'e' || d == 'E') && !seen_exp {
-                    seen_exp = true;
-                    i += 1;
-                    if i < chars.len() && (chars[i] == '-' || chars[i] == '+') {
-                        i += 1;
-                    }
-                } else {
-                    break;
-                }
-            }
-            let text: String = chars[start..i].iter().collect();
-            if let Ok(n) = text.parse::<f32>() {
-                tokens.push(Token::Number(n));
-            }
-        } else {
-            i += 1;
-        }
-    }
-    tokens
-}
-
-/// Appends a cubic Bézier from `from` (already in `points`) to `to`.
-pub(crate) fn cubic(points: &mut Vec<P>, from: P, c1: P, c2: P, to: P) {
-    for step in 1..=CURVE_STEPS {
-        let t = step as f32 / CURVE_STEPS as f32;
-        let u = 1. - t;
-        let (a, b, c, d) = (u * u * u, 3. * u * u * t, 3. * u * t * t, t * t * t);
-        points.push((
-            a * from.0 + b * c1.0 + c * c2.0 + d * to.0,
-            a * from.1 + b * c1.1 + c * c2.1 + d * to.1,
-        ));
-    }
-}
-
-fn quadratic(points: &mut Vec<P>, from: P, c: P, to: P) {
-    for step in 1..=CURVE_STEPS {
-        let t = step as f32 / CURVE_STEPS as f32;
-        let u = 1. - t;
-        points.push((
-            u * u * from.0 + 2. * u * t * c.0 + t * t * to.0,
-            u * u * from.1 + 2. * u * t * c.1 + t * t * to.1,
-        ));
-    }
-}
 
 /// A closed Catmull-Rom spline through `points` as cubic Béziers, flattened: the smooth outline that EasyUI's
 /// `smoothClosedPath` (Butterfly) and `catmullRomPath` (Morphing Blob) draw.
@@ -329,7 +121,7 @@ pub(crate) fn catmull_rom_closed(points: &[P]) -> Vec<P> {
         let p3 = points[(i + 2) % n];
         let c1 = (p1.0 + (p2.0 - p0.0) / 6., p1.1 + (p2.1 - p0.1) / 6.);
         let c2 = (p2.0 - (p3.0 - p1.0) / 6., p2.1 - (p3.1 - p1.1) / 6.);
-        cubic(&mut out, p1, c1, c2, p2);
+        out.extend(svg_path::cubic(p1, c1, c2, p2, CURVE_STEPS));
     }
     out.pop();
     out
@@ -1081,21 +873,6 @@ mod tests {
         assert!((x - 70.).abs() < 1e-4 && (y - 7.).abs() < 1e-4);
         let (x, y) = Affine::rotate_about(90., 10., 10.).apply((20., 10.));
         assert!((x - 10.).abs() < 1e-4 && (y - 20.).abs() < 1e-4, "{x} {y}");
-    }
-
-    #[test]
-    fn parse_path_reads_relative_and_implicit_commands() {
-        let contours = parse_path("M254 332 q 6 -2 10 4 q -2 8 -10 6 z");
-        assert_eq!(contours.len(), 1);
-        assert!(contours[0].closed);
-        let last = *contours[0].points.last().unwrap();
-        assert!((last.0 - 254.).abs() < 1e-3 && (last.1 - 342.).abs() < 1e-3, "{last:?}");
-
-        let contours = parse_path("M100 115V164");
-        assert_eq!(contours[0].points, vec![(100., 115.), (100., 164.)]);
-
-        let contours = parse_path("M 1,2 3,4 5,6");
-        assert_eq!(contours[0].points, vec![(1., 2.), (3., 4.), (5., 6.)]);
     }
 
     #[test]
