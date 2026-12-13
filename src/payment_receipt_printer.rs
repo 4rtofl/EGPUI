@@ -1365,9 +1365,9 @@ fn receipt(
                                 ),
                         )
                         .children(
-                            item.description
-                                .clone()
-                                .map(|description| paragraph().text_size(px(9.)).opacity(0.6).italic().child(description)),
+                            item.description.clone().map(|description| {
+                                paragraph().text_size(px(9.)).opacity(0.6).italic().child(description)
+                            }),
                         )
                 })),
         )
@@ -1441,7 +1441,11 @@ fn receipt(
                 .items_center()
                 .text_size(px(9.))
                 .opacity(0.7)
-                .child(paragraph().font_weight(FontWeight::MEDIUM).child(printer.message.clone()))
+                .child(
+                    paragraph()
+                        .font_weight(FontWeight::MEDIUM)
+                        .child(printer.message.clone()),
+                )
                 .child(
                     paragraph()
                         .text_size(px(8.))
