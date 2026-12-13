@@ -64,9 +64,9 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use gpui::{
-    Animation, AnimationExt, AnyElement, App, ClickEvent, Context, Corner, Div, ElementId, Entity, FontWeight, Hsla,
-    IntoElement, MouseButton, ParentElement, Pixels, Render, SharedString, Stateful, Styled, Subscription, Window,
-    canvas, div, point, prelude::*, px, relative,
+    Animation, AnimationExt, AnyElement, App, ClickEvent, Context, Corner, Div, ElementId, Entity, FocusHandle,
+    FontWeight, Hsla, IntoElement, KeyDownEvent, KeyboardButton, MouseButton, ParentElement, Pixels, Render,
+    SharedString, Stateful, Styled, Subscription, Window, canvas, div, point, prelude::*, px, relative,
 };
 
 use crate::data::{self, ButtonLook, Ground, NativeSelect, PathIcon, child_id, transition_color};
@@ -788,6 +788,19 @@ impl<T: AdvancedDataTableRow> AdvancedDataTable<T> {
                 cx.notify();
             }));
         let picker = self.picker_open.then(|| self.column_picker(colors, &theme, window, cx));
+        // The menu's checkboxes follow the button in EasyUI's DOM; GPUI puts what the menu draws last.
+        let picker_focus = data::tab_focus(window, cx, child_id(&child_id(&self.id, "columns"), "focus"), true);
+        let picker_stops: Vec<FocusHandle> = if self.picker_open {
+            self.columns
+                .iter()
+                .map(|column| {
+                    let row = child_id(&self.id, format!("picker-{}", column.id));
+                    checkbox_focus(window, cx, &child_id(&row, "check"))
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
         let right = div()
             .flex()
             .items_center()
@@ -795,7 +808,16 @@ impl<T: AdvancedDataTableRow> AdvancedDataTable<T> {
             .when(!sizes.sm, |right| right.w_full())
             .child(search)
             .child(view_button)
-            .child(div().relative().flex_none().child(picker_button).children(picker));
+            .child(
+                div()
+                    .relative()
+                    .flex_none()
+                    .on_key_down(move |event: &KeyDownEvent, window, cx| {
+                        crate::overlay::popover_tab(event, &picker_focus, &picker_stops, window, cx);
+                    })
+                    .child(picker_button)
+                    .children(picker),
+            );
 
         let head = div()
             .flex()
@@ -861,16 +883,24 @@ impl<T: AdvancedDataTableRow> AdvancedDataTable<T> {
             } else {
                 colors.muted
             };
+            // A `<button>` with no focus classes: the page's outline, square, after Tab.
+            let focus = data::tab_focus(window, cx, child_id(&self.id, "search-clear-focus"), true);
+            let focused = crate::focus::is_focus_visible(&focus, window, cx);
             let button = div()
                 .id(child_id(&self.id, "search-clear"))
+                .relative()
                 .p(px(2.))
                 .cursor_pointer()
                 .child(Icon::new(IconName::X).size(px(12.)).color(color))
+                .when(focused, |button| {
+                    button.child(crate::focus::focus_visible(px(0.), theme.indicator_active))
+                })
                 .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                     this.search_term.clear();
                     this.search.update(cx, |input, cx| input.clear(cx));
                     cx.notify();
                 }));
+            let button = data::tab_button(button, &focus);
             div()
                 .absolute()
                 .top_0()
@@ -981,7 +1011,19 @@ impl<T: AdvancedDataTableRow> AdvancedDataTable<T> {
                 let pointer = crate::pressable::pointer(window, cx, &id);
                 let hovered = pointer.read(cx).hovered;
                 let key = column.id.clone();
-                let check = native_checkbox(child_id(&id, "check"), visible, false, 13., colors, window, cx);
+                let toggle = {
+                    let key = key.clone();
+                    cx.listener(move |this, _: &ClickEvent, _, cx| {
+                        if !this.hidden.remove(&key) {
+                            this.hidden.insert(key.clone());
+                        }
+                        cx.notify();
+                    })
+                };
+                let check_id = child_id(&id, "check");
+                // A press on the `<label>` focuses its checkbox, as a press on the checkbox does.
+                let check_focus = checkbox_focus(window, cx, &check_id);
+                let check = native_checkbox(check_id, visible, false, 13., colors, toggle, window, cx);
                 let row = div()
                     .id(id)
                     .flex()
@@ -997,6 +1039,10 @@ impl<T: AdvancedDataTableRow> AdvancedDataTable<T> {
                     .tw_text_xs()
                     .text_color(if hovered { colors.fg } else { colors.fg.opacity(0.8) })
                     .cursor_pointer()
+                    .on_mouse_down(MouseButton::Left, move |_, window, _| {
+                        window.focus(&check_focus);
+                        window.prevent_default();
+                    })
                     .child(check)
                     .child(div().min_w_0().truncate().child(column.header.clone()))
                     .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
@@ -1387,16 +1433,7 @@ impl<T: AdvancedDataTableRow> AdvancedDataTable<T> {
         let on_page = ids.iter().filter(|id| self.selected.contains(id)).count();
         let all = !ids.is_empty() && on_page == ids.len();
         let indeterminate = on_page > 0 && !all;
-        native_checkbox(
-            child_id(&self.id, "check-all"),
-            all,
-            indeterminate,
-            16.,
-            colors,
-            window,
-            cx,
-        )
-        .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+        let toggle = cx.listener(move |this, _: &ClickEvent, _, cx| {
             if all {
                 this.selected.retain(|id| !ids.contains(id));
             } else {
@@ -1407,7 +1444,17 @@ impl<T: AdvancedDataTableRow> AdvancedDataTable<T> {
                 }
             }
             cx.notify();
-        }))
+        });
+        native_checkbox(
+            child_id(&self.id, "check-all"),
+            all,
+            indeterminate,
+            16.,
+            colors,
+            toggle,
+            window,
+            cx,
+        )
     }
 
     fn row_checkbox(
@@ -1425,13 +1472,13 @@ impl<T: AdvancedDataTableRow> AdvancedDataTable<T> {
             false,
             16.,
             colors,
+            cx.listener(move |this, _: &ClickEvent, _, cx| {
+                Self::toggle(&mut this.selected, row_id.clone());
+                cx.notify();
+            }),
             window,
             cx,
         )
-        .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-            Self::toggle(&mut this.selected, row_id.clone());
-            cx.notify();
-        }))
     }
 
     fn expand_button(
@@ -2224,20 +2271,23 @@ fn hover_color(window: &mut Window, cx: &mut App, id: &ElementId, idle: Hsla, ho
 }
 
 /// A browser's `<input type="checkbox">` in its light scheme, `size` px: white with a gray edge, filled with
-/// `accent-color` (the text color) when checked, a dash when `indeterminate`. Add the `on_click`.
+/// `accent-color` (the text color) when checked, a dash when `indeterminate`. A click or Space runs `on_toggle`
+/// (Enter does nothing, as no form holds it); a press focuses it, and Tab shows the page's outline.
+#[allow(clippy::too_many_arguments)]
 fn native_checkbox(
     id: ElementId,
     checked: bool,
     indeterminate: bool,
     size: f32,
     colors: Colors,
+    on_toggle: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
     window: &mut Window,
     cx: &mut App,
 ) -> Stateful<Div> {
     let theme = cx.theme().clone();
     let on = checked || indeterminate;
-    let focus = data::tab_focus(window, cx, child_id(&id, "focus"), true);
-    let focused = focus.is_focused(window);
+    let focus = checkbox_focus(window, cx, &id);
+    let focused = crate::focus::is_focus_visible(&focus, window, cx);
     let radius = px(size * 2. / 13.);
     // Chrome draws the check in black or white, whichever stands out on `accent-color`.
     let mark = if colors.fg.l > 0.5 {
@@ -2277,7 +2327,17 @@ fn native_checkbox(
         .when(focused, |element| {
             element.child(crate::focus::focus_visible(radius, theme.indicator_active))
         });
-    data::tab_button(element, &focus)
+    data::tab_button(element, &focus).on_click(move |event, window, cx| {
+        if data::clicked_by(event, KeyboardButton::Space) {
+            cx.stop_propagation();
+            on_toggle(event, window, cx);
+        }
+    })
+}
+
+/// The focus handle of the [`native_checkbox`] `id`.
+fn checkbox_focus(window: &mut Window, cx: &mut App, id: &ElementId) -> FocusHandle {
+    data::tab_focus(window, cx, child_id(id, "focus"), true)
 }
 
 #[cfg(test)]
