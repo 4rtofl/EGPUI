@@ -9,6 +9,8 @@ use gpui::{AnyView, App, IntoElement, ParentElement, Styled, Window, div};
 
 mod button;
 mod dot_field;
+mod effect_controls;
+mod speed_warp;
 
 /// A page: EasyUI's name of the component, its slug (easyui.site/components/<slug>), and how to build it.
 pub struct Page {
@@ -28,6 +30,11 @@ pub const PAGES: &[Page] = &[
         name: "Dot Field",
         slug: "dot-field",
         build: dot_field::build,
+    },
+    Page {
+        name: "Speed Warp",
+        slug: "speed-warp",
+        build: speed_warp::build,
     },
 ];
 
