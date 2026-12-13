@@ -34,6 +34,7 @@ pub mod book_call_button;
 pub mod button;
 pub mod liquid_ripple_button;
 pub mod magnetic_button;
+pub mod morphing_button;
 
 pub use assets::{Assets, init};
 pub use icon::{Icon, IconName};
@@ -43,3 +44,4 @@ pub use book_call_button::BookCallButton;
 pub use button::{Button, ButtonSize, ButtonVariant};
 pub use liquid_ripple_button::{LiquidRippleButton, LiquidRippleButtonVariant};
 pub use magnetic_button::{MagneticButton, MagneticButtonSize, MagneticButtonVariant};
+pub use morphing_button::{MorphingButton, MorphingButtonStatus, MorphingButtonVariant};

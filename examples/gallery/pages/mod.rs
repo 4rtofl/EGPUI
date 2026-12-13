@@ -11,6 +11,7 @@ mod book_call_button;
 mod button;
 mod liquid_ripple_button;
 mod magnetic_button;
+mod morphing_button;
 
 /// A page: EasyUI's name of the component, its slug (easyui.site/components/<slug>), and how to build it.
 pub struct Page {
@@ -40,6 +41,11 @@ pub const PAGES: &[Page] = &[
         name: "Magnetic Button",
         slug: "magnetic-button",
         build: magnetic_button::build,
+    },
+    Page {
+        name: "Morphing Button",
+        slug: "morphing-button",
+        build: morphing_button::build,
     },
 ];
 
