@@ -592,54 +592,80 @@ pub(crate) struct Radial<'a> {
 }
 
 impl Radial<'_> {
-    /// Paints the gradient as rings of its colors, outermost first, each colored so that it and those under it
-    /// together show the gradient's color there.
+    /// Paints the gradient inside the convex `shape` and `clips` as `bands` rings of its colors.
+    ///
+    /// An opaque gradient is painted as discs from the outermost in, each over the last. A translucent one cannot be:
+    /// each disc over the last would be rounded again to GPUI's 8-bit path texture, and a faint gradient would drift
+    /// in hue. Its rings are the bands between two ellipses, the inner one left out, so that each pixel is painted
+    /// once; the inner ellipse is cut a fiftieth of a pixel inside the outlines, so that where both meet an outline
+    /// their cut edges do not lie on each other.
     pub(crate) fn paint(&self, window: &mut Window, shape: &[P2], clips: &[&[P2]], bands: usize) {
         if self.stops.is_empty() {
             return;
         }
-        let premultiplied = |c: Rgba| [c.r * c.a, c.g * c.a, c.b * c.a, c.a];
-        let mut cuts: Vec<&[P2]> = clips.to_vec();
-        cuts.push(shape);
-
+        let outlines: Vec<&[P2]> = clips.iter().copied().chain(std::iter::once(shape)).collect();
+        let cut = |polygon: Vec<P2>, outlines: &[&[P2]]| {
+            let mut polygon = polygon;
+            for outline in outlines {
+                polygon = clip_convex(&polygon, outline);
+            }
+            polygon
+        };
+        let disc = |t: f32| ellipse(self.center, self.rx * t, self.ry * t, self.rotation, 72);
         let last = self.stops[self.stops.len() - 1].0.clamp(0.001, 1.);
+        let band = |k: usize| {
+            let from = last * (1. - k as f32 / bands as f32);
+            let to = last * (1. - (k + 1) as f32 / bands as f32);
+            (from, to, gradient_at(self.stops, (from + to) / 2.))
+        };
         let outside = gradient_at(self.stops, 1.);
-        let mut under = [0.; 4];
-        if outside.a > 0.002 {
+
+        if self.stops.iter().all(|(_, color)| color.a >= 0.999) {
             fill_clipped(window, shape, clips, outside);
-            under = premultiplied(outside);
+            for k in 0..bands {
+                let (from, _, color) = band(k);
+                fill(window, &cut(disc(from), &outlines), color);
+            }
+            return;
         }
-        let segments = 72;
+
+        let inset: Vec<Vec<P2>> = outlines.iter().map(|outline| shrink(outline, 0.02)).collect();
+        let inset: Vec<&[P2]> = inset.iter().map(|outline| &outline[..]).collect();
+        let mut outer = cut(disc(last), &outlines);
+        if outside.a > 0.002 {
+            fill_even_odd(window, &[cut(shape.to_vec(), clips), cut(disc(last), &inset)], outside);
+        }
         for k in 0..bands {
-            let outer = last * (1. - k as f32 / bands as f32);
-            let inner = last * (1. - (k + 1) as f32 / bands as f32);
-            let target = premultiplied(gradient_at(self.stops, (outer + inner) / 2.));
-            // The ring's own color, so that it over what is under it gives the target.
-            let alpha = if under[3] >= 0.999 {
-                1.
+            let (_, to, color) = band(k);
+            let (inner, next) = if k + 1 == bands {
+                (Vec::new(), Vec::new())
             } else {
-                (1. - (1. - target[3]) / (1. - under[3])).clamp(0., 1.)
+                (cut(disc(to), &inset), cut(disc(to), &outlines))
             };
-            if alpha <= 0.0005 {
-                under = target;
-                continue;
+            if color.a > 0.002 && outer.len() >= 3 {
+                fill_even_odd(window, &[outer, inner], color);
             }
-            let own: [f32; 4] = std::array::from_fn(|i| (target[i] - (1. - alpha) * under[i]).max(0.));
-            let color = Rgba {
-                r: (own[0] / alpha).min(1.),
-                g: (own[1] / alpha).min(1.),
-                b: (own[2] / alpha).min(1.),
-                a: alpha,
-            };
-            let disc = ellipse(self.center, self.rx * outer, self.ry * outer, self.rotation, segments);
-            let mut cut = disc;
-            for clip in &cuts {
-                cut = clip_convex(&cut, clip);
-            }
-            fill(window, &cut, color);
-            under = target;
+            outer = next;
         }
     }
+}
+
+/// The convex `outline` with each point moved `by` toward its centre.
+fn shrink(outline: &[P2], by: f32) -> Vec<P2> {
+    let n = outline.len().max(1) as f32;
+    let center = outline.iter().fold((0., 0.), |c, p| (c.0 + p.0 / n, c.1 + p.1 / n));
+    outline
+        .iter()
+        .map(|&(x, y)| {
+            let (dx, dy) = (x - center.0, y - center.1);
+            let d = (dx * dx + dy * dy).sqrt();
+            if d <= by {
+                (x, y)
+            } else {
+                (x - dx / d * by, y - dy / d * by)
+            }
+        })
+        .collect()
 }
 
 /// CSS's `radial-gradient(<r>px circle at <center>, <color>, transparent <fade>%)`.
