@@ -1416,6 +1416,11 @@ struct TooltipState {
     // Where the box was put on the last frame, to find its parent's place in the window from its own.
     offset: (f32, f32),
     host: Option<Point<Pixels>>,
+    shown: bool,
+    // Shown on the last frame with a size measured before its content came: put it again, without the spring, once
+    // its size is known (EasyUI measures the box before it paints it, so it shows up in its place).
+    fresh: bool,
+    measured: bool,
 }
 
 impl Tooltip {
@@ -1444,6 +1449,22 @@ impl RenderOnce for Tooltip {
             size: None,
             offset: (0., 0.),
             host: None,
+            shown: false,
+            fresh: false,
+            measured: false,
+        });
+        let shown = self.anchor.is_some();
+        let jump = state.update(cx, |state, _| {
+            if shown && !state.shown {
+                state.fresh = true;
+                state.measured = false;
+            }
+            state.shown = shown;
+            let jump = state.fresh && state.measured;
+            if jump || !shown {
+                state.fresh = false;
+            }
+            jump
         });
         let (w, h) = state.read(cx).size.unwrap_or((130., 60.));
         let host = state.read(cx).host;
@@ -1468,6 +1489,10 @@ impl RenderOnce for Tooltip {
             }
             (tx, ty)
         });
+        if jump {
+            follow(window, cx, key(&self.id, "x"), None, TOOLTIP_SPRING);
+            follow(window, cx, key(&self.id, "y"), None, TOOLTIP_SPRING);
+        }
         let x = follow(window, cx, key(&self.id, "x"), target.map(|t| t.0), TOOLTIP_SPRING);
         let y = follow(window, cx, key(&self.id, "y"), target.map(|t| t.1), TOOLTIP_SPRING);
         let opacity = motion::animate(
@@ -1510,7 +1535,10 @@ impl RenderOnce for Tooltip {
                 let changed = state.size != Some(size) || state.host.is_none_or(|old| (old - host).magnitude() > 0.5);
                 state.size = Some(size);
                 state.host = Some(host);
-                changed
+                if state.fresh {
+                    state.measured = true;
+                }
+                changed || state.fresh
             }))
             .children(self.children)
             .child(ring(&theme, theme.rounded_xl()))
