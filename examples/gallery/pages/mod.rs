@@ -14,6 +14,7 @@ mod magnetic_button;
 mod morphing_button;
 mod neon_edge_button;
 mod press_button;
+mod rainbow_button;
 
 /// A page: EasyUI's name of the component, its slug (easyui.site/components/<slug>), and how to build it.
 pub struct Page {
@@ -58,6 +59,11 @@ pub const PAGES: &[Page] = &[
         name: "PressButton",
         slug: "press-button",
         build: press_button::build,
+    },
+    Page {
+        name: "Rainbow Button",
+        slug: "rainbow-button",
+        build: rainbow_button::build,
     },
 ];
 
