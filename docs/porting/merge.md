@@ -65,3 +65,79 @@
 - 字間のある文で、`liga`・`clig` を切る（Chrome と同じ）。前の `chart::Spaced` は切っていなかった。
 - `TrackedText` の行の高さは丸めない値（GPUI の `Text` と同じ）。前の `chart::Spaced` は丸めていた。
 - baseline の 1.5px 以下のずれ（上の 2）。
+
+## merge-paint
+
+ブランチ `feat/merge-paint`。各群が描くために作った関数（SVG のパス、Tailwind の影、グラデーションの色、放射状の光、canvas の 2D の道具）を、共通のモジュールにまとめた。途中で `feat/easyui-all`（e0425ca、motion の `with_motion` と merge-text）を取り込んだ。
+
+画像の比べ方: 変える前（bedeb86）と後の gallery で、暗い表示の起動から 4000ms の窓を写して画素を比べた。動き続けるページは、変える前どうしでも 2 回写して比べ、差がその幅に収まるかを見た。
+
+### まとめたもの
+
+#### 1. SVG のパスを読む関数: `svg_path::parse`・`flatten`・`contours`（`pub(crate)`）
+
+- `src/svg_path.rs` を共通のモジュールに書き直した。`parse` はすべての命令（M L H V C S Q T A Z、相対と絶対、続けて書いた数、詰めて書いた数と円弧のフラグ）を `Segment` の列にする。`trace` はそれを `PathBuilder` に渡し、`flatten` は渡した細かさ（`Flatness { curve_steps, arc_step }`）で点の列（`Contour`）にする。`contours` は `parse` と既定の細かさの `flatten`。点の列を作る `cubic`・`quadratic`・`arc`、framer-motion の `pathLength` の `partial`、丸い端の線の `stroke` も置いた。
+- 元にしたのは path_icon の parser（すべての命令を読み、円弧を SVG 1.1 の F.6.5 の式で中心の形に直す）。
+- 消した写し: path_icon の `parse`・`Reader`・`trace`・`cut`、data の `parse_path`・`PathReader`・`quadratic`・`arc`・`partial`、vector の `parse_path`・`tokenize`・`cubic`・`quadratic`、effects の前の `svg_path::parse`、auth_card の GitHub のマークの円弧を自分で計算していた `svg_arc`（今は EasyUI の元のパスをそのまま読む）。
+- `pub(crate)` にしたのは、EasyUI の部品を使う人が SVG のパスを読む場面が無いため（アイコンは `Icon` で描く）。
+- src にある SVG のパスの文字列 118 個を、古い 4 つの parser と新しいものに読ませて、出す点を比べた（一時の rustc のプログラム）。vector と data の parser とは点が 7.6e-6 以内で同じ、path_icon とは `Segment` が同じ。effects の前の parser とは、円弧のある 4 個で、半円を分ける線の数が 1 本違った（形は同じ）。
+- 画像は 31 ページで比べ、data-table・login・sign-up・particle-delete・evil-eye・nimbu-mirchi など動かないページは画素が同じ。
+
+#### 2. Tailwind の影: `egpui::tailwind::ShadowSize`（`pub`）と `.tw_shadow_*()`
+
+- `src/tailwind/mod.rs` に `ShadowSize`（`None`・`TwoXs`・`Xs`・`Sm`・`Md`・`Lg`・`Xl`・`TwoXl`）を置いた。`shadows()` は Tailwind 4 の `shadow-*` の層を `theme::shadow` で返し、`colored(color)` は各層の黒を `color` に置き換える（`shadow-<color>/N`）。`TailwindShadow` の `.tw_shadow_*()` もこれを使う。部品の外から自分の要素に Tailwind の影を付けられるので `pub` にした。`src/lib.rs` の `pub use` には足していない（`egpui::tailwind::ShadowSize` で使える）。
+- 消した写し: data の `TwShadow`（`ButtonLook` の `shadow` は `ShadowSize` になった）、chart の `shadow_sm`・`shadow_lg`、chat の `shadow_xs`、interactive_timeline の `theme_shadow_xs`、date_picker の `shadow_lg`。ほかに、EasyUI のソースで Tailwind の class だと確かめた所で、影を数で書いていた 20 ほどのファイル（schedule_planner・batch_gesture_tray・product_tour・smart_comparison・notification_stack・model_picker・avatar_stack・combobox・metric_hud・code_snippet_deck・sheet・money_card・prompt_input・morphing_mega_menu など）を換えた。
+- 画像は 31 ページで比べた。interactive-timeline だけ、影の alpha が 0x0d/255（0.051）から Tailwind の 0.05 になり、8 画素が 1 段階違う。prompt-input は文字入力のカーソルの点滅の時刻だけが違う（変える前どうしでも、時刻をずらすと同じ差が出る）。
+
+#### 3. グラデーションの色を出す関数: `canvas_2d::gradient_at`（`pub(crate)`）
+
+- `gradient_at(stops, t, mix)` は、色の stop（`(位置, 色)`。色は `Rgba` か `Hsla`）から `t` の色を出す。`Mix::Premultiplied` は CSS のように alpha を掛けてから混ぜ、`Mix::Straight` は SVG と canvas のようにそのまま混ぜる。stop を作る `rgba_stop` も置いた。
+- 元にしたのは canvas_2d の前の `gradient_at`（混ぜ方を bool で受けていた）。
+- 消した写し: card_canvas と showcase の `gradient_at`、vector の `color_at`（vector の中だけで使う 1 行にした）と `mix_srgb`、chart の `mix_srgb`（`motion::mix` に換えた）、rainbow_button の `gradient` の中の混ぜ方、ai_response の `sample`、not_found と wallet_card の stop を作る const fn。
+- 古い関数の式を読み比べた。端の扱いと混ぜる式は同じで、違いは浮動小数点の丸めの 1 ulp ほど。card_canvas の前の関数は alpha が 0 の色を黒にしていたが、今は色を残す（alpha が 0 なので見た目は同じ）。画像は 25 ページで比べ、動かないページは画素が同じ、動くページは変える前どうしの差の幅に収まった。
+
+#### 4. canvas の 2D の道具: `canvas_2d` に 1 つずつ（`pub(crate)`）
+
+| 働き | 残したもの | 消した写し |
+|---|---|---|
+| `Math.random()` | `canvas_2d::random`（スレッドごとの `Rng`。splitmix64） | vector の `random`（xorshift64*） |
+| `Math.random().toString(36)` | `canvas_2d::random_base36` | activity_feed と animated_file_upload の `random_base36` |
+| mulberry32 | `canvas_2d::mulberry32` | chart の `rng`、ai_image_reveal の `Mulberry32`（同じ数を出す。テストは canvas_2d に移した） |
+| 丸い点 | `canvas_2d::circle` | vector の `dot`、path_icon の `round_dot`、torque_dial の `dot`、not_found と financial_stats_card の `disc`（どれも角を丸めた quad を 1 つ塗るので、画素は同じ） |
+| 楕円・角丸の四角・凸の切り抜き・塗り | `canvas_2d::ellipse`・`rounded_rect`・`signed_area`・`degenerate`・`clip_convex`・`fill_polygon`・`fill_even_odd`・`fill_clipped`・`to_point` | card_canvas の同じ名前のもの（元にした）、vector の `ellipse`・`rounded_rect`・`clip_convex`・`to_point`、not_found の `ellipse`・`rounded_rect` |
+| Bézier の点 | `svg_path::cubic`・`quadratic` | card_canvas の `cubic`・`quadratic`、not_found の `quad`（どれも同じ式） |
+| `#rrggbb` | `canvas_2d::hex`・`hexa` | card_canvas・chart・data の `hex`、card_canvas の `hexa`、hanging の `hex`（alpha を受ける形） |
+| BMP | `canvas_2d::bmp` | avatar_stack の `square_bmp` の header を書く所（切り出す所は残した） |
+
+- card_canvas・chart・data・hanging は、消した関数の名前を `pub(crate) use` で canvas_2d と svg_path から出し直した（card_canvas の `fill` は `fill_polygon`、hanging の `hex` は `hexa`）。ほかのセッションが編集している部品のファイルで、呼ぶ所を変えずに済むようにした。
+- `clip_convex` は、vector のものから「切り口の向きを面積で決める」と「切り口が 3 点未満なら空を返す」を、card_canvas のものから「短すぎる辺を飛ばす」を取った。今の呼ぶ所はどれも 3 点以上の切り口を渡す。
+- 画像は 40 ページで比べた。vector と not_found の角丸の四角は、角を 7 点から 9 点で描くようになり、evil-eye で 4 画素、nimbu-mirchi で 8 画素が違う。乱数の列は変わったが、どちらも時刻から種を取るので、見本の動きは前と同じく毎回違う。ai-agent-activity（176 画素、最大 2 段階）と story-card（25 画素、最大 3 段階）は、使う関数の式が同じなので、写した時刻のずれと見ている。
+
+#### 5. 放射状の光を 1 回ずつ塗る: `canvas_2d::Radial` と `Scene3::radial_local`
+
+- card_canvas の `Radial`（CSS の `radial-gradient`）を、`shrink`・`fill_clipped` とともに canvas_2d に移した。輪の形と色を返す `rings` を足し、`paint` はそれを偶奇の規則で塗る。半透明のときは、外の楕円から内の楕円を抜いた輪を 1 つずつ塗るので、各画素を 1 回だけ塗る。
+- card_canvas の `Scene3` に、偶奇の規則で塗る形（`Shape::Polygons`）と、面の座標の `Radial` を輪にして貼る `radial_local` を足した。
+- 換えた所（前は、半透明の円を重ねて、重なった alpha が目当ての値になるようにしていた）:
+  - package_box の地面の影（`radial-gradient(closest-side, rgba(45,28,10,0.34), rgba(45,28,10,0.14) 58%, transparent 100%)`）: 16 枚の円を 32 本の輪にした。
+  - package_box の紙の光（`radial-gradient(120% 80% at 20% 0%, rgba(255,255,255,0.7), transparent 60%)`）: 10 枚の円を 24 本の輪にした。
+  - liquid_toggle の blob（`radialGradient`、opacity 1 から 0.75）: 縮めた blob 7 枚を、外の形から 1 つ内の形を抜いた 5 本の輪と、内側の 2 枚にした。いちばん小さい穴（半径およそ 5 device px）の縁で、GPUI が塗らない画素を残した（内の blob を 1 割大きくしても残った）ので、内側の 2 枚だけは前と同じく重ねて塗る。色はほぼ不透明（0.94 と 0.97）なので、8 bit で丸めても色相はずれない。前は `color.opacity(color.a * opacity)` で alpha を 2 回掛けていたので、`color.opacity(opacity)` にした（既定の不透明な色では同じ）。
+- easyui.site（Chrome、2 倍）と比べた。明るい表示で、箱の下の角から決まった 7 点で、背景よりどれだけ暗いか: 見本 10.3・6.0・16.0・16.7・8.3・15.0・5.7、変える前 11.7・7.3・16.0・16.0・7.3・16.0・7.3、変えた後 10.0・6.3・16.7・16.7・8.0・14.0・6.3。暗い表示では、3 つとも背景との差が 1 段階ほどで見えない。紙の光は、紙の縁の 10 点で、変える前も後も見本と 0.7 段階以内。liquid-toggle は、変える前との差が 1 段階以内（533 画素）なので、見本とは比べていない。
+
+### まとめなかったもの
+
+- **ぼかしの写し**（card_canvas の `shadow_layers`・`soft_shadow`（Photo Box・Package Box）、package_box の封のシール、morphing_blob の `blur_layers`、not_found の 404 と X の影、financial_stats_card の光、glitch_text の文字の写し）: CSS の `filter: blur` と `box-shadow` を、形を少しずつ広げた半透明の層で写している。形が角丸の四角や文字で、楕円の輪にならず、外の形を抜く `outside` とも組み合わさっているので、今回は換えなかった。
+- **GPUI の影を重ねて描く光**（auth_card、rainbow_button、prompt_input、glyph_matrix）: パスではなく GPUI の影（quad）なので、8 bit の中間の texture で色が丸められる問題は出ない。
+- **すでに 1 回ずつ塗っているもの**: card_canvas の `Radial` を使う spotlight_card・reveal_card・profile_card、`canvas_2d::radial_gradient`（shooting_stars・dot_shader・ai_image_reveal・car_smoke_page_transition）、`vector::fill_radial`（thinking_orb・evil_eye・nimbu_mirchi・money_card）。
+- **ファイルの中だけの `hex`・`hsla` の 1 行の関数**（50 ほど）: ほかのセッションが編集しているファイルに散らばっていて、どれも `gpui::rgb(…).into()` の 1 行なので残した。
+- **not_found の `faded`**: 掛ける数を 0〜1 に切ってから掛ける。`canvas_2d::faded` は掛けた後の値を切る。ばねが 1 を越えたときに違うので残した。bookshelf・package_box・candlestick の `with_alpha` も、`Hsla::opacity`（掛ける数を切る）・`Hsla::alpha` と働きが少し違うので残した。
+- **pull_to_refresh の xorshift**: 部品ごとに決まった種から f64 を出し、見本の数の動きを決めている。換えると見本の数が変わるので残した。
+- **丸い端の線の描き方**（data の `paint_round_stroke`、`svg_path::stroke`、card_canvas の `stroke_round`、path_icon、vector の `stroke_round`）と、**2 つの `PathIcon`**（path_icon と data）: 線を三角形で塗って各画素を 1 回塗るもの（半透明の色用）と、線の上に円を重ねるもの（不透明の色用）があり、継ぎ目の画素が多くのページで変わる。今回は換えなかった。
+- **vector の `fill_even_odd`・`stroke`**: 色の代わりに `Paint`（グラデーション）と opacity を受けるので、canvas_2d の同じ名前のものとは別にした。
+- **rainbow_button の `over`**: グラデーションではなく、2 つの層を重ねる色なので残した。
+
+### 残る違い
+
+- interactive-timeline の影の alpha が 0.051 から 0.05 になった（上の 2）。
+- evil-eye・nimbu-mirchi・not-found の角丸の四角の角が 9 点になった（上の 4）。
+- path_icon の `PathIcon` は、線を途中まで描くとき（`length` が 1 未満）に円弧を弧のまま点にする。前は弦にしていた。今これを使うのは Model Picker の check（線だけ）なので、絵は変わらない。
+- package_box の地面の影と紙の光が、輪で塗る形になった（上の 5。見本に近づいた）。
