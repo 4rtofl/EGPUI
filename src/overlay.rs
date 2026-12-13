@@ -4,8 +4,8 @@
 use std::time::{Duration, Instant};
 
 use gpui::{
-    App, Deferred, ElementId, FocusHandle, IntoElement, KeyDownEvent, ParentElement, Styled, Svg, Window, anchored,
-    deferred, div, point, prelude::*, px, svg,
+    App, Deferred, DispatchPhase, ElementId, FocusHandle, IntoElement, KeyDownEvent, MouseMoveEvent, MouseUpEvent,
+    ParentElement, Styled, Svg, Window, anchored, canvas, deferred, div, point, prelude::*, px, svg,
 };
 
 use crate::assets::PREFIX;
@@ -205,5 +205,113 @@ impl Countdown {
     /// Whether it is stopped.
     pub(crate) fn paused(&self) -> bool {
         self.paused
+    }
+}
+
+/// Follows the pointer anywhere in the window, for a drag that began on an element: `on_move` for each move and
+/// `on_up` when a button is released. Draw it only while dragging.
+pub(crate) fn track_pointer(
+    on_move: impl Fn(&MouseMoveEvent, &mut Window, &mut App) + 'static,
+    on_up: impl Fn(&MouseUpEvent, &mut Window, &mut App) + 'static,
+) -> impl IntoElement {
+    canvas(
+        |_, _, _| {},
+        move |_, _, window, _| {
+            window.on_mouse_event(move |event: &MouseMoveEvent, phase, window, cx| {
+                if phase == DispatchPhase::Bubble {
+                    on_move(event, window, cx);
+                }
+            });
+            window.on_mouse_event(move |event: &MouseUpEvent, phase, window, cx| {
+                if phase == DispatchPhase::Bubble {
+                    on_up(event, window, cx);
+                }
+            });
+        },
+    )
+    .absolute()
+    .size_0()
+}
+
+/// A value that a drag sets as it goes, and that springs to a target when let go (framer-motion's motion value under
+/// `drag`).
+pub(crate) struct SpringValue {
+    from: f32,
+    to: f32,
+    velocity: f32,
+    started: Instant,
+    spring: Option<Spring>,
+}
+
+impl SpringValue {
+    /// At rest at `value`.
+    pub(crate) fn new(value: f32) -> Self {
+        Self {
+            from: value,
+            to: value,
+            velocity: 0.,
+            started: Instant::now(),
+            spring: None,
+        }
+    }
+
+    /// Puts it at `value`, at rest.
+    pub(crate) fn set(&mut self, value: f32) {
+        *self = Self::new(value);
+    }
+
+    /// Springs from where it is now, at its speed now, to `to`.
+    pub(crate) fn spring_to(&mut self, to: f32, spring: Spring) {
+        let (value, velocity) = self.sample();
+        *self = Self {
+            from: value,
+            to,
+            velocity,
+            started: Instant::now(),
+            spring: Some(spring),
+        };
+    }
+
+    /// Its value and its velocity now.
+    pub(crate) fn sample(&self) -> (f32, f32) {
+        match self.spring {
+            Some(spring) => spring.at(self.from, self.to, self.velocity, self.started.elapsed().as_secs_f32()),
+            None => (self.to, 0.),
+        }
+    }
+
+    /// Its value now, and whether it is still moving (by framer-motion's thresholds for a move in pixels).
+    pub(crate) fn value(&self) -> (f32, bool) {
+        let (value, velocity) = self.sample();
+        let moving = self.spring.is_some() && ((value - self.to).abs() > 0.5 || velocity.abs() > 2.);
+        (if moving { value } else { self.to }, moving)
+    }
+}
+
+/// `values` at evenly spaced times (framer-motion's keyframes without `times`), at `t` from 0 to 1, each step eased by
+/// `easing`.
+pub(crate) fn keyframes(values: &[f32], t: f32, easing: Easing) -> f32 {
+    let steps = values.len().saturating_sub(1);
+    if steps == 0 {
+        return values.first().copied().unwrap_or(0.);
+    }
+    let t = t.clamp(0., 1.) * steps as f32;
+    let step = (t.floor() as usize).min(steps - 1);
+    let local = easing.apply(t - step as f32);
+    values[step] + (values[step + 1] - values[step]) * local
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn keyframes_pass_each_value_at_its_time() {
+        let values = [0., -12., 10., 0.];
+        assert_eq!(keyframes(&values, 0., Easing::EASE_IN_OUT), 0.);
+        assert!((keyframes(&values, 1. / 3., Easing::EASE_IN_OUT) + 12.).abs() < 1e-4);
+        assert!((keyframes(&values, 2. / 3., Easing::EASE_IN_OUT) - 10.).abs() < 1e-4);
+        assert_eq!(keyframes(&values, 1., Easing::EASE_IN_OUT), 0.);
+        assert!((keyframes(&values, 1. / 6., Easing::Linear) + 6.).abs() < 1e-4);
     }
 }
