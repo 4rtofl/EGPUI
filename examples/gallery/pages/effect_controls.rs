@@ -331,6 +331,6 @@ pub fn checkbox(
 }
 
 /// A label in the tool bar's muted gray.
-pub fn muted(text: impl Into<SharedString>) -> impl IntoElement {
+pub fn muted(text: impl Into<SharedString>) -> Div {
     div().text_color(rgb(0xa3a3a3)).child(text.into())
 }

@@ -54,7 +54,7 @@ impl Render for ShootingStarsPage {
                             .flex_wrap()
                             .items_center()
                             .gap_2()
-                            .child(muted("Trail Tint:"))
+                            .child(muted("Trail Tint:").font_weight(FontWeight::MEDIUM))
                             .child(div().flex().items_center().gap_1p5().children(PALETTES.map(|color| {
                                 let id = ("tint", color as usize);
                                 let swatch = swatch(id, color, self.trail_color == color).on_click(cx.listener(

@@ -72,7 +72,7 @@ impl Render for DotShaderPage {
                             .flex_wrap()
                             .items_center()
                             .gap_2()
-                            .child(muted("Accent:"))
+                            .child(muted("Accent:").font_weight(FontWeight::MEDIUM))
                             .child(div().flex().items_center().gap_1p5().children(PRESETS.map(|color| {
                                 let id = ("accent", color as usize);
                                 let swatch = swatch(id, color, self.accent_color == color).on_click(cx.listener(
