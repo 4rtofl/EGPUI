@@ -199,6 +199,11 @@ fn format_month(date: CalendarDate) -> String {
     format!("{} {}", MONTHS[date.month as usize - 1], date.year)
 }
 
+/// `Intl.DateTimeFormat("en-US", { dateStyle: "medium" })`: "Dec 13, 2026".
+pub(crate) fn format_medium(date: CalendarDate) -> String {
+    format!("{} {}, {}", &MONTHS[date.month as usize - 1][..3], date.day, date.year)
+}
+
 /// A range of days (`DateRange`): `to` stays `None` until the second day is picked.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct DateRange {
@@ -1086,5 +1091,6 @@ mod tests {
     #[test]
     fn dates_format_as_en_us() {
         assert_eq!(format_month(CalendarDate::new(2026, 12, 1)), "December 2026");
+        assert_eq!(format_medium(CalendarDate::new(2026, 9, 5)), "Sep 5, 2026");
     }
 }
