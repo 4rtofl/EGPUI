@@ -21,26 +21,17 @@ gpui::Application::new().with_assets(egpui::Assets).run(|cx: &mut gpui::App| {
 });
 ```
 
-窓の一番外の要素には、browser のページが EasyUI に与えるものを付けます。部品は、字体と行の高さを親から受け継ぎます。Tab と Shift+Tab は、`egpui::focus::tab` が部品のボタンや入力欄の間でフォーカスを移します。一番外の要素は、部品にフォーカスが無いときもキーを受けるために、自分の FocusHandle を持ちます。
+窓の一番外の要素には、browser のページが EasyUI に与えるものを付けます。部品は、字体と行の高さを親から受け継ぎます。`egpui::focus::root` は、Tab と Shift+Tab で部品のボタンや入力欄の間のフォーカスを移し、何も無い所の click でフォーカスを一番外の要素に戻します。一番外の要素は、部品にフォーカスが無いときもキーを受けるために、自分の FocusHandle を持ち、窓を開いたときにフォーカスしておきます。
 
 ```rust
 use egpui::ActiveTheme;
-use gpui::{InteractiveElement, MouseButton, Styled, relative};
+use gpui::{Styled, relative};
 
-let root = focus.clone();
-gpui::div()
+let root = gpui::div()
     .size_full()
     .font_family(cx.theme().font_sans.clone())
-    .line_height(relative(1.5))
-    .track_focus(&focus)
-    .on_key_down(|event, window, cx| {
-        egpui::focus::tab(event, window, cx);
-    })
-    .on_mouse_down(MouseButton::Left, move |_, window, _| {
-        if !window.default_prevented() {
-            window.focus(&root);
-        }
-    })
+    .line_height(relative(1.5));
+egpui::focus::root(root, &focus)
 ```
 
 部品は、GPUI の global に置いた `egpui::Theme` の色で描きます。置いていなければ、EasyUI の暗い色（`Theme::dark()`）を使います。明るい色にするときや、アプリの色に合わせるときは、`Theme` を置きます。

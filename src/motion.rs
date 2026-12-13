@@ -186,6 +186,10 @@ impl Easing {
     pub const CSS_EASE: Self = Self::CubicBezier(0.25, 0.1, 0.25, 1.);
     /// Tailwind's curve for its `transition-*` and `duration-*` classes (`--default-transition-timing-function`).
     pub const TAILWIND: Self = Self::CubicBezier(0.4, 0., 0.2, 1.);
+    /// Tailwind's `ease-in` (`--ease-in`), which is not CSS's [`Easing::EASE_IN`].
+    pub const TAILWIND_EASE_IN: Self = Self::CubicBezier(0.4, 0., 1., 1.);
+    /// Tailwind's `ease-out` (`--ease-out`), which is not CSS's [`Easing::EASE_OUT`].
+    pub const TAILWIND_EASE_OUT: Self = Self::CubicBezier(0., 0., 0.2, 1.);
     /// framer-motion's curve for a tween when the element gives no transition.
     pub const FRAMER_TWEEN: Self = Self::CubicBezier(0.25, 0.1, 0.35, 1.);
 

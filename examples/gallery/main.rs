@@ -6,8 +6,8 @@ mod pages;
 use egpui::TailwindText;
 use egpui::{ActiveTheme, Appearance, Button, ButtonSize, ButtonVariant, Theme};
 use gpui::{
-    AnyView, App, Application, Bounds, Context, FocusHandle, FontWeight, MouseButton, SharedString, Window,
-    WindowBounds, WindowOptions, div, prelude::*, px, relative, size,
+    AnyView, App, Application, Bounds, Context, FocusHandle, FontWeight, SharedString, Window, WindowBounds,
+    WindowOptions, div, prelude::*, px, relative, size,
 };
 
 struct Gallery {
@@ -45,25 +45,14 @@ impl Render for Gallery {
             Appearance::Light => "Dark",
         };
 
-        div()
+        let root = div()
             .size_full()
             .flex()
             .bg(theme.bg)
             .text_color(theme.text_primary)
             .font_family(theme.font_sans.clone())
-            .line_height(relative(1.5))
-            .track_focus(&self.focus)
-            .on_key_down(|event, window, cx| {
-                egpui::focus::tab(event, window, cx);
-            })
-            .on_mouse_down(MouseButton::Left, {
-                let root = self.focus.clone();
-                move |_, window, _| {
-                    if !window.default_prevented() {
-                        window.focus(&root);
-                    }
-                }
-            })
+            .line_height(relative(1.5));
+        egpui::focus::root(root, &self.focus)
             .child(
                 div()
                     .id("pages")

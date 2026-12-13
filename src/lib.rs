@@ -16,28 +16,19 @@
 //!
 //! - the font and the line height, which the components inherit: EasyUI sets Geist on the page, and Tailwind a line
 //!   height of 1.5 on `html`;
-//! - Tab and Shift+Tab, which move the focus among the components' buttons and fields ([`focus::tab`]). The root
-//!   needs a focus handle of its own, focused when the window opens and when a click lands on nothing focusable, so
-//!   that it gets the keys while no component has the focus.
+//! - the focus as a browser moves it: Tab and Shift+Tab among the components' buttons and fields, and back to the
+//!   page on a click on nothing focusable ([`focus::root`]). The root needs a focus handle of its own, focused when the
+//!   window opens, so that it gets the keys while no component has the focus.
 //!
 //! ```no_run
 //! use egpui::ActiveTheme;
-//! use gpui::{FocusHandle, InteractiveElement, Styled, relative};
+//! use gpui::{FocusHandle, Styled, relative};
 //! # fn root(focus: &FocusHandle, cx: &gpui::App) -> impl gpui::IntoElement {
-//! let root = focus.clone();
-//! gpui::div()
+//! let root = gpui::div()
 //!     .size_full()
 //!     .font_family(cx.theme().font_sans.clone())
-//!     .line_height(relative(1.5))
-//!     .track_focus(focus)
-//!     .on_key_down(|event, window, cx| {
-//!         egpui::focus::tab(event, window, cx);
-//!     })
-//!     .on_mouse_down(gpui::MouseButton::Left, move |_, window, _| {
-//!         if !window.default_prevented() {
-//!             window.focus(&root);
-//!         }
-//!     })
+//!     .line_height(relative(1.5));
+//! egpui::focus::root(root, focus)
 //! # }
 //! ```
 //!

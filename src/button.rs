@@ -18,7 +18,7 @@ use gpui::{
     SharedString, Styled, Window, div, prelude::*, px, rems, rgb,
 };
 
-use crate::focus::{focus_ring, is_focus_visible};
+use crate::focus::{accepts_click, focus_ring, is_focus_visible};
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Spring, Tween};
 use crate::pressable::{child_id, pointer, scaled, track_pointer};
@@ -336,7 +336,12 @@ impl RenderOnce for Button {
                 button = button.underline();
             }
             if let Some(on_click) = self.on_click {
-                button = button.on_click(on_click);
+                let focus = focus.clone();
+                button = button.on_click(move |event, window, cx| {
+                    if accepts_click(&focus, event, cx) {
+                        on_click(event, window, cx);
+                    }
+                });
             }
             button = track_pointer(button.track_focus(&focus), &pointer);
         } else {

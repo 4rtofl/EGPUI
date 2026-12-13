@@ -6,12 +6,61 @@
 //!   `focus-visible:outline-none` does.
 //! - `.focus-ring:focus-visible`: 1px of `--accent-ring`, 1px out. It is outside any layer, so it wins over both.
 //!
-//! A text field shows its outline whenever it has the focus; a button only after a key moved the focus to it, so the
-//! components here focus their buttons from the keyboard only.
+//! A text field shows its outline whenever it has the focus; a button only after a key moved the focus to it
+//! ([`is_focus_visible`]).
+//!
+//! GPUI binds Tab to nothing and has no `:focus-visible`: give the window's root element [`root`].
 
 use gpui::{
-    App, Div, FocusHandle, Global, Hsla, KeyDownEvent, Modifiers, Pixels, Styled, WeakFocusHandle, Window, div, px,
+    App, ClickEvent, Div, FocusHandle, Global, Hsla, InteractiveElement, KeyDownEvent, Modifiers, MouseButton, Pixels,
+    Styled, WeakFocusHandle, Window, div, px,
 };
+
+/// What a browser's page gives the focus, on the window's root element, which tracks `focus` (a handle of its own,
+/// focused when the window opens): Tab and Shift+Tab move the focus ([`tab`]), a click on nothing focusable gives the
+/// focus back to the root, and [`accepts_click`] can tell the element a key was pressed on.
+pub fn root(element: Div, focus: &FocusHandle) -> Div {
+    let root = focus.clone();
+    element
+        .track_focus(focus)
+        .capture_key_down(note_key_down)
+        .on_key_down(|event, window, cx| {
+            tab(event, window, cx);
+        })
+        .on_mouse_down(MouseButton::Left, move |_, window, _| {
+            if !window.default_prevented() {
+                window.focus(&root);
+            }
+        })
+}
+
+/// The element that had the focus when Enter or Space last went down.
+struct KeyPress(Option<WeakFocusHandle>);
+
+impl Global for KeyPress {}
+
+/// Notes the element Enter or Space goes down on, for [`accepts_click`]. [`root`] calls it before any element sees the
+/// key.
+pub fn note_key_down(event: &KeyDownEvent, window: &mut Window, cx: &mut App) {
+    let keystroke = &event.keystroke;
+    if (keystroke.key == "enter" || keystroke.key == "space") && !keystroke.modifiers.modified() {
+        let focused = window.focused(cx).map(|focus| focus.downgrade());
+        cx.set_global(KeyPress(focused));
+    }
+}
+
+/// Whether a click on the element `handle` focuses is one a browser makes: GPUI clicks the focused element when Enter
+/// or Space comes up, even when the key went down on another element and moved the focus (a dialog closing and giving
+/// the focus back to its trigger). A browser clicks a button on Enter's key down, so that never clicks the trigger.
+pub fn accepts_click(handle: &FocusHandle, event: &ClickEvent, cx: &App) -> bool {
+    match event {
+        ClickEvent::Keyboard(_) => cx
+            .try_global::<KeyPress>()
+            .and_then(|press| press.0.as_ref())
+            .is_some_and(|press| press == handle),
+        _ => true,
+    }
+}
 
 /// The element a key last moved the focus to: a button matches `:focus-visible` only then, not when clicked.
 struct KeyboardFocus(Option<WeakFocusHandle>);
@@ -60,27 +109,33 @@ pub fn tab(event: &KeyDownEvent, window: &mut Window, cx: &mut App) -> bool {
     true
 }
 
-/// A line of `width` around a box with corners of `radius`, `offset` outside it: CSS's `outline`. Put it last in a
-/// parent of the box's size; unlike a `box-shadow` in GPUI, it leaves the box and the gap uncovered.
-pub(crate) fn outline(radius: Pixels, width: f32, offset: f32, color: Hsla) -> Div {
+/// A line of `width` around a box with corners of `radius`, `offset` outside it: CSS's `outline`, whose corners follow
+/// the box's (square around a square box). Put it last in a parent of the box's size; unlike a `box-shadow` in GPUI,
+/// it leaves the box and the gap uncovered.
+pub fn outline(radius: Pixels, width: f32, offset: f32, color: Hsla) -> Div {
     let out = px(-(width + offset));
+    let corners = if radius > px(0.) {
+        radius + px(width + offset)
+    } else {
+        px(0.)
+    };
     div()
         .absolute()
         .top(out)
         .left(out)
         .right(out)
         .bottom(out)
-        .rounded(radius + px(width + offset))
+        .rounded(corners)
         .border(px(width))
         .border_color(color)
 }
 
 /// The `:focus-visible` outline: 2px of `indicator_active`, 2px out.
-pub(crate) fn focus_visible(radius: Pixels, color: Hsla) -> Div {
+pub fn focus_visible(radius: Pixels, color: Hsla) -> Div {
     outline(radius, 2., 2., color)
 }
 
 /// The `.focus-ring` outline: 1px of `accent_ring`, 1px out.
-pub(crate) fn focus_ring(radius: Pixels, color: Hsla) -> Div {
+pub fn focus_ring(radius: Pixels, color: Hsla) -> Div {
     outline(radius, 1., 1., color)
 }
