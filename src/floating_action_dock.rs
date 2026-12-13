@@ -192,10 +192,11 @@ impl RenderOnce for FloatingActionDock {
                 .when(focus_visible, |button| {
                     button.child(focus_ring(theme.rounded_xl() * scale, theme.accent_ring))
                 });
-            // `-top-8 left-1/2 -translate-x-1/2`: a row as wide as the button centers the tooltip over it.
+            // `-top-8 left-1/2 -translate-x-1/2`: a row as wide as the button centers the tooltip over it. CSS measures
+            // `-top-8` from inside the button's 1px border; the slot that holds the row has no border.
             let tooltip = div()
                 .absolute()
-                .top(px(-32.))
+                .top(px(-31.))
                 .left_0()
                 .w_full()
                 .flex()
@@ -217,10 +218,11 @@ impl RenderOnce for FloatingActionDock {
                         .tw_shadow_md()
                         .child(item.label.clone()),
                 );
+            // `-bottom-1`, from inside the button's 1px border.
             let dot = active.then(|| {
                 div()
                     .absolute()
-                    .bottom(px(-4.))
+                    .bottom(px(-3.))
                     .left_0()
                     .w_full()
                     .flex()
