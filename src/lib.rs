@@ -40,6 +40,7 @@ pub mod depth_corridor;
 pub mod expandable_data_row;
 pub mod not_found;
 pub mod payment_receipt_printer;
+pub mod pricing;
 
 pub use assets::{Assets, init};
 pub use icon::{Icon, IconName};
@@ -57,3 +58,4 @@ pub use expandable_data_row::{
 };
 pub use not_found::{NotFound, NotFoundIllustration, NotFoundSuggestion};
 pub use payment_receipt_printer::{PaperTheme, PaymentReceiptPrinter, ReceiptAmount, ReceiptItem, ReceiptStatus};
+pub use pricing::{Pricing, PricingColumns, PricingFeature, PricingTier};

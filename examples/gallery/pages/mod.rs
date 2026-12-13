@@ -17,6 +17,7 @@ mod depth_corridor;
 mod expandable_data_row;
 mod not_found;
 mod payment_receipt_printer;
+mod pricing;
 
 /// A page: EasyUI's name of the component, its slug (easyui.site/components/<slug>), and how to build it.
 pub struct Page {
@@ -76,6 +77,11 @@ pub const PAGES: &[Page] = &[
         name: "Payment Receipt Printer",
         slug: "payment-receipt-printer",
         build: payment_receipt_printer::build,
+    },
+    Page {
+        name: "Pricing",
+        slug: "pricing",
+        build: pricing::build,
     },
 ];
 
