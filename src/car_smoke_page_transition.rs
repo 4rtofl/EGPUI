@@ -24,20 +24,26 @@
 //!   大きさで直に描くので、煙と線の縁がはっきりしている。煙の粒の `rotation` は、円の放射グラデーションの見た目を
 //!   変えないので持たない
 //! - 煙・あと・線の動きは、元は 1 回の描画ごとに 1 歩進む（120Hz の画面では 2 倍の速さ）。ここでは 1 秒に 60 歩にする
-//! - トリガーの Enter・Space の操作、`focus-ring`、押している間の `active:scale-95`、`tracking-tight`、読み上げ用の
-//!   `aria-*` は無い。`prefers-reduced-motion` で車を出さずに覆うだけにする働きも無い
+//! - 押している間の `active:scale-95`、`tracking-tight`、読み上げ用の `aria-*` は無い。`prefers-reduced-motion` で車を
+//!   出さずに覆うだけにする働きも無い
+//! - トリガーの中の要素に click の処理があると、その要素にフォーカスがあるときの Enter・Space で、車が走り出すのと一緒に
+//!   その click も呼ばれる。元は `keydown` で `preventDefault` するので、中の `<button>` の click は起きない。GPUI は
+//!   フォーカスのある要素の click を `keyup` で呼び、`keydown` の `prevent_default` を見ないため
 
 use std::{f32::consts::PI, fmt::Write, rc::Rc, sync::Arc, time::Instant};
 
 use gpui::{
-    AnyElement, App, Bounds, Corners, ElementId, FontWeight, Hsla, IntoElement, ParentElement, Pixels, Point,
-    RenderImage, RenderOnce, Styled, Window, canvas, deferred, div, fill, point, prelude::*, px, rgb, size,
+    AnyElement, App, Bounds, Corners, ElementId, FontWeight, Hsla, IntoElement, KeyDownEvent, ParentElement, Pixels,
+    Point, RenderImage, RenderOnce, Styled, Window, canvas, deferred, div, fill, point, prelude::*, px, rgb, size,
 };
 
 use crate::canvas_2d::{
     self, Ellipse, FrameClock, Gradient, Mesh, Rng, Stop, gradient_at, keyframes, radial_gradient, rgba,
 };
+use crate::focus::{focus_ring, is_focus_visible};
 use crate::motion::Easing;
+use crate::pressable::child_id;
+use crate::tailwind::TailwindText;
 use crate::theme::ActiveTheme;
 
 const MAX_SMOKE_PARTICLES: usize = 160;
@@ -950,8 +956,13 @@ impl RenderOnce for CarSmokePageTransition {
                 .bg(theme.text_primary)
                 .text_color(theme.bg)
                 .font_weight(FontWeight::MEDIUM)
-                .text_size(px(if small { 14. } else { 12. }))
-                .line_height(px(if small { 20. } else { 16. }))
+                .map(|button| {
+                    if small {
+                        button.tw_text_sm()
+                    } else {
+                        button.tw_text_xs()
+                    }
+                })
                 .shadow_md()
                 .cursor_pointer()
                 .hover(|button| button.opacity(0.9))
@@ -959,8 +970,7 @@ impl RenderOnce for CarSmokePageTransition {
                 .child(
                     div()
                         .font_family(theme.font_mono.clone())
-                        .text_size(px(12.))
-                        .line_height(px(16.))
+                        .tw_text_xs()
                         .opacity(0.6)
                         .child("→"),
                 )
@@ -972,7 +982,7 @@ impl RenderOnce for CarSmokePageTransition {
         let timeline = Timeline::new((&self, viewport.0), car_width, scale);
         let start = {
             let state = state.clone();
-            move |_: &gpui::ClickEvent, _: &mut Window, cx: &mut App| {
+            Rc::new(move |cx: &mut App| {
                 state.update(cx, |state, cx| {
                     if state.run.is_some() {
                         return;
@@ -992,6 +1002,30 @@ impl RenderOnce for CarSmokePageTransition {
                     });
                     cx.notify();
                 });
+            })
+        };
+        // The trigger is a `<span role="button" tabIndex={0}>`: a tab stop, started by Enter and Space on `keydown`
+        // (also from a button inside it), and by a click. Enter and Space give a `<span>` no click of its own.
+        let focus = window
+            .use_keyed_state(child_id(&self.id, "focus"), cx, |_, cx| {
+                cx.focus_handle().tab_stop(true)
+            })
+            .read(cx)
+            .clone();
+        let focus_visible = is_focus_visible(&focus, window, cx);
+        let on_key_down = {
+            let (state, start) = (state.clone(), start.clone());
+            move |event: &KeyDownEvent, window: &mut Window, cx: &mut App| {
+                let key = event.keystroke.key.as_str();
+                if (key == "enter" || key == "space") && state.read(cx).run.is_none() {
+                    window.prevent_default();
+                    start(cx);
+                }
+            }
+        };
+        let on_click = move |event: &gpui::ClickEvent, _: &mut Window, cx: &mut App| {
+            if !event.is_keyboard() {
+                start(cx);
             }
         };
 
@@ -1164,11 +1198,18 @@ impl RenderOnce for CarSmokePageTransition {
             .child(
                 div()
                     .id("trigger")
+                    .relative()
                     .flex()
                     .cursor_pointer()
                     .rounded(theme.rounded())
-                    .on_click(start)
-                    .child(trigger),
+                    .track_focus(&focus)
+                    .on_key_down(on_key_down)
+                    .on_click(on_click)
+                    .child(trigger)
+                    // `focus-ring rounded`
+                    .when(focus_visible, |trigger| {
+                        trigger.child(focus_ring(theme.rounded(), theme.accent_ring))
+                    }),
             )
             .children(overlay)
     }
