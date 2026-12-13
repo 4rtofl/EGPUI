@@ -1,9 +1,10 @@
 use egpui::{ActiveTheme, GlyphMatrix};
-use gpui::{AnyView, App, BoxShadow, Context, FontWeight, Window, div, point, prelude::*, px, rgb};
+use gpui::{AnyView, App, Context, FontWeight, Window, div, prelude::*, px, rgb};
 
 use super::effect_controls::{focusable, round_corners};
 use egpui::TailwindShadow;
 use egpui::TailwindText;
+use egpui::theme::shadow;
 
 pub fn build(_: &mut Window, cx: &mut App) -> AnyView {
     cx.new(|_| GlyphMatrixPage {
@@ -126,12 +127,13 @@ impl Render for GlyphMatrixPage {
                                     .bg(rgb(color))
                                     .cursor_pointer()
                                     .when(selected, |swatch| {
-                                        swatch.border_color(white).shadow(vec![BoxShadow {
-                                            color: white.opacity(0.2),
-                                            offset: point(px(0.), px(0.)),
-                                            blur_radius: px(0.),
-                                            spread_radius: px(2.),
-                                        }])
+                                        swatch.border_color(white).shadow(vec![shadow(
+                                            0.,
+                                            0.,
+                                            0.,
+                                            2.,
+                                            white.opacity(0.2),
+                                        )])
                                     })
                                     .when(!selected, |swatch| {
                                         swatch

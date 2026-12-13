@@ -16,12 +16,13 @@
 use std::{f32::consts::PI, time::Instant};
 
 use gpui::{
-    AnyElement, App, Bounds, BoxShadow, ContentMask, Corners, ElementId, Hsla, IntoElement, ParentElement, Pixels,
-    Point, RenderOnce, Rgba, Styled, Window, canvas, div, point, prelude::*, px, size,
+    AnyElement, App, Bounds, ContentMask, Corners, ElementId, Hsla, IntoElement, ParentElement, Pixels, Point,
+    RenderOnce, Rgba, Styled, Window, canvas, div, point, prelude::*, px, size,
 };
 
 use crate::canvas_2d::{self, FrameClock, Mesh, Rng, faded};
 use crate::motion::{self, Easing, Tween};
+use crate::theme;
 
 /// The shape of the particles of [`SparklesCore`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -472,12 +473,8 @@ impl Field {
                 window.paint_shadows(
                     Bounds::new(point(center.x - r, center.y - r), size(r * 2., r * 2.)),
                     Corners::all(r),
-                    &[BoxShadow {
-                        color,
-                        offset: point(px(0.), px(0.)),
-                        blur_radius: px(blur * 2.),
-                        spread_radius: px(0.),
-                    }],
+                    // `filter: blur(blur)` blurs with a Gaussian of standard deviation `blur`.
+                    &[theme::gaussian_shadow(0., 0., blur, 0., color)],
                 );
                 continue;
             }

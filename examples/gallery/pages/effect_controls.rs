@@ -6,12 +6,13 @@ use std::rc::Rc;
 
 pub use egpui::focus::outline;
 use egpui::focus::{focus_from_key, is_focus_visible};
+use egpui::theme::shadow;
 use egpui::{ActiveTheme, TailwindText};
 use egpui::{Icon, IconName};
 use gpui::{
-    App, BoxShadow, ClickEvent, DispatchPhase, Div, ElementId, FocusHandle, Hsla, IntoElement, KeyDownEvent,
-    KeyboardButton, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement, Path, Pixels, RenderOnce,
-    SharedString, Stateful, Styled, Window, canvas, div, point, prelude::*, px, rgb,
+    App, ClickEvent, DispatchPhase, Div, ElementId, FocusHandle, Hsla, IntoElement, KeyDownEvent, KeyboardButton,
+    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement, Path, Pixels, RenderOnce, SharedString,
+    Stateful, Styled, Window, canvas, div, point, prelude::*, px, rgb,
 };
 
 /// The focus of the control `key` names: a tab stop, kept from frame to frame.
@@ -118,12 +119,9 @@ pub fn swatch(id: impl Into<ElementId>, color: u32, selected: bool) -> Stateful<
         .bg(rgb(color))
         .cursor_pointer()
         .when(selected, |swatch| {
-            swatch.border_color(white).shadow(vec![BoxShadow {
-                color: white.opacity(0.5),
-                offset: point(px(0.), px(0.)),
-                blur_radius: px(0.),
-                spread_radius: px(2.),
-            }])
+            swatch
+                .border_color(white)
+                .shadow(vec![shadow(0., 0., 0., 2., white.opacity(0.5))])
         })
         .when(!selected, |swatch| {
             swatch

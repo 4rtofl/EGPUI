@@ -21,13 +21,13 @@
 use std::{collections::HashMap, time::Instant};
 
 use gpui::{
-    AnyElement, App, Bounds, BoxShadow, ContentMask, Corners, ElementId, FontId, GlyphId, Hsla, IntoElement,
-    ParentElement, Pixels, RenderOnce, Rgba, SharedString, Styled, TextRun, Window, canvas, div, fill, font, point,
-    prelude::*, px, size,
+    AnyElement, App, Bounds, ContentMask, Corners, ElementId, FontId, GlyphId, Hsla, IntoElement, ParentElement,
+    Pixels, RenderOnce, Rgba, SharedString, Styled, TextRun, Window, canvas, div, fill, font, point, prelude::*, px,
+    size,
 };
 
 use crate::canvas_2d::{FrameClock, Rng, rgba};
-use crate::theme::ActiveTheme;
+use crate::theme::{self, ActiveTheme};
 
 const DEFAULT_CHARSET: &str = "ｦｱｳｴｵｶｷｹｺｻｼｽｾｿﾀﾂﾃﾅﾆﾇﾈﾊﾋﾎﾏﾐﾑﾒﾓﾔﾕﾗﾘﾜ0123456789ABCDEF:・.\"=*+-<>¦｜XYZ";
 
@@ -400,12 +400,14 @@ impl Rain {
                     window.paint_shadows(
                         Bounds::new(point(origin.x + px(x), origin.y + px(top)), size(px(w), px(h))),
                         Corners::all(px(2.)),
-                        &[BoxShadow {
-                            color: Hsla::from(glow).opacity(glow.a * layer.alpha * 0.35),
-                            offset: point(px(0.), px(0.)),
-                            blur_radius: px(8.),
-                            spread_radius: px(0.),
-                        }],
+                        // A canvas's `shadowBlur` blurs as CSS's `box-shadow` does: by half of it.
+                        &[theme::shadow(
+                            0.,
+                            0.,
+                            8.,
+                            0.,
+                            Hsla::from(glow).opacity(glow.a * layer.alpha * 0.35),
+                        )],
                     );
                 }
             }

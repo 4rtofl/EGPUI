@@ -25,14 +25,14 @@ use std::{f32::consts::TAU, rc::Rc, sync::Arc, time::Instant};
 use gpui::{
     Animation, AnimationExt, App, Corners, ElementId, FocusHandle, FontWeight, Hsla, ImageSource, ImgResourceLoader,
     IntoElement, ObjectFit, ParentElement, RenderImage, RenderOnce, Rgba, SharedString, Styled, StyledImage, Window,
-    canvas, div, img, point, prelude::*, px, rgb,
+    canvas, div, img, prelude::*, px, rgb,
 };
 
 use crate::canvas_2d::{self, Ellipse, Gradient, radial_gradient, rgba};
 use crate::focus::{is_focus_visible, outline};
 use crate::motion::{self, Easing, Tween};
 use crate::tailwind::{NEUTRAL_200, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500, NEUTRAL_600, NEUTRAL_700, NEUTRAL_900};
-use crate::theme::ActiveTheme;
+use crate::theme::{self, ActiveTheme};
 
 const DARK_COLORS: [u32; 6] = [0x8ea2ff, 0x7ee8d6, 0xffd28a, 0xff9bb8, 0xc4b0ff, 0xf4f4f5];
 const LIGHT_COLORS: [u32; 6] = [0x5b6cf0, 0x0f9d8f, 0xd99a1f, 0xe5546f, 0x8a63e8, 0x27272a];
@@ -820,22 +820,18 @@ impl RenderOnce for AIImageReveal {
                 .rounded_full()
                 .px_3()
                 .shadow(vec![
-                    gpui::BoxShadow {
-                        color: if dark {
+                    theme::shadow(
+                        0.,
+                        0.,
+                        0.,
+                        1.,
+                        if dark {
                             gpui::white().opacity(0.1)
                         } else {
                             gpui::black().opacity(0.06)
                         },
-                        offset: point(px(0.), px(0.)),
-                        blur_radius: px(0.),
-                        spread_radius: px(1.),
-                    },
-                    gpui::BoxShadow {
-                        color: gpui::black().opacity(0.05),
-                        offset: point(px(0.), px(1.)),
-                        blur_radius: px(2.),
-                        spread_radius: px(0.),
-                    },
+                    ),
+                    theme::shadow(0., 1., 2., 0., gpui::black().opacity(0.05)),
                 ])
                 .bg(if dark {
                     gpui::black().opacity(0.55)
