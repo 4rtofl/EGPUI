@@ -1,0 +1,333 @@
+//! Money Card's `Sheet`: a bottom sheet in a narrow window (dragged down by its top to close), a centered dialog in a
+//! wide one (640px and more).
+
+use std::collections::VecDeque;
+use std::time::Instant;
+
+use gpui::{
+    AnyElement, Context, FontWeight, IntoElement, KeyDownEvent, MouseButton, ParentElement, Point, Styled, Window, div,
+    prelude::*, px,
+};
+
+use crate::motion::{self, Spring, Tween};
+use crate::overlay::{self, child_id};
+use crate::pressable::{self, css_transition};
+use crate::tailwind::{NEUTRAL_100, NEUTRAL_200, NEUTRAL_500, NEUTRAL_900};
+use crate::theme::{ActiveTheme, shadow};
+
+use super::art::{CLOSE, ico_scaled};
+use super::{EASE_OUT, MoneyCard, SheetConfig, hex, pressed_scale, spring};
+
+/// framer-motion's `dragElastic` toward closing (the other way is 0).
+const ELASTIC: f32 = 0.6;
+/// The spring back to the top after a drag that does not close: the bounce of `dragElastic`'s constraints.
+const BOUNCE: Spring = Spring::new(200., 40., 1.);
+
+/// A drag of the bottom sheet.
+#[derive(Default)]
+pub(super) struct Drag {
+    start: Option<Point<gpui::Pixels>>,
+    /// The pointer's way down since the drag started (`info.offset.y`).
+    offset: f32,
+    samples: VecDeque<(Instant, f32)>,
+    /// Where the sheet was let go, its speed, and when: it springs back from there.
+    released: Option<(Instant, f32, f32)>,
+    /// The sheet's way down when a drag closed it: it goes from there.
+    closed_at: f32,
+}
+
+impl Drag {
+    /// How far down the sheet is drawn, and whether it still moves.
+    fn displacement(&self, now: Instant) -> (f32, bool) {
+        if self.start.is_some() {
+            return (self.offset.max(0.) * ELASTIC, false);
+        }
+        if self.closed_at != 0. {
+            return (self.closed_at, false);
+        }
+        match self.released {
+            Some((at, from, velocity)) => {
+                let t = now.saturating_duration_since(at).as_secs_f32();
+                let (value, speed) = BOUNCE.at(from, 0., velocity, t);
+                if value.abs() < 0.5 && speed.abs() < 10. {
+                    (0., false)
+                } else {
+                    (value, true)
+                }
+            }
+            None => (0., false),
+        }
+    }
+
+    /// The pointer's speed down, in px a second, over the last 100ms.
+    fn velocity(&self) -> f32 {
+        match (self.samples.front(), self.samples.back()) {
+            (Some((t0, y0)), Some((t1, y1))) if t1 > t0 => (y1 - y0) / t1.duration_since(*t0).as_secs_f32(),
+            _ => 0.,
+        }
+    }
+}
+
+impl MoneyCard {
+    /// The sheet over the window while it is open or going.
+    pub(super) fn sheet_view(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let key = self.key(cx, "sheet");
+        let viewport = window.viewport_size();
+        let desktop = viewport.width >= px(640.);
+        let focus = overlay::modal_focus(window, cx, child_id(&key, "focus"), self.open);
+        let layer = motion::presence(
+            window,
+            cx,
+            child_id(&key, "layer"),
+            self.open,
+            Tween::new(0.2, EASE_OUT),
+        );
+        let panel = motion::presence(window, cx, child_id(&key, "panel"), self.open, spring(0.45, 0.1));
+        let drag = window.use_keyed_state(child_id(&key, "drag"), cx, |_, _| Drag::default());
+        if layer.is_none() && panel.is_none() {
+            // `onExited`
+            if !self.open && self.sheet.is_some() {
+                self.sheet = None;
+                self.transfer = None;
+            }
+            drag.update(cx, |drag, _| *drag = Drag::default());
+            return None;
+        }
+        let config = self.sheet.clone()?;
+        let (layer, progress) = (layer.unwrap_or(0.), panel.unwrap_or(0.));
+
+        let open = self.open;
+        let (displacement, springing) = drag.update(cx, |drag, _| {
+            if open {
+                // Opened again after a drag closed it.
+                drag.closed_at = 0.;
+            }
+            drag.displacement(Instant::now())
+        });
+        if springing {
+            window.request_animation_frame();
+        }
+        let dragging = drag.read(cx).start.is_some();
+
+        let bounds = pressable::bounds(window, cx, &child_id(&key, "panel-bounds"));
+        let measured = f32::from(bounds.read(cx).size.height);
+        let height = if measured > 0. {
+            measured
+        } else {
+            f32::from(viewport.height) * 0.94
+        };
+
+        let content = match &config {
+            SheetConfig::Send(_) | SheetConfig::Request => self.transfer_view(&config, window, cx),
+            SheetConfig::Activity => self.activity_list(window, cx),
+            SheetConfig::Settings => self.settings_view(window, cx),
+        };
+
+        let close_id = child_id(&key, "close");
+        let (pointer, scale, hovered) = pressed_scale(window, cx, &close_id, 0.94, css_transition(0.15));
+        let hover = motion::animate(
+            window,
+            cx,
+            child_id(&close_id, "hover"),
+            if hovered { 1. } else { 0. },
+            css_transition(0.15),
+        );
+        let close_button = pressable::track_pointer(div().id(close_id), &pointer)
+            .relative()
+            .mr(px(-8.))
+            .size_11()
+            .flex()
+            .items_center()
+            .justify_center()
+            .cursor_pointer()
+            // A press on it starts no drag.
+            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .on_click(cx.listener(|this, _, _, cx| this.close(cx)))
+            .child(
+                pressable::scaled(scale)
+                    .rounded_full()
+                    .bg(hex(NEUTRAL_100).opacity(hover)),
+            )
+            .child(
+                div()
+                    .relative()
+                    .child(ico_scaled(CLOSE, px(20.), 1.8, hex(NEUTRAL_500), scale)),
+            );
+
+        let header = div()
+            .id(child_id(&key, "header"))
+            .flex()
+            .flex_col()
+            .items_center()
+            .px_5()
+            .pt(px(if desktop { 16. } else { 10. }))
+            .when(!desktop, |header| {
+                let drag = drag.clone();
+                header
+                    .on_mouse_down(MouseButton::Left, move |event, _, cx| {
+                        drag.update(cx, |drag, cx| {
+                            *drag = Drag {
+                                start: Some(event.position),
+                                ..Drag::default()
+                            };
+                            drag.samples.push_back((Instant::now(), 0.));
+                            cx.notify();
+                        });
+                    })
+                    .child(div().h_1().w_9().rounded_full().bg(hex(NEUTRAL_200)))
+            })
+            .child(
+                div()
+                    .mt_1()
+                    .h_12()
+                    .w_full()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .child(
+                        div()
+                            .text_size(px(18.))
+                            .line_height(px(27.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(hex(NEUTRAL_900))
+                            .child(config.title()),
+                    )
+                    .child(close_button),
+            );
+
+        let follow = dragging.then(|| {
+            let (on_move, on_up) = (drag.clone(), drag.clone());
+            let this = cx.entity().downgrade();
+            pressable::follow_pointer(
+                move |event, _, cx| {
+                    on_move.update(cx, |drag, cx| {
+                        let Some(start) = drag.start else { return };
+                        drag.offset = f32::from(event.position.y - start.y);
+                        let now = Instant::now();
+                        drag.samples.push_back((now, drag.offset));
+                        while drag
+                            .samples
+                            .front()
+                            .is_some_and(|(at, _)| now.duration_since(*at).as_secs_f32() > 0.1)
+                        {
+                            drag.samples.pop_front();
+                        }
+                        cx.notify();
+                    });
+                },
+                move |_, _, cx| {
+                    let velocity = on_up.read(cx).velocity();
+                    let offset = on_up.read(cx).offset;
+                    let shown = offset.max(0.) * ELASTIC;
+                    let closes = offset > 110. || velocity > 600.;
+                    let locked = this
+                        .read_with(cx, |this, _| {
+                            this.transfer.as_ref().is_some_and(|transfer| transfer.pending)
+                        })
+                        .unwrap_or(false);
+                    on_up.update(cx, |drag, cx| {
+                        drag.start = None;
+                        if closes && !locked {
+                            drag.closed_at = shown;
+                        } else {
+                            drag.released = Some((Instant::now(), shown, velocity * ELASTIC));
+                        }
+                        cx.notify();
+                    });
+                    if closes {
+                        this.update(cx, |this, cx| this.close(cx)).ok();
+                    }
+                },
+            )
+        });
+
+        let body = div()
+            .id(child_id(&key, "body"))
+            .flex_1()
+            .min_h_0()
+            .overflow_y_scroll()
+            .px_5()
+            .pb_5()
+            .child(content);
+
+        let max_height = if desktop {
+            (f32::from(viewport.height) * 0.88).min(740.)
+        } else {
+            f32::from(viewport.height) * 0.94
+        };
+        let shown = progress.clamp(0., 1.);
+        let panel = div()
+            .id(child_id(&key, "panel"))
+            .track_focus(&focus)
+            .on_key_down(cx.listener({
+                let focus = focus.clone();
+                move |this, event: &KeyDownEvent, window, cx| match event.keystroke.key.as_str() {
+                    "escape" => {
+                        cx.stop_propagation();
+                        this.close(cx);
+                    }
+                    "tab" => {
+                        overlay::trap_tab(&focus, event.keystroke.modifiers.shift, window, cx);
+                        cx.stop_propagation();
+                    }
+                    _ => this.transfer_key(event, window, cx),
+                }
+            }))
+            .occlude()
+            .relative()
+            .flex()
+            .flex_col()
+            .w_full()
+            .max_h(px(max_height))
+            .overflow_hidden()
+            .bg(gpui::white())
+            .text_color(hex(NEUTRAL_900))
+            .font_family(cx.theme().font_sans.clone())
+            .shadow(vec![shadow(0., 25., 50., -12., gpui::black().opacity(0.25))])
+            .map(|panel| {
+                if desktop {
+                    panel
+                        .max_w(px(420.))
+                        .rounded(px(28.))
+                        .top(px(12. * (1. - progress)))
+                        .opacity(shown)
+                } else {
+                    panel
+                        .rounded_t(px(28.))
+                        .top(px(height * (1. - progress) + displacement))
+                }
+            })
+            .child(pressable::measure(&bounds))
+            .child(header)
+            .child(body)
+            .children(follow);
+
+        let backdrop = div()
+            .id(child_id(&key, "backdrop"))
+            .absolute()
+            .inset_0()
+            .bg(gpui::black().opacity(0.35))
+            .on_click(cx.listener(|this, _, _, cx| this.close(cx)));
+        let layer = div()
+            .absolute()
+            .inset_0()
+            .opacity(layer.clamp(0., 1.))
+            .child(backdrop)
+            .child(
+                div()
+                    .absolute()
+                    .inset_0()
+                    .flex()
+                    .justify_center()
+                    .map(|container| {
+                        if desktop {
+                            container.items_center().p_4()
+                        } else {
+                            container.items_end()
+                        }
+                    })
+                    .child(panel),
+            );
+        Some(overlay::overlay(window, layer).with_priority(2).into_any_element())
+    }
+}

@@ -7,11 +7,13 @@
 use egpui::{ActiveTheme, Theme};
 use gpui::{AnyView, App, IntoElement, ParentElement, Styled, Window, div};
 
+mod activity_feed;
 mod activity_heatmap;
 mod ai_agent_activity;
 mod ai_image_reveal;
 mod airport_matrix_clock;
 mod alert;
+mod animated_file_upload;
 mod animated_number;
 mod animated_tabs;
 mod avatar_stack;
@@ -66,10 +68,12 @@ mod liquid_toggle;
 mod live_line_chart;
 mod loader;
 mod lock_input;
+mod login;
 mod mac_os_folder_cards;
 mod magnetic_button;
 mod meteors;
 mod metric_hud;
+mod money_card;
 mod morphing_blob;
 mod morphing_button;
 mod morphing_dialog;
@@ -107,6 +111,7 @@ mod settle_modal;
 mod sheet;
 mod shooting_stars;
 mod sidebar;
+mod sign_up;
 mod skeleton;
 mod slide_pagination;
 mod small_floating_dock;
@@ -145,6 +150,11 @@ pub struct Page {
 /// The pages, in the order of EasyUI's names.
 pub const PAGES: &[Page] = &[
     Page {
+        name: "Activity Feed",
+        slug: "activity-feed",
+        build: activity_feed::build,
+    },
+    Page {
         name: "Activity Heatmap",
         slug: "activity-heatmap",
         build: activity_heatmap::build,
@@ -168,6 +178,11 @@ pub const PAGES: &[Page] = &[
         name: "Alert",
         slug: "alert",
         build: alert::build,
+    },
+    Page {
+        name: "Animated File Upload",
+        slug: "animated-file-upload",
+        build: animated_file_upload::build,
     },
     Page {
         name: "Animated Number Morph",
@@ -430,6 +445,11 @@ pub const PAGES: &[Page] = &[
         build: lock_input::build,
     },
     Page {
+        name: "Login",
+        slug: "login",
+        build: login::build,
+    },
+    Page {
         name: "macOS Folder Cards",
         slug: "mac-os-folder-cards",
         build: mac_os_folder_cards::build,
@@ -448,6 +468,11 @@ pub const PAGES: &[Page] = &[
         name: "Metric HUD",
         slug: "metric-hud",
         build: metric_hud::build,
+    },
+    Page {
+        name: "Money Card",
+        slug: "money-card",
+        build: money_card::build,
     },
     Page {
         name: "Morphing Blob",
@@ -633,6 +658,11 @@ pub const PAGES: &[Page] = &[
         name: "Sidebar",
         slug: "sidebar",
         build: sidebar::build,
+    },
+    Page {
+        name: "Sign Up",
+        slug: "sign-up",
+        build: sign_up::build,
     },
     Page {
         name: "Skeleton",

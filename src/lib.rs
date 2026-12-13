@@ -23,10 +23,12 @@
 #![warn(missing_docs)]
 
 mod assets;
+mod auth_card;
 mod card_canvas;
 mod hanging;
 pub mod icon;
 mod icon_names;
+mod layout_motion;
 pub mod motion;
 mod nav_layout;
 mod overlay;
@@ -36,11 +38,13 @@ pub mod tailwind;
 pub mod theme;
 mod vector;
 
+pub mod activity_feed;
 pub mod activity_heatmap;
 pub mod ai_agent_activity;
 pub mod ai_image_reveal;
 pub mod airport_matrix_clock;
 pub mod alert;
+pub mod animated_file_upload;
 pub mod animated_number;
 pub mod animated_tabs;
 pub mod avatar_stack;
@@ -98,10 +102,12 @@ pub mod liquid_toggle;
 pub mod live_line_chart;
 pub mod loader;
 pub mod lock_input;
+pub mod login;
 pub mod mac_os_folder_cards;
 pub mod magnetic_button;
 pub mod meteors;
 pub mod metric_hud;
+pub mod money_card;
 pub mod morphing_blob;
 pub mod morphing_button;
 pub mod morphing_dialog;
@@ -139,6 +145,7 @@ pub mod settle_modal;
 pub mod sheet;
 pub mod shooting_stars;
 pub mod sidebar;
+pub mod sign_up;
 pub mod skeleton;
 pub mod slide_pagination;
 pub mod small_floating_dock;
@@ -173,6 +180,7 @@ pub use assets::{Assets, init};
 pub use icon::{Icon, IconName};
 pub use theme::{ActiveTheme, Appearance, Theme};
 
+pub use activity_feed::ActivityFeed;
 pub use activity_heatmap::{ActivityHeatmap, HeatDay, HeatmapMode};
 pub use ai_agent_activity::{
     AIAgentActivity, ActivityStatus, ActivityType, ActivityValue, AgentActivityDetails, AgentActivityItemData,
@@ -181,6 +189,7 @@ pub use ai_agent_activity::{
 pub use ai_image_reveal::AIImageReveal;
 pub use airport_matrix_clock::{AirportMatrixCity, AirportMatrixClock, AirportMatrixCountry, AirportMatrixFormat};
 pub use alert::{Alert, AlertDescription, AlertTitle, AlertTone};
+pub use animated_file_upload::AnimatedFileUpload;
 pub use animated_number::AnimatedNumber;
 pub use animated_tabs::{AnimatedTabs, AnimatedTabsVariant, TabItem};
 pub use avatar_stack::{AvatarStack, AvatarStackItem, AvatarStackOverlap, AvatarStackSize};
@@ -240,10 +249,12 @@ pub use liquid_toggle::LiquidToggle;
 pub use live_line_chart::{LiveLineChart, LivePush};
 pub use loader::{Loader, LoaderVariant};
 pub use lock_input::LockInput;
+pub use login::{Login, LoginFormData, SocialProvider};
 pub use mac_os_folder_cards::{MacOSFolderCardItem, MacOSFolderCards};
 pub use magnetic_button::{MagneticButton, MagneticButtonSize, MagneticButtonVariant};
 pub use meteors::Meteors;
 pub use metric_hud::{MetricDelta, MetricHUD, MetricItem, MetricStatus, MetricTrend};
+pub use money_card::MoneyCard;
 pub use morphing_blob::MorphingBlob;
 pub use morphing_button::{MorphingButton, MorphingButtonStatus, MorphingButtonVariant};
 pub use morphing_dialog::{MorphingDialog, OpenDialog};
@@ -286,6 +297,7 @@ pub use settle_modal::{SettleModal, SettleModalSize};
 pub use sheet::{Sheet, SheetSide};
 pub use shooting_stars::{MeteorShower, ShootingStars, SpaceBackground};
 pub use sidebar::{Sidebar, SidebarChild, SidebarItem, SidebarSection, SidebarTrigger};
+pub use sign_up::{SignUp, SignUpFormData};
 pub use skeleton::{Skeleton, SkeletonAvatar, SkeletonReveal, SkeletonText};
 pub use slide_pagination::SlidePagination;
 pub use small_floating_dock::{
