@@ -308,6 +308,24 @@ pub(crate) fn keyframes(values: &[f32], t: f32, easing: Easing) -> f32 {
     values[step] + (values[step + 1] - values[step]) * local
 }
 
+/// Where a repeating animation of `period` seconds is, at `t` (0 to 1) of a GPUI animation of the same period, when it
+/// started `delay` seconds late: framer-motion's `delay` with `repeat: Infinity`, after the first delay has passed.
+pub(crate) fn delayed(t: f32, period: f32, delay: f32) -> f32 {
+    (t - delay / period).rem_euclid(1.)
+}
+
+/// Points along the circle around `center`, from `start` radians through `sweep` radians (clockwise on the screen), one
+/// every 3 degrees or so.
+pub(crate) fn arc_points(center: Point<Pixels>, radius: Pixels, start: f32, sweep: f32) -> Vec<Point<Pixels>> {
+    let steps = ((sweep.abs() / std::f32::consts::TAU) * 120.).ceil().max(2.) as usize;
+    (0..=steps)
+        .map(|step| {
+            let angle = start + sweep * step as f32 / steps as f32;
+            point(center.x + radius * angle.cos(), center.y + radius * angle.sin())
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -320,5 +338,11 @@ mod tests {
         assert!((keyframes(&values, 2. / 3., Easing::EASE_IN_OUT) - 10.).abs() < 1e-4);
         assert_eq!(keyframes(&values, 1., Easing::EASE_IN_OUT), 0.);
         assert!((keyframes(&values, 1. / 6., Easing::Linear) + 6.).abs() < 1e-4);
+    }
+
+    #[test]
+    fn a_delayed_cycle_lags_behind_by_its_delay() {
+        assert!((delayed(0.5, 2., 0.5) - 0.25).abs() < 1e-6);
+        assert!((delayed(0.1, 2., 0.5) - 0.85).abs() < 1e-6);
     }
 }
