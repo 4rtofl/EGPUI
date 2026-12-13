@@ -427,6 +427,8 @@ fn layer_card(
         .shadow(shadows)
         .opacity(opacity.clamp(0., 1.))
         .cursor_pointer()
+        // The card is a `<button>`, which browsers center the text in.
+        .text_center()
         .when_some(layer.title, |card, title| {
             card.child(
                 div()
