@@ -30,7 +30,6 @@
 //!
 //! - Clicking the pill focuses the field after 100ms, as `setTimeout(…, 100)` does; Tailwind's `sm:` (the ⌘K hint
 //!   and `sm:text-sm`) is a window at least 640px wide.
-//! - The clear button takes no focus: Tab goes from the field past it, and its `:focus-visible` outline never shows.
 
 use std::{rc::Rc, time::Duration};
 
@@ -39,17 +38,14 @@ use gpui::{
     Window, div, prelude::*, px, rgb,
 };
 
-use crate::focus::outline;
+use crate::focus::{focus_visible, is_focus_visible, outline};
 use crate::icon::{Icon, IconName};
-use crate::motion::{self, Easing, Spring, Tween};
-use crate::tailwind::TailwindText;
+use crate::motion::{self, Spring, Tween};
+use crate::tailwind::{BREAKPOINT_SM, TailwindText};
 use crate::text_input::{TextInput, TextInputEvent};
 use crate::theme::ActiveTheme;
 
-/// framer-motion's transition for an opacity that names none: `ease: [0.25, 0.1, 0.35, 1]` over 0.3s.
-pub(crate) const DEFAULT_OPACITY: Tween = Tween::new(0.3, Easing::CubicBezier(0.25, 0.1, 0.35, 1.));
-
-/// Tailwind's `sm:` breakpoint.
+/// Tailwind's `sm:` breakpoint in px: [`BREAKPOINT_SM`] as a number.
 pub(crate) const SM: f32 = 640.;
 
 type SearchHandler = Rc<dyn Fn(&str, &mut Window, &mut App) + 'static>;
@@ -59,6 +55,8 @@ pub struct ExpandableSearch {
     input: Entity<TextInput>,
     placeholder: SharedString,
     expanded: bool,
+    /// The clear `<button>`: a tab stop while it shows.
+    clear: FocusHandle,
     clear_hovered: bool,
     on_search: Option<SearchHandler>,
 }
@@ -78,6 +76,7 @@ impl ExpandableSearch {
             input,
             placeholder: "Search components, props...".into(),
             expanded: false,
+            clear: cx.focus_handle().tab_stop(true),
             clear_hovered: false,
             on_search: None,
         }
@@ -188,8 +187,24 @@ impl Render for ExpandableSearch {
         let bg = motion::mix(hex(0x0e0e0e), hex(0x141414), open);
         let has_value = !self.input.read(cx).value().is_empty();
         let focused = self.input.read(cx).is_focused(window);
-        let sm = window.viewport_size().width >= px(SM);
-        let hint = motion::presence(window, cx, ("expandable-search-hint", id), !has_value, DEFAULT_OPACITY);
+        let sm = window.viewport_size().width >= BREAKPOINT_SM;
+        let hint = motion::presence(
+            window,
+            cx,
+            ("expandable-search-hint", id),
+            !has_value,
+            Tween::FRAMER_DEFAULT,
+        );
+        // The clear button's `hover:text-text-primary transition-colors`.
+        let clear_hover = motion::animate(
+            window,
+            cx,
+            ("expandable-search-clear-hover", id),
+            if self.clear_hovered { 1. } else { 0. },
+            Tween::TAILWIND,
+        );
+        let clear_color = motion::mix_css(theme.text_subtle, theme.text_primary, clear_hover);
+        let clear_focused = is_focus_visible(&self.clear, window, cx);
 
         div().relative().flex().items_center().child(
             div()
@@ -213,13 +228,7 @@ impl Render for ExpandableSearch {
                         .ml_2()
                         .flex_1()
                         .min_w_0()
-                        .map(|field| {
-                            if sm {
-                                field.tw_text_sm().line_height(px(20.))
-                            } else {
-                                field.tw_text_xs().line_height(px(16.))
-                            }
-                        })
+                        .map(|field| if sm { field.tw_text_sm() } else { field.tw_text_xs() })
                         .text_color(theme.text_primary)
                         .child(self.input.clone())
                         // `focus-visible:ring-2 focus-visible:ring-[var(--indicator-active)]`, around the field only.
@@ -229,12 +238,14 @@ impl Render for ExpandableSearch {
                 )
                 .when(has_value, |pill| {
                     pill.child(
+                        // A `<button>`: a tab stop, clicked by Enter and Space too.
                         div()
                             .id(("expandable-search-clear", id))
+                            .relative()
                             .p_0p5()
                             .rounded(theme.rounded())
                             .cursor_pointer()
-                            .text_color(theme.text_subtle)
+                            .track_focus(&self.clear)
                             .on_hover(cx.listener(|this, hovered, _, cx| {
                                 this.clear_hovered = *hovered;
                                 cx.notify();
@@ -243,11 +254,10 @@ impl Render for ExpandableSearch {
                                 cx.stop_propagation();
                                 this.close(window, cx);
                             }))
-                            .child(Icon::new(IconName::X).size(px(14.)).color(if self.clear_hovered {
-                                theme.text_primary
-                            } else {
-                                theme.text_subtle
-                            })),
+                            .child(Icon::new(IconName::X).size(px(14.)).color(clear_color))
+                            .when(clear_focused, |button| {
+                                button.child(focus_visible(theme.rounded(), theme.indicator_active))
+                            }),
                     )
                 })
                 .when_some(hint.filter(|_| sm), |pill, opacity| {
