@@ -453,7 +453,8 @@ impl RenderOnce for WalletBalance {
                             shadow(0., -f, 0., 0., chart::black(0.04)),
                             shadow(0., 6. * f, 14. * f, 0., chart::black(0.1)),
                         ])
-                        .child(div().absolute().inset_0().bg(linear_gradient(
+                        // Rounded too: GPUI's overflow_hidden clips to the square box, so the corners would show.
+                        .child(div().absolute().inset_0().rounded(px(18. * f)).bg(linear_gradient(
                             180.,
                             linear_color_stop(chart::white(0.28), 0.),
                             linear_color_stop(chart::white(0.), 0.45),
