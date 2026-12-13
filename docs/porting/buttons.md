@@ -2,7 +2,7 @@
 
 buttons 群の 21 部品を、EasyUI の値（props と既定値・variant・size・状態・色・余白・角丸・影・アニメーション）を写して作りました。部品ごとに gallery のページを、EasyUI の docs の見本（`docs/detail/demos/items/<slug>.demo.tsx`、inline のものは `docs/detail/demos/<slug>.demo.tsx`）と同じ中身で作りました。
 
-統合する側に頼みたいことは 2 つです（「統合する側に頼みたいこと」の節）。共通の部分（`motion`・`icon`・`icon_names`・`theme`・`tailwind`・`assets`・`button`・gallery の `main.rs`）は変えていません。`src/lib.rs` と `examples/gallery/pages/mod.rs` には自分の行を足しただけです（`PAGES` の Button の項目は、項目が増えたので `cargo fmt` が複数行に組み直しました。中身は変えていません）。
+そのあと、キーボードでの操作とフォーカスの枠を EasyUI と同じにしました（「キーボードとフォーカス」の節）。共通の部分（`focus`・`motion`・`tailwind`・`theme`・`icon`・`button`・`lib.rs`・gallery の `main.rs` と `pages/mod.rs`）は、この段では変えていません。
 
 ## 統合する側に頼みたいこと
 
@@ -26,30 +26,53 @@ Morphing Icon の見本（`morphing-icon.demo.tsx`）が使う次の 7 つが、
 
 Avatar Stack の見本は、unsplash の URL の写真を使います。gallery の `main.rs` の `Application` に HTTP の client が無いので、GPUI の `img` は写真を読めず、部品は頭文字（`Elena` なら `E`）を出します。写真まで見本と同じにするなら、`main.rs` で HTTP の client を渡してください。部品の側は変えなくて済みます。
 
+### 3. `focus` に足してほしいもの
+
+部品の側で代わりの処理を書いたもの、書けなかったものです。
+
+- **マウスでフォーカスしたあとのキー**: Chrome は、マウスでフォーカスした要素でも、そのあとキーを押すと `:focus-visible` を当てます。`focus::is_focus_visible` は、Tab と `focus_from_key` で移ったときだけ真なので、この場合に枠が出ません。キーを押したら、フォーカスのある要素を「キーで移った」と記録する処理を、gallery の一番外の `on_key_down` か `focus` に足してください。
+- **Tab の並びと `deferred`**: GPUI の Tab の並びは描く順で決まり、`deferred` の要素は最後に入ります。OriginDropdown は、trigger と項目の `on_key_down` で Tab を受けて、ブラウザーの順（trigger・項目・次の要素）に移しています。Split Button の menu の項目は、Tab で止めていません。`deferred` の中の tab stop を、描いた場所の順に入れる仕組みがあれば、どちらも代わりの処理が要らなくなります。
+- **disabled になった要素のフォーカス**: ブラウザーは、フォーカスのある `<button>` が disabled になるとフォーカスを外します。GPUI で描かれない handle にフォーカスを移すと、キーが dispatch tree の根に送られ、gallery の一番外の Tab が届かないおそれがあります。このため Morphing Button と Drag to Confirm は、フォーカスを持ったまま枠を消し、キーを無視しています。フォーカスを外したあとも Tab が次の要素へ移る関数があれば、そちらに換えられます。
+- **Enter の click の時**: ブラウザーの `<button>` は、Enter を押したときに click を起こします。GPUI の div は、Enter を離したときに起こします（Space はどちらも離したとき）。部品の側では変えていません。
+- **`focus_visible`・`outline` を crate の外へ**: `focus::focus_visible` と `focus::outline` は `pub(crate)` なので、gallery のページが自分で作ったボタン（Rainbow Button の variant の切り替え、Badge の数を増やすボタンなど）に枠を描けません。この段では、gallery の見本のボタンは変えていません（Tab で止まりません）。
+- **枠線のある要素の外の枠**: GPUI は `absolute` の子を親の枠線の内側に置くので、`focus::outline` を枠線のある要素の子にすると、枠線の幅だけ内側に描かれます。部品の側では `pressable::border_box` の層に入れて、外へずらしています。
+
 ### Button について
 
-この群の部品は、どれも中で `egpui::Button` を使っていません。`button` で直したいところは見つかっていません。
+この群の部品は、どれも中で `egpui::Button` を使っていません。見た目と動きが部品ごとに違い、`Button` の variant では写せないからです。`button` で直したいところは見つかっていません。
+
+## キーボードとフォーカス
+
+部品ごとに、次の 3 つを EasyUI とブラウザーに合わせました。
+
+- **Tab で止まる要素**: 元の `<button>`（disabled でないもの）と `tabIndex` が 0 の要素を、元と同じ順で tab stop にしました。`tabIndex={-1}`（SpringSelect の一覧）は、クリックでだけフォーカスを取ります。disabled の `<button>` は、Tab でもクリックでもフォーカスを取りません（mouse down で `prevent_default` します）。
+- **フォーカスの枠**: 元の class と `src/styles/index.css` の決まりのとおりに描きました。`.focus-ring`（1px の `accent-ring` を 1px 外）、`:where(button, [tabindex]):focus-visible`（2px の `indicator-active` を 2px 外。部品の `outline-none` より強く、`focus-visible:outline-none` より弱い）、Tailwind の `ring-*`（`box-shadow 0 0 0 Npx`）です。枠が `transition` で動く部品は、動く中身（`transition-colors` なら色だけ、`transition-all` なら幅と offset も、`transition-shadow` なら ring）を写しました。色は、元の文字の色（`currentColor`）から動きます。
+- **キーの操作**: ブラウザーが `<button>` に付ける操作（Enter と Space で click。Space を押している間は `:active`）と、framer-motion が Enter を押している間を `whileTap` とみなす動きを写しました。元のソースの `onKeyDown`（Split Button・Drag to Confirm・Liquid Toggle・Torque Dial・SpringSelect・Branching Submenu）と、`document` の Escape（SpringSelect・OriginDropdown。`cx.observe_keystrokes` で受けます）も写しました。
 
 ## 群の中で共通にした部分: `src/pressable.rs`
 
 いくつもの部品が使う処理を、`src/pressable.rs` に置きました。`lib.rs` には `mod pressable;`（crate の外には出さない）で足してあります。名前は、ほかの群の共通の部分とぶつからないように選びました。ほかの群に同じ働きのものがあれば、統合する側でまとめてください。
 
-- `css_transition`: Tailwind の `transition`（cubic-bezier(0.4, 0, 0.2, 1)）の `Tween`
 - `child_id`: 部品の id から、中の状態の key を作る
 - `pointer`・`track_pointer`: hover と押している間の状態を `use_keyed_state` に持つ
 - `scaled`・`scaled_xy`: 親を満たす `absolute` の層を、中心を保って縮める（`scale` の代わり）
 - `bounds`・`measure`・`local`: 要素の位置を `canvas` の prepaint で測る
 - `follow_pointer`: 押したまま動かす間、ウィンドウのどこでのマウスの動きと離した操作も受ける（EasyUI が `window` に付ける `pointermove`・`pointerup`）
 - `paint_ring`: 角丸の枠を細かく分け、それぞれを位置で決めた色で塗る（Neon Edge Button と Rainbow Button の縁）
+- `focus_handle`: 部品の id から作った key で、フォーカスの handle を `use_keyed_state` に持つ
+- `key_press`・`track_key_press`（`TAP_KEYS`・`ACTIVE_KEYS`・`CLICK_KEYS`）: フォーカスのある要素でキーを押している間の状態を持つ（`whileTap` と `:active`）
+- `css_outline`・`css_ring`（`OutlineTransition`）: CSS の outline と ring を、`transition` の動きつきで描く
+- `border_box`: 枠線のある親の、枠線の外までを覆う `absolute` の層
 
 ## 決めたこと
 
 `AGENTS.md` から決まらなかったところは、次のように決めました。
 
-- **`scale` の代わり**: 大きさを変える動きは、地・枠・影を描く `absolute` の層（`pressable::scaled`）に掛け、文字とアイコンの大きさは変えていません。文字の大きさまで変えると、文字の折り返しと幅が毎フレーム変わるからです。例外として、Book Call Button と、Avatar Stack の丸と名札は、文字も含めて大きさが変わって見える部品なので、文字の大きさも変えています。
-- **Entity にした部品**: キー操作を EasyUI が自分で受けている部品は、`AGENTS.md` のとおり `Entity`（`Render`）にしました。Split Button・Drag to Confirm・Liquid Toggle・Torque Dial・SpringSelect・Branching Submenu です。OriginDropdown は、キー操作が Escape だけで、trigger と menu の中身を子として受けるので、`RenderOnce` にして、フォーカスの handle を `use_keyed_state` に持たせました。
+- **`scale` の代わり**: 大きさを変える動きは、地・枠・影とフォーカスの枠を描く `absolute` の層（`pressable::scaled`）に掛け、文字とアイコンの大きさは変えていません。文字の大きさまで変えると、文字の折り返しと幅が毎フレーム変わるからです。例外として、Book Call Button と、Avatar Stack の丸と名札は、文字も含めて大きさが変わって見える部品なので、文字の大きさも変えています。
+- **Entity にした部品**: キー操作を EasyUI が自分で受けている部品は、`AGENTS.md` のとおり `Entity`（`Render`）にしました。Split Button・Drag to Confirm・Liquid Toggle・Torque Dial・SpringSelect・Branching Submenu です。OriginDropdown は、trigger と menu の中身を子として受けるので、`RenderOnce` にして、フォーカスの handle を `use_keyed_state` に持たせました。
 - **Entity の値**: Entity は描くたびに props を渡し直せないので、値を Entity の中に持ち、親が持つときは `set_value`・`set_confirmed` で書き換える形にしました。
-- **ブラウザの機能で GPUI に無いもの**: フォーカスしたときの輪（`focus-visible:ring`・`.focus-ring`）と `prefers-reduced-motion` は、どの部品にも付けていません（`Button` と同じです）。部品ごとの節には、目立つところだけ書いています。
+- **フォーカスの消え方**: フォーカスのある要素が消えると（menu が閉じる、submenu が入れ替わる）、ブラウザーではフォーカスが外れ、次の Tab は消えた要素のあった場所から進みます。OriginDropdown と Branching Submenu は、その場所に置いた Tab で止まらない要素にフォーカスを移して、同じ順に進むようにしました。
+- **`prefers-reduced-motion`**: どの部品にも付けていません（`Button` と同じです）。部品ごとの節には、目立つところだけ書いています。
 - **gallery での確かめ方**: クリックや hover が要る動き（打つ・開く・閉じる・入れ替わる）は、一時的に最初からその状態になるように変えて 5 秒動かし、元に戻してから commit しました。
 
 ## 部品ごと
@@ -62,11 +85,11 @@ Avatar Stack の見本は、unsplash の URL の写真を使います。gallery 
 EasyUI との違い:
 
 - framer-motion の `scale`（hover の 1.01 と押した 0.975）は、ボタンの中のすべての長さ（カプセルの位置・文字の大きさ・
-  アイコン）に掛けて、中心を保って大きさを変えています
+  アイコン・フォーカスの枠）に掛けて、中心を保って大きさを変えています
 - 電話のアイコンの `scale` と `rotate` は、`canvas` で点を回して描いています
 - 文字の `tracking-[-0.045em]`（字の間を詰める）は、GPUI に無いので付けていません
 - 根の `box-shadow: inset 0 0 0 3px #111` は、EasyUI でも上に重なる黒い層に隠れて見えないので、描いていません
-- フォーカスでカプセルが広がる動き（`onFocus`・`onBlur`）と、`prefers-reduced-motion` はありません
+- `prefers-reduced-motion` はありません
 
 ### Liquid Ripple Button
 
@@ -75,8 +98,8 @@ EasyUI との違い:
 
 EasyUI との違い:
 
-- hover の 1.02 倍と押したときの 0.97 倍は、地・枠・影・波・波紋に掛けて中心を保って大きさを変え、文字とアイコンの
-  大きさは変えていません
+- hover の 1.02 倍と押したときの 0.97 倍は、地・枠・影・波・波紋・フォーカスの枠に掛けて中心を保って大きさを変え、
+  文字とアイコンの大きさは変えていません
 - 水面の光る線の 3 色のグラデーション（透明・`cyan-300/80`・透明）は、2 色のグラデーションを左右に 2 つ並べて
   描いています
 - 文字の `drop-shadow-sm` と `tracking-tight` は、GPUI に無いので付けていません
@@ -90,7 +113,7 @@ EasyUI との違い:
 EasyUI との違い:
 
 - 引き寄せる動き（`x`・`y`）は、`relative()` の `left`・`top` を動かしています
-- 押したときの 0.96 倍は、地・枠・影に掛けて中心を保って大きさを変え、中身の大きさは変えていません
+- 押したときの 0.96 倍は、地・枠・影・フォーカスの枠に掛けて中心を保って大きさを変え、中身の大きさは変えていません
 - hover の光り（`blur-sm` の掛かった 3 色のグラデーション）は、ぼかさずに、2 色のグラデーションを左右に 2 つ並べて
   描いています
 
@@ -101,10 +124,12 @@ EasyUI との違い:
 
 EasyUI との違い:
 
-- 押したときの 0.97 倍は、地・枠・影に掛けて中心を保って大きさを変え、中身の大きさは変えていません
+- 押したときの 0.97 倍は、地・枠・影・フォーカスの枠に掛けて中心を保って大きさを変え、中身の大きさは変えていません
 - 成功と失敗の中身が出入りするときの `scale`（0.8 倍から）は、ボタンの幅が動かないように付けず、opacity だけで
   出入りさせています
 - 中身の上下の動き（`y`）は、`relative()` の `top` を動かしています
+- フォーカスのあるボタンが読み込み中（disabled）になると、ブラウザーはフォーカスを外します。ここではボタンが
+  フォーカスを持ったまま枠を消し、キーを受けなくなります。次の Tab は、ブラウザーと同じくボタンの次へ移ります
 
 ### Neon Edge Button
 
@@ -115,7 +140,8 @@ EasyUI との違い:
 
 - 縁を回る光（回転する `conic-gradient`）は、`canvas` で 1px の角丸の枠を細かく分け、それぞれをボタンの中心から
   見た角度の色で塗って描いています
-- 押したときの 0.98 倍（`active:scale`）は、縁と地に掛けて中心を保って大きさを変え、中身の大きさは変えていません
+- 押したときの 0.98 倍（`active:scale`）は、縁・地・フォーカスの枠に掛けて中心を保って大きさを変え、中身の大きさは
+  変えていません
 - `prefers-reduced-motion`（光を止めて薄くする）はありません
 
 ### PressButton
@@ -125,8 +151,8 @@ EasyUI との違い:
 
 EasyUI との違い:
 
-- 押したときに横と縦で違う倍率に縮む動き（`scaleX`・`scaleY` と `whileTap` の `scale: 0.97`）は、地と枠に掛けて
-  中心を保って大きさを変え、中身の大きさは変えていません
+- 押したときに横と縦で違う倍率に縮む動き（`scaleX`・`scaleY` と `whileTap` の `scale: 0.97`）は、地・枠・フォーカスの
+  枠に掛けて中心を保って大きさを変え、中身の大きさは変えていません
 
 ### Rainbow Button
 
@@ -139,8 +165,8 @@ EasyUI との違い:
   細かく分け、それぞれをその位置の色で塗って描いています
 - 下の光り（`blur(12px)` の掛かったグラデーション）は、横に 16 に分けた帯の `BoxShadow` の blur で描いています
 - hover の `brightness-110` は、描く色の明るさを 1.1 倍にしています
-- 押したときの 0.98 倍（`active:scale`）は、地・縁・光りに掛けて中心を保って大きさを変え、中身の大きさは変えて
-  いません
+- 押したときの 0.98 倍（`active:scale`）は、地・縁・光り・フォーカスの輪と枠に掛けて中心を保って大きさを変え、
+  中身の大きさは変えていません
 - `asChild`（子の要素にボタンの見た目を移す）は、GPUI では子の要素の型が決まらないので、ありません
 - `prefers-reduced-motion` はありません
 
@@ -153,8 +179,8 @@ EasyUI との違い:
 
 - 1 文字ごとに鳴らすタイプライターの音（`soundEnabled`・`soundVolume`、Web Audio で作る音）は、GPUI に音を出す
   仕組みが無いので、ありません
-- hover の 1.02 倍と押したときの 0.97 倍は、地・枠・影に掛けて中心を保って大きさを変え、文字の大きさは変えて
-  いません。hover で 1px 上がる動き（`y: -1`）は、`relative()` の `top` を動かしています
+- hover の 1.02 倍と押したときの 0.97 倍は、地・枠・影・フォーカスの輪に掛けて中心を保って大きさを変え、文字の
+  大きさは変えていません。hover で 1px 上がる動き（`y: -1`）は、`relative()` の `top` を動かしています
 
 ### Split Button
 
@@ -165,10 +191,13 @@ EasyUI との違い:
 
 - フォーカスとキー操作（menu の上下・Home・End・Enter・Space・Escape・Tab）のために、`Entity`（`Render`）です。
   `cx.new(|cx| SplitButton::new("Deploy", cx).options(…))` で作ります
+- menu で Tab を押すと、EasyUI では menu が閉じる途中の最初の項目にフォーカスが移り、menu が消えるとフォーカスが
+  外れます（次の Tab は Split Button の次の要素へ移ります）。ここでは、すぐに Split Button の次の要素へ移します。
+  menu の項目は Tab で止まりません（GPUI は menu を最後に描くので、項目が Tab の並びの最後に入るからです）
 - menu の項目のアイコン（EasyUI の `icon` は ReactNode）は、`IconName` で受けます
 - menu の `scale`（0.96 倍から、右上を中心に）は、menu の地・枠・影に掛け、項目の大きさは変えていません。上下の
   動き（`y`）は `relative()` の `top` を動かしています
-- 押したときの 0.98 倍（`active:scale`）は、それぞれのボタンの地に掛け、中身の大きさは変えていません
+- 押したときの 0.98 倍（`active:scale`）は、それぞれのボタンの地とフォーカスの輪に掛け、中身の大きさは変えていません
 - ボタンの影（`shadow-*`）は、EasyUI でもボタンを包む `overflow-hidden` に切られてほとんど見えないので、描いて
   いません
 - `prefers-reduced-motion` はありません
@@ -187,7 +216,9 @@ EasyUI との違い:
 - つまみの `whileDrag` の 1.04 倍と `whileTap` の 0.96 倍、確定の文字の 0.94 倍からの出方は、つまみの地と枠、
   文字の opacity で表し、アイコンと文字の大きさは変えていません（確定のアイコンは `Icon::scale` で 0 倍から出ます）
 - 溝の内側の影（`shadow-[inset_…]`）は、GPUI に内側の影が無いので、描いていません
-- 画面の読み上げ用の隠れたボタン（`sr-only`）はありません
+- 画面の読み上げ用の隠れたボタン（`sr-only`）は、1px の見えない要素で、つまみの次に Tab で止まり、Enter と Space で
+  確定します。フォーカスのある隠れたボタンが確定で disabled になると、ブラウザーはフォーカスを外します。ここでは
+  フォーカスを持ったままキーを受けなくなり、次の Tab はブラウザーと同じくその次へ移ります
 
 ### Liquid Toggle
 
@@ -212,7 +243,6 @@ EasyUI との違い:
 
 EasyUI との違い:
 
-- ブラウザの `<button>` が持つ、フォーカスして Space・Enter で切り替える操作はありません（`Button` と同じ）
 - 押している間の横 1.18 倍・縦 0.86 倍は、つまみの中心を保って幅と高さを変えています
 
 ### Torque Dial
@@ -229,7 +259,6 @@ EasyUI との違い:
 - 手を離したあとの惰性は、EasyUI では画面の 1 フレームごとに 0.92 倍に弱めます。ここでは 60 分の 1 秒ごとに
   弱めています
 - 目盛りの弧とつまみの印は `canvas` で描いています。印の小さな影（`shadow-xs`）はありません
-- フォーカスしたときの輪（`focus:ring-2`）はありません
 
 ### SpringSelect
 
@@ -251,8 +280,12 @@ EasyUI との違い:
 
 EasyUI との違い:
 
-- Escape で閉じる操作は、EasyUI では画面のどこにフォーカスがあっても効きます。ここでは trigger を押したときに
-  部品にフォーカスを移し、部品にフォーカスがある間に効きます
+- GPUI は menu を最後に描くので、menu の項目は Tab の並びの最後に入ります。trigger と項目が Tab を受けて、
+  ブラウザーと同じく trigger・項目・その次の要素の順に移します。次の要素から Shift+Tab で戻ると、最後の項目を
+  飛ばして trigger に移ります
+- フォーカスのある項目が menu ごと消えると、ブラウザーではフォーカスが外れます。ここでは trigger の後ろにある、
+  Tab で止まらない要素にフォーカスを移します。次の Tab と Shift+Tab は、ブラウザーと同じく、Origin Dropdown の
+  次の要素と trigger へ移ります
 - 項目の `icon`（EasyUI では ReactNode）は、`IconName` で受けます
 - menu の `scale`（0.96 倍から）は、menu の地・枠・影に掛け、項目の大きさは変えていません。出てくる向きの動き
   （`x`・`y`）は余白を動かしています
@@ -268,6 +301,9 @@ EasyUI との違い:
 
 - フォーカスとキー操作（↓・↑・→・Enter・Escape）のために、`Entity`（`Render`）です。
   `cx.new(BranchingSubmenu::new)` で作ります
+- フォーカスのある右の項目が消えると（Escape で閉じたときや、左の項目にマウスを載せたとき）、ブラウザーでは
+  フォーカスが外れます。ここでは部品の最後にある、Tab で止まらない要素にフォーカスを移し、キーを無視します。
+  次の Tab と Shift+Tab は、ブラウザーと同じく、部品の次の要素と左の最後の項目へ移ります
 - 選んだ項目の下地（framer-motion の `layoutId` で項目から項目へ動く）は、左の列の上に 1 枚置き、項目の位置と高さを
   測って `top` と `height` を springMorph で動かしています
 - 右の枠の大きさの変化（`layout`）は、中身の高さを測って、枠の高さを springGentle で動かしています。外枠の位置の
@@ -322,7 +358,7 @@ EasyUI との違い:
 
 - `icon`（EasyUI では ReactNode か `false`）は、`IconName` で受け、`Alert::no_icon` で消します
 - 閉じるときに高さを 0 にする動き（`height: "auto"` から 0）は、前のフレームで測った高さから縮めています
-- 閉じる button を押したときの 0.95 倍は、button の地に掛け、× の大きさは変えていません
+- 閉じる button を押したときの 0.95 倍は、button の地とフォーカスの輪と枠に掛け、× の大きさは変えていません
 
 ### Skeleton
 
@@ -349,6 +385,6 @@ cargo build --example gallery --features gpui/runtime_shaders
 ```
 
 - clippy は警告なしで通りました
-- test は unit test 18 件と doc test 26 件がすべて通りました
-- `./target/debug/examples/gallery <slug>` を、21 部品と `button` のページでそれぞれ 5 秒動かし、どれも落ちずに動き続け、ログに panic はありませんでした
-- 画面は撮れないので、見た目は easyui.site と見比べていません
+- test は unit test 206 件と doc test 140 件がすべて通りました（crate 全体の数です）
+- `./target/debug/examples/gallery <slug>` を、21 部品のページでそれぞれ 5 秒動かし、どれも落ちずに動き続け、ログに panic はありませんでした
+- 画面は撮れず、キーも送れないので、フォーカスの枠とキーの操作は、元のソースと index.css から読み取った動きを写したところまでです。easyui.site の画面と見比べていません
