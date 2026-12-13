@@ -820,7 +820,7 @@ impl ActivityFeed {
                 "Start Live Stream"
             })
             .when(focus_shown, |button| {
-                button.child(focus::focus_visible(theme.rounded_lg(), theme.indicator_active))
+                button.child(focus::outline_with_border(theme.rounded_lg(), 1., 2., 2., theme.indicator_active))
             })
     }
 
@@ -891,7 +891,7 @@ impl ActivityFeed {
                             .child(format!("({})", count(category))),
                     )
                     .when(focus_shown, |button| {
-                        button.child(focus::focus_visible(theme.rounded_lg(), theme.indicator_active))
+                        button.child(focus::outline_with_border(theme.rounded_lg(), 1., 2., 2., theme.indicator_active))
                     })
             })
             .collect();
@@ -974,7 +974,7 @@ impl ActivityFeed {
                     Icon::new(IconName::Copy).size(px(12.)).color(theme.text_subtle)
                 })
                 .when(focus_shown, |button| {
-                    button.child(focus::focus_visible(theme.rounded(), theme.indicator_active))
+                    button.child(focus::outline_with_border(theme.rounded(), 1., 2., 2., theme.indicator_active))
                 })
         });
         let replay = self.on_event_replay.clone().map(|handler| {
