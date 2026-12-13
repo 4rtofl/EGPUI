@@ -71,8 +71,10 @@ mod vector;
 
 pub mod activity_feed;
 pub mod activity_heatmap;
+pub mod advanced_data_table;
 pub mod ai_agent_activity;
 pub mod ai_image_reveal;
+pub mod ai_response;
 pub mod airport_matrix_clock;
 pub mod alert;
 pub mod animated_file_upload;
@@ -99,6 +101,8 @@ pub mod code_snippet_deck;
 pub mod combobox;
 pub mod command_menu;
 pub mod cursor_follower;
+mod data;
+pub mod data_table;
 pub mod date_picker;
 pub mod density_lens;
 pub mod dependency_trace;
@@ -175,6 +179,7 @@ pub mod rainbow_button;
 pub mod recovery_ledger;
 pub mod reveal_card;
 pub mod rocket_party_popper;
+pub mod schedule_planner;
 pub mod scroll_progress_nav;
 pub mod scrollvelocitytext;
 pub mod selection_basket;
@@ -222,11 +227,13 @@ pub use theme::{ActiveTheme, Appearance, Theme};
 
 pub use activity_feed::ActivityFeed;
 pub use activity_heatmap::{ActivityHeatmap, HeatDay, HeatmapMode};
+pub use advanced_data_table::{AdvancedDataTable, AdvancedDataTableRow, ColumnDef};
 pub use ai_agent_activity::{
     AIAgentActivity, ActivityStatus, ActivityType, ActivityValue, AgentActivityDetails, AgentActivityItemData,
     JsonValue,
 };
 pub use ai_image_reveal::AIImageReveal;
+pub use ai_response::{AIResponse, AIResponseSource, AIResponseStatus};
 pub use airport_matrix_clock::{AirportMatrixCity, AirportMatrixClock, AirportMatrixCountry, AirportMatrixFormat};
 pub use alert::{Alert, AlertDescription, AlertTitle, AlertTone};
 pub use animated_file_upload::AnimatedFileUpload;
@@ -257,6 +264,7 @@ pub use code_snippet_deck::{
 pub use combobox::{Combobox, ComboboxAlign, ComboboxOption};
 pub use command_menu::CommandMenu;
 pub use cursor_follower::CursorFollower;
+pub use data_table::{DataTable, DataTableColumn, DataTableRow, DeltaPill, Sparkline};
 pub use date_picker::{DatePicker, DatePickerAlign, DatePickerSide, DateRangePicker};
 pub use density_lens::{DensityLens, LensPosition, LensShape};
 pub use dependency_trace::{DependencyTrace, TraceConnection, TraceNode, TraceNodeType};
@@ -340,6 +348,7 @@ pub use rainbow_button::{RainbowButton, RainbowButtonSize, RainbowButtonVariant}
 pub use recovery_ledger::{LedgerDetails, LedgerEntry, LedgerVariant, RecoveryLedger};
 pub use reveal_card::RevealCard;
 pub use rocket_party_popper::RocketPartyPopper;
+pub use schedule_planner::{SchedulePlanner, ScheduleTask, ScheduleTaskColor, ScheduleViewMode};
 pub use scroll_progress_nav::{NavSectionItem, ScrollProgressNav, ScrollProgressNavMode, ScrollProgressNavPosition};
 pub use scrollvelocitytext::ScrollVelocityText;
 pub use selection_basket::{SelectionAction, SelectionActionVariant, SelectionBasket, SelectionBasketMode};

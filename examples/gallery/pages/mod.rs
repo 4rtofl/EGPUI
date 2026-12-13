@@ -10,8 +10,10 @@ use gpui::{AnyView, App, IntoElement, ParentElement, Styled, Window, div};
 
 mod activity_feed;
 mod activity_heatmap;
+mod advanced_data_table;
 mod ai_agent_activity;
 mod ai_image_reveal;
+mod ai_response;
 mod airport_matrix_clock;
 mod alert;
 mod animated_file_upload;
@@ -37,6 +39,7 @@ mod code_snippet_deck;
 mod combobox;
 mod command_menu;
 mod cursor_follower;
+mod data_table;
 mod date_picker;
 mod density_lens;
 mod dependency_trace;
@@ -111,6 +114,7 @@ mod rainbow_button;
 mod recovery_ledger;
 mod reveal_card;
 mod rocket_party_popper;
+mod schedule_planner;
 mod scroll_progress_nav;
 mod scrollvelocitytext;
 mod selection_basket;
@@ -169,6 +173,11 @@ pub const PAGES: &[Page] = &[
         build: activity_heatmap::build,
     },
     Page {
+        name: "Advanced Data Table",
+        slug: "advanced-data-table",
+        build: advanced_data_table::build,
+    },
+    Page {
         name: "AI Agent Activity",
         slug: "ai-agent-activity",
         build: ai_agent_activity::build,
@@ -177,6 +186,11 @@ pub const PAGES: &[Page] = &[
         name: "AI Image Reveal",
         slug: "ai-image-reveal",
         build: ai_image_reveal::build,
+    },
+    Page {
+        name: "AI Response",
+        slug: "ai-response",
+        build: ai_response::build,
     },
     Page {
         name: "Airport Matrix Clock",
@@ -297,6 +311,11 @@ pub const PAGES: &[Page] = &[
         name: "Cursor Follower",
         slug: "cursor-follower",
         build: cursor_follower::build,
+    },
+    Page {
+        name: "Data Table",
+        slug: "data-table",
+        build: data_table::build,
     },
     Page {
         name: "Date Picker",
@@ -662,6 +681,11 @@ pub const PAGES: &[Page] = &[
         name: "Rocket Party Popper",
         slug: "rocket-party-popper",
         build: rocket_party_popper::build,
+    },
+    Page {
+        name: "Schedule Planner",
+        slug: "schedule-planner",
+        build: schedule_planner::build,
     },
     Page {
         name: "Scroll Progress Navigation",

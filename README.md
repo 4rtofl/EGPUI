@@ -69,8 +69,10 @@ EasyUI の部品ごとに、同じ名前のモジュールがあります（Smoo
 |---|---|---|
 | [Activity Feed](https://easyui.site/components/activity-feed) | `egpui::activity_feed` | `activity-feed` |
 | [Activity Heatmap](https://easyui.site/components/activity-heatmap) | `egpui::activity_heatmap` | `activity-heatmap` |
+| [Advanced Data Table](https://easyui.site/components/advanced-data-table) | `egpui::advanced_data_table` | `advanced-data-table` |
 | [AI Agent Activity](https://easyui.site/components/ai-agent-activity) | `egpui::ai_agent_activity` | `ai-agent-activity` |
 | [AI Image Reveal](https://easyui.site/components/ai-image-reveal) | `egpui::ai_image_reveal` | `ai-image-reveal` |
+| [AI Response](https://easyui.site/components/ai-response) | `egpui::ai_response` | `ai-response` |
 | [Airport Matrix Clock](https://easyui.site/components/airport-matrix-clock) | `egpui::airport_matrix_clock` | `airport-matrix-clock` |
 | [Alert](https://easyui.site/components/alert) | `egpui::alert` | `alert` |
 | [Animated File Upload](https://easyui.site/components/animated-file-upload) | `egpui::animated_file_upload` | `animated-file-upload` |
@@ -95,6 +97,7 @@ EasyUI の部品ごとに、同じ名前のモジュールがあります（Smoo
 | [Combobox](https://easyui.site/components/combobox) | `egpui::combobox` | `combobox` |
 | [Command Menu](https://easyui.site/components/command-menu) | `egpui::command_menu` | `command-menu` |
 | [Cursor Follower](https://easyui.site/components/cursor-follower) | `egpui::cursor_follower` | `cursor-follower` |
+| [Data Table](https://easyui.site/components/data-table) | `egpui::data_table` | `data-table` |
 | [Date Picker](https://easyui.site/components/date-picker) | `egpui::date_picker` | `date-picker` |
 | [Density Lens](https://easyui.site/components/density-lens) | `egpui::density_lens` | `density-lens` |
 | [Dependency Trace](https://easyui.site/components/dependency-trace) | `egpui::dependency_trace` | `dependency-trace` |
@@ -168,6 +171,7 @@ EasyUI の部品ごとに、同じ名前のモジュールがあります（Smoo
 | [Recovery Ledger](https://easyui.site/components/recovery-ledger) | `egpui::recovery_ledger` | `recovery-ledger` |
 | [Reveal Card](https://easyui.site/components/reveal-card) | `egpui::reveal_card` | `reveal-card` |
 | [Rocket Party Popper](https://easyui.site/components/rocket-party-popper) | `egpui::rocket_party_popper` | `rocket-party-popper` |
+| [Schedule Planner](https://easyui.site/components/schedule-planner) | `egpui::schedule_planner` | `schedule-planner` |
 | [Scroll Progress Navigation](https://easyui.site/components/scroll-progress-nav) | `egpui::scroll_progress_nav` | `scroll-progress-nav` |
 | [Scroll Velocity Text](https://easyui.site/components/scrollvelocitytext) | `egpui::scrollvelocitytext` | `scrollvelocitytext` |
 | [Selection Basket](https://easyui.site/components/selection-basket) | `egpui::selection_basket` | `selection-basket` |
