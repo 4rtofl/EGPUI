@@ -11,7 +11,8 @@
 //! - 元の canvas は色を 8 ビットで持つので、薄くした字は背景との差が 8/255 ほどで止まり、薄い跡が消えずに残る。
 //!   ここでは、その不透明度まで下がった字を消す。1 マスに持つ字は、新しい順に 12 個までにする
 //! - 先頭の字の光（canvas の `shadowBlur: 8`）は、字の大きさの四角い影をぼかして、字の下に描く
-//! - 元と同じく、1 フレームの動きを 1/60 秒ごとに進める（元の canvas は、フレームごとに字を薄くする）
+//! - 元と同じく、描くたびに字を 1 回薄くし、列の動きと字の入れ替えは経過時間（1 回に 0.1 秒まで）で進める。
+//!   なので、跡の長さは画面の描く速さで変わる（120 Hz の画面では 60 Hz の半分の時間で消える。Chrome の元も同じ）
 //! - 元と同じく、props が変わると、描いた字を消して列を作り直す（`paused` を変えたときも同じなので、止めると何も描かれない）
 //! - ref で呼ぶ `reset`・`togglePause` は無い。止めるときは `paused` を使う
 //! - `full_page` は受け取るだけで、何もしない（元も props の型にあるだけで使っていない）
@@ -26,7 +27,7 @@ use gpui::{
     size,
 };
 
-use crate::canvas_2d::{FrameClock, Rng, rgba};
+use crate::canvas_2d::{Rng, rgba};
 use crate::theme::{self, ActiveTheme};
 
 const DEFAULT_CHARSET: &str = "ｦｱｳｴｵｶｷｹｺｻｼｽｾｿﾀﾂﾃﾅﾆﾇﾈﾊﾋﾎﾏﾐﾑﾒﾓﾔﾕﾗﾘﾜ0123456789ABCDEF:・.\"=*+-<>¦｜XYZ";
@@ -196,9 +197,9 @@ struct Rain {
     /// Where the pointer is over the rain, from its top left corner.
     pointer: Option<(f32, f32)>,
     bounds: Bounds<Pixels>,
-    /// The simulated time (ms), which moves 1/60 s each step.
+    /// The time (ms) the steps have moved, and when the last one was.
     time: f32,
-    clock: FrameClock,
+    last: Option<Instant>,
     rng: Rng,
     shaped: HashMap<char, Shaped>,
     /// The distance from the top of the em box to the baseline: canvas's `textBaseline: 'top'`.
@@ -241,7 +242,7 @@ impl Rain {
         self.rows = (height / config.font_size).floor() as usize + 1;
         self.cells = vec![Vec::new(); columns * self.rows];
         self.time = 0.;
-        self.clock.reset();
+        self.last = None;
     }
 
     /// Draws `glyph` into a cell as canvas does over what is there.
@@ -261,10 +262,10 @@ impl Rain {
         }
     }
 
-    /// One frame of the original's render loop, 1/60 s long.
-    fn step(&mut self, config: &Config, charset: &[char], height: f32) {
-        const DELTA: f32 = 1. / 60.;
-        self.time += DELTA * 1000.;
+    /// One frame of the original's render loop, `delta` seconds after the last: canvas fades the trails once a
+    /// frame, and moves the columns and changes their glyphs by the time.
+    fn step(&mut self, config: &Config, charset: &[char], height: f32, delta: f32) {
+        self.time += delta * 1000.;
         let background: Rgba = config.background_color.into();
         let keep = 1. - config.fade_rate.clamp(0., 1.);
         for cell in &mut self.cells {
@@ -297,7 +298,7 @@ impl Rain {
             } else {
                 stream.speed
             };
-            stream.y += speed * 22. * DELTA;
+            stream.y += speed * 22. * delta;
             if self.time > stream.next_mutation {
                 let at = ((self.rng.next() * stream.chars.len() as f32) as usize).min(stream.chars.len() - 1);
                 let glyph = charset[((self.rng.next() * charset.len() as f32) as usize).min(charset.len() - 1)];
@@ -466,7 +467,7 @@ impl RenderOnce for GlyphMatrix {
             pointer: None,
             bounds: Bounds::default(),
             time: 0.,
-            clock: FrameClock::default(),
+            last: None,
             rng: Rng::new(),
             shaped: HashMap::new(),
             em_ascent: 0.,
@@ -498,9 +499,12 @@ impl RenderOnce for GlyphMatrix {
                     }
                     if !config.paused {
                         let charset = config.charset();
-                        for _ in 0..rain.clock.advance(Instant::now()) {
-                            rain.step(&config, &charset, height);
-                        }
+                        let now = Instant::now();
+                        let delta = rain
+                            .last
+                            .replace(now)
+                            .map_or(0., |last| now.saturating_duration_since(last).as_secs_f32().min(0.1));
+                        rain.step(&config, &charset, height, delta);
                     }
                     window.with_content_mask(Some(ContentMask { bounds }), |window| {
                         rain.paint(&config, &family, bounds, window)
