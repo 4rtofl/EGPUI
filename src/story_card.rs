@@ -17,13 +17,13 @@
 use std::time::{Duration, Instant};
 
 use gpui::{
-    AnyElement, App, ClickEvent, ElementId, FocusHandle, FontWeight, Hsla, IntoElement, KeyDownEvent, KeyUpEvent,
-    KeyboardButton, MouseButton, ParentElement, RenderOnce, ScrollWheelEvent, SharedString, Styled, Subscription, Task,
-    Window, canvas, div, linear_color_stop, linear_gradient, prelude::*, px, relative,
+    AnyElement, App, ElementId, FocusHandle, FontWeight, Hsla, IntoElement, KeyDownEvent, KeyUpEvent, KeyboardButton,
+    MouseButton, ParentElement, RenderOnce, ScrollWheelEvent, SharedString, Styled, Subscription, Task, Window, canvas,
+    div, linear_color_stop, linear_gradient, prelude::*, px, relative,
 };
 
 use crate::card_canvas::{self, P2, flag, hex, hexa, key, measure, place, stroke_round};
-use crate::focus::{is_focus_visible, outline, outline_with_border};
+use crate::focus::{clicked_by, is_focus_visible, outline, outline_with_border};
 use crate::motion::{self, Spring, Transition, Tween};
 use crate::tailwind::{
     TailwindText, ZINC_50, ZINC_200, ZINC_300, ZINC_400, ZINC_600, ZINC_700, ZINC_800, ZINC_900, ZINC_950,
@@ -301,11 +301,6 @@ fn tab_stop(window: &mut Window, cx: &mut App, key: ElementId, tab_stop: bool) -
         .tab_stop(tab_stop);
     let ring = is_focus_visible(&focus, window, cx);
     (focus, ring)
-}
-
-/// Whether a click opens a link: a link follows Enter, and not Space.
-fn follows_link(event: &ClickEvent) -> bool {
-    !matches!(event, ClickEvent::Keyboard(click) if click.button == KeyboardButton::Space)
 }
 
 fn update(state: &gpui::Entity<StoryState>, cx: &mut App, change: impl FnOnce(&mut StoryState)) {
@@ -805,7 +800,7 @@ fn story_content(
             .on_mouse_up(MouseButton::Left, move |_, _, cx| release.set(false, cx))
             .on_click(move |event, _, cx| {
                 cx.stop_propagation();
-                if follows_link(event) {
+                if clicked_by(event, KeyboardButton::Enter) {
                     cx.open_url(&href);
                 }
             })
@@ -891,7 +886,7 @@ fn render_summary(
             .cursor_pointer()
             .on_hover(move |hovered, _, cx| hover.set(*hovered, cx))
             .on_click(move |event, _, cx| {
-                if follows_link(event) {
+                if clicked_by(event, KeyboardButton::Enter) {
                     cx.open_url(&href)
                 }
             })

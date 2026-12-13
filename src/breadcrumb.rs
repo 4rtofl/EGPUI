@@ -19,7 +19,7 @@ use crate::focus;
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Spring};
 use crate::nav_layout::{
-    Hover, animate_bounds, focus_after_click, is_link_click, key, key_n, measure, ring, use_measured, use_tab_stop,
+    Hover, animate_bounds, focus_after_click, key, key_n, measure, ring, use_measured, use_tab_stop,
 };
 use crate::tailwind::TailwindText;
 use crate::tailwind::{
@@ -382,7 +382,7 @@ impl RenderOnce for Breadcrumb {
                         }
                     })
                     .on_click(move |event, window, cx| {
-                        if is_link_click(event)
+                        if crate::focus::clicked_by(event, gpui::KeyboardButton::Enter)
                             && let Some(on_navigate) = &on_navigate
                         {
                             on_navigate(&href, window, cx);

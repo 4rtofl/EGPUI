@@ -1257,7 +1257,11 @@ impl RenderOnce for NotFound {
                     .track_focus(&home_focus)
                     .on_click(move |event, window, cx| match &on_action {
                         Some(on_action) => on_action(event, window, cx),
-                        None => navigate(&on_navigate, &home_href, window, cx),
+                        // Without `onAction` it is an `<a href>`: it follows Enter, and not Space.
+                        None if crate::focus::clicked_by(event, gpui::KeyboardButton::Enter) => {
+                            navigate(&on_navigate, &home_href, window, cx)
+                        }
+                        None => {}
                     })
                     .child(house(neutral(NEUTRAL_950)))
                     .child(home_label)
@@ -1377,7 +1381,12 @@ impl RenderOnce for NotFound {
                             .text_left()
                             .cursor_pointer()
                             .track_focus(&focus)
-                            .on_click(move |_, window, cx| navigate(&on_navigate, &href, window, cx))
+                            // An `<a href>`: it follows Enter, and not Space.
+                            .on_click(move |event, window, cx| {
+                                if crate::focus::clicked_by(event, gpui::KeyboardButton::Enter) {
+                                    navigate(&on_navigate, &href, window, cx)
+                                }
+                            })
                             .child(
                                 div()
                                     .flex()

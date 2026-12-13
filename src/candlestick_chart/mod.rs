@@ -30,10 +30,10 @@ mod scale;
 use std::rc::Rc;
 
 use gpui::{
-    App, BorderStyle, BoxShadow, ClickEvent, ContentMask, Corners, CursorStyle, DispatchPhase, ElementId, FocusHandle,
-    FontWeight, Hitbox, HitboxBehavior, Hsla, IntoElement, KeyDownEvent, KeyboardButton, KeyboardClickEvent,
-    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement, PathBuilder, Pixels, Point, RenderOnce,
-    Rgba, ScrollWheelEvent, SharedString, Styled, Window, canvas, div, point, prelude::*, px, quad, relative, size,
+    App, BorderStyle, BoxShadow, ContentMask, Corners, CursorStyle, DispatchPhase, ElementId, FocusHandle, FontWeight,
+    Hitbox, HitboxBehavior, Hsla, IntoElement, KeyDownEvent, KeyboardButton, MouseButton, MouseDownEvent,
+    MouseMoveEvent, MouseUpEvent, ParentElement, PathBuilder, Pixels, Point, RenderOnce, Rgba, ScrollWheelEvent,
+    SharedString, Styled, Window, canvas, div, point, prelude::*, px, quad, relative, size,
 };
 
 use data::Prepared;
@@ -1770,14 +1770,9 @@ impl RenderOnce for CandlestickChart {
                     .hover(move |style| style.text_color(text_color))
                     .child("Charts by TradingView")
                     .children(chart::focus_outlines(link_visible, px(0.), None, 1., &theme))
+                    // A link follows Enter, and not Space.
                     .on_click(|event, _, cx| {
-                        if !matches!(
-                            event,
-                            ClickEvent::Keyboard(KeyboardClickEvent {
-                                button: KeyboardButton::Space,
-                                ..
-                            })
-                        ) {
+                        if crate::focus::clicked_by(event, KeyboardButton::Enter) {
                             cx.open_url("https://www.tradingview.com/");
                         }
                     }),

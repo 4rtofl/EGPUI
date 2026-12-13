@@ -10,9 +10,9 @@ use egpui::theme::shadow;
 use egpui::{ActiveTheme, TailwindText};
 use egpui::{Icon, IconName};
 use gpui::{
-    App, ClickEvent, DispatchPhase, Div, ElementId, FocusHandle, Hsla, IntoElement, KeyDownEvent, KeyboardButton,
-    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement, Path, Pixels, RenderOnce, SharedString,
-    Stateful, Styled, Window, canvas, div, point, prelude::*, px, rgb,
+    App, DispatchPhase, Div, ElementId, FocusHandle, Hsla, IntoElement, KeyDownEvent, MouseButton, MouseDownEvent,
+    MouseMoveEvent, MouseUpEvent, ParentElement, Path, Pixels, RenderOnce, SharedString, Stateful, Styled, Window,
+    canvas, div, point, prelude::*, px, rgb,
 };
 
 /// The focus of the control `key` names: a tab stop, kept from frame to frame.
@@ -51,11 +51,6 @@ pub fn focusable_with_border(
     element.relative().track_focus(&focus).when(visible, |element| {
         element.child(outline_with_border(radius, border, 2., 2., color))
     })
-}
-
-/// Whether a click toggles a checkbox: Enter does not (it would submit a form), Space and the pointer do.
-pub fn toggles(event: &ClickEvent) -> bool {
-    !matches!(event, ClickEvent::Keyboard(click) if click.button == KeyboardButton::Enter)
 }
 
 /// Paints the page's `ground` over the corners that a box rounded by `radius` cuts off, and the box's 1px `border`
@@ -298,7 +293,7 @@ impl RenderOnce for Slider {
 }
 
 /// `<input type="checkbox">` with `accent-white`, and its `<label>`: a tab stop, outlined around the box. Toggle it
-/// on the clicks that [`toggles`] lets through.
+/// on the clicks of `egpui::focus::clicked_by(event, KeyboardButton::Space)`: Space and the pointer, and not Enter.
 pub fn checkbox(
     id: impl Into<ElementId>,
     checked: bool,

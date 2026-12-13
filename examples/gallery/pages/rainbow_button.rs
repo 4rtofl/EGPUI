@@ -76,8 +76,11 @@ fn group() -> gpui::Div {
 }
 
 impl Render for RainbowButtonPage {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme().clone();
+        let glow_focus = super::effect_controls::focus_handle("glow", window, cx);
+        let glow_visible = egpui::focus::is_focus_visible(&glow_focus, window, cx);
+        let indicator = theme.indicator_active;
         let variants = [
             (RainbowButtonVariant::Default, "default"),
             (RainbowButtonVariant::Outline, "outline"),
@@ -131,18 +134,23 @@ impl Render for RainbowButtonPage {
                     .gap_4()
                     .text_color(rgb(0xa3a3a3))
                     .child(
+                        // `<input type="checkbox">`: a tab stop that Space toggles, and not Enter.
                         div()
                             .id("glow")
+                            .track_focus(&glow_focus)
                             .flex()
                             .items_center()
                             .gap_1p5()
                             .cursor_pointer()
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.glow = !this.glow;
-                                cx.notify();
+                            .on_click(cx.listener(|this, event, _, cx| {
+                                if egpui::focus::clicked_by(event, gpui::KeyboardButton::Space) {
+                                    this.glow = !this.glow;
+                                    cx.notify();
+                                }
                             }))
                             .child(
                                 div()
+                                    .relative()
                                     .size(px(13.))
                                     .flex()
                                     .items_center()
@@ -155,6 +163,9 @@ impl Render for RainbowButtonPage {
                                             .bg(rgb(0xffffff))
                                             .border_color(rgb(0xffffff))
                                             .child(Icon::new(IconName::Check).size(px(11.)).color(rgb(0x000000)))
+                                    })
+                                    .when(glow_visible, |check| {
+                                        check.child(egpui::focus::outline(px(0.), 2., 2., indicator))
                                     }),
                             )
                             .child(div().text_size(px(12.)).child("Ambient Glow")),

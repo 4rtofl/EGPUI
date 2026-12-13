@@ -31,9 +31,7 @@ use gpui::{
 
 use crate::focus;
 use crate::motion::{self, Easing, Spring, Transition, Tween};
-use crate::nav_layout::{
-    Hover, Measured, is_link_click, key, key_n, measure, ring, use_focus, use_measured, use_tab_stop,
-};
+use crate::nav_layout::{Hover, Measured, key, key_n, measure, ring, use_focus, use_measured, use_tab_stop};
 use crate::tailwind::TailwindText;
 use crate::tailwind::{
     NEUTRAL_50, NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500, NEUTRAL_600, NEUTRAL_700, NEUTRAL_800,
@@ -199,7 +197,7 @@ impl RenderOnce for MenuLink {
             ))
             .on_hover(hover.listener())
             .on_click(move |event, window, cx| {
-                if !is_link_click(event) {
+                if !crate::focus::clicked_by(event, gpui::KeyboardButton::Enter) {
                     return;
                 }
                 if let Some(on_click) = &on_click {

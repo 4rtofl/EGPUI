@@ -10,9 +10,9 @@
 //! - `prefers-reduced-motion` はありません
 
 use gpui::{
-    App, Bounds, ClickEvent, ElementId, FontWeight, Hsla, IntoElement, KeyboardButton, KeyboardClickEvent,
-    ParentElement, PathBuilder, Pixels, Point, RenderOnce, SharedString, Styled, Window, canvas, div, fill, point,
-    prelude::*, px, relative, rgb, size,
+    App, Bounds, ClickEvent, ElementId, FontWeight, Hsla, IntoElement, KeyboardButton, ParentElement, PathBuilder,
+    Pixels, Point, RenderOnce, SharedString, Styled, Window, canvas, div, fill, point, prelude::*, px, relative, rgb,
+    size,
 };
 
 use crate::focus;
@@ -230,14 +230,7 @@ impl RenderOnce for BookCallButton {
             .on_click(move |event, window, cx| match &href {
                 // A link follows Enter; Space only scrolls the page.
                 Some(href) => {
-                    let space = matches!(
-                        event,
-                        ClickEvent::Keyboard(KeyboardClickEvent {
-                            button: KeyboardButton::Space,
-                            ..
-                        })
-                    );
-                    if !space {
+                    if crate::focus::clicked_by(event, KeyboardButton::Enter) {
                         cx.open_url(href);
                     }
                 }

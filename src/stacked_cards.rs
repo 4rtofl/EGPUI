@@ -15,9 +15,9 @@
 //!   viewport's.
 
 use gpui::{
-    AnyElement, App, Bounds, ClickEvent, ElementId, Entity, FontWeight, GlobalElementId, Hsla, InspectorElementId,
-    IntoElement, KeyboardButton, LayoutId, MouseButton, ParentElement, Pixels, Refineable, RenderOnce, SharedString,
-    Style, Styled, Window, canvas, div, linear_color_stop, linear_gradient, point, prelude::*, px, relative,
+    AnyElement, App, Bounds, ElementId, Entity, FontWeight, GlobalElementId, Hsla, InspectorElementId, IntoElement,
+    KeyboardButton, LayoutId, MouseButton, ParentElement, Pixels, Refineable, RenderOnce, SharedString, Style, Styled,
+    Window, canvas, div, linear_color_stop, linear_gradient, point, prelude::*, px, relative,
 };
 
 use crate::card_canvas::{self, P2, flag, hex, hexa, key, place, stroke_round};
@@ -478,7 +478,7 @@ impl CardLook<'_> {
             .on_mouse_up(MouseButton::Left, move |_, _, cx| release.set(false, cx))
             // A link follows Enter, and not Space.
             .on_click(move |event, _, cx| {
-                if !matches!(event, ClickEvent::Keyboard(click) if click.button == KeyboardButton::Space) {
+                if crate::focus::clicked_by(event, KeyboardButton::Enter) {
                     cx.open_url(&href)
                 }
             })

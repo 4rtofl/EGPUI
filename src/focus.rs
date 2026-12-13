@@ -136,7 +136,7 @@ pub fn tab(event: &KeyDownEvent, window: &mut Window, cx: &mut App) -> bool {
 /// Whether a click is one `key` makes on the keyboard, or one of the mouse. A browser clicks an `<a href>` on Enter only
 /// and an `<input type="checkbox">` on Space only; GPUI clicks the focused element on both, so a link's click handler
 /// asks for `KeyboardButton::Enter`, and a checkbox's for `KeyboardButton::Space`.
-pub(crate) fn clicked_by(event: &ClickEvent, key: KeyboardButton) -> bool {
+pub fn clicked_by(event: &ClickEvent, key: KeyboardButton) -> bool {
     match event {
         ClickEvent::Keyboard(click) => click.button == key,
         _ => true,
@@ -147,7 +147,7 @@ pub(crate) fn clicked_by(event: &ClickEvent, key: KeyboardButton) -> bool {
 /// whether it moved: ↑ ↓ (← → when not `vertical`) by 40px, Page Up and Page Down by 87.5% of the box, Home and End to
 /// its ends, and Space (Shift+Space back) by a page when the box itself has the focus (`own`; a button in it takes
 /// Space). GPUI does not scroll a box on keys: call it from the box's key handler, and notify the view when it moved.
-pub(crate) fn scroll_by_key(scroll: &ScrollHandle, event: &KeyDownEvent, own: bool, vertical: bool) -> bool {
+pub fn scroll_by_key(scroll: &ScrollHandle, event: &KeyDownEvent, own: bool, vertical: bool) -> bool {
     let keystroke = &event.keystroke;
     let modifiers = keystroke.modifiers;
     if modifiers.control || modifiers.alt || modifiers.platform || modifiers.function {

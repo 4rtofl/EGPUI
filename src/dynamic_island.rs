@@ -33,7 +33,7 @@ use crate::focus::{self, focus_ring};
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Spring, Tween};
 use crate::nav_layout::{
-    Hover, Measured, animate_bounds, is_link_click, key, key_n, measure, on_window_key, use_measured, use_tab_stop,
+    Hover, Measured, animate_bounds, key, key_n, measure, on_window_key, use_measured, use_tab_stop,
 };
 use crate::tailwind::TailwindShadow;
 use crate::tailwind::TailwindText;
@@ -453,7 +453,7 @@ fn round_control(
         .bg(hover.mix(colors.hover_bg.alpha(0.), colors.hover_bg))
         .on_hover(hover.listener())
         .on_click(move |event, window, cx| {
-            if !link || is_link_click(event) {
+            if !link || crate::focus::clicked_by(event, gpui::KeyboardButton::Enter) {
                 on_click(window, cx);
             }
         })

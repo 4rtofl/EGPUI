@@ -10,9 +10,8 @@ use std::time::Instant;
 use std::f32::consts::PI;
 
 use gpui::{
-    App, Bounds, ClickEvent, Div, ElementId, Entity, FocusHandle, Hsla, InteractiveElement, IntoElement,
-    KeyboardButton, MouseButton, Path, PathBuilder, Pixels, Point, ScrollHandle, Stateful, Styled, Window, canvas,
-    point, px, size,
+    App, Bounds, ClickEvent, Div, ElementId, Entity, FocusHandle, Hsla, InteractiveElement, IntoElement, MouseButton,
+    Path, PathBuilder, Pixels, Point, ScrollHandle, Stateful, Styled, Window, canvas, point, px, size,
 };
 
 use crate::motion::{self, Easing, Transition, Tween};
@@ -51,11 +50,6 @@ pub(crate) fn focus_after_click(handle: &FocusHandle, click: &ClickEvent, window
     } else {
         window.focus(handle);
     }
-}
-
-/// Whether `click` is one a browser makes on a link: a mouse click or Enter. Space scrolls the page instead.
-pub(crate) fn is_link_click(click: &ClickEvent) -> bool {
-    !matches!(click, ClickEvent::Keyboard(click) if click.button == KeyboardButton::Space)
 }
 
 /// Tailwind's `ring-<width>` in `color`, around a box with corners of `radius`: a `box-shadow` of `width` right

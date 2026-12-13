@@ -30,8 +30,8 @@ use crate::icon::{Icon, IconName};
 use crate::motion::Tween;
 use crate::motion::{self, Spring};
 use crate::nav_layout::{
-    Hover, animate_bounds, is_link_click, key, key_n, measure, measure_in, on_top, on_window_key, sticky_offset,
-    use_measured, use_tab_stop,
+    Hover, animate_bounds, key, key_n, measure, measure_in, on_top, on_window_key, sticky_offset, use_measured,
+    use_tab_stop,
 };
 use crate::tailwind::TailwindShadow;
 use crate::tailwind::TailwindText;
@@ -380,7 +380,7 @@ impl RenderOnce for GlassNavbar {
                         .cursor_pointer()
                         .on_hover(hover.listener())
                         .on_click(move |event, window, cx| {
-                            if is_link_click(event)
+                            if crate::focus::clicked_by(event, gpui::KeyboardButton::Enter)
                                 && let Some(on_navigate) = &on_navigate
                             {
                                 on_navigate(&"#get-started".into(), window, cx);
@@ -441,7 +441,7 @@ impl RenderOnce for GlassNavbar {
             .on_click({
                 let on_navigate = on_navigate.clone();
                 move |event, window, cx| {
-                    if is_link_click(event)
+                    if crate::focus::clicked_by(event, gpui::KeyboardButton::Enter)
                         && let Some(on_navigate) = &on_navigate
                     {
                         on_navigate(&brand_href, window, cx);
@@ -542,7 +542,7 @@ impl RenderOnce for GlassNavbar {
                             }
                         })
                         .on_click(move |event, window, cx| {
-                            if is_link_click(event) {
+                            if crate::focus::clicked_by(event, gpui::KeyboardButton::Enter) {
                                 select(&item_for_click, window, cx);
                             }
                         })
@@ -663,7 +663,7 @@ impl RenderOnce for GlassNavbar {
                             })
                             .on_hover(hover.listener())
                             .on_click(move |event, window, cx| {
-                                if is_link_click(event) {
+                                if crate::focus::clicked_by(event, gpui::KeyboardButton::Enter) {
                                     select(&item_for_click, window, cx);
                                 }
                             })

@@ -16,8 +16,8 @@
 use std::rc::Rc;
 
 use gpui::{
-    App, ClickEvent, ElementId, FocusHandle, FontWeight, Hsla, IntoElement, KeyDownEvent, KeyUpEvent, KeyboardButton,
-    MouseButton, ParentElement, RenderOnce, SharedString, Styled, Window, canvas, div, prelude::*, px, relative,
+    App, ElementId, FocusHandle, FontWeight, Hsla, IntoElement, KeyDownEvent, KeyUpEvent, KeyboardButton, MouseButton,
+    ParentElement, RenderOnce, SharedString, Styled, Window, canvas, div, prelude::*, px, relative,
 };
 
 use crate::card_canvas::{
@@ -345,7 +345,7 @@ impl RenderOnce for ProfileCard {
             .on_hover(move |hovered, _, cx| link_hover.set(*hovered, cx))
             // A link follows Enter, and not Space.
             .on_click(move |event, _, cx| {
-                if !matches!(event, ClickEvent::Keyboard(click) if click.button == KeyboardButton::Space) {
+                if crate::focus::clicked_by(event, KeyboardButton::Enter) {
                     cx.open_url(&url)
                 }
             })
