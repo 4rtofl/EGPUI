@@ -61,10 +61,11 @@ fn key(id: &ElementId, name: &'static str) -> ElementId {
 /// A demo `<button>` named `id` with corners of `radius`: a tab stop that Enter and Space click (GPUI clicks the
 /// focused element), with `index.css`'s `:focus-visible` outline (2px of `indicator_active`, 2px out) after a key
 /// moved the focus to it. The demos' buttons are `transition-colors` or `transition-all`, which move the outline's
-/// color from `outline-ring/50` over 150ms.
+/// color from `outline-ring/50` over 150ms. `border` is the button's own border, inside which GPUI places the outline.
 pub(super) fn demo_button(
     id: impl Into<ElementId>,
     radius: Pixels,
+    border: f32,
     window: &mut Window,
     cx: &mut App,
 ) -> Stateful<Div> {
@@ -77,11 +78,9 @@ pub(super) fn demo_button(
     let shown = motion::animate(window, cx, key(&id, "outline"), visible as u8 as f32, Tween::TAILWIND);
     let theme = cx.theme();
     let color = motion::mix_css(theme.accent_ring.opacity(0.5), theme.indicator_active, shown);
-    div()
-        .id(id)
-        .relative()
-        .track_focus(&handle)
-        .when(visible, |button| button.child(outline(radius, 2., 2., color)))
+    div().id(id).relative().track_focus(&handle).when(visible, |button| {
+        button.child(focus::outline_with_border(radius, border, 2., 2., color))
+    })
 }
 
 #[derive(Default)]
@@ -257,7 +256,7 @@ impl Render for MeteorsPage {
                     .gap_1p5()
                     .children(PRESETS.iter().enumerate().map(|(index, item)| {
                         let selected = index == self.preset;
-                        demo_button(SharedString::from(item.label), theme.rounded_md(), window, cx)
+                        demo_button(SharedString::from(item.label), theme.rounded_md(), 1., window, cx)
                             .flex()
                             .items_center()
                             .gap_1p5()
@@ -329,6 +328,7 @@ impl Render for MeteorsPage {
             .bg(hex(0x202020))
             .border_1()
             .border_color(hex(0x363636))
+            .tw_text_xs()
             .child(palette)
             .child(count);
 
@@ -357,12 +357,11 @@ impl Render for MeteorsPage {
                 .bg(hex(0xe5e5e5))
                 .with_animation(
                     "ping",
-                    Animation::new(std::time::Duration::from_secs(1))
-                        .repeat()
-                        .with_easing(|t| Easing::CubicBezier(0., 0., 0.2, 1.).apply(t)),
+                    Animation::new(std::time::Duration::from_secs(1)).repeat(),
                     |dot, delta| {
-                        // `animate-ping`: scale 2 and opacity 0 at 75%, held to 100%.
-                        let progress = (delta / 0.75).min(1.);
+                        // `animate-ping`: scale 2 and opacity 0 at 75%, held to 100%. The curve runs over each step
+                        // between keyframes, so over 0% to 75% here.
+                        let progress = Easing::CubicBezier(0., 0., 0.2, 1.).apply((delta / 0.75).min(1.));
                         let size = 8. * (1. + progress);
                         dot.size(px(size))
                             .left(px(4. - size / 2.))
@@ -451,7 +450,7 @@ impl Render for MeteorsPage {
             )
             .child(
                 div().relative().flex().items_center().gap_2().pt_4().child(
-                    demo_button("explore", theme.rounded_xl(), window, cx)
+                    demo_button("explore", theme.rounded_xl(), 0., window, cx)
                         .px_4()
                         .py_2()
                         .rounded(theme.rounded_xl())

@@ -1,10 +1,12 @@
 use egpui::TailwindText;
-use egpui::{ActiveTheme, GlitchIntensity, GlitchText, GlitchTrigger, GlitchVariant, Icon, IconName, TextInput, Theme};
+use egpui::{
+    ActiveTheme, GlitchIntensity, GlitchText, GlitchTrigger, GlitchVariant, Icon, IconName, TextInput, Theme, focus,
+};
 use gpui::{
     AnyView, App, Context, Div, Entity, FontWeight, Hsla, MouseButton, SharedString, Window, div, prelude::*, px, rgb,
 };
 
-use super::meteors::{demo_button, outline};
+use super::meteors::demo_button;
 use egpui::TailwindShadow;
 
 const VARIANTS: [(GlitchVariant, &str); 5] = [
@@ -88,7 +90,7 @@ impl Render for GlitchTextPage {
         let tab =
             |id: SharedString, label: &'static str, active: bool, upper: bool, window: &mut Window, cx: &mut App| {
                 let radius = if upper { theme.rounded() } else { theme.rounded_md() };
-                demo_button(id, radius, window, cx)
+                demo_button(id, radius, 0., window, cx)
                     .map(|tab| {
                         if upper {
                             tab.px_2().py_0p5()
@@ -194,9 +196,9 @@ impl Render for GlitchTextPage {
             })
             .child(self.input.clone())
             .when(focused, |field| {
-                field.child(outline(radius, 2., 0., theme.indicator_active))
+                field.child(focus::outline_with_border(radius, 1., 2., 0., theme.indicator_active))
             });
-        let retrigger = demo_button("retrigger", radius, window, cx)
+        let retrigger = demo_button("retrigger", radius, 1., window, cx)
             .flex()
             .flex_none()
             .items_center()
