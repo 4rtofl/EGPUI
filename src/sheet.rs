@@ -532,7 +532,8 @@ sheet_part!(
     SheetHeader
 );
 sheet_part!(
-    /// The heading of a [`Sheet`], in a [`SheetHeader`].
+    /// The heading of a [`Sheet`], in a [`SheetHeader`]. EasyUI's is `tracking-tight`, which GPUI cannot pass down to
+    /// the children: give the text as [`TrackedText::new(title, -0.025)`](crate::text::TrackedText).
     SheetTitle
 );
 sheet_part!(

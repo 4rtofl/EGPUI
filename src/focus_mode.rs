@@ -36,6 +36,7 @@ use crate::motion::{self, Spring};
 use crate::overlay::{Ring, child_id, focus_rings, pulse};
 use crate::tailwind::TailwindText;
 use crate::tailwind::{BREAKPOINT_MD, BREAKPOINT_SM, EMERALD_400, WHITE};
+use crate::text::TrackedText;
 use crate::theme::{ActiveTheme, Theme, shadow};
 
 type Content = Rc<dyn Fn(&mut Window, &mut App) -> AnyElement + 'static>;
@@ -616,7 +617,8 @@ fn card(
                         .text_size(px(10.))
                         .font_family(theme.font_mono.clone())
                         .text_color(theme.text_subtle)
-                        .child(category.to_uppercase())
+                        // `uppercase tracking-wider`
+                        .child(TrackedText::new(category.to_uppercase(), 0.05).wrap())
                 }))
                 .child(
                     div()
@@ -624,7 +626,8 @@ fn card(
                         .tw_text_sm()
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(theme.text_primary)
-                        .child(item.title.clone()),
+                        // `tracking-tight`
+                        .child(TrackedText::new(item.title.clone(), -0.025).wrap()),
                 ),
         )
         .child(toggle);
@@ -638,7 +641,8 @@ fn card(
                     .font_weight(FontWeight::BOLD)
                     .font_family(theme.font_mono.clone())
                     .text_color(theme.text_primary)
-                    .child(metric),
+                    // `tracking-tight`
+                    .child(TrackedText::new(metric, -0.025)),
             )
             .children(item.delta.clone().map(|delta| {
                 div()

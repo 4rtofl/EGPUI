@@ -24,6 +24,7 @@ use crate::motion::{Spring, Tween};
 use crate::overlay::{Ring, child_id, focus_rings};
 use crate::tailwind::BREAKPOINT_SM;
 use crate::tailwind::TailwindText;
+use crate::text::TrackedText;
 use crate::theme::{ActiveTheme, shadow};
 
 /// Opens a [`MorphingDialog`]: the trigger calls it from its click.
@@ -178,7 +179,8 @@ impl RenderOnce for MorphingDialog {
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .text_color(theme.text_primary)
                                 .map(|title| if sm { title.tw_text_xl() } else { title.tw_text_lg() })
-                                .child(self.title),
+                                // `tracking-tight`
+                                .child(TrackedText::new(self.title, -0.025).wrap()),
                         )
                         .children(subtitle.map(|(subtitle, (opacity, y))| {
                             div()

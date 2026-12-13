@@ -1,5 +1,6 @@
 use egpui::ActiveTheme;
 use egpui::TextInput;
+use egpui::TrackedText;
 use egpui::focus::is_focus_visible;
 use egpui::sheet::{Sheet, SheetBody, SheetDescription, SheetFooter, SheetHeader, SheetSide, SheetTitle};
 use egpui::tailwind::{NEUTRAL_200, NEUTRAL_400, NEUTRAL_500, NEUTRAL_600, NEUTRAL_800, NEUTRAL_900, WHITE};
@@ -199,11 +200,13 @@ impl Render for SheetPage {
                             this.close(cx);
                         }
                     }))
-                    .child(SheetHeader::new().child(SheetTitle::new().child("Edit profile")).child(
-                        SheetDescription::new().child(SharedString::from(
-                            "Make changes, then save. Drag the sheet right — or swipe on touch — to dismiss.",
-                        )),
-                    ))
+                    .child(
+                        SheetHeader::new()
+                            .child(SheetTitle::new().child(TrackedText::new("Edit profile", -0.025)))
+                            .child(SheetDescription::new().child(SharedString::from(
+                                "Make changes, then save. Drag the sheet right — or swipe on touch — to dismiss.",
+                            ))),
+                    )
                     .child(
                         SheetBody::new().child(
                             div()
