@@ -10,8 +10,8 @@
 //!   `aria-label`).
 //! - The pouch and the eye are drawn on GPUI's `canvas`. The pouch's `drop-shadow` is the shadow of a box with its
 //!   corners under it. The stitches' round ends are 1px longer square ends: GPUI 0.2.2 does not expose the line caps.
-//! - Letter spacing (`tracking-*`) is drawn by `text::TrackedText`, which paints each glyph after the spacing of the characters before it; the label's
-//!   `tracking-[0.01em]` (0.15px) is left out.
+//! - Letter spacing (`tracking-*`) is drawn by `text::TrackedText`, which paints each glyph after the spacing of the characters before it. The
+//!   label, a `<p>` that wraps, is drawn by its `wrap()`.
 //! - The cross-fade between a value and its mask fades the opacity only: GPUI 0.2.2 has no `filter: blur`.
 //! - A card's `inset` top highlight is a 1px top border on the card's corners.
 //! - A card's `overflow-hidden` clips its content to its round corners. GPUI clips to a square, so the layer of the
@@ -684,7 +684,8 @@ impl RenderOnce for WalletBalance {
                                 .mt(px(2. * s))
                                 .text_size(px(15. * s))
                                 .text_color(chart::hex(0x8c9b83))
-                                .child(self.total_label.clone()),
+                                // `tracking-[0.01em]`
+                                .child(crate::text::TrackedText::new(self.total_label.clone(), 0.01).wrap()),
                         ),
                 )
                 .child(button)
