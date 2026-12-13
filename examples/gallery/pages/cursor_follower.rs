@@ -30,8 +30,10 @@ impl Render for CursorFollowerPage {
             .gap_6()
             .child(CursorFollower::new("follower"))
             .child(
+                // taffy lays out a flex box under `max_w` at the wider width first and keeps the text's height from
+                // then, so the card is a flex box at full width inside a block that has the `max_w`.
+                div().max_w(gpui::rems(28.)).w_full().child(
                 div()
-                    .max_w(gpui::rems(28.))
                     .w_full()
                     .p_8()
                     .rounded(theme.rounded_2xl())
@@ -45,6 +47,9 @@ impl Render for CursorFollowerPage {
                     .text_center()
                     .child(
                         div()
+                            // The badge is `inline-flex` on a line of the card's 16px text: on that line's baseline it
+                            // sits 1.5px down.
+                            .mt(gpui::px(1.5))
                             .flex()
                             .items_center()
                             .gap_2()
@@ -70,6 +75,7 @@ impl Render for CursorFollowerPage {
                     .child(div().tw_text_xs().text_color(theme.text_muted).line_height(gpui::relative(1.625)).child(
                         "Move your pointer across this page to experience fluid spring-damped momentum and velocity scaling.",
                     )),
+                ),
             )
     }
 }
