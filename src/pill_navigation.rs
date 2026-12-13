@@ -311,7 +311,7 @@ impl RenderOnce for PillNavigation {
                 cx,
                 key_n(&id, "item-active", index),
                 if is_active { 1. } else { 0. },
-                crate::nav_layout::TRANSITION_COLORS,
+                Tween::TAILWIND,
             );
             let color = motion::mix(hover.mix(theme.text_secondary, theme.text_primary), ink, activeness);
             let turn = motion::animate(

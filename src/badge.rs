@@ -16,7 +16,7 @@ use gpui::{
 
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Spring, Tween};
-use crate::pressable::{self, child_id, css_transition};
+use crate::pressable::{self, child_id};
 use crate::tailwind::TailwindText;
 use crate::tailwind::*;
 use crate::theme::ActiveTheme;
@@ -324,7 +324,7 @@ impl RenderOnce for Badge {
                 cx,
                 child_id(&key, "hover"),
                 if hovered { 1. } else { 0. },
-                css_transition(0.15),
+                Tween::tailwind(0.15),
             );
             let tint = if theme.is_dark() {
                 hsla(WHITE).opacity(0.15)

@@ -16,7 +16,7 @@ use gpui::{
 };
 
 use crate::motion::{self, Easing, Spring, Tween};
-use crate::pressable::{self, child_id, css_transition};
+use crate::pressable::{self, child_id};
 use crate::tailwind::TailwindText;
 use crate::tailwind::WHITE;
 use crate::theme::{ActiveTheme, Theme};
@@ -245,7 +245,7 @@ impl RenderOnce for TypewriterButton {
             cx,
             child_id(&id, "hover"),
             if now.hovered && enabled { 1. } else { 0. },
-            css_transition(0.15),
+            Tween::tailwind(0.15),
         );
 
         let theme = cx.theme();

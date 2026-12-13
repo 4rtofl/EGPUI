@@ -17,7 +17,7 @@ use gpui::{
 };
 
 use crate::motion::{self, Easing, Tween};
-use crate::pressable::{self, child_id, css_transition};
+use crate::pressable::{self, child_id};
 use crate::tailwind::TailwindText;
 use crate::tailwind::{SLATE_100, WHITE};
 use crate::theme::ActiveTheme;
@@ -229,10 +229,10 @@ impl RenderOnce for RainbowButton {
             cx,
             child_id(&id, "scale"),
             if now.pressed && enabled { 0.98 } else { 1. },
-            css_transition(0.2),
+            Tween::tailwind(0.2),
         );
         let hover_target = if now.hovered && enabled { 1. } else { 0. };
-        let hover = motion::animate(window, cx, child_id(&id, "hover"), hover_target, css_transition(0.2));
+        let hover = motion::animate(window, cx, child_id(&id, "hover"), hover_target, Tween::tailwind(0.2));
         // The glow's own `transition: opacity 0.3s ease, filter 0.3s ease`.
         let glow_hover = motion::animate(
             window,

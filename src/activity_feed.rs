@@ -62,9 +62,10 @@ use crate::expandable_search::SM;
 use crate::focus;
 use crate::icon::{Icon, IconName};
 use crate::layout_motion::layout_motion;
+use crate::motion::Tween;
 use crate::motion::{self, Easing, Spring};
 use crate::overlay::{self, auto_height};
-use crate::pressable::{self, css_transition};
+use crate::pressable::{self};
 use crate::tailwind::TailwindText;
 use crate::tailwind::{AMBER_400, EMERALD_400, EMERALD_500, ROSE_400, SKY_400, WHITE};
 use crate::text_input::{TextInput, TextInputEvent};
@@ -747,13 +748,13 @@ impl ActivityFeed {
         let theme = cx.theme().clone();
         let id = ElementId::from(("activity-feed-live", cx.entity_id().as_u64() as usize));
         let streaming = self.live.is_some();
-        let (pointer, hovered) = hover(window, cx, &id, Some(css_transition(0.15)));
+        let (pointer, hovered) = hover(window, cx, &id, Some(Tween::tailwind(0.15)));
         let on = motion::animate(
             window,
             cx,
             overlay::child_id(&id, "on"),
             if streaming { 1. } else { 0. },
-            css_transition(0.15),
+            Tween::tailwind(0.15),
         );
         let emerald = hsla(EMERALD_500);
         let text = mix_srgb(mix_srgb(theme.text_subtle, hsla(WHITE), hovered), hsla(EMERALD_400), on);
@@ -766,7 +767,7 @@ impl ActivityFeed {
                     overlay::child_id(&id, "pulse"),
                     Animation::new(Duration::from_secs(2)).repeat(),
                     |icon, t| {
-                        icon.opacity(overlay::keyframes(
+                        icon.opacity(motion::keyframes(
                             &[1., 0.5, 1.],
                             t,
                             Easing::CubicBezier(0.4, 0., 0.6, 1.),
@@ -825,13 +826,13 @@ impl ActivityFeed {
                     format!("{index}").into(),
                 );
                 let selected = self.selected == category;
-                let (pointer, hovered) = hover(window, cx, &id, Some(css_transition(0.15)));
+                let (pointer, hovered) = hover(window, cx, &id, Some(Tween::tailwind(0.15)));
                 let on = motion::animate(
                     window,
                     cx,
                     overlay::child_id(&id, "selected"),
                     if selected { 1. } else { 0. },
-                    css_transition(0.15),
+                    Tween::tailwind(0.15),
                 );
                 pressable::track_pointer(div().id(id), &pointer)
                     .flex()
@@ -893,7 +894,7 @@ impl ActivityFeed {
         icon: impl FnOnce(Hsla) -> Icon,
     ) -> Stateful<Div> {
         let theme = cx.theme().clone();
-        let (pointer, hovered) = hover(window, cx, &id, Some(css_transition(0.15)));
+        let (pointer, hovered) = hover(window, cx, &id, Some(Tween::tailwind(0.15)));
         let color = mix_srgb(theme.text_subtle, hsla(WHITE), hovered);
         pressable::track_pointer(div().id(id), &pointer)
             .flex()
@@ -912,12 +913,12 @@ impl ActivityFeed {
         key: &ElementId,
     ) -> Stateful<Div> {
         let theme = cx.theme().clone();
-        let (card_pointer, card_hovered) = hover(window, cx, key, Some(css_transition(0.15)));
+        let (card_pointer, card_hovered) = hover(window, cx, key, Some(Tween::tailwind(0.15)));
         let open = self.expanded.contains(&event.id);
 
         let trace = event.trace_id.clone().map(|trace| {
             let id = overlay::child_id(key, "trace");
-            let (pointer, hovered) = hover(window, cx, &id, Some(css_transition(0.15)));
+            let (pointer, hovered) = hover(window, cx, &id, Some(Tween::tailwind(0.15)));
             let copied = self.copied.as_ref() == Some(&trace);
             let copy = trace.clone();
             pressable::track_pointer(div().id(id), &pointer)

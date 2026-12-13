@@ -46,14 +46,11 @@ use gpui::{
 
 use crate::focus::focus_visible;
 use crate::icon::Icon;
-use crate::motion::{self, Easing, Spring, Tween};
+use crate::motion::{self, Spring, Tween};
 use crate::tailwind::TailwindText;
 use crate::tailwind::{ROSE_400, ROSE_500};
 use crate::text_input::TextInput;
 use crate::theme::{ActiveTheme, shadow};
-
-/// Tailwind's `transition-colors duration-200`: CSS's default `ease` for Tailwind 4, over 0.2s.
-pub(crate) const COLORS_200: Tween = Tween::new(0.2, Easing::CubicBezier(0.4, 0., 0.2, 1.));
 
 /// A field with a label, icons, a description or an error, and a focus ring that locks into place.
 #[derive(IntoElement)]
@@ -133,7 +130,7 @@ impl RenderOnce for LockInput {
         let error = self.error.is_some();
         let target = if focused { 1. } else { 0. };
         let lock = motion::animate(window, cx, ("lock-input", id), target, Spring::SNAPPY);
-        let colors = motion::animate(window, cx, ("lock-input-colors", id), target, COLORS_200);
+        let colors = motion::animate(window, cx, ("lock-input-colors", id), target, Tween::tailwind(0.2));
 
         let icon_color = motion::mix(theme.text_subtle, theme.text_primary, colors);
         let border = if error {

@@ -24,8 +24,9 @@ use gpui::{
 };
 
 use crate::icon::{Icon, IconName};
+use crate::motion::Tween;
 use crate::motion::{self, Spring};
-use crate::overlay::{SpringValue, VALUE_TWEEN, child_id, icon_svg, track_pointer};
+use crate::overlay::{SpringValue, child_id, icon_svg, track_pointer};
 use crate::tailwind::TailwindText;
 use crate::theme::{ActiveTheme, Theme};
 
@@ -592,7 +593,7 @@ impl RenderOnce for NotificationStack {
         };
 
         let empty = (count == 0).then(|| {
-            let opacity = motion::animate_from(window, cx, child_id(&id, "empty"), 0., 1., VALUE_TWEEN);
+            let opacity = motion::animate_from(window, cx, child_id(&id, "empty"), 0., 1., Tween::FRAMER_DEFAULT);
             div()
                 .opacity(opacity)
                 .p_6()

@@ -24,7 +24,7 @@ use gpui::{
 
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Spring, Transition};
-use crate::overlay::{child_id, icon_svg, keyframes, tween};
+use crate::overlay::{child_id, icon_svg, tween};
 use crate::tailwind::TailwindText;
 use crate::tailwind::{EMERALD_400, WHITE};
 use crate::theme::{ActiveTheme, Theme};
@@ -384,7 +384,7 @@ fn skeleton(id: &ElementId, theme: &Theme) -> impl IntoElement {
             child_id(id, "pulse"),
             gpui::Animation::new(Duration::from_secs(2)).repeat(),
             |bars, t| {
-                bars.opacity(keyframes(
+                bars.opacity(motion::keyframes(
                     &[1., 0.5, 1.],
                     t,
                     crate::motion::Easing::CubicBezier(0.4, 0., 0.6, 1.),

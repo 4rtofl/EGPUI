@@ -57,8 +57,8 @@ use gpui::{
 
 use crate::expandable_search::SM;
 use crate::icon::{Icon, IconName};
-use crate::ios_search_bar::COLORS_150;
 use crate::motion;
+use crate::motion::Tween;
 use crate::tailwind::TailwindText;
 use crate::text_input::{TextInput, TextInputEvent};
 use crate::theme::{ActiveTheme, shadow};
@@ -600,7 +600,7 @@ impl Render for CodeSnippetDeck {
         // `transition-colors` (150ms) of each button, keyed by what it moves.
         let lit = |name: String, window: &mut Window, cx: &mut Context<Self>, on: bool| {
             let key = ElementId::NamedChild(Box::new(ElementId::from(("snippet-deck", entity))), name.into());
-            motion::animate(window, cx, key, if on { 1. } else { 0. }, COLORS_150)
+            motion::animate(window, cx, key, if on { 1. } else { 0. }, Tween::TAILWIND)
         };
 
         // The window bar: the dots and the file name.

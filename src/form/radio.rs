@@ -10,7 +10,7 @@ use gpui::{
 
 use super::{CHECKED, Handler, choice_text, field::set_hovered};
 use crate::focus;
-use crate::ios_search_bar::COLORS_150;
+use crate::motion::Tween;
 use crate::motion::{self, Spring};
 use crate::theme::ActiveTheme;
 
@@ -292,8 +292,8 @@ impl RenderOnce for RadioGroupItem {
         };
         let hovered = window.use_keyed_state((id.clone(), "hovered"), cx, |_, _| false);
         let f = |on: bool| if on { 1. } else { 0. };
-        let hover = motion::animate(window, cx, (id.clone(), "hover"), f(*hovered.read(cx)), COLORS_150);
-        let ring = motion::animate(window, cx, (id.clone(), "checked"), f(self.checked), COLORS_150);
+        let hover = motion::animate(window, cx, (id.clone(), "hover"), f(*hovered.read(cx)), Tween::TAILWIND);
+        let ring = motion::animate(window, cx, (id.clone(), "checked"), f(self.checked), Tween::TAILWIND);
         let border = motion::mix(motion::mix(theme.border, theme.border_hover, hover), rgb(CHECKED), ring);
 
         let dot_state = window.use_keyed_state((name_id, "radio-dot"), cx, |_, _| Dot::default());

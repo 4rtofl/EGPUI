@@ -15,7 +15,7 @@ use gpui::{
 
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Tween};
-use crate::pressable::{self, child_id, css_transition};
+use crate::pressable::{self, child_id};
 use crate::tailwind::TailwindText;
 use crate::tailwind::*;
 use crate::theme::ActiveTheme;
@@ -205,14 +205,14 @@ impl RenderOnce for Alert {
                 cx,
                 child_id(&key, "hover"),
                 if now.hovered { 1. } else { 0. },
-                css_transition(0.15),
+                Tween::tailwind(0.15),
             );
             let press = motion::animate(
                 window,
                 cx,
                 child_id(&key, "press"),
                 if now.pressed { 0.95 } else { 1. },
-                css_transition(0.15),
+                Tween::tailwind(0.15),
             );
             let (tint, hovered_text) = if dark {
                 (hsla(WHITE).opacity(0.1), hsla(WHITE))

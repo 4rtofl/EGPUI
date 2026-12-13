@@ -63,7 +63,7 @@ use crate::icon::{Icon, IconName};
 use crate::layout_motion::layout_motion;
 use crate::motion::{self, Easing, Spring, Tween};
 use crate::overlay::{self, child_id};
-use crate::pressable::{self, css_transition};
+use crate::pressable::{self};
 use crate::tailwind::TailwindText;
 use crate::tailwind::{EMERALD_400, EMERALD_500, ROSE_400, ROSE_500, WHITE};
 use crate::theme::ActiveTheme;
@@ -314,7 +314,7 @@ fn random_base36(n: usize) -> String {
 /// `animate-pulse`: to half opacity and back every 2 seconds.
 fn pulse(id: ElementId, element: Div) -> impl IntoElement {
     element.with_animation(id, Animation::new(Duration::from_secs(2)).repeat(), |element, t| {
-        element.opacity(overlay::keyframes(
+        element.opacity(motion::keyframes(
             &[1., 0.5, 1.],
             t,
             Easing::CubicBezier(0.4, 0., 0.6, 1.),
@@ -683,7 +683,7 @@ fn hsla(color: u32) -> Hsla {
 fn hover(window: &mut Window, cx: &mut App, id: &ElementId) -> (Entity<pressable::Pointer>, f32) {
     let pointer = pressable::pointer(window, cx, id);
     let target = if pointer.read(cx).hovered { 1. } else { 0. };
-    let amount = motion::animate(window, cx, child_id(id, "hover"), target, css_transition(0.15));
+    let amount = motion::animate(window, cx, child_id(id, "hover"), target, Tween::tailwind(0.15));
     (pointer, amount)
 }
 
@@ -742,7 +742,7 @@ impl AnimatedFileUpload {
             cx,
             child_id(&id, "icon"),
             if drag_over { 1. } else { 0. },
-            css_transition(0.15),
+            Tween::tailwind(0.15),
         );
 
         let radius = theme.rounded_xl();
@@ -892,14 +892,14 @@ impl AnimatedFileUpload {
             cx,
             child_id(key, "error"),
             if is_error { 1. } else { 0. },
-            css_transition(0.15),
+            Tween::tailwind(0.15),
         );
         let complete = motion::animate(
             window,
             cx,
             child_id(key, "complete"),
             if is_complete { 1. } else { 0. },
-            css_transition(0.15),
+            Tween::tailwind(0.15),
         );
         let (rose, emerald) = (hsla(ROSE_500), hsla(EMERALD_500));
         let border = mix_srgb(

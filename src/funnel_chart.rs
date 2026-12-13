@@ -19,9 +19,10 @@ use gpui::{
 };
 
 use crate::chart::{
-    self, Anchor, Baseline, TextStyle, Tooltip, card_ground, css, ease_in_out, key, key_at, muted, pct_text, spring,
-    strong, tabular,
+    self, Anchor, Baseline, TextStyle, Tooltip, card_ground, key, key_at, muted, pct_text, strong, tabular,
 };
+use crate::motion::Spring;
+use crate::motion::Tween;
 use crate::motion::{self, Transition};
 use crate::tailwind::{NEUTRAL_400, NEUTRAL_600, NEUTRAL_900, ROSE_400, ROSE_500, WHITE};
 use crate::theme::ActiveTheme;
@@ -200,7 +201,7 @@ impl RenderOnce for FunnelChart {
             })
             .collect();
         let extents = bar_extents(&values, width);
-        let reshape = spring(0.7, 0.1);
+        let reshape = Spring::from_duration(0.7, 0.1);
 
         let mut bridges = Vec::new();
         let mut painted = Vec::new();
@@ -223,10 +224,16 @@ impl RenderOnce for FunnelChart {
                     0.35
                 };
                 let opacity = if anim {
-                    let fade = Transition::from(ease_in_out(0.4)).delay(0.3 + i as f32 * 0.1);
+                    let fade = Transition::from(Tween::ease_in_out(0.4)).delay(0.3 + i as f32 * 0.1);
                     motion::animate_from(window, cx, key_at(&id, "bridge-o", i), 0., opacity_target, fade)
                 } else {
-                    motion::animate(window, cx, key_at(&id, "bridge-o", i), opacity_target, ease_in_out(0.2))
+                    motion::animate(
+                        window,
+                        cx,
+                        key_at(&id, "bridge-o", i),
+                        opacity_target,
+                        Tween::ease_in_out(0.2),
+                    )
                 };
                 bridges.push(PaintedBridge {
                     corners,
@@ -237,7 +244,7 @@ impl RenderOnce for FunnelChart {
             }
             for (i, stage) in self.stages.iter().enumerate() {
                 let grow: Transition = if anim {
-                    Transition::from(spring(0.9, 0.12)).delay(i as f32 * 0.09)
+                    Transition::from(Spring::from_duration(0.9, 0.12)).delay(i as f32 * 0.09)
                 } else {
                     reshape.into()
                 };
@@ -251,7 +258,7 @@ impl RenderOnce for FunnelChart {
                     cx,
                     key_at(&id, "stage-o", i),
                     if dim { 0.5 } else { 1. },
-                    css(0.2),
+                    Tween::css(0.2),
                 );
                 let label_color = if active == Some(i) {
                     chart::pick(&theme, NEUTRAL_900, WHITE)
@@ -276,7 +283,7 @@ impl RenderOnce for FunnelChart {
                 } else {
                     0.
                 };
-                let fade = Transition::from(ease_in_out(0.3)).delay(delay);
+                let fade = Transition::from(Tween::ease_in_out(0.3)).delay(delay);
                 let from = if anim { 0. } else { target };
                 let opacity = motion::animate_from(window, cx, key_at(&id, "chip-o", i), from, target, fade);
                 chips.push(PaintedChip {

@@ -20,7 +20,8 @@ use gpui::{
 };
 
 use crate::motion::Easing;
-use crate::overlay::{arc_points, child_id, delayed, keyframes};
+use crate::motion::{self};
+use crate::overlay::{arc_points, child_id, delayed};
 use crate::theme::ActiveTheme;
 
 /// How a [`Loader`] moves.
@@ -188,11 +189,11 @@ impl RenderOnce for Loader {
                                 move |slot, t| {
                                     let t = delayed(t, 1.4, delay);
                                     let (scale, opacity) = if reduce {
-                                        (1., keyframes(&[0.3, 0.8, 0.3], t, Easing::EASE_IN_OUT))
+                                        (1., motion::keyframes(&[0.3, 0.8, 0.3], t, Easing::EASE_IN_OUT))
                                     } else {
                                         (
-                                            keyframes(&[0.8, 1.25, 0.8], t, Easing::EASE_IN_OUT),
-                                            keyframes(&[0.3, 1., 0.3], t, Easing::EASE_IN_OUT),
+                                            motion::keyframes(&[0.8, 1.25, 0.8], t, Easing::EASE_IN_OUT),
+                                            motion::keyframes(&[0.3, 1., 0.3], t, Easing::EASE_IN_OUT),
                                         )
                                     };
                                     slot.opacity(opacity)
@@ -221,9 +222,14 @@ impl RenderOnce for Loader {
                             .bg(bar)
                             .with_animation(child_id(&id, "slide"), repeat(1.8), move |bar, t| {
                                 if reduce {
-                                    bar.opacity(keyframes(&[0.4, 1., 0.4], t, Easing::CubicBezier(0.4, 0., 0.2, 1.)))
+                                    bar.opacity(motion::keyframes(
+                                        &[0.4, 1., 0.4],
+                                        t,
+                                        Easing::CubicBezier(0.4, 0., 0.2, 1.),
+                                    ))
                                 } else {
-                                    let left = keyframes(&[-0.35, 1.], t, Easing::CubicBezier(0.4, 0., 0.2, 1.));
+                                    let left =
+                                        motion::keyframes(&[-0.35, 1.], t, Easing::CubicBezier(0.4, 0., 0.2, 1.));
                                     bar.left(relative(left))
                                 }
                             }),
@@ -246,11 +252,11 @@ impl RenderOnce for Loader {
                         .with_animation(child_id(&id, ["ring-0", "ring-1"][i]), repeat(2.2), move |ring, t| {
                             let t = delayed(t, 2.2, delay);
                             let (scale, opacity) = if reduce {
-                                (1., keyframes(&[0.2, 0.6, 0.2], t, Easing::EASE_OUT))
+                                (1., motion::keyframes(&[0.2, 0.6, 0.2], t, Easing::EASE_OUT))
                             } else {
                                 (
-                                    keyframes(&[0.6, 1.15], t, Easing::EASE_OUT),
-                                    keyframes(&[0.8, 0.], t, Easing::EASE_OUT),
+                                    motion::keyframes(&[0.6, 1.15], t, Easing::EASE_OUT),
+                                    motion::keyframes(&[0.8, 0.], t, Easing::EASE_OUT),
                                 )
                             };
                             let inset = size * (1. - scale) / 2.;

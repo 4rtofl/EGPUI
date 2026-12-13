@@ -17,8 +17,9 @@ use gpui::{
     prelude::*, px, relative,
 };
 
-use crate::chart::{self, P, PillStyle, PillSwitch, key, key_at, tw};
+use crate::chart::{self, P, PillStyle, PillSwitch, key, key_at};
 use crate::icon::{Icon, IconName};
+use crate::motion::Tween;
 use crate::motion::{self, Easing, Spring};
 use crate::tailwind::{AMBER_400, EMERALD_400, EMERALD_500, ROSE_400, ROSE_500, WHITE};
 use crate::theme::{ActiveTheme, Theme, shadow};
@@ -334,7 +335,7 @@ fn range_style(theme: &Theme) -> PillStyle {
         pill_shadow: Vec::new(),
         track_border: Some(theme.border),
         spring: Spring::SNAPPY,
-        color_transition: tw(0.15),
+        color_transition: Tween::tailwind(0.15),
     }
 }
 
@@ -501,7 +502,13 @@ impl RenderOnce for MetricHUD {
             .mb_4()
             .children(self.metrics.iter().enumerate().map(|(i, m)| {
                 let on = Some(&m.id) == active.map(|a| &a.id);
-                let t = motion::animate(window, cx, key_at(&id, "card", i), if on { 1. } else { 0. }, tw(0.15));
+                let t = motion::animate(
+                    window,
+                    cx,
+                    key_at(&id, "card", i),
+                    if on { 1. } else { 0. },
+                    Tween::tailwind(0.15),
+                );
                 let blue = chart::hex(BLUE);
                 let border = motion::mix(theme.border, blue.opacity(0.6), t);
                 let ground = motion::mix(theme.surface, theme.surface_raised, t);

@@ -26,9 +26,10 @@ use gpui::{
 };
 
 use crate::chart::{
-    self, Anchor, Baseline, Frame, TextStyle, TimestampedPoint, Tooltip, card_ground, chart_color, css, key, muted,
+    self, Anchor, Baseline, Frame, TextStyle, TimestampedPoint, Tooltip, card_ground, chart_color, key, muted,
     pct_text, tabular,
 };
+use crate::motion::Tween;
 use crate::motion::{self, Easing};
 use crate::tailwind::{
     AMBER_400, EMERALD_400, EMERALD_500, NEUTRAL_50, NEUTRAL_300, NEUTRAL_600, NEUTRAL_900, ROSE_500,
@@ -367,7 +368,7 @@ impl RenderOnce for LiveLineChart {
             cx,
             key(&id, "scrub-o"),
             if hovering { 1. } else { 0. },
-            css(0.12),
+            Tween::css(0.12),
         );
 
         let readout = self.show_readout.then(|| {

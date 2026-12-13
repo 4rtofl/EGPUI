@@ -25,8 +25,7 @@ use gpui::{
 };
 
 use crate::chart::{
-    self, EASE_OUT, P, PillStyle, PillSwitch, card_ground, card_shadow, css, ease_in_out, key, key_at, muted, pct_text,
-    spring, strong, tabular, tw,
+    self, EASE_OUT, P, PillStyle, PillSwitch, card_ground, card_shadow, key, key_at, muted, pct_text, strong, tabular,
 };
 use crate::motion::{self, Easing, Spring, Transition, Tween};
 use crate::tailwind::{
@@ -439,7 +438,7 @@ impl RenderOnce for Earnings {
 
         /* trend */
         let accent = chart::hex(SOURCE_COLORS[0]);
-        let morph = spring(0.6, 0.);
+        let morph = Spring::from_duration(0.6, 0.);
         let spark = (n > 1 && measured).then(|| {
             let target = trend_points(&trend, width);
             let pts: Vec<P> = target
@@ -468,7 +467,7 @@ impl RenderOnce for Earnings {
                 cx,
                 key(&id, "scrub-o"),
                 if scrub.is_some() { 1. } else { 0. },
-                ease_in_out(0.12),
+                Tween::ease_in_out(0.12),
             );
             let cursor = scrub.map(|k| {
                 let f = k as f32 / (n - 1) as f32;
@@ -718,7 +717,7 @@ impl RenderOnce for Earnings {
         };
         let grow_transition = |i: usize| -> Transition {
             if anim {
-                Transition::from(spring(0.8, 0.1)).delay(i as f32 * 0.06)
+                Transition::from(Spring::from_duration(0.8, 0.1)).delay(i as f32 * 0.06)
             } else {
                 morph.into()
             }
@@ -756,7 +755,7 @@ impl RenderOnce for Earnings {
                         cx,
                         key(&id, format!("dim-{}", s.id)),
                         if dim { 0.3 } else { 1. },
-                        css(0.2),
+                        Tween::css(0.2),
                     );
                     let (enter_state, click_state) = (state.clone(), state.clone());
                     let (enter_id, click_id) = (s.id.clone(), s.id.clone());
@@ -807,14 +806,14 @@ impl RenderOnce for Earnings {
                 cx,
                 key(&id, format!("row-on-{}", s.id)),
                 if on { 1. } else { 0. },
-                tw(0.15),
+                Tween::tailwind(0.15),
             );
             let opacity = motion::animate(
                 window,
                 cx,
                 key(&id, format!("row-o-{}", s.id)),
                 if active.is_some() && !on { 0.55 } else { 1. },
-                tw(0.15),
+                Tween::tailwind(0.15),
             );
             let on_ground = if dark { chart::white(0.05) } else { chart::black(0.04) };
             let hover_ground = if dark { chart::white(0.04) } else { chart::black(0.03) };

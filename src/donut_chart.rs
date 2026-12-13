@@ -16,9 +16,8 @@ use gpui::{
     Window, canvas, div, prelude::*, px, relative,
 };
 
-use crate::chart::{
-    self, Dot, EASE_OUT, P, chart_color, css, key, key_at, muted, polar, round_arc, spring, strong, tabular, tw,
-};
+use crate::chart::{self, Dot, EASE_OUT, P, chart_color, key, key_at, muted, polar, round_arc, strong, tabular};
+use crate::motion::Spring;
 use crate::motion::{self, Transition, Tween};
 use crate::tailwind::{NEUTRAL_50, NEUTRAL_900};
 use crate::theme::ActiveTheme;
@@ -345,7 +344,7 @@ impl RenderOnce for DonutChart {
         let mut arcs = Vec::new();
         if measured {
             for (i, seg) in segs.iter().enumerate() {
-                let arc_spring: Transition = spring(0.7, 0.).into();
+                let arc_spring: Transition = Spring::from_duration(0.7, 0.).into();
                 let k = key_at(&id, "arc", i);
                 let in_intro = state.update(cx, |s, _| {
                     if s.intro.len() <= i {
@@ -370,9 +369,15 @@ impl RenderOnce for DonutChart {
                 } else {
                     thickness
                 };
-                let width = motion::animate(window, cx, key(&k, "w"), width_target, spring(0.35, 0.15));
+                let width = motion::animate(
+                    window,
+                    cx,
+                    key(&k, "w"),
+                    width_target,
+                    Spring::from_duration(0.35, 0.15),
+                );
                 let dim = active.is_some() && active != Some(i);
-                let opacity = motion::animate(window, cx, key(&k, "dim"), if dim { 0.35 } else { 1. }, css(0.2));
+                let opacity = motion::animate(window, cx, key(&k, "dim"), if dim { 0.35 } else { 1. }, Tween::css(0.2));
                 arcs.push(PaintedArc {
                     s,
                     e,
@@ -555,7 +560,7 @@ impl RenderOnce for DonutChart {
                         cx,
                         key_at(&id, "legend-o", i),
                         if seg.off { 0.45 } else { 1. },
-                        tw(0.15),
+                        Tween::tailwind(0.15),
                     );
                     let hover_state = state.clone();
                     let click_state = state.clone();

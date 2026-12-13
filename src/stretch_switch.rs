@@ -12,8 +12,9 @@ use gpui::{
     prelude::*, px, relative,
 };
 
+use crate::motion::Tween;
 use crate::motion::{self, Spring};
-use crate::pressable::{self, child_id, css_transition};
+use crate::pressable::{self, child_id};
 use crate::tailwind::TailwindText;
 use crate::theme::ActiveTheme;
 
@@ -140,7 +141,7 @@ impl RenderOnce for StretchSwitch {
             cx,
             child_id(&id, "colors"),
             if current { 1. } else { 0. },
-            css_transition(0.2),
+            Tween::tailwind(0.2),
         );
 
         let theme = cx.theme();

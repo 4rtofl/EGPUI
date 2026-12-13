@@ -117,22 +117,6 @@ impl DrawCheckbox {
     }
 }
 
-/// The value at `t` (0 to 1) of keyframes spread evenly over the time, each step eased with `easing`, as
-/// framer-motion plays an array of values with one `ease`.
-pub(crate) fn keyframes(values: &[f32], t: f32, easing: Easing) -> f32 {
-    match values {
-        [] => 0.,
-        [only] => *only,
-        _ => {
-            let steps = (values.len() - 1) as f32;
-            let at = (t.clamp(0., 1.) * steps).min(steps - f32::EPSILON).max(0.);
-            let step = at.floor() as usize;
-            let local = at - step as f32;
-            motion::lerp(values[step], values[step + 1], easing.apply(local))
-        }
-    }
-}
-
 /// The points of the checkmark drawn up to `length` (0 to 1) of its length, in its view box.
 fn drawn_check(length: f32) -> Vec<(f32, f32)> {
     let segment = |a: (f32, f32), b: (f32, f32)| ((b.0 - a.0).powi(2) + (b.1 - a.1).powi(2)).sqrt();
@@ -219,7 +203,7 @@ impl RenderOnce for DrawCheckbox {
                 if t < 1. {
                     window.request_animation_frame();
                 }
-                keyframes(&[0.9, 1.04, 1.], t, SETTLE)
+                motion::keyframes(&[0.9, 1.04, 1.], t, SETTLE)
             }
             None => 1.,
         };
@@ -266,7 +250,7 @@ impl RenderOnce for DrawCheckbox {
                     let t = delta * 0.36;
                     let opacity = EASE_OUT.apply(t / 0.12);
                     let length = DRAW.easing.apply(t / DRAW.duration);
-                    let check_scale = keyframes(&[0.6, 1.18, 1.], t / 0.36, SETTLE);
+                    let check_scale = motion::keyframes(&[0.6, 1.18, 1.], t / 0.36, SETTLE);
                     layer.child(
                         canvas(
                             |_, _, _| {},
@@ -389,11 +373,11 @@ mod tests {
     #[test]
     fn keyframes_pass_through_each_value_at_its_share_of_the_time() {
         let values = [0.9, 1.04, 1.];
-        assert!((keyframes(&values, 0., Easing::Linear) - 0.9).abs() < 1e-6);
-        assert!((keyframes(&values, 0.5, Easing::Linear) - 1.04).abs() < 1e-4);
-        assert!((keyframes(&values, 0.25, Easing::Linear) - 0.97).abs() < 1e-4);
-        assert!((keyframes(&values, 1., Easing::Linear) - 1.).abs() < 1e-4);
-        assert!((keyframes(&values, 2., SETTLE) - 1.).abs() < 1e-4);
+        assert!((motion::keyframes(&values, 0., Easing::Linear) - 0.9).abs() < 1e-6);
+        assert!((motion::keyframes(&values, 0.5, Easing::Linear) - 1.04).abs() < 1e-4);
+        assert!((motion::keyframes(&values, 0.25, Easing::Linear) - 0.97).abs() < 1e-4);
+        assert!((motion::keyframes(&values, 1., Easing::Linear) - 1.).abs() < 1e-4);
+        assert!((motion::keyframes(&values, 2., SETTLE) - 1.).abs() < 1e-4);
     }
 
     #[test]

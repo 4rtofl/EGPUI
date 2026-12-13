@@ -10,7 +10,7 @@ use gpui::{
 use super::{CHECKED, choice_text, field::set_hovered};
 use crate::focus;
 use crate::icon::{Icon, IconName};
-use crate::ios_search_bar::COLORS_150;
+use crate::motion::Tween;
 use crate::motion::{self, Spring};
 use crate::theme::ActiveTheme;
 
@@ -93,8 +93,8 @@ impl RenderOnce for Checkbox {
         let hovered = window.use_keyed_state((id.clone(), "hovered"), cx, |_, _| false);
         let f = |on: bool| if on { 1. } else { 0. };
         // `transition-all duration-150` between the empty, hovered and checked boxes.
-        let hover = motion::animate(window, cx, (id.clone(), "hover"), f(*hovered.read(cx)), COLORS_150);
-        let filled = motion::animate(window, cx, (id.clone(), "filled"), f(checked), COLORS_150);
+        let hover = motion::animate(window, cx, (id.clone(), "hover"), f(*hovered.read(cx)), Tween::TAILWIND);
+        let filled = motion::animate(window, cx, (id.clone(), "filled"), f(checked), Tween::TAILWIND);
         let border = motion::mix(
             motion::mix(theme.border, theme.border_hover, hover),
             rgb(CHECKED),

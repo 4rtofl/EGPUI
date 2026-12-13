@@ -7,17 +7,11 @@ use gpui::{
     StatefulInteractiveElement, Styled, TextRun, Window, canvas, div, px,
 };
 
-use crate::motion::{self, Easing, Spring, Transition, Tween};
+use crate::motion::{self, Easing, Transition};
 
 /// The id of a part of the element `id`.
 pub(crate) fn child_id(id: &ElementId, name: impl Into<SharedString>) -> ElementId {
     ElementId::NamedChild(Box::new(id.clone()), name.into())
-}
-
-/// Tailwind's `transition-*` utilities, which ease with `cubic-bezier(0.4, 0, 0.2, 1)`, over `seconds` (150ms when
-/// no `duration-*` is given).
-pub(crate) fn tailwind_transition(seconds: f32) -> Tween {
-    Tween::new(seconds, Easing::CubicBezier(0.4, 0., 0.2, 1.))
 }
 
 #[derive(Clone, Copy, Default)]
@@ -238,16 +232,6 @@ pub(crate) fn pulse_opacity(delta: f32) -> f32 {
     1. - 0.5 * Easing::CubicBezier(0.4, 0., 0.6, 1.).apply(half)
 }
 
-/// framer-motion's spring for `{ type: "spring", duration, bounce }` with `bounce` above 0: the damping ratio is
-/// `1 - bounce`, and the stiffness makes the oscillation fall to 0.001 of its size by `duration` seconds. This is the
-/// root framer-motion's `findSpring` looks for, solved exactly as the animations start at rest. The mass is 1.
-pub(crate) fn duration_spring(duration: f32, bounce: f32) -> Spring {
-    let ratio = (1. - bounce).clamp(0.05, 0.999);
-    let duration = duration.clamp(0.01, 10.);
-    let frequency = -(0.001 * (1. - ratio * ratio).sqrt() / ratio).ln() / (ratio * duration);
-    Spring::new(frequency * frequency, 2. * ratio * frequency, 1.)
-}
-
 /// The color at `t` of a gradient with `stops` (offset, straight RGBA), mixed as CSS mixes them, premultiplied.
 pub(crate) fn gradient_at(stops: &[(f32, [f32; 4])], t: f32) -> Rgba {
     let index = stops
@@ -279,19 +263,7 @@ pub(crate) fn gradient_at(stops: &[(f32, [f32; 4])], t: f32) -> Rgba {
 
 #[cfg(test)]
 mod tests {
-    use super::{duration_spring, gradient_at};
-
-    #[test]
-    fn a_duration_spring_settles_by_its_duration() {
-        let spring = duration_spring(0.9, 0.18);
-        let frequency = spring.stiffness.sqrt();
-        let ratio = spring.damping / (2. * frequency);
-        assert!((ratio - 0.82).abs() < 1e-4);
-        // framer-motion's envelope at the duration: 0.001 - ratio / sqrt(1 - ratio^2) * e^(-ratio * frequency * duration)
-        let envelope = 0.001 - ratio / (1. - ratio * ratio).sqrt() * (-ratio * frequency * 0.9).exp();
-        assert!(envelope.abs() < 1e-6);
-        assert!((spring.stiffness - 96.97).abs() < 0.1);
-    }
+    use super::gradient_at;
 
     #[test]
     fn mixes_gradient_stops_premultiplied() {

@@ -46,13 +46,10 @@ use gpui::{
 
 use crate::expandable_search::SM;
 use crate::icon::{Icon, IconName};
-use crate::lock_input::COLORS_200;
 use crate::motion::{self, Easing, Spring, Tween};
 use crate::text_input::{TextInput, TextInputEvent};
 use crate::theme::ActiveTheme;
 
-/// Tailwind's `transition-colors`: 150ms of CSS's `ease` for Tailwind 4.
-pub(crate) const COLORS_150: Tween = Tween::new(0.15, Easing::CubicBezier(0.4, 0., 0.2, 1.));
 /// The clear button's `transition: { duration: 0.15 }`, with framer-motion's `easeOut`.
 const CLEAR: Tween = Tween::new(0.15, Easing::EASE_OUT);
 
@@ -288,13 +285,19 @@ impl Render for IOSSearchBar {
         };
 
         // `transition-all duration-200` between the resting, hovered and focused grounds and borders.
-        let focus = motion::animate(window, cx, ("ios-search-bar-focus", id), f(focused), COLORS_200);
+        let focus = motion::animate(
+            window,
+            cx,
+            ("ios-search-bar-focus", id),
+            f(focused),
+            Tween::tailwind(0.2),
+        );
         let hover = motion::animate(
             window,
             cx,
             ("ios-search-bar-hover", id),
             f(self.hovered && !focused),
-            COLORS_200,
+            Tween::tailwind(0.2),
         );
         let bg = motion::mix(theme.surface, theme.surface_raised, focus);
         let border = motion::mix(
@@ -302,7 +305,7 @@ impl Render for IOSSearchBar {
             theme.border_hover,
             focus,
         );
-        let icon = motion::animate(window, cx, ("ios-search-bar-icon", id), f(focused), COLORS_150);
+        let icon = motion::animate(window, cx, ("ios-search-bar-icon", id), f(focused), Tween::TAILWIND);
         let search_color = motion::mix(theme.text_subtle, theme.text_primary, icon);
         let clear = motion::presence(window, cx, ("ios-search-bar-clear", id), has_value, CLEAR);
         let clear_hover = motion::animate(
@@ -310,7 +313,7 @@ impl Render for IOSSearchBar {
             cx,
             ("ios-search-bar-clear-hover", id),
             f(self.clear_hovered),
-            COLORS_150,
+            Tween::TAILWIND,
         );
         let sm = window.viewport_size().width >= px(SM);
         let input = self.input.clone();

@@ -31,8 +31,9 @@ use gpui::{
 
 use crate::card_canvas::{
     Align, Camera, Face, P2, Scene3, Text, Transform3, V3, clip_convex, cubic, ellipse, gradient_at, gradient_strips,
-    hex, hexa, key, measure, mix_srgb, rounded_rect, spring_for, text_width, truncate, v3,
+    hex, hexa, key, measure, mix_srgb, rounded_rect, text_width, truncate, v3,
 };
+use crate::motion::Spring;
 use crate::motion::{self, Easing, Tween};
 use crate::theme::ActiveTheme;
 
@@ -525,7 +526,7 @@ impl RenderOnce for PackageBox {
             Tween::new(if is_open { OPEN_SECONDS } else { CLOSE_SECONDS }, Easing::Linear),
         );
         let timeline = Timeline::at(t);
-        let spring = spring_for(0.35, 0.2);
+        let spring = Spring::from_duration(0.35, 0.2);
         let lift = motion::animate(
             window,
             cx,

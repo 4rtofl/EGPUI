@@ -62,8 +62,8 @@ use crate::dialog::{Dialog, DialogPlacement};
 use crate::expandable_search::SM;
 use crate::focus::outline;
 use crate::icon::{Icon, IconName};
-use crate::ios_search_bar::COLORS_150;
 use crate::motion;
+use crate::motion::Tween;
 use crate::path_icon::PathIcon;
 use crate::tailwind::TailwindText;
 use crate::text_input::{TextInput, TextInputEvent};
@@ -433,7 +433,7 @@ impl Render for CommandMenu {
                     cx,
                     (gpui::ElementId::from(("command-menu-row", id)), command.id.clone()),
                     if is_selected { 1. } else { 0. },
-                    COLORS_150,
+                    Tween::TAILWIND,
                 );
                 let text = motion::mix(theme.text_secondary, theme.text_primary, lit);
                 let ground = theme.surface_hover.opacity(lit);

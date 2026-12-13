@@ -16,7 +16,7 @@ use gpui::{
 
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Tween};
-use crate::pressable::{self, child_id, css_transition};
+use crate::pressable::{self, child_id};
 use crate::tailwind::TailwindText;
 use crate::tailwind::WHITE;
 use crate::theme::{ActiveTheme, shadow};
@@ -94,14 +94,14 @@ impl RenderOnce for NeonEdgeButton {
             cx,
             child_id(&id, "scale"),
             if now.pressed { 0.98 } else { 1. },
-            css_transition(0.15),
+            Tween::tailwind(0.15),
         );
         let hover = motion::animate(
             window,
             cx,
             child_id(&id, "hover"),
             if now.hovered { 1. } else { 0. },
-            css_transition(0.3),
+            Tween::tailwind(0.3),
         );
         let theme = cx.theme();
         let label: Vec<AnyElement> = if self.children.is_empty() {

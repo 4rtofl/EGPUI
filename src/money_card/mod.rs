@@ -74,7 +74,7 @@ use gpui::{
 use crate::icon::IconName;
 use crate::motion::{self, Easing, Spring, Tween};
 use crate::overlay::child_id;
-use crate::pressable::{self, css_transition};
+use crate::pressable::{self};
 use crate::tailwind::{EMERALD_600, NEUTRAL_400, NEUTRAL_800, NEUTRAL_900, WHITE};
 use crate::theme::{ActiveTheme, shadow};
 use crate::vector::{self, Affine, Radial};
@@ -92,42 +92,6 @@ const MAX_VISIBLE_CONTACTS: usize = 5;
 
 fn hex(color: u32) -> Hsla {
     rgb(color).into()
-}
-
-/// framer-motion's spring of `{ type: "spring", duration, bounce }` (its `findSpring`, with a mass of 1 and no
-/// starting velocity).
-fn spring(duration: f32, bounce: f32) -> Spring {
-    const SAFE_MIN: f64 = 0.001;
-    let (duration, bounce) = (f64::from(duration).clamp(0.01, 10.), f64::from(bounce));
-    let ratio = (1. - bounce).clamp(0.05, 1.);
-    let angular = |frequency: f64| frequency * (1. - ratio * ratio).sqrt();
-    let envelope = |frequency: f64| {
-        if ratio < 1. {
-            let decay = frequency * ratio;
-            SAFE_MIN - decay / angular(frequency) * (-decay * duration).exp()
-        } else {
-            -SAFE_MIN + (-frequency * duration).exp() * (frequency * duration + 1.)
-        }
-    };
-    let derivative = |frequency: f64| {
-        if ratio < 1. {
-            let decay = frequency * ratio;
-            let e = ratio * ratio * frequency * frequency * duration;
-            let factor = if -envelope(frequency) + SAFE_MIN > 0. { -1. } else { 1. };
-            factor * (-e * (-decay * duration).exp()) / angular(frequency * frequency)
-        } else {
-            (-frequency * duration).exp() * (-frequency * duration * duration)
-        }
-    };
-    let mut frequency = 5. / duration;
-    for _ in 0..12 {
-        frequency -= envelope(frequency) / derivative(frequency);
-    }
-    if !frequency.is_finite() {
-        return Spring::new(100., 10., 1.);
-    }
-    let stiffness = frequency * frequency;
-    Spring::new(stiffness as f32, (ratio * 2. * stiffness.sqrt()) as f32, 1.)
 }
 
 /// Builds an [`Avatar::Custom`].
@@ -685,7 +649,7 @@ impl MoneyCard {
             .child(crate::focus::outline(px(avatar_size / 2.), 2., 0., white.opacity(0.6)));
 
         let info_id = self.key(cx, "info");
-        let (pointer, scale, hovered) = pressed_scale(window, cx, &info_id, 0.94, css_transition(0.15));
+        let (pointer, scale, hovered) = pressed_scale(window, cx, &info_id, 0.94, Tween::tailwind(0.15));
         let info_button = pressable::track_pointer(div().id(info_id.clone()), &pointer)
             .relative()
             .size_9()
@@ -885,7 +849,7 @@ impl MoneyCard {
 
     fn contacts_row(&mut self, window: &mut Window, cx: &mut Context<Self>, cq: Cq) -> AnyElement {
         let av = cq.clamp(44., 12.6, 62.);
-        let tap = spring(0.25, 0.2);
+        let tap = Spring::from_duration(0.25, 0.2);
         let people: Vec<Contact> = self.contacts.iter().take(MAX_VISIBLE_CONTACTS).cloned().collect();
         let mut buttons = Vec::new();
         for contact in people {
@@ -1321,7 +1285,7 @@ mod tests {
     fn spring_follows_find_spring() {
         let close = |a: f32, b: f32| (a - b).abs() < 0.05;
         let check = |duration, bounce, stiffness, damping| {
-            let spring = spring(duration, bounce);
+            let spring = Spring::from_duration(duration, bounce);
             assert!(
                 close(spring.stiffness, stiffness),
                 "{duration} {bounce}: {}",

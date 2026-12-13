@@ -322,7 +322,7 @@ fn tabs_style(theme: &Theme) -> PillStyle {
         pill_border: None,
         pill_shadow: shadow_sm(),
         track_border: None,
-        spring: chart::spring(0.3, 0.15),
+        spring: Spring::from_duration(0.3, 0.15),
         // `transition-[color,transform] duration-150 ease-out`
         color_transition: Tween::new(0.15, Easing::CubicBezier(0., 0., 0.2, 1.)),
     }

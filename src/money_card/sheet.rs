@@ -11,12 +11,12 @@ use gpui::{
 
 use crate::motion::{self, Spring, Tween};
 use crate::overlay::{self, child_id};
-use crate::pressable::{self, css_transition};
+use crate::pressable::{self};
 use crate::tailwind::{NEUTRAL_100, NEUTRAL_200, NEUTRAL_500, NEUTRAL_900};
 use crate::theme::{ActiveTheme, shadow};
 
 use super::art::{CLOSE, ico_scaled};
-use super::{EASE_OUT, MoneyCard, SheetConfig, hex, pressed_scale, spring};
+use super::{EASE_OUT, MoneyCard, SheetConfig, hex, pressed_scale};
 
 /// framer-motion's `dragElastic` toward closing (the other way is 0).
 const ELASTIC: f32 = 0.6;
@@ -82,7 +82,13 @@ impl MoneyCard {
             self.open,
             Tween::new(0.2, EASE_OUT),
         );
-        let panel = motion::presence(window, cx, child_id(&key, "panel"), self.open, spring(0.45, 0.1));
+        let panel = motion::presence(
+            window,
+            cx,
+            child_id(&key, "panel"),
+            self.open,
+            Spring::from_duration(0.45, 0.1),
+        );
         let drag = window.use_keyed_state(child_id(&key, "drag"), cx, |_, _| Drag::default());
         if layer.is_none() && panel.is_none() {
             // `onExited`
@@ -124,13 +130,13 @@ impl MoneyCard {
         };
 
         let close_id = child_id(&key, "close");
-        let (pointer, scale, hovered) = pressed_scale(window, cx, &close_id, 0.94, css_transition(0.15));
+        let (pointer, scale, hovered) = pressed_scale(window, cx, &close_id, 0.94, Tween::tailwind(0.15));
         let hover = motion::animate(
             window,
             cx,
             child_id(&close_id, "hover"),
             if hovered { 1. } else { 0. },
-            css_transition(0.15),
+            Tween::tailwind(0.15),
         );
         let close_button = pressable::track_pointer(div().id(close_id), &pointer)
             .relative()

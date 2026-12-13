@@ -25,8 +25,9 @@ use gpui::{
 
 use crate::card_canvas::{
     Align, Camera, Face, P2, Scene3, Text, Transform3, clip_convex, ellipse, gradient_strips, hex, hexa, indexed_key,
-    key, measure, mix_srgb, repeating_bands, rounded_rect, spring_for, text_width, truncate,
+    key, measure, mix_srgb, repeating_bands, rounded_rect, text_width, truncate,
 };
+use crate::motion::Spring;
 use crate::motion::{self, Easing, Transition, Tween};
 use crate::tailwind::{
     AMBER_400, NEUTRAL_50, NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500, NEUTRAL_600, NEUTRAL_700,
@@ -319,13 +320,16 @@ fn pose_target(pose: Pose, w: f32) -> [f32; 4] {
 fn pose_transitions(pose: Pose, closing: bool) -> (Transition, Transition) {
     match pose {
         Pose::Open => (
-            Transition::from(spring_for(0.7, 0.06)).delay(0.4),
-            spring_for(0.62, 0.1).into(),
+            Transition::from(Spring::from_duration(0.7, 0.06)).delay(0.4),
+            Spring::from_duration(0.62, 0.1).into(),
         ),
-        Pose::Hover => (spring_for(0.5, 0.16).into(), spring_for(0.5, 0.16).into()),
+        Pose::Hover => (
+            Spring::from_duration(0.5, 0.16).into(),
+            Spring::from_duration(0.5, 0.16).into(),
+        ),
         Pose::Rest => (
-            spring_for(0.55, 0.06).into(),
-            Transition::from(spring_for(0.6, 0.08)).delay(if closing { 0.3 } else { 0. }),
+            Spring::from_duration(0.55, 0.06).into(),
+            Transition::from(Spring::from_duration(0.6, 0.08)).delay(if closing { 0.3 } else { 0. }),
         ),
     }
 }
@@ -536,7 +540,7 @@ impl RenderOnce for Bookshelf {
                 Pose::Rest
             };
             let closing = prev_open.as_ref() == Some(&book.id) && !any_open;
-            let slot_spring = spring_for(0.65, 0.06);
+            let slot_spring = Spring::from_duration(0.65, 0.06);
             let slot_w = motion::animate(
                 window,
                 cx,
@@ -581,9 +585,9 @@ impl RenderOnce for Bookshelf {
                 indexed_key(&id, "cover", i),
                 if is_open { -166. } else { 0. },
                 if is_open {
-                    Transition::from(spring_for(0.95, 0.07)).delay(0.38)
+                    Transition::from(Spring::from_duration(0.95, 0.07)).delay(0.38)
                 } else {
-                    spring_for(0.55, 0.04).into()
+                    Spring::from_duration(0.55, 0.04).into()
                 },
             );
             let title_page = motion::animate(
@@ -606,7 +610,7 @@ impl RenderOnce for Bookshelf {
             });
 
             // The shadow on the shelf.
-            let shadow_spring = spring_for(0.6, 0.05);
+            let shadow_spring = Spring::from_duration(0.6, 0.05);
             let shadow_w = motion::animate(
                 window,
                 cx,
@@ -895,7 +899,7 @@ impl Bookshelf {
                 cx,
                 key(id, "details-h"),
                 f32::from(b.size.height),
-                spring_for(0.5, 0.),
+                Spring::from_duration(0.5, 0.),
             )
         });
 

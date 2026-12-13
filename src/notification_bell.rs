@@ -20,8 +20,9 @@ use gpui::{
 };
 
 use crate::icon::{Icon, IconName};
+use crate::motion::Tween;
 use crate::motion::{self, Easing, Spring};
-use crate::overlay::{VALUE_TWEEN, child_id, icon_svg, keyframes, popover};
+use crate::overlay::{child_id, icon_svg, popover};
 use crate::tailwind::TailwindText;
 use crate::tailwind::{ROSE_400, ROSE_500, WHITE};
 use crate::theme::{ActiveTheme, Theme};
@@ -167,7 +168,7 @@ fn hex(color: u32) -> Hsla {
 
 /// Tailwind's `animate-pulse` at `t` of its 2 seconds: the opacity dips to 0.5 halfway.
 fn pulse(t: f32) -> f32 {
-    keyframes(&[1., 0.5, 1.], t, Easing::CubicBezier(0.4, 0., 0.6, 1.))
+    motion::keyframes(&[1., 0.5, 1.], t, Easing::CubicBezier(0.4, 0., 0.6, 1.))
 }
 
 impl RenderOnce for NotificationBell {
@@ -216,7 +217,7 @@ impl RenderOnce for NotificationBell {
             .filter(|t| *t < 1.)
             .map(|t| {
                 window.request_animation_frame();
-                keyframes(&SHAKE, t, Easing::EASE_IN_OUT)
+                motion::keyframes(&SHAKE, t, Easing::EASE_IN_OUT)
             })
             .unwrap_or(0.);
 
@@ -441,7 +442,7 @@ impl NotificationBell {
             .enumerate()
             .map(|(index, item)| {
                 let key = ElementId::NamedChild(Box::new(child_id(id, "item")), item.id.clone());
-                let opacity = motion::animate_from(window, cx, key.clone(), 0., 1., VALUE_TWEEN);
+                let opacity = motion::animate_from(window, cx, key.clone(), 0., 1., Tween::FRAMER_DEFAULT);
                 let dot = div()
                     .size_2()
                     .mt_1p5()

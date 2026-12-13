@@ -17,7 +17,7 @@ use gpui::{
 
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Spring, Transition, Tween};
-use crate::showcase::{child_id, pointer, tailwind_transition};
+use crate::showcase::{child_id, pointer};
 use crate::tailwind::TailwindText;
 use crate::tailwind::{EMERALD_400, EMERALD_500, WHITE};
 use crate::theme::{ActiveTheme, Theme};
@@ -321,7 +321,7 @@ fn ledger_entry(
         cx,
         child_id(&key, "pip-hover"),
         if pip_pointer.hovered { 1. } else { 0. },
-        tailwind_transition(0.15),
+        Tween::tailwind(0.15),
     );
     let pip = div()
         .id(child_id(&key, "pip-dot"))
@@ -355,7 +355,7 @@ fn ledger_entry(
         } else {
             0.
         },
-        tailwind_transition(0.15),
+        Tween::tailwind(0.15),
     );
     let (card_bg, card_border) = if is_current {
         (theme.surface_raised, emerald(EMERALD_500).opacity(0.3))
@@ -375,7 +375,7 @@ fn ledger_entry(
             cx,
             child_id(&key, "revert-hover"),
             if button.hovered { 1. } else { 0. },
-            tailwind_transition(0.15),
+            Tween::tailwind(0.15),
         );
         let icon: AnyElement = if is_restoring {
             Icon::new(IconName::LoaderCircle)

@@ -23,8 +23,8 @@ use gpui::{
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Spring, Tween};
 use crate::nav_layout::{
-    Hover, TRANSITION_COLORS, animate_bounds, key, key_n, measure, measure_in, on_top, scroll_smoothly, scroll_top,
-    step_smooth_scroll, sticky_offset, use_measured, use_smooth_scroll,
+    Hover, animate_bounds, key, key_n, measure, measure_in, on_top, scroll_smoothly, scroll_top, step_smooth_scroll,
+    sticky_offset, use_measured, use_smooth_scroll,
 };
 use crate::tailwind::TailwindText;
 use crate::theme::ActiveTheme;
@@ -327,7 +327,7 @@ impl RenderOnce for ScrollProgressNav {
                 cx,
                 key_n(&id, "section-active", index),
                 if is_active { 1. } else { 0. },
-                TRANSITION_COLORS,
+                Tween::TAILWIND,
             );
             let color = motion::mix(
                 hover.mix(theme.text_subtle, theme.text_secondary),
@@ -384,7 +384,7 @@ impl RenderOnce for ScrollProgressNav {
                 cx,
                 key(&id, "toggle-turn"),
                 if expanded { 90. } else { 0. },
-                TRANSITION_COLORS,
+                Tween::TAILWIND,
             );
             let state = state.clone();
             div()
@@ -461,7 +461,7 @@ impl RenderOnce for ScrollProgressNav {
             cx,
             key(&id, "progress"),
             progress,
-            Tween::new(0.15, TRANSITION_COLORS.easing),
+            Tween::new(0.15, Tween::TAILWIND.easing),
         );
         let line = measured.read(cx).get(NAV).map(|nav| {
             let width = f32::from(nav.size.width);

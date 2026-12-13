@@ -14,7 +14,7 @@ use gpui::{
 
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Spring, Tween};
-use crate::pressable::{self, child_id, css_transition};
+use crate::pressable::{self, child_id};
 use crate::tailwind::TailwindText;
 use crate::tailwind::{EMERALD_400, ROSE_400, ROSE_500, WHITE};
 use crate::theme::{ActiveTheme, Theme};
@@ -253,7 +253,7 @@ impl RenderOnce for MorphingButton {
             cx,
             child_id(&id, "hover"),
             if now.hovered { 1. } else { 0. },
-            css_transition(0.2),
+            Tween::tailwind(0.2),
         );
 
         // The status on screen leaves before the new one enters; each status has its own presence, so the new one

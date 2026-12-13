@@ -32,7 +32,7 @@ use gpui::{
 
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Spring, Transition, Tween};
-use crate::showcase::{child_id, duration_spring, gradient_at, pointer, scale_box, tailwind_transition, tracked_text};
+use crate::showcase::{child_id, gradient_at, pointer, scale_box, tracked_text};
 use crate::tailwind::{
     NEUTRAL_100, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500, NEUTRAL_600, NEUTRAL_700, NEUTRAL_950, WHITE,
 };
@@ -544,8 +544,8 @@ impl RenderOnce for NotFoundIllustration {
             motion::animate(window, cx, child_id(&id, "x"), target.0, follow),
             motion::animate(window, cx, child_id(&id, "y"), target.1, follow),
         );
-        let rise = duration_spring(0.9, 0.18);
-        let pop = Transition::from(duration_spring(0.7, 0.35)).delay(0.5);
+        let rise = Spring::from_duration(0.9, 0.18);
+        let pop = Transition::from(Spring::from_duration(0.7, 0.35)).delay(0.5);
         let pose = Pose {
             panel: motion::animate_from(window, cx, child_id(&id, "panel"), 0., 1., rise),
             ink: motion::animate_from(
@@ -1162,16 +1162,9 @@ impl RenderOnce for NotFound {
                 cx,
                 child_id(&id, "home-hover"),
                 if home.hovered { 1. } else { 0. },
-                tailwind_transition(0.15),
+                Tween::tailwind(0.15),
             );
-            let home_scale = home.scale(
-                window,
-                cx,
-                child_id(&id, "home-scale"),
-                1.,
-                0.97,
-                tailwind_transition(0.15),
-            );
+            let home_scale = home.scale(window, cx, child_id(&id, "home-scale"), 1., 0.97, Tween::tailwind(0.15));
             let on_action = self.on_action.clone();
             let on_navigate = self.on_navigate.clone();
             let home_href = self.home_href.clone();
@@ -1209,16 +1202,9 @@ impl RenderOnce for NotFound {
                     cx,
                     child_id(&id, "back-hover"),
                     if back.hovered { 1. } else { 0. },
-                    tailwind_transition(0.15),
+                    Tween::tailwind(0.15),
                 );
-                let scale = back.scale(
-                    window,
-                    cx,
-                    child_id(&id, "back-scale"),
-                    1.,
-                    0.97,
-                    tailwind_transition(0.15),
-                );
+                let scale = back.scale(window, cx, child_id(&id, "back-scale"), 1., 0.97, Tween::tailwind(0.15));
                 let ink = |alpha: f32| {
                     if dark {
                         white(alpha)
@@ -1289,9 +1275,9 @@ impl RenderOnce for NotFound {
                         cx,
                         child_id(&key, "hover"),
                         if card.hovered { 1. } else { 0. },
-                        tailwind_transition(0.2),
+                        Tween::tailwind(0.2),
                     );
-                    let scale = card.scale(window, cx, child_id(&key, "scale"), 1., 0.985, tailwind_transition(0.2));
+                    let scale = card.scale(window, cx, child_id(&key, "scale"), 1., 0.985, Tween::tailwind(0.2));
                     let on_navigate = self.on_navigate.clone();
                     let href = suggestion.href.clone();
                     let element = scale_box(

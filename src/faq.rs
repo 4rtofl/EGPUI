@@ -56,8 +56,7 @@ use gpui::{
 use crate::expandable_search::SM;
 use crate::focus::outline;
 use crate::icon::{Icon, IconName};
-use crate::ios_search_bar::COLORS_150;
-use crate::lock_input::COLORS_200;
+use crate::motion::Tween;
 use crate::motion::{self, Spring};
 use crate::overlay::auto_height;
 use crate::tailwind::TailwindText;
@@ -418,7 +417,7 @@ impl Render for FAQ {
                 cx,
                 ("faq-search", entity),
                 if focused { 1. } else { 0. },
-                COLORS_150,
+                Tween::TAILWIND,
             );
             let radius = theme.rounded_xl();
             let search = self.search.clone();
@@ -548,7 +547,7 @@ impl Render for FAQ {
                     cx,
                     key("faq-hover", &item.id),
                     if hovered { 1. } else { 0. },
-                    COLORS_150,
+                    Tween::TAILWIND,
                 );
                 // `AnimatePresence initial={false}`: an item open at first does not unfold.
                 let shown = motion::animate(
@@ -660,7 +659,7 @@ impl Render for FAQ {
                         cx,
                         key("faq-card", &item.id),
                         if open { 1. } else { 0. },
-                        COLORS_200,
+                        Tween::tailwind(0.2),
                     );
                     let border = motion::mix(
                         motion::mix(theme.border, theme.border_hover, if hovered { 1. } else { 0. }),

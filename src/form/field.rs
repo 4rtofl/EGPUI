@@ -7,8 +7,8 @@ use gpui::{
 
 use crate::focus::outline;
 use crate::icon::{Icon, IconName};
-use crate::ios_search_bar::COLORS_150;
 use crate::motion;
+use crate::motion::Tween;
 use crate::tailwind::ROSE_500;
 use crate::tailwind::TailwindText;
 use crate::text_input::TextInput;
@@ -34,8 +34,8 @@ pub(super) fn look(
 ) -> Look {
     let theme = cx.theme().clone();
     let f = |on: bool| if on { 1. } else { 0. };
-    let focus = motion::animate(window, cx, (key.clone(), "focus"), f(focused), COLORS_150);
-    let hover = motion::animate(window, cx, (key, "hover"), f(hovered), COLORS_150);
+    let focus = motion::animate(window, cx, (key.clone(), "focus"), f(focused), Tween::TAILWIND);
+    let hover = motion::animate(window, cx, (key, "hover"), f(hovered), Tween::TAILWIND);
     let red: Hsla = rgb(ROSE_500).into();
     // `border-border hover:border-border-hover focus:border-border-hover`, and with an error
     // `border-rose-500/50 focus:border-rose-500` (`hover:` still wins over the plain red, coming later).
@@ -158,7 +158,7 @@ impl RenderOnce for Input {
             cx,
             ("form-input-toggle-hover", id),
             if *toggle_hovered.read(cx) { 1. } else { 0. },
-            COLORS_150,
+            Tween::TAILWIND,
         );
 
         let input = self.input.clone();

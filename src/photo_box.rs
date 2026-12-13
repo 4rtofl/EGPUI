@@ -25,8 +25,9 @@ use gpui::{
 
 use crate::card_canvas::{
     Align, P2, Text, cubic, ellipse, fill, fill_clipped, fill_outside, gradient_at, hex, hexa, indexed_key, key,
-    measure, paint_text, quadratic, rounded_rect, soft_shadow, spring_for, stroke, stroke_round,
+    measure, paint_text, quadratic, rounded_rect, soft_shadow, stroke, stroke_round,
 };
+use crate::motion::Spring;
 use crate::motion::{self, Easing, Transition, Tween};
 
 /// The picture on a print: one of EasyUI's three drawings.
@@ -241,7 +242,7 @@ impl RenderOnce for PhotoBox {
             cx,
             key(&id, "box-x"),
             if open { SHIFT } else { 0. },
-            spring_for(0.55, 0.12),
+            Spring::from_duration(0.55, 0.12),
         );
 
         // Each print's pose, from framer-motion's `printAnim` and `printTransition`.
@@ -276,14 +277,14 @@ impl RenderOnce for PhotoBox {
                 }
             };
             let spring = if selected == Some(i) {
-                Transition::from(spring_for(0.55, 0.1))
+                Transition::from(Spring::from_duration(0.55, 0.1))
             } else {
                 let delay = if open {
                     i as f32 * 0.04
                 } else {
                     (count - 1 - i) as f32 * 0.03
                 };
-                Transition::from(spring_for(0.55, 0.24)).delay(delay)
+                Transition::from(Spring::from_duration(0.55, 0.24)).delay(delay)
             };
             let channel = |name, target, window: &mut Window, cx: &mut App, transition: Transition| {
                 motion::animate(window, cx, indexed_key(&id, name, i), target, transition)

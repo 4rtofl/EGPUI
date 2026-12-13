@@ -19,7 +19,7 @@ use gpui::{
 
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Spring, Tween};
-use crate::pressable::{self, child_id, css_transition};
+use crate::pressable::{self, child_id};
 use crate::tailwind::TailwindText;
 use crate::tailwind::{CYAN_300, SKY_400, WHITE};
 use crate::theme::{ActiveTheme, shadow};
@@ -129,7 +129,7 @@ impl RenderOnce for LiquidRippleButton {
             Spring::SNAPPY,
         );
         let hover_target = if now.hovered { 1. } else { 0. };
-        let hover = motion::animate(window, cx, child_id(&id, "hover"), hover_target, css_transition(0.3));
+        let hover = motion::animate(window, cx, child_id(&id, "hover"), hover_target, Tween::tailwind(0.3));
         let water = motion::animate(
             window,
             cx,

@@ -60,7 +60,6 @@ use gpui::{
 use crate::expandable_search::SM;
 use crate::focus::{self, focus_visible, outline};
 use crate::icon::{Icon, IconName};
-use crate::ios_search_bar::COLORS_150;
 use crate::motion::{self, Easing, Spring, Tween};
 use crate::overlay::auto_height;
 use crate::tailwind::TailwindText;
@@ -407,7 +406,7 @@ impl SmartComparison {
             cx,
             ElementId::NamedChild(Box::new(ElementId::from(("smart-comparison", entity))), key.into()),
             if on { 1. } else { 0. },
-            COLORS_150,
+            Tween::TAILWIND,
         )
     }
 
@@ -616,7 +615,7 @@ impl SmartComparison {
                 key.to_owned().into(),
             ),
             if on { 1. } else { 0. },
-            COLORS_150,
+            Tween::TAILWIND,
         )
     }
 

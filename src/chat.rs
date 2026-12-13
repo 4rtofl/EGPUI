@@ -71,10 +71,9 @@ use gpui::{
 
 use crate::focus::{self, focus_ring, focus_visible, outline};
 use crate::icon::{Icon, IconName};
-use crate::ios_search_bar::COLORS_150;
-use crate::lock_input::COLORS_200;
+use crate::motion::Tween;
 use crate::motion::{self, Easing, Spring};
-use crate::overlay::{auto_height, keyframes, overlay};
+use crate::overlay::{auto_height, overlay};
 use crate::prompt_input::{mime_of, to_fixed};
 use crate::tailwind::{
     EMERALD_400, EMERALD_500, NEUTRAL_50, NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_400, NEUTRAL_600, NEUTRAL_700,
@@ -760,7 +759,7 @@ impl Chat {
     fn lit(&self, name: &str, animated: bool, window: &mut Window, cx: &mut App) -> f32 {
         let target = if self.hovered.as_deref() == Some(name) { 1. } else { 0. };
         if animated {
-            motion::animate(window, cx, self.key(format!("lit-{name}")), target, COLORS_150)
+            motion::animate(window, cx, self.key(format!("lit-{name}")), target, Tween::TAILWIND)
         } else {
             target
         }
@@ -1366,7 +1365,13 @@ impl Chat {
                 .child(div().ml_1().mt(px(2.)).w(px(6.)).h(px(12.)).bg(ink).with_animation(
                     self.key(format!("cursor-{}", message.id)),
                     Animation::new(Duration::from_secs(2)).repeat(),
-                    |cursor, t| cursor.opacity(keyframes(&[1., 0.5, 1.], t, Easing::CubicBezier(0.4, 0., 0.6, 1.))),
+                    |cursor, t| {
+                        cursor.opacity(motion::keyframes(
+                            &[1., 0.5, 1.],
+                            t,
+                            Easing::CubicBezier(0.4, 0., 0.6, 1.),
+                        ))
+                    },
                 ))
         });
         let failed = (message.status == Some(MessageStatus::Failed)).then(|| {
@@ -1725,7 +1730,13 @@ impl Chat {
         }
 
         let focused = self.input.read(cx).is_focused(window);
-        let edge = motion::animate(window, cx, self.key("edge"), if focused { 1. } else { 0. }, COLORS_150);
+        let edge = motion::animate(
+            window,
+            cx,
+            self.key("edge"),
+            if focused { 1. } else { 0. },
+            Tween::TAILWIND,
+        );
         let input = self.input.clone();
         let field = div()
             .relative()
@@ -1771,7 +1782,7 @@ impl Chat {
             cx,
             self.key("send-opacity"),
             if !enabled { 0.3 } else { 1. - 0.1 * lit },
-            COLORS_150,
+            Tween::TAILWIND,
         );
         let (ground, ink) = match self.accent_color {
             Some(accent) => (accent, gpui::white()),
@@ -1882,7 +1893,7 @@ impl Render for Chat {
             cx,
             self.key("sidebar"),
             if self.sidebar_open { 1. } else { 0. },
-            COLORS_200,
+            Tween::tailwind(0.2),
         );
         let drawer = (has_threads && !wide && (self.sidebar_open || slide > 0.)).then(|| {
             let panel = self.sidebar(false, window, cx);

@@ -9,14 +9,6 @@ use gpui::{
     PathBuilder, Pixels, Point, Stateful, Styled, Window, canvas, div, point, prelude::*, px, relative,
 };
 
-use crate::motion::{Easing, Tween};
-
-/// Tailwind's `transition-*` with `duration-<ms>` and its default curve (`cubic-bezier(0.4, 0, 0.2, 1)`): the CSS
-/// transitions of colors and sizes in EasyUI's classes.
-pub(crate) const fn css_transition(seconds: f32) -> Tween {
-    Tween::new(seconds, Easing::CubicBezier(0.4, 0., 0.2, 1.))
-}
-
 /// The child of `id` named `name`: the key of one state or one motion of the component `id` names.
 pub(crate) fn child_id(id: &ElementId, name: &'static str) -> ElementId {
     ElementId::NamedChild(Box::new(id.clone()), name.into())

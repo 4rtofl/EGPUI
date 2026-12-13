@@ -61,8 +61,8 @@ use crate::auth_card::{
 use crate::form::{Checkbox, Input};
 use crate::icon::{Icon, IconName};
 use crate::motion;
+use crate::motion::Tween;
 use crate::overlay::child_id;
-use crate::pressable::css_transition;
 use crate::tailwind::WHITE;
 use crate::text_input::{TextInput, TextInputEvent};
 use crate::theme::{ActiveTheme, Theme};
@@ -345,7 +345,7 @@ fn strength_meter(window: &mut Window, cx: &mut App, id: &ElementId, strength: u
                 cx,
                 ElementId::NamedChild(Box::new(id.clone()), format!("bar-{step}").into()),
                 if strength >= step { 1. } else { 0. },
-                css_transition(0.2),
+                Tween::tailwind(0.2),
             );
             div().flex_1().rounded_full().bg(mix_srgb(
                 theme.surface_hover,

@@ -23,7 +23,7 @@ use gpui::{
 
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Spring, Transition, Tween};
-use crate::showcase::{child_id, pointer, tailwind_transition, tracked_text};
+use crate::showcase::{child_id, pointer, tracked_text};
 use crate::tailwind::TailwindText;
 use crate::tailwind::WHITE;
 use crate::theme::{ActiveTheme, Theme, shadow};
@@ -528,7 +528,7 @@ fn cta(
         child_id(key, "cta-scale"),
         1.015,
         0.98,
-        tailwind_transition(0.2),
+        Tween::tailwind(0.2),
     );
     let hovered = pointer.hovered;
     let (bg, text, border) = match (featured, dark) {

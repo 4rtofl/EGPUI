@@ -11,7 +11,7 @@ use gpui::{
 
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Spring, Tween};
-use crate::showcase::{child_id, pointer, tailwind_transition, tracked_text};
+use crate::showcase::{child_id, pointer, tracked_text};
 use crate::tailwind::TailwindText;
 use crate::tailwind::{
     NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500, NEUTRAL_800, NEUTRAL_900, WHITE,
@@ -719,7 +719,7 @@ impl RenderOnce for FinancialStatsCard {
                     } else {
                         0.
                     },
-                    tailwind_transition(0.15),
+                    Tween::tailwind(0.15),
                 );
                 let color = if shade <= 1. {
                     motion::mix(rest, hover, shade)
@@ -946,9 +946,9 @@ fn action_button(
         cx,
         child_id(&key, "hover"),
         if pointer.hovered { 1. } else { 0. },
-        tailwind_transition(0.15),
+        Tween::tailwind(0.15),
     );
-    let scale = pointer.scale(window, cx, child_id(&key, "scale"), 1., 0.98, tailwind_transition(0.15));
+    let scale = pointer.scale(window, cx, child_id(&key, "scale"), 1., 0.98, Tween::tailwind(0.15));
     let (rest, hover, text, border, icon, label) = match (action, dark) {
         (FinancialAction::Deposit, true) => (
             hex(WHITE),

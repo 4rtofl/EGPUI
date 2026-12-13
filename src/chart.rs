@@ -134,67 +134,9 @@ fn from_oklch(l: f32, c: f32, h: f32) -> (f32, f32, f32) {
 /// `EASE_OUT`: `[0.23, 1, 0.32, 1]`.
 pub const EASE_OUT: Easing = Easing::CubicBezier(0.23, 1., 0.32, 1.);
 
-/// CSS's `ease`, the curve of a `transition` that names none.
-pub(crate) const CSS_EASE: Easing = Easing::CubicBezier(0.25, 0.1, 0.25, 1.);
-
-/// framer-motion's `{ type: "spring", duration, bounce }`: the spring that settles in about `duration` seconds and
-/// overshoots by `bounce` (0 to 1), solved as framer-motion's `findSpring` solves it (mass 1, no starting velocity).
-pub fn spring(duration: f32, bounce: f32) -> Spring {
-    const SAFE_MIN: f32 = 0.001;
-    let ratio = (1. - bounce).clamp(0.05, 1.);
-    let duration = duration.clamp(0.01, 10.);
-    let envelope = |w: f32| -> f32 {
-        if ratio < 1. {
-            let decay = w * ratio;
-            let a = decay;
-            let b = w * (1. - ratio * ratio).sqrt();
-            SAFE_MIN - a / b * (-decay * duration).exp()
-        } else {
-            -SAFE_MIN + (-w * duration).exp() * (w * duration + 1.)
-        }
-    };
-    let derivative = |w: f32| -> f32 {
-        if ratio < 1. {
-            let decay = w * ratio;
-            let delta = decay * duration;
-            let e = ratio * ratio * w * w * duration;
-            let f = (-delta).exp();
-            let g = w * w * (1. - ratio * ratio).sqrt();
-            let factor = if -envelope(w) + SAFE_MIN > 0. { -1. } else { 1. };
-            factor * (-e * f) / g
-        } else {
-            (-w * duration).exp() * (-w * duration * duration)
-        }
-    };
-    let mut w = 5. / duration;
-    for _ in 1..12 {
-        w -= envelope(w) / derivative(w);
-    }
-    if !w.is_finite() {
-        return Spring::new(100., 10., 1.);
-    }
-    let stiffness = w * w;
-    Spring::new(stiffness, ratio * 2. * stiffness.sqrt(), 1.)
-}
-
 /// `SPRING`: `{ type: "spring", duration: 0.5, bounce: 0 }`.
 pub fn chart_spring() -> Spring {
-    spring(0.5, 0.)
-}
-
-/// framer-motion's tween when a transition gives only a `duration`: `easeInOut`.
-pub(crate) fn ease_in_out(duration: f32) -> Tween {
-    Tween::new(duration, Easing::EASE_IN_OUT)
-}
-
-/// A CSS `transition` of `duration` seconds with no curve named (`ease`).
-pub(crate) fn css(duration: f32) -> Tween {
-    Tween::new(duration, CSS_EASE)
-}
-
-/// Tailwind's `transition-*` classes of `duration` seconds: Tailwind 4's default curve, `cubic-bezier(0.4, 0, 0.2, 1)`.
-pub(crate) fn tw(duration: f32) -> Tween {
-    Tween::new(duration, Easing::CubicBezier(0.4, 0., 0.2, 1.))
+    Spring::from_duration(0.5, 0.)
 }
 
 /// An id of a part of the element `id`: the key of one of its states or of one of its animated values.
@@ -1451,8 +1393,8 @@ impl PillStyle {
             pill_border: None,
             pill_shadow: shadow_sm(),
             track_border: None,
-            spring: spring(0.3, 0.15),
-            color_transition: tw(0.15),
+            spring: Spring::from_duration(0.3, 0.15),
+            color_transition: Tween::tailwind(0.15),
         }
     }
 }
@@ -1795,10 +1737,10 @@ mod tests {
     #[test]
     fn duration_springs_settle_in_their_duration() {
         // framer-motion solves `{ duration: 0.5, bounce: 0 }` to a critically damped spring of about 340 stiffness.
-        let s = spring(0.5, 0.);
+        let s = Spring::from_duration(0.5, 0.);
         assert!((s.stiffness - 340.).abs() < 15., "{s:?}");
         assert!((s.damping - 2. * s.stiffness.sqrt()).abs() < 0.01);
-        let bouncy = spring(0.3, 0.15);
+        let bouncy = Spring::from_duration(0.3, 0.15);
         assert!(bouncy.damping < 2. * bouncy.stiffness.sqrt());
     }
 

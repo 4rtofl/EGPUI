@@ -20,9 +20,10 @@ use gpui::{
 };
 
 use crate::chart::{
-    self, Anchor, Baseline, Dot, EASE_OUT, TextStyle, Tooltip, chart_color, chart_spring, css, ease_in_out, key,
-    key_at, muted, strong, tabular, tw,
+    self, Anchor, Baseline, Dot, EASE_OUT, TextStyle, Tooltip, chart_color, chart_spring, key, key_at, muted, strong,
+    tabular,
 };
+use crate::motion::Spring;
 use crate::motion::{self, Transition, Tween};
 use crate::tailwind::NEUTRAL_400;
 use crate::theme::ActiveTheme;
@@ -337,7 +338,7 @@ impl RenderOnce for BarChart {
                     } else {
                         0.38
                     },
-                    css(0.2),
+                    Tween::css(0.2),
                 );
                 let mut cum = 0.;
                 for (si, _) in self.series.iter().enumerate() {
@@ -395,7 +396,7 @@ impl RenderOnce for BarChart {
                 let gy = base - (t as f32 / 4.) * ih;
                 let k = key(&id, format!("tick-{t}-{text}"));
                 let opacity = if anim {
-                    motion::animate_from(window, cx, k, 0., 1., ease_in_out(0.25))
+                    motion::animate_from(window, cx, k, 0., 1., Tween::ease_in_out(0.25))
                 } else {
                     1.
                 };
@@ -407,14 +408,14 @@ impl RenderOnce for BarChart {
             cx,
             key(&id, "band-x"),
             left + step_x * active.unwrap_or(0) as f32,
-            chart::spring(0.3, 0.1),
+            Spring::from_duration(0.3, 0.1),
         );
         let band_opacity = motion::animate(
             window,
             cx,
             key(&id, "band-o"),
             if active.is_some() { 1. } else { 0. },
-            ease_in_out(0.15),
+            Tween::ease_in_out(0.15),
         );
 
         let scene = Rc::new(Scene {
@@ -537,8 +538,13 @@ impl RenderOnce for BarChart {
                 .gap_y_0p5()
                 .children(self.series.iter().enumerate().map(|(i, series)| {
                     let on = !hidden.contains(&series.key);
-                    let opacity =
-                        motion::animate(window, cx, key_at(&id, "chip", i), if on { 1. } else { 0.6 }, tw(0.15));
+                    let opacity = motion::animate(
+                        window,
+                        cx,
+                        key_at(&id, "chip", i),
+                        if on { 1. } else { 0.6 },
+                        Tween::tailwind(0.15),
+                    );
                     let series_key = series.key.clone();
                     let state = state.clone();
                     let mut chip = div()

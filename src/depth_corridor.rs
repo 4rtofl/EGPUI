@@ -19,8 +19,9 @@ use gpui::{
 };
 
 use crate::icon::{Icon, IconName};
+use crate::motion::Tween;
 use crate::motion::{self, Spring};
-use crate::showcase::{Pointer, RemScaled, child_id, pointer, tailwind_transition};
+use crate::showcase::{Pointer, RemScaled, child_id, pointer};
 use crate::tailwind::TailwindText;
 use crate::theme::{ActiveTheme, Theme, shadow};
 
@@ -228,7 +229,7 @@ impl RenderOnce for DepthCorridor {
                 cx,
                 child_id(&key, "current"),
                 if is_current { 1. } else { 0. },
-                tailwind_transition(0.15),
+                Tween::tailwind(0.15),
             );
             let hovered = motion::animate(
                 window,
@@ -239,7 +240,7 @@ impl RenderOnce for DepthCorridor {
                 } else {
                     0.
                 },
-                tailwind_transition(0.15),
+                Tween::tailwind(0.15),
             );
 
             // The perspective divides the offset from the middle and the size alike.
@@ -472,14 +473,14 @@ fn controls(
                 cx,
                 child_id(&key, "width"),
                 if is_active { 16. } else { 6. },
-                tailwind_transition(0.15),
+                Tween::tailwind(0.15),
             );
             let lit = motion::animate(
                 window,
                 cx,
                 child_id(&key, "lit"),
                 if is_active { 1. } else { 0. },
-                tailwind_transition(0.15),
+                Tween::tailwind(0.15),
             );
             let set_index = set_index.clone();
             let hover: Hsla = rgb(0x4a4a4a).into();

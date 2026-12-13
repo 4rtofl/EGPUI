@@ -23,10 +23,10 @@ use gpui::{
 };
 
 use crate::icon::{Icon, IconName};
+use crate::motion::Tween;
 use crate::motion::{self, Spring};
 use crate::nav_layout::{
-    Hover, TRANSITION_COLORS, animate_bounds, key, key_n, measure, measure_in, on_top, on_window_key, sticky_offset,
-    use_measured,
+    Hover, animate_bounds, key, key_n, measure, measure_in, on_top, on_window_key, sticky_offset, use_measured,
 };
 use crate::tailwind::TailwindText;
 use crate::theme::ActiveTheme;
@@ -480,7 +480,7 @@ impl RenderOnce for GlassNavbar {
                     cx,
                     key_n(&id, "link-active", index),
                     if current { 1. } else { 0. },
-                    TRANSITION_COLORS,
+                    Tween::TAILWIND,
                 );
                 let color = motion::mix(
                     hover.mix(theme.text_subtle, theme.text_primary),

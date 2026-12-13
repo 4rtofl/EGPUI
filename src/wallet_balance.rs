@@ -27,7 +27,8 @@ use gpui::{
     prelude::*, px, relative,
 };
 
-use crate::chart::{self, EASE_OUT, P, key, spring, tabular};
+use crate::chart::{self, EASE_OUT, P, key, tabular};
+use crate::motion::Spring;
 use crate::motion::{self, Easing, Transition, Tween};
 use crate::theme::{ActiveTheme, shadow};
 
@@ -423,7 +424,7 @@ impl RenderOnce for WalletBalance {
                 .enumerate()
                 .map(|(i, account)| {
                     let delay = if visible { i } else { n - 1 - i } as f32 * 0.03;
-                    let transition = Transition::from(spring(0.5, 0.16)).delay(delay);
+                    let transition = Transition::from(Spring::from_duration(0.5, 0.16)).delay(delay);
                     let y = motion::animate(
                         window,
                         cx,

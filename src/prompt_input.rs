@@ -69,11 +69,9 @@ use gpui::{
 use crate::expandable_search::SM;
 use crate::focus::{self, focus_visible, outline};
 use crate::icon::{Icon, IconName};
-use crate::ios_search_bar::COLORS_150;
-use crate::lock_input::COLORS_200;
-use crate::model_picker::duration_spring;
+use crate::motion::Spring;
 use crate::motion::{self, Easing, Tween};
-use crate::overlay::{arc_points, auto_height, keyframes, overlay};
+use crate::overlay::{arc_points, auto_height, overlay};
 use crate::path_icon::{PathIcon, round_dot};
 use crate::tailwind::{
     NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500, NEUTRAL_600, NEUTRAL_700, NEUTRAL_800,
@@ -870,7 +868,7 @@ impl PromptInput {
         let now = Instant::now();
         let breathing = |since: Instant| {
             let t = (now.duration_since(since).as_secs_f32() / 2.4).fract();
-            keyframes(&[0.35, 0.7, 0.35], t, Easing::EASE_IN_OUT)
+            motion::keyframes(&[0.35, 0.7, 0.35], t, Easing::EASE_IN_OUT)
         };
         self.glow = match (self.glow, self.streaming) {
             (Glow::Breathing(since), true) => Glow::Breathing(since),
@@ -1066,7 +1064,7 @@ impl PromptInput {
             cx,
             self.key(format!("soft-{name}")),
             if hovered { 1. } else { 0. },
-            COLORS_150,
+            Tween::TAILWIND,
         );
         let ground = tone(dark, gpui::black().opacity(0.05), gpui::white().opacity(0.07));
         (
@@ -1082,7 +1080,7 @@ impl PromptInput {
             cx,
             self.key("chips"),
             !self.attachments.is_empty(),
-            duration_spring(0.35, 0.),
+            Spring::from_duration(0.35, 0.),
         );
         let Some(row) = row else {
             self.leaving.clear();
@@ -1102,7 +1100,7 @@ impl PromptInput {
                     self.key(format!("chip-{}", chip.id)),
                     if chip.enters { 0. } else { 1. },
                     1.,
-                    duration_spring(0.3, 0.1),
+                    Spring::from_duration(0.3, 0.1),
                 )
             } else {
                 motion::animate(
@@ -1248,7 +1246,7 @@ impl PromptInput {
             cx,
             self.key("picker-chevron"),
             if self.picker_open { std::f32::consts::PI } else { 0. },
-            COLORS_200,
+            Tween::tailwind(0.2),
         );
         let this = cx.entity().downgrade();
         let measure = canvas(
@@ -1507,16 +1505,28 @@ impl PromptInput {
             cx,
             self.key("send-radius"),
             if streaming { 14. } else { 20. },
-            duration_spring(0.35, 0.25),
+            Spring::from_duration(0.35, 0.25),
         );
-        let arrow = motion::animate(window, cx, self.key("send-arrow"), target, duration_spring(0.35, 0.2));
-        let square = motion::animate(window, cx, self.key("send-square"), target, duration_spring(0.35, 0.3));
+        let arrow = motion::animate(
+            window,
+            cx,
+            self.key("send-arrow"),
+            target,
+            Spring::from_duration(0.35, 0.2),
+        );
+        let square = motion::animate(
+            window,
+            cx,
+            self.key("send-square"),
+            target,
+            Spring::from_duration(0.35, 0.3),
+        );
         let tint = motion::animate(
             window,
             cx,
             self.key("send-tint"),
             if ready { 1. } else { 0. },
-            COLORS_200,
+            Tween::tailwind(0.2),
         );
         let (ready_ground, ready_ink) = if dark {
             (gpui::white(), hex(NEUTRAL_900))
@@ -1699,7 +1709,7 @@ impl Render for PromptInput {
                     cx,
                     self.key("height"),
                     target,
-                    duration_spring(0.34, 0.),
+                    Spring::from_duration(0.34, 0.),
                 ))
             }
             None => px(40.),

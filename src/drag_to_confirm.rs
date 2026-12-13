@@ -21,8 +21,9 @@ use gpui::{
 };
 
 use crate::icon::{Icon, IconName};
+use crate::motion::Tween;
 use crate::motion::{self, Spring, Transition};
-use crate::pressable::{self, child_id, css_transition};
+use crate::pressable::{self, child_id};
 use crate::tailwind::*;
 use crate::theme::{ActiveTheme, shadow};
 
@@ -522,7 +523,7 @@ impl Render for DragToConfirm {
             },
             Spring::SNAPPY,
         );
-        let colors = css_transition(0.2);
+        let colors = Tween::tailwind(0.2);
         let confirmed_progress = motion::animate(
             window,
             cx,

@@ -19,7 +19,8 @@ use gpui::{
 use crate::dialog::Dialog;
 use crate::icon::IconName;
 use crate::motion::{self, Transition};
-use crate::overlay::{TRANSFORM_SPRING, VALUE_TWEEN, child_id, icon_svg};
+use crate::motion::{Spring, Tween};
+use crate::overlay::{child_id, icon_svg};
 use crate::tailwind::TailwindText;
 use crate::theme::ActiveTheme;
 
@@ -146,7 +147,7 @@ impl RenderOnce for MorphingDialog {
                     child_id(&id, name),
                     0.,
                     1.,
-                    Transition::from(VALUE_TWEEN).delay(delay),
+                    Transition::from(Tween::FRAMER_DEFAULT).delay(delay),
                 );
                 let offset = motion::animate_from(
                     window,
@@ -154,7 +155,7 @@ impl RenderOnce for MorphingDialog {
                     ElementId::NamedChild(Box::new(child_id(&id, name)), "y".into()),
                     y,
                     0.,
-                    Transition::from(TRANSFORM_SPRING).delay(delay),
+                    Transition::from(Spring::FRAMER_TRANSFORM).delay(delay),
                 );
                 (opacity, offset)
             };

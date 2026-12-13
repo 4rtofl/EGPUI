@@ -14,9 +14,10 @@ use gpui::{
 use crate::button::{Button, ButtonSize, ButtonVariant};
 use crate::expandable_search::SM;
 use crate::icon::{Icon, IconName};
+use crate::motion::Tween;
 use crate::motion::{self, Spring};
 use crate::overlay::{auto_height, child_id};
-use crate::pressable::{self, css_transition};
+use crate::pressable::{self};
 use crate::tailwind::TailwindText;
 use crate::tailwind::{ROSE_400, ROSE_500, WHITE};
 use crate::theme::{ActiveTheme, Theme, shadow};
@@ -303,7 +304,7 @@ pub(crate) fn text_button(
         cx,
         child_id(&id, "hover"),
         if hovered { 1. } else { 0. },
-        css_transition(0.15),
+        Tween::tailwind(0.15),
     );
     pressable::track_pointer(div().id(id), &pointer)
         .rounded(theme.rounded())

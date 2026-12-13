@@ -41,7 +41,8 @@ pub use data::{
 };
 use scale::{PriceScale, RIGHT_OFFSET, TIME_LABEL_WIDTH, TimeScale, weight};
 
-use crate::chart::{self, Anchor, Baseline, TextStyle, key, key_at, tabular, tw};
+use crate::chart::{self, Anchor, Baseline, TextStyle, key, key_at, tabular};
+use crate::motion::Tween;
 use crate::motion::{self, Easing};
 use crate::theme::{ActiveTheme, shadow};
 
@@ -834,7 +835,7 @@ impl RenderOnce for CandlestickChart {
                 cx,
                 key_at(&id, "frame", i),
                 if active { 1. } else { 0. },
-                tw(0.15),
+                Tween::tailwind(0.15),
             );
             let (click_state, label, frames) = (state.clone(), frame.label.clone(), timeframes.clone());
             let hover_ground = pal.hover;
@@ -1088,7 +1089,7 @@ impl RenderOnce for CandlestickChart {
             cx,
             key(&id, "tooltip"),
             if hover.is_some() && can_show { 1. } else { 0. },
-            tw(0.1),
+            Tween::tailwind(0.1),
         );
         let tooltip = {
             let (left, top) = match hover {

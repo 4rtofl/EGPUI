@@ -61,8 +61,6 @@ use gpui::{
 use crate::expandable_search::SM;
 use crate::focus::{self, focus_visible, outline};
 use crate::icon::{Icon, IconName};
-use crate::ios_search_bar::COLORS_150;
-use crate::lock_input::COLORS_200;
 use crate::motion::{self, Easing, Spring, Tween};
 use crate::overlay::{SpringValue, overlay, track_pointer, trap_tab};
 use crate::path_icon::PathIcon;
@@ -112,44 +110,6 @@ const OPENAI_MARK: &[&str] = &[
 
 type ElementBuilder = Rc<dyn Fn(&mut Window, &mut App) -> AnyElement + 'static>;
 type ChangeHandler = Rc<dyn Fn(&SharedString, &AIModel, &mut Window, &mut App) + 'static>;
-
-/// framer-motion's `{ type: "spring", duration, bounce }`: the stiffness and damping (mass 1) that `findSpring` finds
-/// for them, with `velocity` 0.
-pub(crate) fn duration_spring(duration: f32, bounce: f32) -> Spring {
-    const SAFE_MIN: f64 = 0.001;
-    let ratio = (1. - f64::from(bounce)).clamp(0.05, 1.);
-    let duration = f64::from(duration).clamp(0.01, 10.);
-    let envelope = |frequency: f64| -> f64 {
-        if ratio < 1. {
-            let decay = frequency * ratio;
-            let angular = frequency * (1. - ratio * ratio).sqrt();
-            SAFE_MIN - decay / angular * (-decay * duration).exp()
-        } else {
-            -SAFE_MIN + (-frequency * duration).exp() * (frequency * duration + 1.)
-        }
-    };
-    let derivative = |frequency: f64| -> f64 {
-        if ratio < 1. {
-            let decay = frequency * ratio;
-            let e = ratio * ratio * frequency * frequency * duration;
-            let g = frequency * frequency * (1. - ratio * ratio).sqrt();
-            let factor = if -envelope(frequency) + SAFE_MIN > 0. { -1. } else { 1. };
-            factor * (-e * (-decay * duration).exp()) / g
-        } else {
-            (-frequency * duration).exp() * (-frequency * duration * duration)
-        }
-    };
-    // `approximateRoot`: Newton's method from `5 / duration`, eleven steps.
-    let mut frequency = 5. / duration;
-    for _ in 1..12 {
-        frequency -= envelope(frequency) / derivative(frequency);
-    }
-    if frequency.is_nan() {
-        return Spring::new(100., 10., 1.);
-    }
-    let stiffness = frequency * frequency;
-    Spring::new(stiffness as f32, (ratio * 2. * stiffness.sqrt()) as f32, 1.)
-}
 
 /// `markColor`: a color of [`MARKS`], by a hash of `name`'s UTF-16 units.
 fn mark_color(name: &str) -> u32 {
@@ -925,7 +885,7 @@ impl ModelPicker {
                 cx,
                 self.key("search-ring"),
                 if focused { 1. } else { 0. },
-                COLORS_150,
+                Tween::TAILWIND,
             );
             let field = self.search.clone();
             let clear = (!query.is_empty()).then(|| {
@@ -1056,7 +1016,7 @@ impl ModelPicker {
                     .any(|model| &model.id == id && !model.disabled)
             });
             if let Some(row) = active.and_then(|id| self.rows.get(&id).copied()) {
-                let spring = duration_spring(0.3, 0.08);
+                let spring = Spring::from_duration(0.3, 0.08);
                 let top = f32::from(row.origin.y - self.content_origin.y);
                 let left = f32::from(row.origin.x - self.content_origin.x);
                 let top = motion::animate(window, cx, self.key("highlight-top"), top, spring);
@@ -1399,7 +1359,7 @@ impl ModelPicker {
             self.key("sheet-slide"),
             0.,
             target,
-            duration_spring(0.45, 0.08),
+            Spring::from_duration(0.45, 0.08),
         );
         if !self.open && fade <= 0. && slide.abs() < 0.001 {
             self.drag = None;
@@ -1697,13 +1657,13 @@ impl Render for ModelPicker {
         } else {
             rest
         };
-        let alpha = motion::animate(window, cx, self.key("trigger-tone"), target, COLORS_150);
+        let alpha = motion::animate(window, cx, self.key("trigger-tone"), target, Tween::TAILWIND);
         let turn = motion::animate(
             window,
             cx,
             self.key("chevron"),
             if self.open { std::f32::consts::PI } else { 0. },
-            COLORS_200,
+            Tween::tailwind(0.2),
         );
         let ink = if dark { gpui::white() } else { gpui::black() };
         let radius = if pill { px(999.) } else { theme.rounded_2xl() };
@@ -1843,9 +1803,9 @@ mod tests {
         let near = |spring: Spring, stiffness: f32, damping: f32| {
             (spring.stiffness - stiffness).abs() < 0.5 && (spring.damping - damping).abs() < 0.1
         };
-        assert!(near(duration_spring(0.34, 0.), 737.5, 54.3));
-        assert!(near(duration_spring(0.3, 0.08), 790.7, 51.7));
-        assert!(near(duration_spring(0.45, 0.08), 351.4, 34.5));
+        assert!(near(Spring::from_duration(0.34, 0.), 737.5, 54.3));
+        assert!(near(Spring::from_duration(0.3, 0.08), 790.7, 51.7));
+        assert!(near(Spring::from_duration(0.45, 0.08), 351.4, 34.5));
     }
 
     // The mark's color comes from JavaScript's 32-bit string hash.

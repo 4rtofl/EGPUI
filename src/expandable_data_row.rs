@@ -17,8 +17,9 @@ use gpui::{
 };
 
 use crate::icon::{Icon, IconName};
+use crate::motion::Tween;
 use crate::motion::{self, Spring};
-use crate::showcase::{child_id, pointer, pulse_opacity, tailwind_transition, tracked_mono};
+use crate::showcase::{child_id, pointer, pulse_opacity, tracked_mono};
 use crate::tailwind::TailwindText;
 use crate::tailwind::{AMBER_400, AMBER_500, EMERALD_400, EMERALD_500, NEUTRAL_500, ROSE_400, ROSE_500, WHITE};
 use crate::theme::{ActiveTheme, Theme};
@@ -321,7 +322,7 @@ impl RenderOnce for ExpandableDataRow {
                     cx,
                     child_id(&key, "hovered"),
                     if pointer.hovered { 1. } else { 0. },
-                    tailwind_transition(0.15),
+                    Tween::tailwind(0.15),
                 );
                 let rotation = motion::animate(
                     window,

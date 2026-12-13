@@ -22,7 +22,7 @@ use gpui::{
 
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Spring, Tween};
-use crate::pressable::{self, child_id, css_transition};
+use crate::pressable::{self, child_id};
 use crate::tailwind::TailwindText;
 use crate::tailwind::WHITE;
 use crate::theme::{ActiveTheme, Theme, shadow};
@@ -386,7 +386,7 @@ impl Render for SplitButton {
                 cx,
                 child_id(&key, "hover"),
                 if now.hovered && enabled { 1. } else { 0. },
-                css_transition(0.2),
+                Tween::tailwind(0.2),
             );
             let pick = |(rest, hovered): (Hsla, Hsla)| motion::mix(rest, hovered, hover);
             let edge = if colors.border.is_some() { 1. } else { 0. };

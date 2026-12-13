@@ -83,42 +83,6 @@ pub(crate) trait TextSize: Styled + Sized {
 
 impl<T: Styled> TextSize for T {}
 
-/// framer-motion's spring for `{ type: "spring", duration, bounce }` (its `findSpring`, with no starting velocity
-/// and a mass of 1): the stiffness and damping that settle within `duration` seconds.
-pub(crate) fn spring_for(duration: f32, bounce: f32) -> crate::motion::Spring {
-    const SAFE_MIN: f64 = 0.001;
-    let ratio = (1. - bounce as f64).clamp(0.05, 1.);
-    let duration = (duration as f64).clamp(0.01, 10.);
-    let angular = |frequency: f64, ratio: f64| frequency * (1. - ratio * ratio).sqrt();
-    let envelope = |frequency: f64| {
-        if ratio < 1. {
-            let decay = frequency * ratio;
-            SAFE_MIN - decay / angular(frequency, ratio) * (-decay * duration).exp()
-        } else {
-            -SAFE_MIN + (-frequency * duration).exp() * ((frequency) * duration + 1.)
-        }
-    };
-    let derivative = |frequency: f64| {
-        if ratio < 1. {
-            let delta = frequency * ratio * duration;
-            let e = ratio * ratio * frequency * frequency * duration;
-            let factor = if -envelope(frequency) + SAFE_MIN > 0. { -1. } else { 1. };
-            factor * (-e * (-delta).exp()) / angular(frequency * frequency, ratio)
-        } else {
-            (-frequency * duration).exp() * (-(duration * duration) * frequency)
-        }
-    };
-    let mut frequency = 5. / duration;
-    for _ in 1..12 {
-        frequency -= envelope(frequency) / derivative(frequency);
-    }
-    if !frequency.is_finite() {
-        return crate::motion::Spring::new(100., 10., 1.);
-    }
-    let stiffness = frequency * frequency;
-    crate::motion::Spring::new(stiffness as f32, (ratio * 2. * stiffness.sqrt()) as f32, 1.)
-}
-
 /* ---------------------------------- Colors ---------------------------------- */
 
 /// `#rrggbb`.
@@ -1137,22 +1101,6 @@ mod tests {
     use super::*;
 
     // Signs of the rotation matrices decide which way every 3D part turns; CSS's are easy to get backwards.
-    #[test]
-    fn duration_springs_settle_in_their_duration() {
-        // At the root findSpring looks for, the swing's envelope is down to 0.001 at the duration.
-        let spring = spring_for(0.8, 0.25);
-        let (frequency, ratio) = (spring.stiffness.sqrt(), 0.75_f32);
-        let decay = frequency * ratio;
-        let envelope = decay / (frequency * (1. - ratio * ratio).sqrt()) * (-decay * 0.8).exp();
-        assert!((envelope - 0.001).abs() < 1e-5, "{envelope}");
-        assert!((spring.damping - ratio * 2. * spring.stiffness.sqrt()).abs() < 1e-3);
-        for (duration, bounce) in [(0.55, 0.12), (0.55, 0.24), (0.5, 0.2)] {
-            let spring = spring_for(duration, bounce);
-            let (end, _) = spring.at(0., 1., 0., duration);
-            assert!((end - 1.).abs() < 0.02, "{duration} {bounce}: {end}");
-        }
-    }
-
     #[test]
     fn rotations_turn_as_css_does() {
         // rotateY(90deg) turns +x toward the viewer's back (-z), as CSS draws it.

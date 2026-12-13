@@ -19,7 +19,7 @@ use gpui::{
 
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Spring, Transition, Tween};
-use crate::pressable::{self, child_id, css_transition};
+use crate::pressable::{self, child_id};
 use crate::tailwind::TailwindText;
 use crate::tailwind::WHITE;
 use crate::theme::{ActiveTheme, shadow};
@@ -267,14 +267,14 @@ impl Render for BranchingSubmenu {
                 cx,
                 child_id(&key, "selected"),
                 if selected { 1. } else { 0. },
-                css_transition(0.15),
+                Tween::tailwind(0.15),
             );
             let nudge = motion::animate(
                 window,
                 cx,
                 child_id(&key, "nudge"),
                 if selected { 2. } else { 0. },
-                css_transition(0.2),
+                Tween::tailwind(0.2),
             );
             let this = cx.entity().downgrade();
             div()
@@ -394,7 +394,7 @@ impl Render for BranchingSubmenu {
                     cx,
                     child_id(&key, "hover"),
                     if hovered { 1. } else { 0. },
-                    css_transition(0.15),
+                    Tween::tailwind(0.15),
                 );
                 let row = div()
                     .id(key)

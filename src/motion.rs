@@ -285,6 +285,11 @@ impl Tween {
         Self::new(duration, Easing::TAILWIND)
     }
 
+    /// A CSS `transition` of `duration` seconds that names no curve: [`Easing::CSS_EASE`].
+    pub const fn css(duration: f32) -> Self {
+        Self::new(duration, Easing::CSS_EASE)
+    }
+
     /// framer-motion's tween when a transition gives only a `duration` (seconds): `easeInOut`.
     pub const fn ease_in_out(duration: f32) -> Self {
         Self::new(duration, Easing::EASE_IN_OUT)
@@ -537,6 +542,16 @@ mod tests {
 
     // Values of framer-motion's findSpring for transitions EasyUI writes; a slip in Newton's step still converges
     // to some spring.
+    #[test]
+    fn keyframes_pass_each_value_at_its_time() {
+        let values = [0., -12., 10., 0.];
+        assert_eq!(keyframes(&values, 0., Easing::EASE_IN_OUT), 0.);
+        assert!((keyframes(&values, 1. / 3., Easing::EASE_IN_OUT) + 12.).abs() < 1e-4);
+        assert!((keyframes(&values, 2. / 3., Easing::EASE_IN_OUT) - 10.).abs() < 1e-4);
+        assert_eq!(keyframes(&values, 1., Easing::EASE_IN_OUT), 0.);
+        assert!((keyframes(&values, 1. / 6., Easing::Linear) + 6.).abs() < 1e-4);
+    }
+
     #[test]
     fn duration_springs_match_framer_motion() {
         let near = |spring: Spring, stiffness: f32, damping: f32| {

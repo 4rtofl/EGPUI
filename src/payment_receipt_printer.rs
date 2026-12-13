@@ -24,7 +24,7 @@ use gpui::{
 
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Spring, Tween};
-use crate::showcase::{child_id, pointer, tailwind_transition, tracked_mono};
+use crate::showcase::{child_id, pointer, tracked_mono};
 use crate::tailwind::TailwindText;
 use crate::tailwind::{AMBER_400, EMERALD_400, EMERALD_500, EMERALD_600};
 use crate::theme::{ActiveTheme, Theme, shadow};
@@ -1154,14 +1154,14 @@ fn action_button(
         cx,
         child_id(&key, "hover"),
         if pointer.hovered && !disabled { 1. } else { 0. },
-        tailwind_transition(0.15),
+        Tween::tailwind(0.15),
     );
     let opacity = motion::animate(
         window,
         cx,
         child_id(&key, "disabled"),
         if disabled { 0.4 } else { 1. },
-        tailwind_transition(0.15),
+        Tween::tailwind(0.15),
     );
     let button = div()
         .id(key)

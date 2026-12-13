@@ -132,9 +132,6 @@ pub(crate) fn animate_bounds(
     }
 }
 
-/// Tailwind's `transition-colors` (and `transition`): 150ms along `cubic-bezier(0.4, 0, 0.2, 1)`.
-pub(crate) const TRANSITION_COLORS: Tween = Tween::new(0.15, Easing::CubicBezier(0.4, 0., 0.2, 1.));
-
 /// Whether an element is hovered, and its progress from 0 (not) to 1 (hovered) along a transition.
 pub(crate) struct Hover {
     state: Entity<bool>,
@@ -165,7 +162,7 @@ impl Hover {
 
     /// The hover of the element of `key`, moving as Tailwind's `transition-colors`.
     pub(crate) fn colors(window: &mut Window, cx: &mut App, key: ElementId) -> Self {
-        Self::new(window, cx, key, TRANSITION_COLORS)
+        Self::new(window, cx, key, Tween::TAILWIND)
     }
 
     /// `a` when not hovered and `b` when hovered.

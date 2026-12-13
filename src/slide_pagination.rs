@@ -10,8 +10,9 @@ use std::rc::Rc;
 use gpui::{App, ElementId, FontWeight, IntoElement, ParentElement, RenderOnce, Styled, Window, div, prelude::*, px};
 
 use crate::icon::{Icon, IconName};
+use crate::motion::Tween;
 use crate::motion::{self, Spring};
-use crate::nav_layout::{Hover, TRANSITION_COLORS, animate_bounds, key, key_n, measure, use_measured};
+use crate::nav_layout::{Hover, animate_bounds, key, key_n, measure, use_measured};
 use crate::tailwind::TailwindText;
 use crate::theme::ActiveTheme;
 
@@ -240,7 +241,7 @@ impl RenderOnce for SlidePagination {
                 cx,
                 key_n(&id, "page-active", page),
                 if active { 1. } else { 0. },
-                TRANSITION_COLORS,
+                Tween::TAILWIND,
             );
             let idle = 1. - activeness;
             let set = set.clone();

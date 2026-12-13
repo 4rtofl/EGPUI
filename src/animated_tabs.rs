@@ -18,8 +18,9 @@ use gpui::{
 };
 
 use crate::icon::{Icon, IconName};
+use crate::motion::Tween;
 use crate::motion::{self, Spring};
-use crate::nav_layout::{Hover, TRANSITION_COLORS, animate_bounds, key, key_n, measure, use_focus, use_measured};
+use crate::nav_layout::{Hover, animate_bounds, key, key_n, measure, use_focus, use_measured};
 use crate::tailwind::TailwindText;
 use crate::theme::ActiveTheme;
 
@@ -270,7 +271,7 @@ impl RenderOnce for AnimatedTabs {
                 cx,
                 key_n(&id, "tab-active", index),
                 if is_active { 1. } else { 0. },
-                TRANSITION_COLORS,
+                Tween::TAILWIND,
             );
             let color = motion::mix(hover.mix(idle, idle_hover), theme.text_primary, activeness);
 

@@ -23,8 +23,7 @@ use gpui::{
 };
 
 use crate::chart::{
-    self, EASE_OUT, PillStyle, PillSwitch, card_ground, card_shadow, css, ease_in_out, key, muted, ring, shadow_lg,
-    strong, tabular, tw,
+    self, EASE_OUT, PillStyle, PillSwitch, card_ground, card_shadow, key, muted, ring, shadow_lg, strong, tabular,
 };
 use crate::motion::{self, Spring, Tween};
 use crate::tailwind::{NEUTRAL_50, NEUTRAL_300, NEUTRAL_700, NEUTRAL_900, WHITE};
@@ -254,8 +253,8 @@ fn range_switch_style(theme: &Theme) -> PillStyle {
             vec![shadow(0., 1., 2., 0., chart::black(0.14))]
         },
         track_border: None,
-        spring: chart::spring(0.3, 0.12),
-        color_transition: tw(0.15),
+        spring: Spring::from_duration(0.3, 0.12),
+        color_transition: Tween::tailwind(0.15),
     }
 }
 
@@ -396,7 +395,7 @@ impl RenderOnce for TrafficCard {
             cx,
             key(&id, "ring-o"),
             if active.is_some() { 1. } else { 0. },
-            ease_in_out(0.12),
+            Tween::ease_in_out(0.12),
         );
         let tip_opacity = motion::animate(
             window,
@@ -429,7 +428,7 @@ impl RenderOnce for TrafficCard {
                     cx,
                     chart::key_at(&id, "dim", i),
                     if dim { 1. } else { 0. },
-                    css(0.18),
+                    Tween::css(0.18),
                 );
                 let scale = motion::lerp(0.9, 1., e);
                 let segments = column

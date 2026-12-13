@@ -10,7 +10,7 @@ use gpui::{
 
 use crate::motion::{self, Transition, Tween};
 use crate::overlay::child_id;
-use crate::pressable::{self, css_transition};
+use crate::pressable::{self};
 use crate::tailwind::{
     BLUE_500, EMERALD_50, EMERALD_600, NEUTRAL_50, NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500,
     NEUTRAL_600, NEUTRAL_900, RED_600,
@@ -20,7 +20,8 @@ use crate::vector::mix_srgb;
 
 use super::art::{BACK, COPY, check_mark, face, ico, ico_scaled, spinner, tx_icon};
 use super::format::{self, cents, js_length, press, show_raw};
-use super::{EASE_OUT, MoneyCard, SheetConfig, TransferRequest, hex, pressed_scale, spring, tabular};
+use super::{EASE_OUT, MoneyCard, SheetConfig, TransferRequest, hex, pressed_scale, tabular};
+use crate::motion::Spring;
 
 /// The state of `TransferSheet`.
 pub(super) struct Transfer {
@@ -214,7 +215,7 @@ impl MoneyCard {
         scale: f32,
         seconds: f32,
     ) -> (gpui::Stateful<gpui::Div>, f32) {
-        let (pointer, value, _) = pressed_scale(window, cx, &id, scale, css_transition(seconds));
+        let (pointer, value, _) = pressed_scale(window, cx, &id, scale, Tween::tailwind(seconds));
         (pressable::track_pointer(div().id(id), &pointer).relative(), value)
     }
 
@@ -262,14 +263,14 @@ impl MoneyCard {
                 cx,
                 child_id(&id, "opacity"),
                 if on || contact_id.is_none() { 1. } else { 0.55 },
-                css_transition(0.2),
+                Tween::tailwind(0.2),
             );
             let ring = motion::animate(
                 window,
                 cx,
                 child_id(&id, "ring"),
                 if on { 1. } else { 0. },
-                css_transition(0.2),
+                Tween::tailwind(0.2),
             );
             let (button, scale) = self.pill(window, cx, id, 0.95, 0.15);
             let person_id = person.id.clone();
@@ -350,7 +351,7 @@ impl MoneyCard {
             cx,
             child_id(&base, "note-ring"),
             if focused { 1. } else { 0. },
-            css_transition(0.15),
+            Tween::tailwind(0.15),
         );
         let note_field = {
             let focus = note.clone();
@@ -394,7 +395,7 @@ impl MoneyCard {
                     cx,
                     child_id(&base, key_name(key)),
                     if pressed { 1. } else { 0. },
-                    css_transition(0.1),
+                    Tween::tailwind(0.1),
                 );
                 let label = if key == "⌫" {
                     ico_scaled(BACK, px(24.), 1.8, hex(NEUTRAL_900), scale).into_any_element()
@@ -456,7 +457,7 @@ impl MoneyCard {
             cx,
             child_id(&base, "submit-colors"),
             if enabled { 1. } else { 0. },
-            css_transition(0.15),
+            Tween::tailwind(0.15),
         );
         let (submit, scale) = self.pill(
             window,
@@ -566,7 +567,14 @@ impl MoneyCard {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let pop = motion::animate_from(window, cx, child_id(base, "done-pop"), 0., 1., spring(0.5, 0.3));
+        let pop = motion::animate_from(
+            window,
+            cx,
+            child_id(base, "done-pop"),
+            0.,
+            1.,
+            Spring::from_duration(0.5, 0.3),
+        );
         let line = motion::animate_from(
             window,
             cx,
@@ -725,14 +733,14 @@ impl MoneyCard {
             cx,
             child_id(&base, "knob"),
             if hidden { 20. } else { 0. },
-            spring(0.3, 0.15),
+            Spring::from_duration(0.3, 0.15),
         );
         let track = motion::animate(
             window,
             cx,
             child_id(&base, "track"),
             if hidden { 1. } else { 0. },
-            css_transition(0.2),
+            Tween::tailwind(0.2),
         );
         let switch = div()
             .id(child_id(&base, "switch"))
@@ -819,13 +827,13 @@ impl MoneyCard {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let id = ElementId::NamedChild(Box::new(self.key(cx, "copy-link")), which.into());
-        let (pointer, scale, hovered) = pressed_scale(window, cx, &id, 0.97, css_transition(0.15));
+        let (pointer, scale, hovered) = pressed_scale(window, cx, &id, 0.97, Tween::tailwind(0.15));
         let hover = motion::animate(
             window,
             cx,
             child_id(&id, "hover"),
             if hovered { 1. } else { 0. },
-            css_transition(0.15),
+            Tween::tailwind(0.15),
         );
         let copied = self.copied.contains(&which);
         let link = self.payment_link.clone().unwrap_or_default();

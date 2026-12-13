@@ -12,8 +12,9 @@ use gpui::{
     Window, div, linear_color_stop, linear_gradient, prelude::*, px, rgb,
 };
 
+use crate::motion::Tween;
 use crate::motion::{self, Spring};
-use crate::pressable::{self, child_id, css_transition};
+use crate::pressable::{self, child_id};
 use crate::tailwind::TailwindText;
 use crate::tailwind::WHITE;
 use crate::theme::{ActiveTheme, Theme};
@@ -191,7 +192,7 @@ impl RenderOnce for MagneticButton {
             cx,
             child_id(&id, "hover"),
             if now.hovered { 1. } else { 0. },
-            css_transition(0.15),
+            Tween::tailwind(0.15),
         );
 
         let theme = cx.theme();

@@ -22,8 +22,9 @@ use gpui::{
 };
 
 use crate::icon::{Icon, IconName};
+use crate::motion::Tween;
 use crate::motion::{self, Spring};
-use crate::showcase::{child_id, pointer, scale_box, tailwind_transition};
+use crate::showcase::{child_id, pointer, scale_box};
 use crate::tailwind::TailwindText;
 use crate::tailwind::{ROSE_400, ROSE_500, WHITE};
 use crate::theme::{ActiveTheme, Theme, shadow};
@@ -319,14 +320,14 @@ fn item_row(
         cx,
         child_id(&key, "selected"),
         if is_selected { 1. } else { 0. },
-        tailwind_transition(0.2),
+        Tween::tailwind(0.2),
     );
     let hovered = motion::animate(
         window,
         cx,
         child_id(&key, "hovered"),
         if pointer.hovered { 1. } else { 0. },
-        tailwind_transition(0.2),
+        Tween::tailwind(0.2),
     );
     let check = motion::animate(
         window,

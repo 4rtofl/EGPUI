@@ -20,8 +20,9 @@ use gpui::{
     Styled, Window, canvas, div, point, prelude::*, px, relative,
 };
 
-use crate::chart::{self, Anchor, Baseline, EASE_OUT, TextStyle, Tooltip, ease_in_out, key, muted, strong, tabular};
+use crate::chart::{self, Anchor, Baseline, EASE_OUT, TextStyle, Tooltip, key, muted, strong, tabular};
 use crate::motion;
+use crate::motion::Tween;
 use crate::tailwind::{NEUTRAL_900, WHITE};
 use crate::theme::ActiveTheme;
 
@@ -507,7 +508,7 @@ impl RenderOnce for ActivityHeatmap {
             window.request_animation_frame();
         }
 
-        let fade = ease_in_out(0.15);
+        let fade = Tween::ease_in_out(0.15);
         let bands = hours.then(|| {
             let band_y = motion::animate(
                 window,
@@ -535,7 +536,7 @@ impl RenderOnce for ActivityHeatmap {
                 (band_x, TOP - 2., cw + 4., 7. * (ch + gap), opacity),
             ]
         });
-        let quick = ease_in_out(0.12);
+        let quick = Tween::ease_in_out(0.12);
         let ring = (
             motion::animate(
                 window,

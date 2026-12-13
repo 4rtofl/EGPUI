@@ -56,7 +56,6 @@ use gpui::{
 use crate::expandable_search::DEFAULT_OPACITY;
 use crate::focus::{self, focus_visible, outline};
 use crate::icon::{Icon, IconName};
-use crate::ios_search_bar::COLORS_150;
 use crate::motion::{self, Easing, Spring, Tween};
 use crate::tailwind::TailwindText;
 use crate::tailwind::{
@@ -523,9 +522,9 @@ impl Render for Combobox {
             cx,
             ("combobox-hover", id),
             f(self.trigger_hovered && !self.disabled),
-            COLORS_150,
+            Tween::TAILWIND,
         );
-        let opened = motion::animate(window, cx, ("combobox-open", id), f(open), COLORS_150);
+        let opened = motion::animate(window, cx, ("combobox-open", id), f(open), Tween::TAILWIND);
         let border = motion::mix(
             motion::mix(pick(NEUTRAL_200, NEUTRAL_800), pick(NEUTRAL_300, NEUTRAL_700), hover),
             pick(NEUTRAL_400, NEUTRAL_600),
@@ -659,7 +658,7 @@ impl Render for Combobox {
                         cx,
                         (ElementId::from(("combobox-row", id)), option.value.clone()),
                         f(is_active),
-                        COLORS_150,
+                        Tween::TAILWIND,
                     );
                     let color = motion::mix(pick(NEUTRAL_600, NEUTRAL_400), pick(NEUTRAL_900, WHITE), lit);
                     let label = StyledText::new(option.label.clone()).with_highlights(

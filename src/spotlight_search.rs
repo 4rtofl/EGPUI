@@ -62,8 +62,8 @@ use crate::dialog::{Dialog, DialogPlacement};
 use crate::expandable_search::SM;
 use crate::focus::focus_ring;
 use crate::icon::{Icon, IconName};
-use crate::ios_search_bar::COLORS_150;
 use crate::motion;
+use crate::motion::Tween;
 use crate::tailwind::TailwindText;
 use crate::text_input::{TextInput, TextInputEvent};
 use crate::theme::ActiveTheme;
@@ -517,7 +517,7 @@ impl Render for SpotlightSearch {
             cx,
             ("spotlight-esc", id),
             if self.esc_hovered { 1. } else { 0. },
-            COLORS_150,
+            Tween::TAILWIND,
         );
         let esc = div()
             .id(("spotlight-esc-button", id))
@@ -589,7 +589,7 @@ impl Render for SpotlightSearch {
                     cx,
                     (ElementId::from(("spotlight-row", id)), item.id.clone()),
                     if is_selected { 1. } else { 0. },
-                    COLORS_150,
+                    Tween::TAILWIND,
                 );
                 div()
                     .id(("spotlight-option", index))

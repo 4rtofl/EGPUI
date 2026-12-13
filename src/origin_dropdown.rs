@@ -18,8 +18,9 @@ use gpui::{
 };
 
 use crate::icon::{Icon, IconName};
+use crate::motion::Tween;
 use crate::motion::{self, Spring};
-use crate::pressable::{self, child_id, css_transition};
+use crate::pressable::{self, child_id};
 use crate::tailwind::ROSE_400;
 use crate::tailwind::TailwindText;
 use crate::theme::ActiveTheme;
@@ -255,7 +256,7 @@ impl RenderOnce for OriginDropdown {
             cx,
             child_id(&trigger_id, "hover"),
             if hovered { 1. } else { 0. },
-            css_transition(0.15),
+            Tween::tailwind(0.15),
         );
         let theme = cx.theme().clone();
 

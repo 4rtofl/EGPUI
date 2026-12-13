@@ -18,7 +18,7 @@ use gpui::{
 
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Spring, Transition, Tween};
-use crate::showcase::{RemScaled, child_id, pointer, tailwind_transition};
+use crate::showcase::{RemScaled, child_id, pointer};
 use crate::tailwind::TailwindText;
 use crate::tailwind::{ROSE_400, ROSE_500, WHITE};
 use crate::theme::{ActiveTheme, Theme, shadow};
@@ -257,7 +257,7 @@ impl RenderOnce for SelectionBasket {
                     cx,
                     child_id(&id, "all-hover"),
                     if link.hovered { 1. } else { 0. },
-                    tailwind_transition(0.15),
+                    Tween::tailwind(0.15),
                 );
                 let element = div()
                     .id(child_id(&id, "all-link"))
@@ -323,7 +323,7 @@ impl RenderOnce for SelectionBasket {
                     cx,
                     child_id(&key, "hover"),
                     if button.hovered { 1. } else { 0. },
-                    tailwind_transition(0.15),
+                    Tween::tailwind(0.15),
                 );
                 let [(bg, bg_hover), (border, border_hover), (text, text_hover)] = colors(action.variant, &theme);
                 let text = motion::mix(text, text_hover, hover);
@@ -368,7 +368,7 @@ impl RenderOnce for SelectionBasket {
                 cx,
                 child_id(&id, "clear-hover"),
                 if button.hovered { 1. } else { 0. },
-                tailwind_transition(0.15),
+                Tween::tailwind(0.15),
             );
             let element = div()
                 .id(child_id(&id, "clear-button"))

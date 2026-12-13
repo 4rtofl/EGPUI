@@ -28,7 +28,7 @@ use gpui::{
 
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Spring};
-use crate::overlay::{child_id, icon_svg, keyframes};
+use crate::overlay::{child_id, icon_svg};
 use crate::tailwind::TailwindText;
 use crate::tailwind::{EMERALD_400, WHITE};
 use crate::theme::{ActiveTheme, Theme, shadow};
@@ -191,7 +191,11 @@ pub fn default_items() -> Vec<FocusModeItem> {
                                 "focus-mode-live",
                                 Animation::new(Duration::from_secs(2)).repeat(),
                                 |dot, t| {
-                                    dot.opacity(keyframes(&[1., 0.5, 1.], t, Easing::CubicBezier(0.4, 0., 0.6, 1.)))
+                                    dot.opacity(motion::keyframes(
+                                        &[1., 0.5, 1.],
+                                        t,
+                                        Easing::CubicBezier(0.4, 0., 0.6, 1.),
+                                    ))
                                 },
                             ),
                         )

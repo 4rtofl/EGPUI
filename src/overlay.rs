@@ -126,12 +126,6 @@ pub(crate) fn icon_svg(name: IconName) -> Svg {
         .flex_none()
 }
 
-/// framer-motion's transition for `x`, `y` and `rotate` when a component gives none (`underDampedSpring`).
-pub(crate) const TRANSFORM_SPRING: Spring = Spring::new(500., 25., 1.);
-
-/// framer-motion's transition for `opacity`, colors and sizes when a component gives none.
-pub(crate) const VALUE_TWEEN: Tween = Tween::new(0.3, Easing::CubicBezier(0.25, 0.1, 0.35, 1.));
-
 /// A transition that gives only `duration`: framer-motion eases it in and out.
 pub(crate) const fn tween(duration: f32) -> Tween {
     Tween::new(duration, Easing::EASE_IN_OUT)
@@ -295,19 +289,6 @@ impl SpringValue {
     }
 }
 
-/// `values` at evenly spaced times (framer-motion's keyframes without `times`), at `t` from 0 to 1, each step eased by
-/// `easing`.
-pub(crate) fn keyframes(values: &[f32], t: f32, easing: Easing) -> f32 {
-    let steps = values.len().saturating_sub(1);
-    if steps == 0 {
-        return values.first().copied().unwrap_or(0.);
-    }
-    let t = t.clamp(0., 1.) * steps as f32;
-    let step = (t.floor() as usize).min(steps - 1);
-    let local = easing.apply(t - step as f32);
-    values[step] + (values[step + 1] - values[step]) * local
-}
-
 /// framer-motion's `height: 0` to `"auto"`: `content` at its own height, inside a box `progress` (0 to 1) as tall. The
 /// height is measured while drawing and kept under `key`.
 pub(crate) fn auto_height(
@@ -366,16 +347,6 @@ pub(crate) fn arc_points(center: Point<Pixels>, radius: Pixels, start: f32, swee
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn keyframes_pass_each_value_at_its_time() {
-        let values = [0., -12., 10., 0.];
-        assert_eq!(keyframes(&values, 0., Easing::EASE_IN_OUT), 0.);
-        assert!((keyframes(&values, 1. / 3., Easing::EASE_IN_OUT) + 12.).abs() < 1e-4);
-        assert!((keyframes(&values, 2. / 3., Easing::EASE_IN_OUT) - 10.).abs() < 1e-4);
-        assert_eq!(keyframes(&values, 1., Easing::EASE_IN_OUT), 0.);
-        assert!((keyframes(&values, 1. / 6., Easing::Linear) + 6.).abs() < 1e-4);
-    }
 
     #[test]
     fn a_delayed_cycle_lags_behind_by_its_delay() {

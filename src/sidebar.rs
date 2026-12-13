@@ -29,7 +29,7 @@ use gpui::{
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Spring, Tween};
 use crate::nav_layout::{
-    Hover, Measured, OPACITY_TWEEN, TRANSITION_COLORS, fixed, glide, key, key_n, measure, on_window_key, use_measured,
+    Hover, Measured, OPACITY_TWEEN, fixed, glide, key, key_n, measure, on_window_key, use_measured,
 };
 use crate::tailwind::TailwindText;
 use crate::tailwind::{
@@ -932,7 +932,7 @@ fn render_item(
         cx,
         key_n(id, "item-active", slot),
         if is_active || child_active { 1. } else { 0. },
-        TRANSITION_COLORS,
+        Tween::TAILWIND,
     );
     let color = motion::mix(hover.mix(colors.muted, colors.primary), colors.primary, activeness);
 
@@ -1089,7 +1089,7 @@ fn render_item(
                     cx,
                     key_n(id, "child-active", child_slot),
                     if active { 1. } else { 0. },
-                    TRANSITION_COLORS,
+                    Tween::TAILWIND,
                 );
                 let color = motion::mix(hover.mix(colors.muted, colors.primary), colors.primary, activeness);
                 let dot = active.then(|| {

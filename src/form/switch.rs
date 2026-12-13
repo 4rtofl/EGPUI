@@ -9,7 +9,7 @@ use gpui::{
 
 use super::{CHECKED, choice_text};
 use crate::focus::{self, focus_ring};
-use crate::lock_input::COLORS_200;
+use crate::motion::Tween;
 use crate::motion::{self, Spring};
 use crate::theme::ActiveTheme;
 
@@ -91,7 +91,7 @@ impl RenderOnce for Switch {
             .tab_stop(!self.disabled);
         let focused = focus.is_focused(window);
         let f = if on { 1. } else { 0. };
-        let colors = motion::animate(window, cx, (id.clone(), "colors"), f, COLORS_200);
+        let colors = motion::animate(window, cx, (id.clone(), "colors"), f, Tween::tailwind(0.2));
         let x = motion::animate(window, cx, (id.clone(), "x"), if on { 16. } else { 2. }, Spring::SNAPPY);
 
         let toggle = {

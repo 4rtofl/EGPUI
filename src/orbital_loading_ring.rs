@@ -19,7 +19,8 @@ use gpui::{
 };
 
 use crate::motion::Easing;
-use crate::overlay::{arc_points, child_id, keyframes};
+use crate::motion::{self};
+use crate::overlay::{arc_points, child_id};
 use crate::tailwind::{WHITE, ZINC_300, ZINC_400};
 use crate::theme::{ActiveTheme, shadow};
 
@@ -199,9 +200,9 @@ impl RenderOnce for OrbitalLoadingRing {
             child_id(&id, "core"),
             repeat(1.2 / speed),
             |core, t| {
-                let scale = keyframes(&[0.96, 1.04, 0.96], t, Easing::EASE_IN_OUT);
+                let scale = motion::keyframes(&[0.96, 1.04, 0.96], t, Easing::EASE_IN_OUT);
                 core.size(px(12. * scale))
-                    .opacity(keyframes(&[0.6, 1., 0.6], t, Easing::EASE_IN_OUT))
+                    .opacity(motion::keyframes(&[0.6, 1., 0.6], t, Easing::EASE_IN_OUT))
                     .shadow(vec![shadow(0., 0., 12., 0., hex(WHITE).opacity(0.5))])
             },
         );

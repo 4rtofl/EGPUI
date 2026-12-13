@@ -20,9 +20,7 @@ use gpui::{
     relative,
 };
 
-use crate::chart::{
-    self, EASE_OUT, P, card_ground, card_shadow, chart_color, css, ease_in_out, key, muted, pct_text, tabular,
-};
+use crate::chart::{self, EASE_OUT, P, card_ground, card_shadow, chart_color, key, muted, pct_text, tabular};
 use crate::motion::{self, Easing, Spring, Tween};
 use crate::tailwind::{EMERALD_400, EMERALD_500, EMERALD_600, NEUTRAL_50, NEUTRAL_900, ROSE_400, ROSE_500, ROSE_600};
 use crate::theme::ActiveTheme;
@@ -307,14 +305,14 @@ impl RenderOnce for StatCard {
             cx,
             key(&id, "latest-o"),
             if active.is_none() { 1. } else { 0. },
-            css(0.15),
+            Tween::css(0.15),
         );
         let scrub_opacity = motion::animate(
             window,
             cx,
             key(&id, "scrub-o"),
             if active.is_none() { 0. } else { 1. },
-            ease_in_out(0.12),
+            Tween::ease_in_out(0.12),
         );
         let cursor = active.and_then(|a| pts.get(a).copied());
         let cur_x = chart::follow(window, cx, key(&id, "cur-x"), cursor.map(|p| p.0), CURSOR);

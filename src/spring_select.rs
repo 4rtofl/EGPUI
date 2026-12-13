@@ -17,8 +17,9 @@ use gpui::{
 };
 
 use crate::icon::{Icon, IconName};
+use crate::motion::Tween;
 use crate::motion::{self, Spring};
-use crate::pressable::{child_id, css_transition};
+use crate::pressable::child_id;
 use crate::tailwind::TailwindText;
 use crate::tailwind::{ROSE_400, ROSE_500};
 use crate::theme::ActiveTheme;
@@ -281,7 +282,7 @@ impl Render for SpringSelect {
             cx,
             child_id(&id, "hover"),
             if over { 1. } else { 0. },
-            css_transition(0.15),
+            Tween::tailwind(0.15),
         );
         let rose: Hsla = rgb(ROSE_500).into();
         let border = if self.open {
