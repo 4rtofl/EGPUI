@@ -49,7 +49,7 @@ gallery のファイルは `examples/gallery/pages/` の下にあります。8 �
 
 ## 部品ごとの「EasyUI との違い」
 
-8 部品とも、`role`・`aria-*`・`id` の属性、`className`、`prefers-reduced-motion` は写していません（GPUI に accessibility tree が無いためです）。字間（`tracking-*`）も GPUI に無いので写していません。以下では、それ以外の違いを書きます。
+8 部品とも、`role`・`aria-*`・`id` の属性、`className`、`prefers-reduced-motion` は写していません（GPUI に accessibility tree が無いためです）。`tracking-*` の字間は、1 行の文なので `text::TrackedText` で描きます（「共通の部分をまとめたあとの比較」）。easyui.site の `body` の字間（`letter-spacing: -0.011em`）は、crate 全体で付けていません。以下では、それ以外の違いを書きます。
 
 ### Command Menu
 
@@ -77,7 +77,7 @@ gallery のファイルは `examples/gallery/pages/` の下にあります。8 �
 - 押したときの `scale`、チップと一覧の `scale` は省いた（チップと一覧は透明度だけが動く）。停止の四角・矢印・輪は、大きさを変えて写した。チップが消えたとき、残りのチップは新しい位置へ滑らずに移る（`layout`）。
 - ドロップの覆いの `backdrop-blur-sm` は省いた（地がほぼ不透明のため）。`ring-dashed` は Tailwind に無い class なので、EasyUI と同じく実線の輪になる。
 - カードの `ring-1` と `focus-within` の輪は、EasyUI と同じく出ない（inline の `boxShadow` が上書きするため）。
-- `safeArea` は受けるだけ（GPUI の窓に safe area が無い）。`tabular-nums` は省いた。
+- `safeArea` は受けるだけ（GPUI の窓に safe area が無い）。
 - キーで来たボタンには `focusRing` の輪と、その外にページの `:focus-visible` の輪を出す。キーで開いたモデルの一覧（`tabIndex={-1}`）にもページの輪を出す。文字の欄の輪は、EasyUI と同じく欄の箱で切れる。
 - Enter はボタンを、離したときに押す（ブラウザーは押したとき）。ボタンは `focus::accepts_click` で、Enter か Space を押したときの要素への click だけを受けるので、モデルを Enter で選んだ後、戻ったモデルのボタンで一覧が開き直すことはない。
 
@@ -88,7 +88,7 @@ gallery のファイルは `examples/gallery/pages/` の下にあります。8 �
 - inline code は地の色と文字の色だけで、`px-1.5 py-0.5` の余白、角丸、11px の大きさは無い（GPUI の文字の run には箱が無く、大きさも 1 つのため）。
 - 新しいメッセージへのスクロールは 0.3 秒（ease-in-out）にした。`scrollIntoView({ behavior: 'smooth' })` の速さはブラウザーが決めるため。
 - 狭い窓のサイドバーは、EasyUI の `fixed` と同じく窓全体の上に出す。背景の `backdrop-blur-xs` は省いた。
-- `whileTap` の縮み、`tracking-wider` は省いた。IME の変換中の Enter では送らない（EasyUI は送る）。
+- `whileTap` の縮みは省いた。IME の変換中の Enter では送らない（EasyUI は送る）。
 - 文字の欄の下の 6.5px は残した。ブラウザーが inline の `<textarea>` の周りに作る行（16px の文字・24px の行）の分で、easyui.site で測った値。
 - キーで来たボタンに `focus-ring`（1px）か、`focus-ring` の無いボタンにはページの `:focus-visible`（2px）を出す。Enter はボタンを、離したときに押す（ブラウザーは押したとき）。
 
@@ -134,7 +134,7 @@ gallery の画像（2 倍、sRGB）の画素と、easyui.site の見本の `getB
 すべての部品に共通して残る違いが 2 つあります。
 
 - easyui.site は全部の文字に `letter-spacing: -0.176px` を付けていて、GPUI には字間が無い。文字の幅が少し広くなる（Spotlight Search の開くボタンが 7px 広い）。
-- スクロールする一覧に、スクロールバーが無い。easyui.site では、一覧があふれている間、6px のスクロールバーが出る（Spotlight Search・Command Menu・Model Picker・Chat）。
+- スクロールする一覧に、スクロールバーが無い。easyui.site では、一覧があふれている間、6px のスクロールバーが出る（Spotlight Search・Command Menu・Model Picker・Chat）。共通の部分をまとめたあと、`scrollbar::Scrollbar` で描くようになった（次の節）。
 
 動きの途中の形は、FAQ の答えを開く動きで比べました。見本では、押してから 104ms で 35%、203ms で 73%、303ms で 89% 伸びました。gallery の `Spring::GENTLE`（170・26・0.9）の式では、同じ時刻に 41%・74.5%・90% で、見本は 1 こま遅れて動き始める分だけ遅れています。gallery の画像で途中の時刻を写すと、同じ時刻でも回ごとに形が違ったので（「共通の部分への提案」の 4）、途中の形は式の値で比べました。止まった形（押してから 300ms 以降）は画像で比べ、見本と同じでした。
 
@@ -186,15 +186,75 @@ gallery の画像（2 倍、sRGB）の画素と、easyui.site の見本の `getB
 - 直したこと: 検索欄・Differences only・プランのボタン・カードの focus の枠を、枠の外に描いた。
 - 残る違い: 共通の字間だけ（`tracking-*`）。
 
+## 共通の部分をまとめたあとの比較
+
+feat/easyui-all の 63deb53 の build で、8 部品を暗い表示と明るい表示で写し、easyui.site の見本と比べました（途中で 136ce8f と 0d02144 も取り込みました。0d02144 で変わったのは `TrackedText` の `wrap()`・`truncate()` で、この群は 1 行の形だけを使うので、画像は変わりません）。見本の Preview の欄は、JS で gallery と同じ 980px 幅にし、欄の左上からの位置を `getBoundingClientRect()` で測りました。gallery の欄は窓の x 220・y 65 から始まります。押したあとの形は `EGPUI_SCRIPT` で写しました。
+
+全部の部品で、次のことが見本と同じになりました。
+
+- 欄の中の置き場所: 8 ページとも、欄の左上からの位置が見本と 1px 以内で同じ（FAQ は x 154・y 48、Smart Comparison と Code Snippet Deck は x 32・y 32、Chat は x 42・y 32、Prompt Input は x 106・y 32、Model Picker のボタンは y 200、Spotlight Search のボタンは y 174、Command Menu の案内の文は y 203）。
+- スクロールバー: Spotlight Search の一覧は、つまみの長さが 136.5px（見本 136px）、行の幅が 492px（見本 492px）。Chat のメッセージの一覧は、下まで送った位置で、つまみが 360px（見本 361px）。色は暗い表示で溝 #111113・つまみ #29292C、明るい表示で溝 #FAFAFA・つまみ #E4E4E7 で、tokens.css の `--bg`・`--border` と同じ。
+- 動きの途中: 1 回の起動で 2 枚目を写すと、1 枚目の PNG を書く時間（約 250ms）の分だけ遅れて写るので、1 回の起動で 1 枚だけ写しました。`shot` は描いてから 50ms 待って撮るので、写るのは `wait` の後 50ms ほどです。
+  - FAQ の答えを開く動き: `wait 50`（押してから約 100ms）で 41〜45%、`wait 150`（約 200ms）で 73〜77% 伸び、2 回の画像は 2px 以内で同じでした。`Spring::GENTLE` の式では 104ms で 41%、203ms で 74.5% です。見本は 99ms で 34%、151ms で 55%、200ms で 71%、299ms で 88% で、1 こま（約 8ms）遅れて動き始めます。開き切った形は +46.5px（見本 +46.75px）。
+  - Model Picker の一覧が開く動き（180ms の `EASE_OUT`）: `wait 0`（押してから約 50ms）で、上の端が 0〜0.5px 上、選んだ行の地の不透明さが 0.73〜0.91 でした。見本は 51ms で不透明さ 0.79・1.2px 上、78ms で 0.93・0.4px 上です。式では 51ms で 0.82、78ms で 0.94 です。
+- キーと click: 8 ページに `EGPUI_SCRIPT` で、部品の上の click（開く・選ぶ・タブ・分類）と、Tab・Shift+Tab・Enter・Space・Escape・↓（Command Menu は ⌘K も）を送った。暗い表示と明るい表示の 16 回とも、終わりまで動いて exit 0 で終わり、panic は出なかった。
+- 残る違い: easyui.site の `body` の字間（-0.176px）。1 行に 25〜35 字の文で 5〜6px 長くなる（Spotlight Search の開くボタンは 358px、見本 353px。Command Menu の案内の文は 235.5px、見本 229.3px）。
+
+### Command Menu
+
+- 同じだったこと: 案内の文の位置。easyui.site では Command Menu が開かない（⌘K はサイトの検索を開く）ので、開いた形は元のソースと比べた。検索欄の `focus-visible:ring-2`（`--indicator-active` の #3B82F6）が、元のソースのとおり、キーで開いたときに出る。一覧があふれて、6px のスクロールバーが出る。
+- 直したこと: 無し。
+- 残る違い: `body` の字間。
+
+### Spotlight Search
+
+- 同じだったこと: 開くボタンの位置、開いた箱（上から 96、幅 512）、行（幅 492・高さ 40・間 2）、スクロールバー。暗い表示と明るい表示の両方。
+- 直したこと: 無し。
+- 残る違い: `body` の字間で、開くボタンが 5px 広い。
+
+### Prompt Input
+
+- 同じだったこと: カード（768×520）、入力の箱（欄の左上から x 131・y 413）、モデルの一覧（幅 320、ボタンの 8px 上）。暗い表示と明るい表示の両方。
+- 直したこと: 文字数の表示（`text-[11.5px] tabular-nums`）に `tw_tabular_nums()` を付けた。この表示は文字数が上限の 85% を超えたときだけ出るので、画像では確かめていない（gallery の `EGPUI_SCRIPT` に文字を打つ手順が無い）。
+- 残る違い: `body` の字間。
+
+### Chat
+
+- 同じだったこと: カード（896×600）、メッセージの一覧のスクロールバー、スレッドの見出し。暗い表示と明るい表示の両方。
+- 直したこと: (1) スレッドの見出し（TODAY など）とコードの言語の名前に、`tracking-wider` を `TrackedText` で付けた。「TODAY」の字の左の端は欄の x 61.0（見本の文字の範囲 61）、幅は 34.0px（見本の範囲 34.1px。最後の字間 0.5px を含む）。(2) 言語の無いコードの見出しを「CODE」にした。前は小文字の「code」だった。元のコードは `uppercase` の span に `language || 'code'` を入れる。
+- 残る違い: `body` の字間。行の中のコードの余白と角丸（前と同じ）。
+
+### Model Picker
+
+- 同じだったこと: ボタン（欄の x 426.5、見本 427.3）、一覧（380×412、見本 380×412.5）、名前の位置（一覧の左から 50.5、見本 50）、開く途中の形（上の共通の節）。暗い表示と明るい表示の両方。
+- 直したこと: モデルの名前（`tracking-[-0.01em]`）、群の名前（`tracking-[0.01em]`）、シートの題（`tracking-[-0.01em]`）に字間を付けた。名前の字の幅は Claude 44.5px・Claude Haiku 84.0px・Gemini Pro 69.5px・Gemini Flash 82.0px で、見本の文字の範囲（45.2・85.3・70.1・83.0px）より 0.6〜1.3px 狭い。範囲には、最初と最後の字の外の余白と最後の字間が入る。見本に群の名前は無く、シートは狭い窓でだけ出るので、画像で確かめたのはモデルの名前だけ。
+- 残る違い: `body` の字間で、ボタンが 1.6px 広い（127px、見本 125.4px）。`scale` は省いた（前と同じ）。
+
+### Code Snippet Deck
+
+- 同じだったこと: カード（916×403.5、Params を開いて 456）。暗い表示と明るい表示の両方。
+- 直したこと: 「INTERACTIVE VARIABLES:」に `tracking-wider`（0.55px）を付けた。字は欄の x 66.0〜219.5 で、見本の文字の範囲（x 65〜222.3）に、最初の字の左の余白と、最後の字間と「:」の右の余白を足した形と合う。
+- 残る違い: `body` の字間。
+
+### FAQ
+
+- 同じだったこと: 置き場所（672×346.5）、質問の箱（高さ 240.5）、開いた形と開く途中の形（上の共通の節）。暗い表示と明るい表示の両方。
+- 直したこと: 無し。
+- 残る違い: `body` の字間。
+
+### Smart Comparison
+
+- 同じだったこと: カード（916×669）、Differences only を押した形。暗い表示と明るい表示の両方。
+- 直したこと: 「FEATURE MATRIX」（`tracking-widest`、1.1px）、Popular のバッジ（`tracking-wider`）、値段（`tracking-tight`、-0.5px）、分類の題（`tracking-wider`）に字間を付けた。字の左の端は見本の文字の範囲と 1px 以内で、幅は範囲から最後の字間と字の外の余白を引いた分（FEATURE MATRIX は 105.5px、見本の範囲 107.8px。$249 は 43.0px、見本の範囲 46.0px。値段は JetBrains Mono で、字の外の余白が広い）。
+- 残る違い: `body` の字間。
+
 ## 共通の部分への提案
 
-直さずに、ここに書きます。統合する側で判断してください。1 回目に書いた、`Spring::from_duration`・Tailwind の Tween・`tailwind` の画面の幅の区切り・`Icon` の `Clone` と、2 回目に書いた、`TextInput` の Tab を `focus::tab` にすること・`overlay::trap_tab` で `KeyboardFocus` を付けること・キーを離したときの click を押した要素に限ること・`focus::outline` の角・`TextInput` のカーソルの API は、共通の部分に入ったので消しました。
+直さずに、ここに書きます。統合する側で判断してください。1 回目に書いた、`Spring::from_duration`・Tailwind の Tween・`tailwind` の画面の幅の区切り・`Icon` の `Clone` と、2 回目に書いた、`TextInput` の Tab を `focus::tab` にすること・`overlay::trap_tab` で `KeyboardFocus` を付けること・キーを離したときの click を押した要素に限ること・`focus::outline` の角・`TextInput` のカーソルの API と、4 回目に書いた、スクロールバーを描く部分を共通にすること・AGENTS.md の `overflow_hidden` の角と `opacity` の掛け方の行は、共通の部分に入ったので消しました。
 
 1. **SVG の path を描く部分を 1 つに**: `src/path_icon.rs` の path data の読み込みは円弧（`A`）を読み、`src/vector.rs`（motion-effects 群）の読み込みは読みません。`vector` に円弧を足して、`PathIcon` をその上に置くと 1 つにできます。
-2. **スクロールバーを描く部分を共通に**: easyui.site の一覧には 6px のスクロールバーが出ます。Combobox（`src/combobox.rs`）が手で描いていますが、その群の中の関数です。共通の部分にあれば、この群の Spotlight Search・Command Menu・Model Picker・Chat・Prompt Input の一覧でも使えます。
-3. **AGENTS.md の「GPUI 0.2.2 に無いもの」に 2 つ**: (1) `overflow_hidden` は角の丸みで切らないので、角に触れる子の地には子が自分で角の丸みを付ける（この群では 8 か所）。(2) `Hsla::opacity(f)` は不透明さに `f` を掛けるので、`c.opacity(c.a * t)` と書くと不透明さが 2 回掛かる（この群では 7 か所）。
-4. **`EGPUI_SCRIPT` の途中の時刻**: 78742bb のあとでも、押してから 104ms・203ms の画像が回ごとに違いました（FAQ の答えを開く動きで、104ms に開き切った回と 19px の回、203ms に 3px の回と開き切った回）。300ms 以降は毎回同じでした。この Mac の load average は 5〜7 でした。
+2. **`EGPUI_SCRIPT` で途中の時刻を写す手順**: 1 回の起動で 2 枚目を写すと、1 枚目の PNG を書く時間（この Mac で約 250ms）の分だけ遅れて写ります。5673638 のあとの build で 1 回の起動で 1 枚だけ写すと、FAQ の答えを開く途中の画像は、2 回とも 2px 以内でそろいました。AGENTS.md の「確かめる」に、途中の形は 1 回の起動で 1 枚だけ写すことと、`shot` は描いてから 50ms 待って撮ることを書くとよいと考えます。
 
 ## commit
 
-1 回目は、部品ごとに 1 つずつ（「<EasyUI の名前> を作る」）と、この報告の 1 つです。2 回目は、部品ごとか、まとまりごとに 1 つずつと、この報告の 1 つです。3 回目（共通の部分の `focus::accepts_click`・`TextInput` の Tab とカーソルの API を使う）は、部品ごとに 1 つずつと、この報告の 1 つです。4 回目（見本との見た目の比較）は、部品ごとに 1 つずつと、この報告の 1 つです。push と PR の作成はしていません。
+1 回目は、部品ごとに 1 つずつ（「<EasyUI の名前> を作る」）と、この報告の 1 つです。2 回目は、部品ごとか、まとまりごとに 1 つずつと、この報告の 1 つです。3 回目（共通の部分の `focus::accepts_click`・`TextInput` の Tab とカーソルの API を使う）は、部品ごとに 1 つずつと、この報告の 1 つです。4 回目（見本との見た目の比較）は、部品ごとに 1 つずつと、この報告の 1 つです。5 回目（共通の部分をまとめたあとの比較）は、直した部品ごとに 1 つずつと、この報告の 1 つです。push と PR の作成はしていません。

@@ -42,7 +42,7 @@
 //!   `color-scheme` (the classes on them change only the select's ground and border). The select opens a list of its
 //!   options below it, where a browser opens the system's; its keys are Chrome's on macOS (the arrows, Space and Enter
 //!   open the list, the arrows move in it, Enter and Space pick, Escape and Tab close it).
-//! - `tracking-wider` (letter spacing) is left out: GPUI has none.
+//! - `tracking-wider` (letter spacing) is a [`TrackedText`](crate::text::TrackedText): GPUI's text has none.
 //! - The `role` and `aria-*` attributes and `className` are left out.
 
 use std::collections::HashMap;
@@ -62,6 +62,7 @@ use crate::motion;
 use crate::motion::Tween;
 use crate::tailwind::TailwindShadow;
 use crate::tailwind::{BREAKPOINT_SM, TailwindText};
+use crate::text::TrackedText;
 use crate::text_input::{TextInput, TextInputEvent};
 use crate::theme::{ActiveTheme, shadow};
 
@@ -944,7 +945,7 @@ impl Render for CodeSnippetDeck {
                         .text_size(px(11.))
                         .text_color(theme.text_subtle)
                         .child(Icon::new(IconName::Sparkles).size(px(12.)).color(gpui::white()))
-                        .child("INTERACTIVE VARIABLES:"),
+                        .child(TrackedText::new("INTERACTIVE VARIABLES:", 0.05)),
                 )
                 .children(controls)
         });
