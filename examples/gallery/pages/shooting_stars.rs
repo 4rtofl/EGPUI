@@ -167,12 +167,8 @@ impl Render for ShootingStarsPage {
                                             .font_weight(FontWeight::EXTRA_BOLD)
                                             .text_color(theme.text_primary)
                                             .text_center()
-                                            // The box's 464px, where Chrome's h1 wraps. A wrapping `TrackedText` is as
-                                            // wide as its unbroken line where the layout asks for its content's width
-                                            // (centered, or in a block `div`), so it is stretched in a flex column.
+                                            // The box's 464px, where Chrome's h1 wraps.
                                             .w_full()
-                                            .flex()
-                                            .flex_col()
                                             // `tracking-tight`
                                             .child(TrackedText::new("Shooting Stars Canvas", -0.025).wrap()),
                                     )
