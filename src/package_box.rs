@@ -9,9 +9,9 @@
 //!   face's edges.
 //! - The packing slip is drawn on the canvas. GPUI cannot turn text, so while the paper is turned its lines of text
 //!   are drawn as bars in its plane, and the text itself appears as the paper comes to face the viewer. Each piece
-//!   of text is one line, cut short with "…" if it does not fit; `tabular-nums` is not drawn. The `tracking` is drawn
-//!   letter by letter. The stamp's turned word is a picture resvg draws, which finds only the system's fonts, so it
-//!   is in the system's sans, not Geist.
+//!   of text is one line, cut short with "…" if it does not fit, with its `tracking`; `tabular-nums` is not drawn, as
+//!   the canvas's text takes no font features. The stamp's turned word is a picture resvg draws, which finds only the
+//!   system's fonts, so it is in the system's sans, not Geist.
 //! - `ui-serif` is Georgia (macOS's New York cannot be asked for by name). The title is in the ink's color: on
 //!   easyui.site the site's own `h3` color reaches it and makes it white on the white paper.
 //! - The stamp's `mix-blend-mode: multiply` is its color multiplied by the paper's color.
@@ -1090,12 +1090,20 @@ fn slip_marks(window: &mut Window, slip: &PackageSlip, look: &Look) -> Vec<Mark>
         spacing: 0.18,
         line_height: 1.5,
     };
-    let put_tracked = |marks: &mut Vec<Mark>, window: &mut Window, t: Text, at: P2, max: f32| {
+    let put_lettered = |marks: &mut Vec<Mark>, window: &mut Window, t: Text, at: P2, max: f32, lettering| {
         marks.push(Mark::Text(
-            truncate_lettered(window, t, tracked, max),
+            truncate_lettered(window, t, lettering, max),
             at,
-            Some(tracked),
+            Some(lettering),
         ));
+    };
+    let put_tracked = |marks: &mut Vec<Mark>, window: &mut Window, t: Text, at: P2, max: f32| {
+        put_lettered(marks, window, t, at, max, tracked)
+    };
+    // `tracking-[-0.02em]` on the serif title and total.
+    let tight = |line_height| Lettering {
+        spacing: -0.02,
+        line_height,
     };
     let upper = |s: &SharedString| SharedString::from(s.to_uppercase());
 
@@ -1113,7 +1121,14 @@ fn slip_marks(window: &mut Window, slip: &PackageSlip, look: &Look) -> Vec<Mark>
     let eyebrow = text(upper(&slip.eyebrow), sans, FontWeight::MEDIUM, 8.5, soft, Align::Start);
     put_tracked(&mut marks, window, eyebrow, (left, 30.375), inner_w - reference_w - 8.);
     let title = text(slip.title.clone(), &serif, FontWeight::SEMIBOLD, 22., ink, Align::Start);
-    put(&mut marks, window, title, (left, 52.75 + 23.76 / 2.), inner_w);
+    put_lettered(
+        &mut marks,
+        window,
+        title,
+        (left, 52.75 + 23.76 / 2.),
+        inner_w,
+        tight(1.08),
+    );
     let subtitle = text(
         slip.subtitle.clone(),
         sans,
@@ -1184,8 +1199,8 @@ fn slip_marks(window: &mut Window, slip: &PackageSlip, look: &Look) -> Vec<Mark>
     marks.push(Mark::Rect([left, y + 12., inner_w, 1.], rule));
     let row = y + 23.;
     let total = text(slip.total.clone(), &serif, FontWeight::NORMAL, 18., ink, Align::End);
-    let total_w = text_width(window, &total);
-    marks.push(Mark::Text(total, (right, row + 9.), None));
+    let total_w = lettered_width(window, &total, tight(1.));
+    marks.push(Mark::Text(total, (right, row + 9.), Some(tight(1.))));
     let label = text("TOTAL".into(), sans, FontWeight::MEDIUM, 8.5, soft, Align::Start);
     put_tracked(&mut marks, window, label, (left, row + 12.33), inner_w - total_w - 8.);
 
