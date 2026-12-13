@@ -11,8 +11,7 @@
 //! - An image that does not load shows a dark two-color gradient instead. GPUI's `img` rounds the corners of the whole
 //!   picture `object-fit: cover` scales, which reach past the card, so the part the card shows is cut out of the
 //!   picture and painted with the card's corners. The image's `hover:scale-105` is not drawn.
-//! - `tracking-tight` is not drawn: the titles wrap, and `TrackedText` draws one line. The breakpoints (`sm`, `md`,
-//!   `lg`) follow the window's width, as CSS's follow the viewport's.
+//! - The breakpoints (`sm`, `md`, `lg`) follow the window's width, as CSS's follow the viewport's.
 
 use gpui::{
     AnyElement, App, Bounds, ElementId, Entity, FontWeight, GlobalElementId, Hsla, InspectorElementId, IntoElement,
@@ -27,6 +26,7 @@ use crate::tailwind::{
     BREAKPOINT_LG, BREAKPOINT_MD, BREAKPOINT_SM, TailwindText, ZINC_200, ZINC_300, ZINC_400, ZINC_600, ZINC_800,
     ZINC_900, ZINC_950,
 };
+use crate::text::TrackedText;
 use crate::theme::{ActiveTheme, shadow};
 
 /// One card in [`StackedCards`] (`StackedCard`).
@@ -269,7 +269,7 @@ impl RenderOnce for StackedCards {
                 let title = div()
                     .font_weight(FontWeight::BOLD)
                     .text_color(hex(if dark { 0xffffff } else { ZINC_950 }))
-                    .child(title.clone());
+                    .child(TrackedText::new(title.clone(), -0.025).wrap());
                 let (size, line) = screen.pick((24., 32.), (36., 40.), (48., 48.));
                 heading = heading.child(title.tw_text(size, line));
             }
@@ -323,7 +323,7 @@ impl CardLook<'_> {
                 .font_weight(FontWeight::BOLD)
                 .text_size(px(title_size * s))
                 .line_height(px(title_line * s))
-                .child(card.title.clone()),
+                .child(TrackedText::new(card.title.clone(), -0.025).wrap()),
         );
         title_block = title_block.min_w_0();
 

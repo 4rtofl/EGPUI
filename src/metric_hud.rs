@@ -7,6 +7,8 @@
 //!   space and stretched the same way, and the dots are ellipses.
 //! - The value, its unit and the delta badge sit on one baseline (`items-baseline`). GPUI's text gives taffy no
 //!   baseline, so they are aligned at the top with margins that put their baselines on one line.
+//! - The time range switch draws no pill under the chosen range. EasyUI's pill has `-z-10` and is painted under the
+//!   switch's background, which is opaque, so easyui.site shows only the chosen range's text color.
 //! - `role="region"`, `aria-label`, `aria-pressed`, `title` and the HTML attributes passed through (`...props`) are
 //!   left out: GPUI 0.2.2 has no accessibility tree. `className` is left out too.
 
@@ -337,8 +339,10 @@ fn range_style(theme: &Theme) -> PillStyle {
         on_text: theme.text_primary,
         off_text: theme.text_subtle,
         off_hover_text: Some(theme.text_secondary),
-        pill: theme.surface,
-        pill_border: Some(theme.border),
+        // EasyUI's pill (`absolute inset-0 bg-surface border border-border -z-10`) is painted under the track's
+        // background, which is opaque and not a stacking context: easyui.site shows none.
+        pill: gpui::transparent_black(),
+        pill_border: None,
         pill_shadow: Vec::new(),
         track_border: Some(theme.border),
         spring: Spring::SNAPPY,

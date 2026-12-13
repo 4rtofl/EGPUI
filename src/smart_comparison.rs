@@ -44,7 +44,8 @@
 //!   `overflow-hidden` does; `backdrop-blur-md` is left out (the tooltip's ground is opaque).
 //! - The selected card is laid out as a block, the others as `flex justify-between`, as Tailwind's class merge makes
 //!   them in EasyUI.
-//! - `uppercase` is the text in capitals; `tracking-*` (letter spacing) is left out: GPUI has none.
+//! - `uppercase` is the text in capitals; `tracking-*` (letter spacing) is a [`TrackedText`](crate::text::TrackedText):
+//!   GPUI's text has none.
 //! - The `role` and `aria-*` attributes and `className` are left out.
 //! - A plan's price and its period sit on one baseline (`items-baseline`) by the top margins
 //!   `text::baseline_margins` gives: GPUI's text gives taffy no baseline, and `items_baseline()` lines the bottoms up.
@@ -65,7 +66,7 @@ use crate::motion::{self, Easing, Spring, Tween};
 use crate::tailwind::TailwindShadow;
 use crate::tailwind::{BREAKPOINT_SM, TailwindText};
 use crate::tailwind::{EMERALD_400, EMERALD_500};
-use crate::text;
+use crate::text::{self, TrackedText};
 use crate::text_input::{TextInput, TextInputEvent};
 use crate::theme::ActiveTheme;
 use crate::truncate::TruncatedText;
@@ -635,7 +636,7 @@ impl SmartComparison {
                 .text_size(px(10.))
                 .font_weight(FontWeight::SEMIBOLD)
                 .tw_shadow_sm()
-                .child(badge.to_uppercase())
+                .child(TrackedText::new(badge.to_uppercase(), 0.05))
         });
 
         let top = div()
@@ -736,7 +737,7 @@ impl SmartComparison {
                             .font_weight(FontWeight::BOLD)
                             .font_family(theme.font_mono.clone())
                             .text_color(theme.text_primary)
-                            .child(plan.price.clone()),
+                            .child(TrackedText::new(plan.price.clone(), -0.025)),
                     )
                     .children(plan.billing_period.clone().map(|period| {
                         div()
@@ -887,7 +888,7 @@ impl SmartComparison {
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(motion::mix_css(theme.text_primary, gpui::white(), hover))
                     .child(div().size_1p5().rounded_full().bg(gpui::white().opacity(0.7)))
-                    .child(category.title.to_uppercase()),
+                    .child(TrackedText::new(category.title.to_uppercase(), 0.05)),
             )
             .child(
                 Icon::new(IconName::ChevronDown)
@@ -1138,7 +1139,7 @@ impl Render for SmartComparison {
                                 .text_size(px(11.))
                                 .font_family(theme.font_mono.clone())
                                 .text_color(theme.text_subtle)
-                                .child("FEATURE MATRIX"),
+                                .child(TrackedText::new("FEATURE MATRIX", 0.1)),
                         )
                         .child(
                             div()
