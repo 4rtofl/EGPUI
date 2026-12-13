@@ -9,8 +9,9 @@
 //!   face's edges.
 //! - The packing slip is drawn on the canvas. GPUI cannot turn text, so while the paper is turned its lines of text
 //!   are drawn as bars in its plane, and the text itself appears as the paper comes to face the viewer. Each piece
-//!   of text is one line, cut short with "…" if it does not fit; `tracking` and `tabular-nums` are not drawn, and
-//!   the stamp's word stays upright inside its turned ring.
+//!   of text is one line, cut short with "…" if it does not fit; `tabular-nums` is not drawn. The `tracking` is drawn
+//!   letter by letter. The stamp's turned word is a picture resvg draws, which finds only the system's fonts, so it
+//!   is in the system's sans, not Geist.
 //! - `ui-serif` is Georgia (macOS's New York cannot be asked for by name). The title is in the ink's color: on
 //!   easyui.site the site's own `h3` color reaches it and makes it white on the white paper.
 //! - The stamp's `mix-blend-mode: multiply` is its color multiplied by the paper's color.
@@ -28,8 +29,9 @@ use gpui::{
 };
 
 use crate::card_canvas::{
-    Align, Camera, Face, P2, Scene3, Text, Transform3, V3, clip_convex, cubic, ellipse, flag, gradient_at,
-    gradient_strips, hex, hexa, key, measure, rounded_rect, shadow_layers, text_width, truncate, v3,
+    Align, Camera, Face, Lettering, P2, Scene3, Text, Transform3, V3, clip_convex, cubic, ellipse, flag, gradient_at,
+    gradient_strips, hex, hexa, key, lettered_width, measure, rounded_rect, shadow_layers, text_picture, text_width,
+    truncate, truncate_lettered, v3,
 };
 use crate::focus::{focus_visible, is_focus_visible, outline};
 use crate::motion::Spring;
@@ -952,7 +954,7 @@ fn paint_box(
     // The paper.
     let paper = paper_face(scene, timeline.rise, timeline.show);
     if let Some(group) = scene3.group(&paper, false) {
-        paint_paper(window, &mut scene3, group, &paper, timeline.flat(), look);
+        paint_paper(window, cx, &mut scene3, group, &paper, timeline.flat(), look);
         hits.paper = scene3.outline(&paper);
     }
 
@@ -1055,8 +1057,11 @@ fn paint_symbols(scene3: &mut Scene3, group: usize, face: &Face, box_color: Hsla
 
 /// A piece of the slip in the paper's coordinates.
 enum Mark {
-    /// A line of text, with its start (or end, or middle) and the middle of its height at the point.
-    Text(Text, P2),
+    /// A line of text, with its start (or end, or middle) and the middle of its height at the point, and its
+    /// `tracking` if it has one.
+    Text(Text, P2, Option<Lettering>),
+    /// A line of text centred on the point and turned some degrees clockwise.
+    Turned(Text, P2, Lettering, f32),
     /// A rectangle: rules.
     Rect([f32; 4], Hsla),
     /// A line through points, `width` wide.
@@ -1082,7 +1087,19 @@ fn slip_marks(window: &mut Window, slip: &PackageSlip, look: &Look) -> Vec<Mark>
     let (left, right, inner_w) = (24., 216., 192.);
     let mut marks = Vec::new();
     let put = |marks: &mut Vec<Mark>, window: &mut Window, t: Text, at: P2, max: f32| {
-        marks.push(Mark::Text(truncate(window, t, max), at));
+        marks.push(Mark::Text(truncate(window, t, max), at, None));
+    };
+    // `tracking-[0.18em]`.
+    let tracked = Lettering {
+        spacing: 0.18,
+        line_height: 1.5,
+    };
+    let put_tracked = |marks: &mut Vec<Mark>, window: &mut Window, t: Text, at: P2, max: f32| {
+        marks.push(Mark::Text(
+            truncate_lettered(window, t, tracked, max),
+            at,
+            Some(tracked),
+        ));
     };
     let upper = |s: &SharedString| SharedString::from(s.to_uppercase());
 
@@ -1098,7 +1115,7 @@ fn slip_marks(window: &mut Window, slip: &PackageSlip, look: &Look) -> Vec<Mark>
     let reference_w = text_width(window, &reference);
     put(&mut marks, window, reference, (right, 30.375), inner_w);
     let eyebrow = text(upper(&slip.eyebrow), sans, FontWeight::MEDIUM, 8.5, soft, Align::Start);
-    put(&mut marks, window, eyebrow, (left, 30.375), inner_w - reference_w - 8.);
+    put_tracked(&mut marks, window, eyebrow, (left, 30.375), inner_w - reference_w - 8.);
     let title = text(slip.title.clone(), &serif, FontWeight::SEMIBOLD, 22., ink, Align::Start);
     put(&mut marks, window, title, (left, 52.75 + 23.76 / 2.), inner_w);
     let subtitle = text(
@@ -1151,7 +1168,7 @@ fn slip_marks(window: &mut Window, slip: &PackageSlip, look: &Look) -> Vec<Mark>
         if let Some(price) = &item.price {
             let price = text(price.clone(), sans, FontWeight::NORMAL, 10.5, ink, Align::End);
             price_w = text_width(window, &price) + 12.;
-            marks.push(Mark::Text(price, (right, middle)));
+            marks.push(Mark::Text(price, (right, middle), None));
         }
         let name = match item.qty {
             Some(qty) if qty > 1 => format!("{qty}× {}", item.name).into(),
@@ -1172,9 +1189,9 @@ fn slip_marks(window: &mut Window, slip: &PackageSlip, look: &Look) -> Vec<Mark>
     let row = y + 23.;
     let total = text(slip.total.clone(), &serif, FontWeight::NORMAL, 18., ink, Align::End);
     let total_w = text_width(window, &total);
-    marks.push(Mark::Text(total, (right, row + 9.)));
+    marks.push(Mark::Text(total, (right, row + 9.), None));
     let label = text("TOTAL".into(), sans, FontWeight::MEDIUM, 8.5, soft, Align::Start);
-    put(&mut marks, window, label, (left, row + 12.33), inner_w - total_w - 8.);
+    put_tracked(&mut marks, window, label, (left, row + 12.33), inner_w - total_w - 8.);
 
     // `mt-auto`: the signature and the stamp at the bottom, or just under the total when the paper is full.
     let bottom = (row + 18.7).max(PAPER_H - 20. - 46.);
@@ -1223,13 +1240,19 @@ fn slip_marks(window: &mut Window, slip: &PackageSlip, look: &Look) -> Vec<Mark>
             stamp,
             Align::Center,
         );
-        put(&mut marks, window, word, center, 40.);
+        // `-rotate-[10deg]` and `tracking-[0.16em]`.
+        let lettering = Lettering {
+            spacing: 0.16,
+            line_height: 1.5,
+        };
+        let word = truncate_lettered(window, word, lettering, 40.);
+        marks.push(Mark::Turned(word, center, lettering, -10.));
     }
     marks
 }
 
 /// The paper: its shadows, its color with a light and two folds, and the slip.
-fn paint_paper(window: &mut Window, scene3: &mut Scene3, group: usize, face: &Face, flat: f32, look: &Look) {
+fn paint_paper(window: &mut Window, cx: &App, scene3: &mut Scene3, group: usize, face: &Face, flat: f32, look: &Look) {
     let paper_shape = |grow: f32, dy: f32| {
         rounded_rect(
             -grow,
@@ -1292,10 +1315,13 @@ fn paint_paper(window: &mut Window, scene3: &mut Scene3, group: usize, face: &Fa
                 scene3.decal_local(group, face, &rounded_rect(x, y, w, h, [0.; 4]), color);
             }
             Mark::Line(points, width, color) => scene3.line_local(group, face, &points, width, color, true),
-            Mark::Text(text, at) => {
+            Mark::Text(text, at, lettering) => {
                 // While the paper is turned, its text is a bar of its length; the text itself shows as it flattens.
                 if flat < 1. {
-                    let width = text_width(window, &text);
+                    let width = match lettering {
+                        Some(lettering) => lettered_width(window, &text, lettering),
+                        None => text_width(window, &text),
+                    };
                     let x = match text.align {
                         Align::Start => at.0,
                         Align::Center => at.0 - width / 2.,
@@ -1306,7 +1332,27 @@ fn paint_paper(window: &mut Window, scene3: &mut Scene3, group: usize, face: &Fa
                 }
                 if flat > 0. {
                     let color = with_alpha(text.color, flat);
-                    scene3.text(group, face, at, Text { color, ..text });
+                    scene3.lettered_text(group, face, at, Text { color, ..text }, lettering);
+                }
+            }
+            Mark::Turned(text, at, lettering, turn) => {
+                let width = lettered_width(window, &text, lettering);
+                if flat < 1. {
+                    let bar = rounded_rect(
+                        at.0 - width / 2.,
+                        at.1 - text.size * 0.3,
+                        width,
+                        text.size * 0.6,
+                        [text.size * 0.15; 4],
+                    );
+                    scene3.decal_local(group, face, &bar, with_alpha(text.color, 0.45 * (1. - flat)));
+                }
+                if flat > 0. {
+                    let color = with_alpha(text.color, flat);
+                    let turned = text_picture(&Text { color, ..text }, lettering, width, turn, 4., cx);
+                    if let Some((picture, (w, h))) = turned {
+                        scene3.picture_local(group, face, (at.0 - w / 2., at.1 - h / 2., w, h), picture);
+                    }
                 }
             }
         }
