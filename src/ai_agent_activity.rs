@@ -9,8 +9,8 @@
 //!   `JSON.stringify(value, null, 2)` in a `<div>`: on one line, with the line breaks and the indentation as single
 //!   spaces.
 //! - The indicator's `transition-all` between statuses is not drawn: it changes at once.
-//! - `useReducedMotion`, `tracking-tight` and `tabular-nums` are not followed: GPUI has neither the setting nor the
-//!   text features.
+//! - `useReducedMotion` is not followed: GPUI has no such setting. The titles' `tracking-tight` is not drawn: they are
+//!   cut with "…" by `TruncatedText`, which has no letter spacing.
 //! - `accentColor` is kept without being drawn, as EasyUI only stores it in a CSS variable that nothing reads.
 //! - The sizes are those of `sm:` and up (a window at least 640px wide), where the gallery runs.
 
@@ -701,6 +701,7 @@ fn render_item(
         .items_center()
         .gap_2()
         .tw_text_xs()
+        .tw_tabular_nums()
         .text_color(theme.text_secondary);
     if let Some(duration) = &activity.duration {
         meta = meta.child(duration.clone());

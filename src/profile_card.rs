@@ -10,7 +10,7 @@
 //!   center, as a `scale` would; `hover:brightness-[1.02]` lightens its color by 2%.
 //! - The X logo, the verified badge, the link glyph and the avatar mark are drawn on `canvas`es from their SVG
 //!   paths; their round line ends are drawn as discs.
-//! - `letter-spacing` (`tracking-*`) is not drawn: GPUI has none.
+//! - The one-line texts are drawn with their `tracking-*`; the bio, which wraps, is drawn without its `tracking-[-0.025em]`.
 //! - The sizes are those of `sm:` and up (a window at least 640px wide), where the gallery runs.
 
 use std::rc::Rc;
@@ -26,6 +26,7 @@ use crate::card_canvas::{
 };
 use crate::focus::{is_focus_visible, keyed_focus, outline};
 use crate::motion::{self, Easing, Spring, Tween};
+use crate::text::TrackedText;
 use crate::theme::shadow;
 
 type ActionHandler = Rc<dyn Fn(&mut Window, &mut App) + 'static>;
@@ -201,7 +202,7 @@ impl RenderOnce for ProfileCard {
                 .text_size(px(15.))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(gpui::transparent_black())
-                .child(self.action_label.clone())
+                .child(TrackedText::new(self.action_label.clone(), -0.02))
                 .child(
                     div()
                         .absolute()
@@ -217,7 +218,7 @@ impl RenderOnce for ProfileCard {
                         .whitespace_nowrap()
                         .text_size(px(15. * scale))
                         .text_color(hex(0x141414))
-                        .child(self.action_label.clone())
+                        .child(TrackedText::new(self.action_label.clone(), -0.02))
                         // `focus-visible:ring-4 focus-visible:ring-white/30`, scaled with the button.
                         .when(follow_ring, |ground| {
                             ground.child(outline(px(18. * scale), 4. * scale, 0., hexa(0xffffff, 0.3)))
@@ -320,9 +321,9 @@ impl RenderOnce for ProfileCard {
                     div()
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(hex(0xffffff))
-                        .child(count),
+                        .child(TrackedText::new(count, -0.025)),
                 )
-                .child(div().text_color(hex(0x6f6f6f)).child(label))
+                .child(div().text_color(hex(0x6f6f6f)).child(TrackedText::new(label, -0.025)))
         };
 
         let url: SharedString = format!("https://{}", self.website).into();
@@ -353,7 +354,7 @@ impl RenderOnce for ProfileCard {
                 )
                 .size(px(20.)),
             )
-            .child(self.website.clone())
+            .child(TrackedText::new(self.website.clone(), -0.02))
             // `focus-visible:ring-2 focus-visible:ring-[#6285D5] focus-visible:ring-offset-2`
             .when(link_ring, |link| link.children(offset_ring(hex(0x6285d5))));
 
@@ -376,7 +377,7 @@ impl RenderOnce for ProfileCard {
                             .text_size(px(30.))
                             .line_height(relative(1.))
                             .text_color(hex(0xffffff))
-                            .child(self.name.clone()),
+                            .child(TrackedText::new(self.name.clone(), -0.045)),
                     )
                     .child(
                         canvas(
@@ -392,7 +393,7 @@ impl RenderOnce for ProfileCard {
                     .text_size(px(16.))
                     .line_height(relative(1.))
                     .text_color(hex(0x747474))
-                    .child(self.username.clone()),
+                    .child(TrackedText::new(self.username.clone(), -0.02)),
             )
             .child(
                 div()

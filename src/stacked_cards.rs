@@ -11,8 +11,8 @@
 //! - An image that does not load shows a dark two-color gradient instead. GPUI's `img` rounds the corners of the whole
 //!   picture `object-fit: cover` scales, which reach past the card, so the part the card shows is cut out of the
 //!   picture and painted with the card's corners. The image's `hover:scale-105` is not drawn.
-//! - `tracking-tight` is not drawn. The breakpoints (`sm`, `md`, `lg`) follow the window's width, as CSS's follow the
-//!   viewport's.
+//! - `tracking-tight` is not drawn: the titles wrap, and `TrackedText` draws one line. The breakpoints (`sm`, `md`,
+//!   `lg`) follow the window's width, as CSS's follow the viewport's.
 
 use gpui::{
     AnyElement, App, Bounds, ElementId, Entity, FontWeight, GlobalElementId, Hsla, InspectorElementId, IntoElement,
