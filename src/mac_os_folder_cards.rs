@@ -9,7 +9,6 @@
 //!   center.
 //! - The peeking cards' small shadows (`shadow-sm`, `shadow-md`) are drawn unturned.
 //! - The opened grid fades and slides in and out as EasyUI's does, without its `scale` from 0.98.
-//! - `focus-ring` is not drawn; the folder takes the keyboard's focus when clicked, and Enter or Space opens it.
 
 use gpui::{
     AnyElement, App, BoxShadow, ElementId, FontWeight, Hsla, IntoElement, KeyDownEvent, MouseButton, ParentElement,
@@ -20,6 +19,7 @@ use crate::card_canvas::{
     self, Align, Camera, Face, P2, Scene3, Text, Transform3, fill, fill_even_odd, flag, hex, key, paint_icon,
     paint_text, rounded_rect, text_width, truncate,
 };
+use crate::focus::{focus_ring, is_focus_visible};
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Spring, Transition, Tween};
 use crate::tailwind::TailwindText;
@@ -159,10 +159,6 @@ impl MacOSFolderCards {
 const PEEK: Spring = Spring::new(350., 25., 1.);
 /// `{ type: 'spring', stiffness: 350, damping: 24 }`
 const FLAP: Spring = Spring::new(350., 24., 1.);
-/// framer-motion's default spring for `y` (`whileHover`).
-const LIFT: Spring = Spring::new(500., 25., 1.);
-/// Tailwind's `transition-colors`.
-const COLORS: Tween = Tween::new(0.15, motion::Easing::CubicBezier(0.4, 0., 0.2, 1.));
 
 const FOLDER_W: f32 = 192.;
 const FOLDER_H: f32 = 144.;
@@ -239,6 +235,18 @@ impl RenderOnce for MacOSFolderCards {
             }
         };
 
+        // The view that left took the focused folder or Close button with it. A browser goes on from where it was
+        // on Tab; GPUI would go back to the window's first tab stop, unless the handle is still drawn there.
+        let left = window
+            .use_keyed_state(key(&id, if shown { "focus" } else { "close-focus" }), cx, |_, cx| {
+                cx.focus_handle().tab_stop(true)
+            })
+            .read(cx)
+            .clone();
+        let placeholder = left
+            .is_focused(window)
+            .then(|| div().size_0().track_focus(&left.tab_stop(false)));
+
         let view = if shown {
             self.render_grid(presence, entering, toggle, window, cx)
         } else {
@@ -256,6 +264,7 @@ impl RenderOnce for MacOSFolderCards {
             .items_center()
             .justify_center()
             .min_h(px(220.))
+            .children(placeholder)
             .child(view)
     }
 }
@@ -274,10 +283,12 @@ impl MacOSFolderCards {
         let (hovered, hover) = flag(window, cx, key(&id, "hover"));
         let (pressed, press) = flag(window, cx, key(&id, "press"));
         let peeked = self.is_peeked.unwrap_or(hovered);
+        // `tabIndex={0}` and `role="button"`, with the `.focus-ring` outline.
         let focus = window
-            .use_keyed_state(key(&id, "focus"), cx, |_, cx| cx.focus_handle())
+            .use_keyed_state(key(&id, "focus"), cx, |_, cx| cx.focus_handle().tab_stop(true))
             .read(cx)
             .clone();
+        let ring = is_focus_visible(&focus, window, cx);
 
         let scale = motion::animate(
             window,
@@ -310,7 +321,13 @@ impl MacOSFolderCards {
         }
         let flap_x = motion::animate(window, cx, key(&id, "flap-x"), if peeked { -16. } else { 0. }, FLAP);
         let flap_y = motion::animate(window, cx, key(&id, "flap-y"), if peeked { 2. } else { 0. }, FLAP);
-        let label_light = motion::animate(window, cx, key(&id, "label"), if hovered { 1. } else { 0. }, COLORS);
+        let label_light = motion::animate(
+            window,
+            cx,
+            key(&id, "label"),
+            if hovered { 1. } else { 0. },
+            Tween::TAILWIND,
+        );
 
         // `initial={{ opacity: 0, scale: 0.95 }}` and the same on exit.
         let view_scale = motion::lerp(0.95, 1., presence);
@@ -331,6 +348,7 @@ impl MacOSFolderCards {
         div()
             .id(key(&id, "folder"))
             .track_focus(&focus)
+            .relative()
             .flex()
             .flex_col()
             .items_center()
@@ -347,13 +365,20 @@ impl MacOSFolderCards {
             })
             .on_mouse_down(MouseButton::Left, move |_, _, cx| press.set(true, cx))
             .on_mouse_up(MouseButton::Left, move |_, _, cx| release.set(false, cx))
-            .on_click(move |_, _, cx| toggle(cx))
+            // Enter and Space open it on key down (`handleKeyDown`), so the click GPUI sends on their key up is left
+            // alone.
+            .on_click(move |event, _, cx| {
+                if !event.is_keyboard() {
+                    toggle(cx)
+                }
+            })
             .on_key_down(move |event: &KeyDownEvent, _, cx| {
-                if matches!(event.keystroke.key.as_str(), "enter" | "space") {
+                if matches!(event.keystroke.key.as_str(), "enter" | "space") && !event.keystroke.modifiers.modified() {
                     on_key(cx);
                     cx.stop_propagation();
                 }
             })
+            .when(ring, |folder| folder.child(focus_ring(px(24.), theme.accent_ring)))
             .child(
                 canvas(
                     |_, _, _| {},
@@ -378,7 +403,7 @@ impl MacOSFolderCards {
                     .gap_1p5()
                     .text_size(px(14. * view_scale))
                     .font_weight(FontWeight::MEDIUM)
-                    .text_color(motion::mix(theme.text_primary, hex(0xffffff), label_light))
+                    .text_color(motion::mix_css(theme.text_primary, hex(0xffffff), label_light))
                     .child(self.folder_title.clone())
                     .child(
                         div()
@@ -409,12 +434,20 @@ impl MacOSFolderCards {
             cx,
             key(&id, "close-light"),
             if close_hovered { 1. } else { 0. },
-            COLORS,
+            Tween::TAILWIND,
         );
         let count = self.items.len();
+        // A `<button>` with the `.focus-ring` outline.
+        let focus = window
+            .use_keyed_state(key(&id, "close-focus"), cx, |_, cx| cx.focus_handle().tab_stop(true))
+            .read(cx)
+            .clone();
+        let ring = is_focus_visible(&focus, window, cx);
 
         let close = div()
             .id(key(&id, "close"))
+            .track_focus(&focus)
+            .relative()
             .flex()
             .items_center()
             .gap_1()
@@ -427,11 +460,14 @@ impl MacOSFolderCards {
             .cursor_pointer()
             .tw_text_xs()
             .font_family(theme.font_mono.clone())
-            .text_color(motion::mix(theme.text_subtle, theme.text_primary, close_light))
+            .text_color(motion::mix_css(theme.text_subtle, theme.text_primary, close_light))
             .on_hover(move |hovered, _, cx| close_hover.set(*hovered, cx))
             .on_click(move |_, _, cx| toggle(cx))
             .child(Icon::new(IconName::X).size(px(14.)).color(hex(0xffffff)))
-            .child("Close");
+            .child("Close")
+            .when(ring, |close| {
+                close.child(focus_ring(theme.rounded_lg(), theme.accent_ring))
+            });
 
         let header = div()
             .flex()
@@ -492,13 +528,19 @@ fn grid_card(
     let enter = Transition::from(PEEK_ENTER).delay(index as f32 * 0.03);
     let opacity = motion::animate_from(window, cx, item_key("card-opacity"), 0., 1., enter);
     let enter_y = motion::animate_from(window, cx, item_key("card-y"), 10., 0., enter);
-    let lift = motion::animate(window, cx, item_key("card-lift"), if hovered { -2. } else { 0. }, LIFT);
+    let lift = motion::animate(
+        window,
+        cx,
+        item_key("card-lift"),
+        if hovered { -2. } else { 0. },
+        Spring::FRAMER_TRANSFORM,
+    );
     let light = motion::animate(
         window,
         cx,
         item_key("card-light"),
         if hovered { 1. } else { 0. },
-        COLORS,
+        Tween::TAILWIND,
     );
     let meta = item.meta.unwrap_or_else(|| format!("0{}", index + 1).into());
     let icon = item
@@ -512,8 +554,8 @@ fn grid_card(
         .opacity(opacity)
         .rounded(theme.rounded_2xl())
         .border_1()
-        .border_color(motion::mix(theme.border, theme.border_hover, light))
-        .bg(motion::mix(theme.surface, theme.surface_raised, light))
+        .border_color(motion::mix_css(theme.border, theme.border_hover, light))
+        .bg(motion::mix_css(theme.surface, theme.surface_raised, light))
         .p_5()
         .cursor_pointer()
         .on_hover(move |hovered, _, cx| hover.set(*hovered, cx))
@@ -539,7 +581,7 @@ fn grid_card(
                     div()
                         .text_size(px(10.))
                         .font_family(theme.font_mono.clone())
-                        .text_color(motion::mix(theme.text_subtle, theme.text_secondary, light))
+                        .text_color(motion::mix_css(theme.text_subtle, theme.text_secondary, light))
                         .child(meta),
                 ),
         )
@@ -547,7 +589,7 @@ fn grid_card(
             div()
                 .tw_text_sm()
                 .font_weight(FontWeight::SEMIBOLD)
-                .text_color(motion::mix(theme.text_primary, hex(0xffffff), light))
+                .text_color(motion::mix_css(theme.text_primary, hex(0xffffff), light))
                 .child(item.title),
         )
         .child(
@@ -555,7 +597,7 @@ fn grid_card(
                 .mt_1()
                 .tw_text_xs()
                 .line_height(relative(1.625))
-                .text_color(motion::mix(theme.text_secondary, hex(ZINC_300), light))
+                .text_color(motion::mix_css(theme.text_secondary, hex(ZINC_300), light))
                 .child(item.description),
         )
         .into_any_element()
