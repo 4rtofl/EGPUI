@@ -1,5 +1,5 @@
 use egpui::{ActiveTheme, ExpandableSearch};
-use gpui::{AnyView, App, Context, Entity, SharedString, Window, div, prelude::*, px};
+use gpui::{AnyView, App, Context, Entity, SharedString, Window, div, prelude::*};
 
 use super::page;
 use egpui::TailwindText;
@@ -51,7 +51,6 @@ impl Render for ExpandableSearchPage {
                     .child(
                         div()
                             .tw_text_xs()
-                            .line_height(px(16.))
                             .text_color(subtle)
                             .child("Click input or focus to test smooth width expansion"),
                     ),

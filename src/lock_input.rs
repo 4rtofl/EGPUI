@@ -132,9 +132,9 @@ impl RenderOnce for LockInput {
         let lock = motion::animate(window, cx, ("lock-input", id), target, Spring::SNAPPY);
         let colors = motion::animate(window, cx, ("lock-input-colors", id), target, Tween::tailwind(0.2));
 
-        let icon_color = motion::mix(theme.text_subtle, theme.text_primary, colors);
+        let icon_color = motion::mix_css(theme.text_subtle, theme.text_primary, colors);
         let border = if error {
-            motion::mix(hsla(ROSE_500).alpha(0.5), hsla(ROSE_500), colors)
+            motion::mix_css(hsla(ROSE_500).alpha(0.5), hsla(ROSE_500), colors)
         } else {
             theme.border
         };
@@ -155,11 +155,16 @@ impl RenderOnce for LockInput {
             .flex_col()
             .gap_1p5()
             .children(self.label.map(|label| {
+                let input = self.input.clone();
+                // `<label htmlFor>`: a click focuses the field.
                 div()
+                    .id(("lock-input-label", id))
                     .tw_text_sm()
-                    .line_height(px(20.))
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(theme.text_primary)
+                    .when(!disabled, |label| {
+                        label.on_click(move |_, window, cx| input.read(cx).focus(window))
+                    })
                     .child(label)
             }))
             .child(
@@ -182,7 +187,6 @@ impl RenderOnce for LockInput {
                             .border_1()
                             .border_color(border)
                             .tw_text_base()
-                            .line_height(px(24.))
                             .text_color(theme.text_primary)
                             .when(disabled, |field| field.opacity(0.3).cursor_not_allowed())
                             .when(!disabled, |field| field.cursor_text())
@@ -230,7 +234,7 @@ impl RenderOnce for LockInput {
                     .when(focused, |field| {
                         field.child(focus_visible(
                             radius,
-                            motion::mix(theme.accent_ring.opacity(0.5), theme.indicator_active, colors),
+                            motion::mix_css(theme.accent_ring.opacity(0.5), theme.indicator_active, colors),
                         ))
                     }),
             )
@@ -248,7 +252,6 @@ impl RenderOnce for LockInput {
                     div()
                         .relative()
                         .tw_text_xs()
-                        .line_height(px(16.))
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(hsla(ROSE_400))
                         .child(error)

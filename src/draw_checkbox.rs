@@ -8,18 +8,21 @@
 //! - The checkmark is drawn with `canvas`: its two strokes are cut to the drawn `pathLength`, with round caps and
 //!   joins from round quads (GPUI's path strokes have square ends).
 //! - The indeterminate bar's `scaleX` from its left edge is its width.
-//! - The hidden `<input type="checkbox">` is a focus handle: Tab focuses the box (and moves on), Space toggles it,
-//!   and the focus ring (`peer-focus-visible:ring-2`) shows while it has the focus. A click toggles it without taking
-//!   the focus, as a click shows no `:focus-visible` ring.
+//! - The hidden `<input type="checkbox">` (`sr-only`) is an element of no size with the focus handle: a tab stop,
+//!   toggled by Space, and Enter submits the [`Form`](crate::Form) around it. The ring (`peer-focus-visible:ring-2`)
+//!   shows after Tab moved the focus to it. A click on the box toggles it and takes the focus from the field that had
+//!   it, as a click on a `<div>` does; a click on the label also focuses the checkbox, without the ring.
 
 use std::time::Instant;
 
 use gpui::{
-    AnimationExt, AnyElement, App, Bounds, ElementId, FontWeight, Hsla, IntoElement, ParentElement, PathBuilder,
-    Pixels, Point, RenderOnce, SharedString, Styled, Window, canvas, div, fill, point, prelude::*, px, size,
+    AnimationExt, AnyElement, App, Bounds, ClickEvent, ElementId, FontWeight, Hsla, IntoElement, KeyboardButton,
+    KeyboardClickEvent, ParentElement, PathBuilder, Pixels, Point, RenderOnce, SharedString, Styled, Window, canvas,
+    div, fill, point, prelude::*, px, size,
 };
 
-use crate::focus;
+use crate::focus::is_focus_visible;
+use crate::form;
 use crate::motion::{self, Easing, Spring, Tween};
 use crate::tailwind::TailwindText;
 use crate::theme::{ActiveTheme, shadow};
@@ -182,7 +185,7 @@ impl RenderOnce for DrawCheckbox {
             .read(cx)
             .clone()
             .tab_stop(!self.disabled);
-        let focused = focus.is_focused(window);
+        let focused = is_focus_visible(&focus, window, cx);
 
         // `scale: showCheck ? [0.9, 1.04, 1] : 1` with `initial={false}`: the pop plays when it turns checked.
         let now = Instant::now();
@@ -289,6 +292,8 @@ impl RenderOnce for DrawCheckbox {
         let box_toggle = toggle.clone();
         let key_toggle = toggle.clone();
         let label_toggle = toggle.clone();
+        let label_focus = focus.clone();
+        let disabled = self.disabled;
         let has_text = self.label.is_some() || self.description.is_some();
         div()
             .id(id.clone())
@@ -299,15 +304,6 @@ impl RenderOnce for DrawCheckbox {
             .child(
                 div()
                     .id((id.clone(), "box"))
-                    .track_focus(&focus)
-                    .on_key_down(move |event, window, cx| {
-                        if event.keystroke.key == "space" && !event.keystroke.modifiers.modified() {
-                            key_toggle(window, cx);
-                            cx.stop_propagation();
-                        } else {
-                            focus::tab(event, window, cx);
-                        }
-                    })
                     .relative()
                     .mt_0p5()
                     .size_4()
@@ -315,6 +311,31 @@ impl RenderOnce for DrawCheckbox {
                     .flex()
                     .items_center()
                     .justify_center()
+                    // The `<input>`: no size, so that a click on the box does not focus it.
+                    .when(!disabled, |control| {
+                        control.child(
+                            div()
+                                .id((id.clone(), "input"))
+                                .absolute()
+                                .size_0()
+                                .track_focus(&focus)
+                                .on_key_down(|event, window, cx| {
+                                    if event.keystroke.key == "enter" && !event.keystroke.modifiers.modified() {
+                                        form::submit(window, cx);
+                                    }
+                                })
+                                // A checkbox toggles on Space's key up; Enter does not click it.
+                                .on_click(move |event, window, cx| {
+                                    if let ClickEvent::Keyboard(KeyboardClickEvent {
+                                        button: KeyboardButton::Space,
+                                        ..
+                                    }) = event
+                                    {
+                                        key_toggle(window, cx);
+                                    }
+                                }),
+                        )
+                    })
                     .child(
                         div()
                             .id((id.clone(), "square"))
@@ -330,8 +351,6 @@ impl RenderOnce for DrawCheckbox {
                             .items_center()
                             .justify_center()
                             .when(!self.disabled, |square| square.cursor_pointer())
-                            // The box would take the focus on mouse down (and show the ring) as it tracks it.
-                            .on_mouse_down(gpui::MouseButton::Left, |_, window, _| window.prevent_default())
                             .on_click(move |_, window, cx| box_toggle(window, cx))
                             .children(check)
                             .children(bar),
@@ -344,7 +363,13 @@ impl RenderOnce for DrawCheckbox {
                         .flex()
                         .flex_col()
                         .when(!self.disabled, |label| label.cursor_pointer())
-                        .on_click(move |_, window, cx| label_toggle(window, cx))
+                        // `<label htmlFor>`: it focuses the checkbox (without the ring) and clicks it.
+                        .on_click(move |_, window, cx| {
+                            if !disabled {
+                                window.focus(&label_focus);
+                            }
+                            label_toggle(window, cx);
+                        })
                         .children(self.label.map(|label| {
                             div()
                                 .tw_text_xs()

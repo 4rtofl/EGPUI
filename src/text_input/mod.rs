@@ -8,6 +8,7 @@
 //! A field is an entity. Make it once, where the view that shows it is made, and keep it:
 //!
 //! ```no_run
+//! use egpui::tailwind::TailwindText;
 //! use egpui::{TextInput, TextInputEvent};
 //! use gpui::{Context, Entity, Window, prelude::*};
 //!
@@ -37,7 +38,7 @@
 //!             .flex()
 //!             .items_center()
 //!             .border_1()
-//!             .text_sm()
+//!             .tw_text_sm()
 //!             .child(self.query.clone())
 //!     }
 //! }
@@ -49,10 +50,10 @@
 //! # What it draws
 //!
 //! - The text inherits the size, the line height, the font and the color of the element it is a child of, as an
-//!   `<input>` styled from its box does: `.text_sm()` on the box sizes it. [`TextInput::text_size`],
-//!   [`TextInput::line_height`], [`TextInput::font_family`], [`TextInput::font_weight`] and
-//!   [`TextInput::text_color`] set them on the field itself. GPUI's default line height is 1.618 times the size,
-//!   Tailwind's `text-sm` is 20px for 14px: give it with [`TextInput::line_height`] or on the box.
+//!   `<input>` styled from its box does: `.tw_text_sm()` on the box sizes it, with Tailwind's line height
+//!   ([`TailwindText`](crate::tailwind::TailwindText)). [`TextInput::text_size`], [`TextInput::line_height`],
+//!   [`TextInput::font_family`], [`TextInput::font_weight`] and [`TextInput::text_color`] set them on the field
+//!   itself.
 //! - The placeholder is in [`Theme::text_muted`](crate::Theme::text_muted) unless
 //!   [`TextInput::placeholder_color`] says otherwise; the cursor is in the text's color, the selection in
 //!   [`Theme::indicator_active`](crate::Theme::indicator_active) at 35%, unless [`TextInput::cursor_color`] and
@@ -74,7 +75,10 @@
 //! Backspace with the cursor at the start. While the IME is composing, these keys are the IME's.
 //! [`TextInput::arrow_keys_to_owner`] sends ← and → too, instead of moving the cursor, and
 //! [`TextInput::paste_to_owner`] ⌘V instead of pasting (OTP Input's boxes). Tab also moves the focus to the next
-//! field (Shift+Tab to the previous) unless [`TextInput::tab_navigation`] is off.
+//! tab stop (Shift+Tab to the previous) with [`focus::tab`](crate::focus::tab) and stops there, unless
+//! [`TextInput::tab_navigation`] is off: then it goes on to the parents, and the window's root moves the focus unless
+//! a parent stops it. Enter in a one-line field also submits the [`Form`](crate::Form) the field is in, as a
+//! browser's implicit submission does.
 //!
 //! Pressing the mouse outside the field takes the focus from it, as in a browser, unless [`TextInput::keep_focus`].
 //! A component whose box is larger than the field focuses it from the box's `on_mouse_down`:
@@ -281,8 +285,8 @@ impl TextInput {
         self
     }
 
-    /// Whether Tab moves the focus to the next field and Shift+Tab to the previous (on by default). The field sends
-    /// [`TextInputEvent::Tab`] either way.
+    /// Whether Tab moves the focus to the next tab stop and Shift+Tab to the previous (on by default). The field sends
+    /// [`TextInputEvent::Tab`] either way; with this off, the key goes on to the parents' key handlers.
     pub fn tab_navigation(mut self, tab_navigation: bool) -> Self {
         self.tab_navigation = tab_navigation;
         self
@@ -475,7 +479,37 @@ impl TextInput {
     /// Puts the cursor at the end of the text.
     pub fn move_to_end(&mut self, cx: &mut Context<Self>) {
         let end = self.buffer.text().len();
-        self.buffer.move_to(end, false);
+        self.move_cursor_to(end, cx);
+    }
+
+    /// Puts the cursor at the start of the text (an `<input>`'s `setSelectionRange(0, 0)`).
+    pub fn move_to_start(&mut self, cx: &mut Context<Self>) {
+        self.move_cursor_to(0, cx);
+    }
+
+    /// Whether the cursor is at the start of the text with nothing selected (`selectionStart === 0 &&
+    /// selectionEnd === 0`): where ↑ in a prompt goes back through its history.
+    pub fn is_cursor_at_start(&self) -> bool {
+        self.buffer.selected_range() == (0..0)
+    }
+
+    /// Whether the selection starts at the end of the text, so the cursor is there with nothing selected
+    /// (`selectionStart === value.length`): where ↓ in a prompt goes forward through its history.
+    pub fn is_cursor_at_end(&self) -> bool {
+        self.buffer.selected_range().start == self.buffer.text().len()
+    }
+
+    /// Puts `text` in place of the selection, the cursor after it, as typing it does, as much of it as
+    /// [`TextInput::max_length`] leaves room for. Like [`TextInput::set_value`], it sends no
+    /// [`TextInputEvent::Change`].
+    pub fn insert(&mut self, text: impl AsRef<str>, cx: &mut Context<Self>) {
+        self.buffer.insert(text.as_ref());
+        self.invalidate(cx);
+    }
+
+    fn move_cursor_to(&mut self, offset: usize, cx: &mut Context<Self>) {
+        self.buffer.move_to(offset, false);
+        self.visual_line = None;
         self.changed(cx);
     }
 
@@ -628,6 +662,9 @@ impl TextInput {
             "enter" if multiline && (shift || !self.submit_on_enter) && !secondary => self.buffer.insert("\n"),
             "enter" => {
                 cx.emit(TextInputEvent::Enter);
+                if !multiline {
+                    crate::form::submit(window, cx);
+                }
                 return;
             }
             "escape" => {
@@ -638,12 +675,7 @@ impl TextInput {
                 if plain_or_shift {
                     cx.emit(TextInputEvent::Tab { shift });
                     if self.tab_navigation {
-                        if shift {
-                            window.focus_prev();
-                        } else {
-                            window.focus_next();
-                        }
-                        cx.stop_propagation();
+                        crate::focus::tab(event, window, cx);
                     }
                 }
                 return;

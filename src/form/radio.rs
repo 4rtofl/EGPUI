@@ -4,11 +4,11 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, ElementId, FocusHandle, IntoElement, KeyDownEvent, MouseButton, ParentElement, Pixels, Point,
-    RenderOnce, SharedString, Styled, Window, canvas, div, prelude::*, rgb,
+    AnyElement, App, ClickEvent, ElementId, FocusHandle, IntoElement, KeyDownEvent, KeyboardButton, KeyboardClickEvent,
+    ParentElement, Pixels, Point, RenderOnce, SharedString, Styled, Window, canvas, div, prelude::*, rgb,
 };
 
-use super::{CHECKED, Handler, choice_text, field::set_hovered};
+use super::{CHECKED, Handler, choice_text, field::set_hovered, submit};
 use crate::focus;
 use crate::motion::Tween;
 use crate::motion::{self, Spring};
@@ -175,7 +175,7 @@ impl RenderOnce for RadioGroup {
                         _ => return,
                     };
                     let next = wrap_enabled(&options, index, step);
-                    window.focus(&handles[next]);
+                    focus::focus_from_key(&handles[next], window, cx);
                     select(&options[next].value, window, cx);
                     cx.stop_propagation();
                 })
@@ -294,7 +294,11 @@ impl RenderOnce for RadioGroupItem {
         let f = |on: bool| if on { 1. } else { 0. };
         let hover = motion::animate(window, cx, (id.clone(), "hover"), f(*hovered.read(cx)), Tween::TAILWIND);
         let ring = motion::animate(window, cx, (id.clone(), "checked"), f(self.checked), Tween::TAILWIND);
-        let border = motion::mix(motion::mix(theme.border, theme.border_hover, hover), rgb(CHECKED), ring);
+        let border = motion::mix_css(
+            motion::mix_css(theme.border, theme.border_hover, hover),
+            rgb(CHECKED),
+            ring,
+        );
 
         let dot_state = window.use_keyed_state((name_id, "radio-dot"), cx, |_, _| Dot::default());
         let dot = self.checked.then(|| {
@@ -345,6 +349,7 @@ impl RenderOnce for RadioGroupItem {
         let label_pick = pick;
         let on_key = self.on_key;
         let disabled = self.disabled;
+        let label_focus = focus.clone();
         div()
             .id(id.clone())
             .flex()
@@ -354,22 +359,39 @@ impl RenderOnce for RadioGroupItem {
             .child(
                 div()
                     .id((id.clone(), "control"))
-                    .track_focus(&focus)
-                    .on_key_down(move |event, window, cx| {
-                        if event.keystroke.key == "space" && !event.keystroke.modifiers.modified() {
-                            key_pick(window, cx);
-                            cx.stop_propagation();
-                        } else if !focus::tab(event, window, cx)
-                            && let Some(on_key) = &on_key
-                        {
-                            on_key(event, window, cx);
-                        }
-                    })
                     .relative()
                     .mt_0p5()
                     .flex()
                     .items_center()
                     .justify_center()
+                    // The `sr-only` `<input type="radio">`: of no size, so that a click on the circle does not focus
+                    // it. Its outline is clipped away, and `focus-ring` is on the circle, which takes no focus.
+                    .when(!disabled, |control| {
+                        control.child(
+                            div()
+                                .id((id.clone(), "input"))
+                                .absolute()
+                                .size_0()
+                                .track_focus(&focus)
+                                .on_key_down(move |event, window, cx| {
+                                    if event.keystroke.key == "enter" && !event.keystroke.modifiers.modified() {
+                                        submit(window, cx);
+                                    } else if let Some(on_key) = &on_key {
+                                        on_key(event, window, cx);
+                                    }
+                                })
+                                // A radio is checked on Space's key up; Enter does not click it.
+                                .on_click(move |event, window, cx| {
+                                    if let ClickEvent::Keyboard(KeyboardClickEvent {
+                                        button: KeyboardButton::Space,
+                                        ..
+                                    }) = event
+                                    {
+                                        key_pick(window, cx);
+                                    }
+                                }),
+                        )
+                    })
                     .child(
                         div()
                             .id((id.clone(), "circle"))
@@ -389,8 +411,6 @@ impl RenderOnce for RadioGroupItem {
                                 }
                             })
                             .on_hover(move |over, _, cx| set_hovered(&hovered, *over, cx))
-                            // A click shows no focus; the radio would take it on mouse down, as it tracks it.
-                            .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
                             .on_click(move |_, window, cx| circle_pick(window, cx))
                             .children(dot)
                             // Records where the radio is, for the dot to slide from.
@@ -412,7 +432,13 @@ impl RenderOnce for RadioGroupItem {
             .children(choice_text(self.label, self.description, cx).map(|text| {
                 text.id((id, "label"))
                     .cursor_pointer()
-                    .on_click(move |_, window, cx| label_pick(window, cx))
+                    // `<label htmlFor>`: it focuses the radio and clicks it.
+                    .on_click(move |_, window, cx| {
+                        if !disabled {
+                            window.focus(&label_focus);
+                        }
+                        label_pick(window, cx);
+                    })
             }))
     }
 }

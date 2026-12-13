@@ -1,5 +1,5 @@
 use egpui::{ActiveTheme, IOSSearchBar};
-use gpui::{AnyView, App, Context, Entity, SharedString, Window, div, prelude::*, px};
+use gpui::{AnyView, App, Context, Entity, SharedString, Window, div, prelude::*};
 
 use super::{page, section};
 use egpui::TailwindText;
@@ -77,7 +77,6 @@ impl Render for IOSSearchBarPage {
                         .child(
                             div()
                                 .tw_text_xs()
-                                .line_height(px(16.))
                                 .font_family(theme.font_mono.clone())
                                 .text_color(theme.text_subtle)
                                 .child(hint),
