@@ -9,7 +9,9 @@
 //! - つまみの `whileDrag` の 1.04 倍と `whileTap` の 0.96 倍、確定の文字の 0.94 倍からの出方は、つまみの地と枠、
 //!   文字の opacity で表し、アイコンと文字の大きさは変えていません（確定のアイコンは `Icon::scale` で 0 倍から出ます）
 //! - 溝の内側の影（`shadow-[inset_…]`）は、GPUI に内側の影が無いので、描いていません
-//! - 画面の読み上げ用の隠れたボタン（`sr-only`）はありません
+//! - 画面の読み上げ用の隠れたボタン（`sr-only`）は、1px の見えない要素で、つまみの次に Tab で止まり、Enter と Space で
+//!   確定します。フォーカスのある隠れたボタンが確定で disabled になると、ブラウザーはフォーカスを外します。ここでは
+//!   フォーカスを持ったままキーを受けなくなり、次の Tab はブラウザーと同じくその次へ移ります
 
 use std::rc::Rc;
 use std::time::Duration;
@@ -20,6 +22,7 @@ use gpui::{
     rgb,
 };
 
+use crate::focus;
 use crate::icon::{Icon, IconName};
 use crate::motion::Tween;
 use crate::motion::{self, Spring, Transition};
@@ -92,7 +95,9 @@ type Handler = Rc<dyn Fn(&mut Window, &mut App) + 'static>;
 /// # }
 /// ```
 pub struct DragToConfirm {
+    /// The handle's focus (`tabIndex={disabled ? -1 : 0}`), and the hidden button's after it.
     focus_handle: FocusHandle,
+    hidden_focus: FocusHandle,
     label: SharedString,
     confirmed_label: SharedString,
     action_type: DragConfirmActionType,
@@ -144,6 +149,7 @@ impl DragToConfirm {
     pub fn new(cx: &mut Context<Self>) -> Self {
         Self {
             focus_handle: cx.focus_handle(),
+            hidden_focus: cx.focus_handle(),
             label: "Slide to confirm".into(),
             confirmed_label: "Confirmed ✓".into(),
             action_type: DragConfirmActionType::default(),
@@ -347,6 +353,7 @@ impl DragToConfirm {
         cx.notify();
     }
 
+    /// The handle's `onKeyDown`, which calls `handleKeyboardConfirm` (it does nothing once confirmed).
     fn key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         if matches!(event.keystroke.key.as_str(), "enter" | "space" | "right") {
             cx.stop_propagation();
@@ -511,6 +518,19 @@ impl Render for DragToConfirm {
         let pointer = pressable::pointer(window, cx, &handle_key);
         let now = *pointer.read(cx);
         let enabled = !self.disabled && !confirmed;
+        // `focus-visible:ring-2 focus-visible:ring-neutral-400 dark:focus-visible:ring-neutral-500` (its
+        // `focus-visible:outline-none` takes the page's outline away), moved by `transition-[…,box-shadow]`.
+        let focus_visible = !self.disabled && focus::is_focus_visible(&self.focus_handle, window, cx);
+        let ring = pressable::css_ring(
+            window,
+            cx,
+            child_id(&handle_key, "ring"),
+            focus_visible,
+            px(sizes.thumb / 2.),
+            2.,
+            hsla(if dark { NEUTRAL_500 } else { NEUTRAL_400 }),
+            Some(Tween::TAILWIND),
+        );
         let thumb_scale = motion::animate(
             window,
             cx,
@@ -548,7 +568,7 @@ impl Render for DragToConfirm {
             Spring::SNAPPY,
         );
 
-        let mix = |a: Hsla, b: Hsla| motion::mix(a, b, confirmed_progress);
+        let mix = |a: Hsla, b: Hsla| motion::mix_css(a, b, confirmed_progress);
         let (rest_track, rest_border) = if dark {
             (hsla(0x121214), hsla(0x232327))
         } else {
@@ -566,7 +586,7 @@ impl Render for DragToConfirm {
         };
         let handle_bg = mix(rest_handle, tone.confirmed_handle);
         let handle_border = mix(
-            motion::mix(rest_handle_border, rest_handle_hover, hover),
+            motion::mix_css(rest_handle_border, rest_handle_hover, hover),
             tone.confirmed_handle,
         );
         let handle_text = if confirmed {
@@ -642,14 +662,17 @@ impl Render for DragToConfirm {
                             shadow(0., 1., 3., 0., hsla(0x000000).opacity(0.06)),
                             shadow(0., 1., 2., 0., hsla(0x000000).opacity(0.04)),
                         ]
-                    }),
+                    })
+                    .children(ring.map(|ring| pressable::border_box(1.).child(ring))),
             )
             .child(div().relative().child(icon));
+        let thumb = thumb
+            .track_focus(&self.focus_handle.clone().tab_stop(!self.disabled))
+            .on_key_down(cx.listener(Self::key_down));
         let thumb = pressable::track_pointer(thumb, &pointer).when(enabled, |thumb| {
             thumb.cursor_grab().on_mouse_down(
                 MouseButton::Left,
-                cx.listener(|this, event: &gpui::MouseDownEvent, window, cx| {
-                    window.focus(&this.focus_handle);
+                cx.listener(|this, event: &gpui::MouseDownEvent, _, cx| {
                     this.reset_timer = None;
                     let x = this.shown_x;
                     this.drag = Some(Drag {
@@ -677,6 +700,20 @@ impl Render for DragToConfirm {
             )
         });
 
+        // The `sr-only` `<button>`, disabled once confirmed. A browser takes the focus away from it then; here it
+        // keeps the focus (so that Tab goes on from it) and takes no keys.
+        let hidden = div()
+            .id(child_id(&id, "hidden"))
+            .absolute()
+            .size(px(1.))
+            .overflow_hidden()
+            .track_focus(&self.hidden_focus.clone().tab_stop(enabled))
+            .on_click(cx.listener(|this, _, window, cx| {
+                if !this.disabled && !this.confirmed() {
+                    this.confirm(window, cx);
+                }
+            }));
+
         let confirmed_label = confirmed.then(|| {
             div()
                 .absolute()
@@ -696,8 +733,7 @@ impl Render for DragToConfirm {
             .w_full()
             .max_w(px(384.))
             .font_family(theme.font_sans.clone())
-            .track_focus(&self.focus_handle)
-            .on_key_down(cx.listener(Self::key_down))
+            .relative()
             .child(
                 div()
                     .relative()
@@ -744,6 +780,7 @@ impl Render for DragToConfirm {
                     .child(thumb)
                     .children(dragging),
             )
+            .child(hidden)
     }
 }
 
