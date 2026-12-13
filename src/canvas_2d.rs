@@ -7,11 +7,15 @@
 
 use std::{
     f32::consts::PI,
+    sync::Arc,
     sync::atomic::{AtomicU64, Ordering},
     time::{Instant, SystemTime, UNIX_EPOCH},
 };
 
-use gpui::{Background, Corners, Hsla, Path, Pixels, Point, Rgba, Window, fill, point, px, size};
+use gpui::{
+    App, Background, Corners, Hsla, Image, ImageFormat, Path, Pixels, Point, RenderImage, Rgba, Window, fill, point,
+    px, size,
+};
 
 use crate::motion::Easing;
 
@@ -471,4 +475,66 @@ mod tests {
         let total: u32 = (1..=120).map(|i| clock.advance(at(i as f32 * 1000. / 120.))).sum();
         assert!((59..=61).contains(&total), "{total}");
     }
+}
+
+/// The size of a BMP's headers: the file's, and a `BITMAPV4HEADER`.
+pub(crate) const BMP_HEADER: usize = 14 + 108;
+
+/// Starts a 32-bit BMP of `width` × `height` pixels in `out` and gives its pixels, all transparent: from the top row
+/// down, each pixel its blue, green, red and alpha bytes, the colors not premultiplied by the alpha.
+pub(crate) fn bmp(out: &mut Vec<u8>, width: usize, height: usize) -> &mut [u8] {
+    let data = width * height * 4;
+    out.clear();
+    out.reserve(BMP_HEADER + data);
+    out.extend(b"BM");
+    out.extend(((BMP_HEADER + data) as u32).to_le_bytes());
+    out.extend([0; 4]);
+    out.extend((BMP_HEADER as u32).to_le_bytes());
+    out.extend(108u32.to_le_bytes());
+    out.extend((width as i32).to_le_bytes());
+    // A negative height: the rows go from the top down.
+    out.extend((-(height as i32)).to_le_bytes());
+    out.extend(1u16.to_le_bytes());
+    out.extend(32u16.to_le_bytes());
+    // BI_BITFIELDS, so that the masks below give the alpha channel.
+    out.extend(3u32.to_le_bytes());
+    out.extend((data as u32).to_le_bytes());
+    out.extend(2835u32.to_le_bytes());
+    out.extend(2835u32.to_le_bytes());
+    out.extend([0; 8]);
+    for mask in [0x00ff_0000u32, 0x0000_ff00, 0x0000_00ff, 0xff00_0000] {
+        out.extend(mask.to_le_bytes());
+    }
+    out.extend(b"BGRs");
+    out.extend([0; 48]);
+    out.resize(BMP_HEADER + data, 0);
+    &mut out[BMP_HEADER..]
+}
+
+/// The picture of a BMP that [`bmp`] made, for `window.paint_image`.
+pub(crate) fn bmp_image(bytes: Vec<u8>, cx: &App) -> Option<Arc<RenderImage>> {
+    Image::from_bytes(ImageFormat::Bmp, bytes)
+        .to_image_data(cx.svg_renderer())
+        .ok()
+}
+
+/// The picture of an SVG document, at the size its `width` and `height` give in pixels. `scratch` keeps the memory
+/// for the next one.
+pub(crate) fn svg_image(svg: &str, cx: &App, scratch: &mut Vec<u8>) -> Option<Arc<RenderImage>> {
+    let rendered = Image::from_bytes(ImageFormat::Svg, svg.as_bytes().to_vec())
+        .to_image_data(cx.svg_renderer())
+        .ok()?;
+    let source = rendered.as_bytes(0)?;
+    let size = rendered.size(0);
+    // GPUI gives an SVG's pixels as resvg makes them, premultiplied RGBA, but draws an image's as straight BGRA: a
+    // BMP of straight colors comes out right.
+    let pixels = bmp(scratch, size.width.0 as usize, size.height.0 as usize);
+    for (pixel, rgba) in pixels.chunks_exact_mut(4).zip(source.chunks_exact(4)) {
+        let a = rgba[3];
+        if a > 0 {
+            let straight = |c: u8| ((c as u32 * 255 + a as u32 / 2) / a as u32).min(255) as u8;
+            pixel.copy_from_slice(&[straight(rgba[2]), straight(rgba[1]), straight(rgba[0]), a]);
+        }
+    }
+    bmp_image(scratch.clone(), cx)
 }

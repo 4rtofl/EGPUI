@@ -32,6 +32,7 @@ pub mod theme;
 pub mod ai_image_reveal;
 pub mod button;
 mod canvas_2d;
+pub mod car_smoke_page_transition;
 pub mod dot_field;
 pub mod dot_shader;
 pub mod glyph_matrix;
@@ -50,6 +51,7 @@ pub use theme::{ActiveTheme, Appearance, Theme};
 
 pub use ai_image_reveal::AIImageReveal;
 pub use button::{Button, ButtonSize, ButtonVariant};
+pub use car_smoke_page_transition::{CarDirection, CarSize, CarSmokePageTransition, CarVerticalPosition, SmokeDensity};
 pub use dot_field::DotField;
 pub use dot_shader::DotShader;
 pub use glyph_matrix::{GlyphMatrix, GlyphText};

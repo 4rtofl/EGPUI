@@ -9,6 +9,7 @@ use gpui::{AnyView, App, IntoElement, ParentElement, Styled, Window, div};
 
 mod ai_image_reveal;
 mod button;
+mod car_smoke_page_transition;
 mod dot_field;
 mod dot_shader;
 mod effect_controls;
@@ -38,6 +39,11 @@ pub const PAGES: &[Page] = &[
         name: "Button",
         slug: "button",
         build: button::build,
+    },
+    Page {
+        name: "Car Smoke Page Transition",
+        slug: "car-smoke-page-transition",
+        build: car_smoke_page_transition::build,
     },
     Page {
         name: "Dot Field",

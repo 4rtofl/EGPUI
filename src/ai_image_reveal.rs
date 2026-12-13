@@ -23,12 +23,12 @@
 use std::{f32::consts::TAU, rc::Rc, sync::Arc, time::Instant};
 
 use gpui::{
-    Animation, AnimationExt, App, Corners, ElementId, FontWeight, Hsla, Image, ImageFormat, ImageSource,
-    ImgResourceLoader, IntoElement, ObjectFit, ParentElement, RenderImage, RenderOnce, Rgba, SharedString, Styled,
-    StyledImage, Window, canvas, div, img, point, prelude::*, px, rgb,
+    Animation, AnimationExt, App, Corners, ElementId, FontWeight, Hsla, ImageSource, ImgResourceLoader, IntoElement,
+    ObjectFit, ParentElement, RenderImage, RenderOnce, Rgba, SharedString, Styled, StyledImage, Window, canvas, div,
+    img, point, prelude::*, px, rgb,
 };
 
-use crate::canvas_2d::{Ellipse, Gradient, radial_gradient, rgba};
+use crate::canvas_2d::{self, Ellipse, Gradient, radial_gradient, rgba};
 use crate::motion::{self, Easing, Tween};
 use crate::tailwind::{NEUTRAL_200, NEUTRAL_300, NEUTRAL_500, NEUTRAL_600, NEUTRAL_700, NEUTRAL_900};
 use crate::theme::ActiveTheme;
@@ -242,39 +242,11 @@ impl Field {
     }
 }
 
-/// The size of a BMP's headers: the file's, and a `BITMAPV4HEADER`.
-const BMP_HEADER: usize = 14 + 108;
-
 /// Writes `blocks` into `out` as a 32-bit BMP of `size` CSS px, each px `scale` × `scale` pixels so that the
 /// picture stays sharp on the screen: EasyUI's `putImageData`, where a block replaces the pixels under it.
 pub(crate) fn bitmap(blocks: &[Block], size: (usize, usize), scale: usize, out: &mut Vec<u8>) {
     let (width, height) = (size.0 * scale, size.1 * scale);
-    let data = width * height * 4;
-    out.clear();
-    out.reserve(BMP_HEADER + data);
-    out.extend(b"BM");
-    out.extend(((BMP_HEADER + data) as u32).to_le_bytes());
-    out.extend([0; 4]);
-    out.extend((BMP_HEADER as u32).to_le_bytes());
-    out.extend(108u32.to_le_bytes());
-    out.extend((width as i32).to_le_bytes());
-    // A negative height: the rows go from the top down.
-    out.extend((-(height as i32)).to_le_bytes());
-    out.extend(1u16.to_le_bytes());
-    out.extend(32u16.to_le_bytes());
-    // BI_BITFIELDS, so that the masks below give the alpha channel.
-    out.extend(3u32.to_le_bytes());
-    out.extend((data as u32).to_le_bytes());
-    out.extend(2835u32.to_le_bytes());
-    out.extend(2835u32.to_le_bytes());
-    out.extend([0; 8]);
-    for mask in [0x00ff_0000u32, 0x0000_ff00, 0x0000_00ff, 0xff00_0000] {
-        out.extend(mask.to_le_bytes());
-    }
-    out.extend(b"BGRs");
-    out.extend([0; 48]);
-    out.resize(BMP_HEADER + data, 0);
-    let pixels = &mut out[BMP_HEADER..];
+    let pixels = canvas_2d::bmp(out, width, height);
     for block in blocks {
         let [r, g, b, a] = block.color;
         let (x0, y0) = (block.x as usize * scale, block.y as usize * scale);
@@ -785,8 +757,7 @@ impl RenderOnce for AIImageReveal {
                 move |bounds, _, window, cx| {
                     let now = Instant::now();
                     let scale = (window.scale_factor().round() as usize).max(1);
-                    let svg_renderer = cx.svg_renderer();
-                    let (picture, stale, holding) = reveal.update(cx, |reveal, _| {
+                    let (picture, stale, holding) = reveal.update(cx, |reveal, cx| {
                         let mut stale = None;
                         let still = reveal.mode == Mode::Hold && reveal.picture.is_some();
                         if (!still || reveal.picture_scale != scale)
@@ -794,8 +765,8 @@ impl RenderOnce for AIImageReveal {
                         {
                             let blocks = reveal.frame(now, duration);
                             bitmap(&blocks, (width as usize, height as usize), scale, &mut reveal.bitmap);
-                            let image = Image::from_bytes(ImageFormat::Bmp, reveal.bitmap.clone());
-                            stale = std::mem::replace(&mut reveal.picture, image.to_image_data(svg_renderer).ok());
+                            let picture = canvas_2d::bmp_image(reveal.bitmap.clone(), cx);
+                            stale = std::mem::replace(&mut reveal.picture, picture);
                             reveal.picture_scale = scale;
                         }
                         (reveal.picture.clone(), stale, reveal.mode == Mode::Hold)
@@ -966,6 +937,7 @@ impl RenderOnce for AIImageReveal {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::canvas_2d::BMP_HEADER;
 
     #[test]
     fn mulberry32_matches_javascript() {
