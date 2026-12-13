@@ -5,9 +5,6 @@
 //! - framer-motion's `whileHover` and `whileTap` scales grow and shrink an item's and a button's box about its
 //!   center, and the tray's entering `scale: 0.96` narrows it about its center; the text inside keeps its size, as
 //!   GPUI has no `transform`.
-//! - Escape clears the selection while the component has the keyboard's focus, which it takes when an item is
-//!   clicked, where EasyUI listens to the whole window. Items are not reached with Tab and toggled with Enter or
-//!   Space.
 //! - The tray is drawn under the list, where EasyUI makes it `sticky` to the bottom of a scrolled page: GPUI has no
 //!   sticky positioning. `backdrop-blur-xl` is drawn as the tray's 95% opaque ground.
 //! - An action's work is a [`gpui::Task`] that ends with `Ok` or `Err`, where EasyUI awaits a `Promise`.
@@ -16,15 +13,16 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use gpui::{
-    Animation, AnimationExt, AnyElement, App, ElementId, FocusHandle, FontWeight, Hsla, IntoElement, KeyDownEvent,
-    ParentElement, RenderOnce, Result, SharedString, Styled, Task, Window, div, percentage, prelude::*, px, relative,
+    Animation, AnimationExt, AnyElement, App, ElementId, FontWeight, Hsla, IntoElement, KeyDownEvent, ParentElement,
+    RenderOnce, Result, SharedString, Styled, Subscription, Task, Window, div, percentage, prelude::*, px, relative,
     rgb, size,
 };
 
+use crate::focus::{focus_visible, is_focus_visible};
 use crate::icon::{Icon, IconName};
 use crate::motion::Tween;
 use crate::motion::{self, Spring};
-use crate::showcase::{child_id, pointer, scale_box};
+use crate::showcase::{child_id, pointer, scale_box, tab_stop};
 use crate::tailwind::TailwindText;
 use crate::tailwind::{ROSE_400, ROSE_500, WHITE};
 use crate::theme::{ActiveTheme, Theme, shadow};
@@ -187,25 +185,42 @@ struct TrayState {
     loading: Option<SharedString>,
     /// The last selection the tray was shown for, which it keeps showing while it leaves.
     shown: Vec<SharedString>,
-    focus: FocusHandle,
+    /// What Escape does now: clear the selection while there is one.
+    escape: Option<WindowAction>,
+    /// EasyUI's `keydown` listener on the window, which hears Escape wherever the focus is.
+    _escape_listener: Subscription,
     _running: Option<Task<()>>,
 }
 
 type SetSelection = Rc<dyn Fn(Vec<SharedString>, &mut Window, &mut App)>;
+type WindowAction = Rc<dyn Fn(&mut Window, &mut App)>;
 
 impl RenderOnce for BatchGestureTray {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.theme().clone();
-        let state = window.use_keyed_state(self.id.clone(), cx, |_, cx| TrayState {
-            selected: Vec::new(),
-            loading: None,
-            shown: Vec::new(),
-            focus: cx.focus_handle(),
-            _running: None,
+        let state = window.use_keyed_state(self.id.clone(), cx, |window, cx| {
+            let this_window = window.window_handle();
+            let escape_listener = cx.observe_keystrokes(move |state: &mut TrayState, event, window, cx| {
+                if window.window_handle() != this_window || event.keystroke.key != "escape" {
+                    return;
+                }
+                // The listener runs while the state is being updated, which `escape` updates again.
+                if let Some(escape) = state.escape.clone() {
+                    window.defer(cx, move |window, cx| escape(window, cx));
+                }
+            });
+            TrayState {
+                selected: Vec::new(),
+                loading: None,
+                shown: Vec::new(),
+                escape: None,
+                _escape_listener: escape_listener,
+                _running: None,
+            }
         });
-        let (internal, loading, focus) = {
+        let (internal, loading) = {
             let state = state.read(cx);
-            (state.selected.clone(), state.loading.clone(), state.focus.clone())
+            (state.selected.clone(), state.loading.clone())
         };
         let selected = self.selected_ids.clone().unwrap_or(internal);
         let shown = state.update(cx, |state, _| {
@@ -242,9 +257,7 @@ impl RenderOnce for BatchGestureTray {
                     let set_selection = set_selection.clone();
                     let selected = selected.clone();
                     let id = item.id.clone();
-                    let focus = focus.clone();
                     move |window: &mut Window, cx: &mut App| {
-                        window.focus(&focus);
                         let next = if selected.contains(&id) {
                             selected.iter().filter(|other| **other != id).cloned().collect()
                         } else {
@@ -255,15 +268,16 @@ impl RenderOnce for BatchGestureTray {
                         set_selection(next, window, cx);
                     }
                 };
-                item_row(window, cx, &self.id, item, is_selected, &theme, toggle).into_any_element()
+                item_row(window, cx, &self.id, item, is_selected, &theme, Rc::new(toggle)).into_any_element()
             })
             .collect();
 
-        let clear = {
-            let set_selection = set_selection.clone();
-            move |window: &mut Window, cx: &mut App| set_selection(Vec::new(), window, cx)
-        };
         let has_selection = !selected.is_empty();
+        let escape: Option<WindowAction> = has_selection.then(|| {
+            let set_selection = set_selection.clone();
+            Rc::new(move |window: &mut Window, cx: &mut App| set_selection(Vec::new(), window, cx)) as Rc<_>
+        });
+        state.update(cx, |state, _| state.escape = escape);
         let tray =
             motion::presence(window, cx, child_id(&self.id, "tray"), has_selection, Spring::SNAPPY).map(|progress| {
                 tray(
@@ -285,17 +299,11 @@ impl RenderOnce for BatchGestureTray {
 
         div()
             .id(self.id.clone())
-            .track_focus(&focus)
             .relative()
             .w_full()
             .flex()
             .flex_col()
             .gap(px(10.))
-            .on_key_down(move |event: &KeyDownEvent, window, cx| {
-                if event.keystroke.key == "escape" && has_selection {
-                    clear(window, cx);
-                }
-            })
             .child(div().flex().flex_col().gap_1p5().children(rows))
             .children(tray)
     }
@@ -309,11 +317,22 @@ fn item_row(
     item: BatchItem,
     is_selected: bool,
     theme: &Theme,
-    toggle: impl Fn(&mut Window, &mut App) + 'static,
+    toggle: WindowAction,
 ) -> impl IntoElement {
     let key = child_id(id, item.id.clone());
     let pointer = pointer(window, cx, child_id(&key, "pointer"));
+    // `role="checkbox" tabIndex={0}`, toggled by Enter and Space in its `onKeyDown`.
+    let focus = tab_stop(window, cx, child_id(&key, "focus"));
     let scale = pointer.scale(window, cx, child_id(&key, "scale"), 1.005, 0.995, Spring::SNAPPY);
+    // `focus-visible:ring-2 ring-text-primary`, over the selected `ring-1 ring-text-primary/10`; `transition-all`
+    // moves it.
+    let ring = motion::animate(
+        window,
+        cx,
+        child_id(&key, "ring"),
+        if is_focus_visible(&focus, window, cx) { 1. } else { 0. },
+        Tween::tailwind(0.2),
+    );
     // `transition-all duration-200`: the grounds and borders fade between their states.
     let selected = motion::animate(
         window,
@@ -337,22 +356,28 @@ fn item_row(
         Spring::new(500., 30., 1.),
     );
 
-    let bg = motion::mix(
-        motion::mix(theme.surface, theme.surface_hover, hovered),
+    let bg = motion::mix_css(
+        motion::mix_css(theme.surface, theme.surface_hover, hovered),
         theme.surface_raised,
         selected,
     );
-    let border = motion::mix(
-        motion::mix(theme.border, theme.border_hover, hovered),
+    let border = motion::mix_css(
+        motion::mix_css(theme.border, theme.border_hover, hovered),
         theme.text_muted.opacity(0.6),
         selected,
     );
-    let mut shadows = vec![shadow(0., 0., 0., 1., theme.text_primary.opacity(0.1 * selected))];
+    let mut shadows = vec![shadow(
+        0.,
+        0.,
+        0.,
+        motion::lerp(selected, 2., ring),
+        theme.text_primary.opacity(motion::lerp(0.1 * selected, 1., ring)),
+    )];
     shadows.push(shadow(0., 1., 2., 0., gpui::black().opacity(0.05 * selected)));
 
-    let box_bg = motion::mix(theme.surface_raised, theme.text_primary, selected);
-    let box_border = motion::mix(
-        motion::mix(theme.border, theme.text_muted, hovered),
+    let box_bg = motion::mix_css(theme.surface_raised, theme.text_primary, selected);
+    let box_border = motion::mix_css(
+        motion::mix_css(theme.border, theme.text_muted, hovered),
         theme.text_primary,
         selected,
     );
@@ -420,7 +445,21 @@ fn item_row(
         .items_center()
         .justify_between()
         .cursor_pointer()
-        .on_click(move |_, window, cx| toggle(window, cx))
+        .track_focus(&focus)
+        .on_key_down({
+            let toggle = toggle.clone();
+            move |event: &KeyDownEvent, window, cx| {
+                if matches!(event.keystroke.key.as_str(), "enter" | "space") {
+                    toggle(window, cx);
+                }
+            }
+        })
+        // Enter and Space toggle it on their way down, above; GPUI's click on their way up is not taken.
+        .on_click(move |event, window, cx| {
+            if !event.is_keyboard() {
+                toggle(window, cx);
+            }
+        })
         .child(
             div()
                 .flex()
@@ -464,6 +503,9 @@ fn tray(
         .map(|action| {
             let key = child_id(id, format!("action-{}", action.id));
             let pointer = pointer(window, cx, child_id(&key, "pointer"));
+            // `disabled` while an action runs: out of the tab order then.
+            let focus = tab_stop(window, cx, child_id(&key, "focus"));
+            let focus_shown = !busy && is_focus_visible(&focus, window, cx);
             let scale = if busy {
                 1.
             } else {
@@ -567,7 +609,14 @@ fn tray(
                 .items_center()
                 .gap_1p5()
                 .whitespace_nowrap()
-                .shadow_xs()
+                // `shadow-xs`, under `focus-visible:outline-none focus-visible:ring-2 ring-text-primary`.
+                .shadow(
+                    focus_shown
+                        .then(|| shadow(0., 0., 0., 2., theme.text_primary))
+                        .into_iter()
+                        .chain([shadow(0., 1., 2., 0., gpui::black().opacity(0.05))])
+                        .collect(),
+                )
                 .border_1()
                 .border_color(border)
                 .bg(if hovered { hover_bg } else { bg })
@@ -576,7 +625,10 @@ fn tray(
                     if busy {
                         button.opacity(0.4)
                     } else {
-                        button.cursor_pointer().on_click(move |_, window, cx| run(window, cx))
+                        button
+                            .cursor_pointer()
+                            .track_focus(&focus)
+                            .on_click(move |_, window, cx| run(window, cx))
                     }
                 })
                 .children(icon)
@@ -591,6 +643,8 @@ fn tray(
         move |window: &mut Window, cx: &mut App| set_selection(Vec::new(), window, cx)
     };
     let (muted, primary) = (theme.text_muted, theme.text_primary);
+    let select_all_focus = tab_stop(window, cx, child_id(id, "select-all-focus"));
+    let select_all_focus_shown = is_focus_visible(&select_all_focus, window, cx);
 
     let scale = motion::lerp(0.96, 1., progress);
     div().w_full().max_w(px(512.)).mx_auto().child(
@@ -644,6 +698,7 @@ fn tray(
                     .child(
                         div()
                             .id(child_id(id, "select-all"))
+                            .relative()
                             .flex_none()
                             .text_size(px(11.))
                             .font_family(theme.font_mono.clone())
@@ -651,8 +706,13 @@ fn tray(
                             .whitespace_nowrap()
                             .cursor_pointer()
                             .hover(move |style| style.text_color(primary))
+                            .track_focus(&select_all_focus)
                             .on_click(move |_, window, cx| select_all(window, cx))
-                            .child(if all_selected { "Deselect all" } else { "Select all" }),
+                            .child(if all_selected { "Deselect all" } else { "Select all" })
+                            // The page's `:focus-visible` outline.
+                            .when(select_all_focus_shown, |button| {
+                                button.child(focus_visible(px(0.), theme.indicator_active))
+                            }),
                     ),
             )
             .child(
@@ -677,6 +737,8 @@ fn dismiss(
     clear: impl Fn(&mut Window, &mut App) + 'static,
 ) -> impl IntoElement {
     let pointer = pointer(window, cx, child_id(&id, "pointer"));
+    let focus = tab_stop(window, cx, child_id(&id, "focus"));
+    let focus_shown = is_focus_visible(&focus, window, cx);
     let button = div()
         .id(id)
         .relative()
@@ -685,11 +747,16 @@ fn dismiss(
         .rounded(theme.rounded_xl())
         .cursor_pointer()
         .when(pointer.hovered, |button| button.bg(theme.surface))
+        .track_focus(&focus)
         .on_click(move |_, window, cx| clear(window, cx))
         .child(Icon::new(IconName::X).size(px(14.)).color(if pointer.hovered {
             theme.text_primary
         } else {
             theme.text_muted
-        }));
+        }))
+        // The page's `:focus-visible` outline.
+        .when(focus_shown, |button| {
+            button.child(focus_visible(theme.rounded_xl(), theme.indicator_active))
+        });
     pointer.track(button)
 }
