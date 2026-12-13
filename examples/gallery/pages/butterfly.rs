@@ -8,16 +8,15 @@ pub fn build(_: &mut Window, cx: &mut App) -> AnyView {
 
 struct ButterflyPage;
 
-/// `text-center font-mono text-xs tracking-tight`: the spaced line is centered by the flex box, as it does not
-/// follow `text_align`.
+/// `text-center font-mono text-xs tracking-tight`, a paragraph as wide as its box.
 fn caption(text: &'static str, theme: &Theme) -> Div {
     div()
-        .flex()
-        .justify_center()
+        .w_full()
+        .text_center()
         .font_family(theme.font_mono.clone())
         .tw_text_xs()
         .text_color(theme.text_secondary)
-        .child(TrackedText::new(text, -0.025))
+        .child(TrackedText::new(text, -0.025).wrap())
 }
 
 impl Render for ButterflyPage {
