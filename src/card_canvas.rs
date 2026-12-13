@@ -2,9 +2,6 @@
 //! through a `perspective`, radial gradients, shapes clipped to rounded corners, and the bounds an element was laid
 //! out at.
 
-// Each helper lands with the first component that draws with it.
-#![allow(dead_code)]
-
 use gpui::{
     App, Background, Bounds, ElementId, Font, FontWeight, Hsla, IntoElement, PathBuilder, Pixels, Point, Rgba,
     SharedString, Styled, TextRun, Window, canvas, point, px,
@@ -81,34 +78,6 @@ pub(crate) trait TextSize: Styled + Sized {
 
     fn tw_text_sm(self) -> Self {
         self.tw_text(14., 20.)
-    }
-
-    fn tw_text_base(self) -> Self {
-        self.tw_text(16., 24.)
-    }
-
-    fn tw_text_lg(self) -> Self {
-        self.tw_text(18., 28.)
-    }
-
-    fn tw_text_xl(self) -> Self {
-        self.tw_text(20., 28.)
-    }
-
-    fn tw_text_2xl(self) -> Self {
-        self.tw_text(24., 32.)
-    }
-
-    fn tw_text_3xl(self) -> Self {
-        self.tw_text(30., 36.)
-    }
-
-    fn tw_text_4xl(self) -> Self {
-        self.tw_text(36., 40.)
-    }
-
-    fn tw_text_5xl(self) -> Self {
-        self.tw_text(48., 48.)
     }
 }
 
@@ -818,14 +787,6 @@ impl Transform3 {
         })
     }
 
-    /// `rotateZ(degrees)` (CSS's `rotate`)
-    pub fn rotate_z(self, degrees: f32) -> Self {
-        let (s, c) = degrees.to_radians().sin_cos();
-        self.mul(Self {
-            m: [[c, -s, 0., 0.], [s, c, 0., 0.], [0., 0., 1., 0.]],
-        })
-    }
-
     /// `scale(s)`
     pub fn scale(self, s: f32) -> Self {
         self.mul(Self {
@@ -916,16 +877,6 @@ impl Face {
     pub fn radii(mut self, radii: [f32; 4]) -> Self {
         self.radii = radii;
         self
-    }
-
-    /// The part `x`, `y`, `w` × `h` of this face (in its own coordinates), lifted `lift` toward its front.
-    pub fn part(&self, x: f32, y: f32, w: f32, h: f32, lift: f32) -> Self {
-        Self {
-            transform: self.transform.translate(x, y, lift),
-            w,
-            h,
-            radii: [0.; 4],
-        }
     }
 
     fn corners(&self) -> [V3; 4] {
@@ -1020,14 +971,6 @@ impl Scene3 {
         self.groups[group]
             .shapes
             .push(Shape::Line(drawn, width * scale, color, round));
-    }
-
-    /// Adds `face` on top of the faces of `group`, at their depth.
-    pub fn decal(&mut self, group: usize, face: &Face, background: impl Into<Background>) {
-        let outline = self.outline(face);
-        self.groups[group]
-            .shapes
-            .push(Shape::Polygon(outline, background.into()));
     }
 
     /// Adds a polygon already on the screen on top of the faces of `group`.
@@ -1219,9 +1162,9 @@ mod tests {
         let p = Transform3::IDENTITY.rotate_x(90.).apply(v3(0., 1., 0.));
         assert!((p.z - 1.).abs() < 1e-5, "{p:?}");
         // `a.then(b)` applies b first, as in `transform: a b`.
-        let t = Transform3::IDENTITY.translate(10., 0., 0.).rotate_z(90.);
+        let t = Transform3::IDENTITY.translate(10., 0., 0.).rotate_y(90.);
         let p = t.apply(v3(1., 0., 0.));
-        assert!((p.x - 10.).abs() < 1e-4 && (p.y - 1.).abs() < 1e-4, "{p:?}");
+        assert!((p.x - 10.).abs() < 1e-4 && (p.z + 1.).abs() < 1e-4, "{p:?}");
     }
 
     #[test]
