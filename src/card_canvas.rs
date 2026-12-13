@@ -5,11 +5,12 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use gpui::{
-    App, Background, Bounds, Corners, ElementId, Font, FontWeight, Hsla, ImageCacheError, ImageId, ImageSource,
-    ImgResourceLoader, IntoElement, PathBuilder, Pixels, Point, RenderImage, Rgba, SharedString, Styled, TextRun,
-    Window, canvas, point, px,
+    App, Background, Bounds, ContentMask, Corners, ElementId, Font, FontWeight, Hsla, ImageCacheError, ImageId,
+    ImageSource, ImgResourceLoader, IntoElement, PathBuilder, Pixels, Point, RenderImage, Rgba, SharedString, Styled,
+    TextRun, Window, canvas, point, px, size,
 };
 
 /// A key for a piece of state of the component `id`.
@@ -786,66 +787,140 @@ pub(crate) fn load_picture(
     }
 }
 
-thread_local! {
-    static COVERS: RefCell<HashMap<ImageId, Arc<RenderImage>>> = RefCell::new(HashMap::new());
-}
-
 /// `picture` filling its box as CSS's `object-fit: cover` does, with the box's corners rounded to `radii` (top-left,
 /// top-right, bottom-right, bottom-left). GPUI's `img` rounds the corners of the whole scaled picture, which reach
-/// past the box, so the part the box shows is cut out as a picture of its own and painted at the box's bounds.
+/// past the box. Here the scaled picture is painted in bands that leave out a square at each round corner, and each
+/// square is a small picture cut from it, painted with its round corner.
 ///
-/// One cut is kept per picture: one picture shown in boxes of two shapes would be cut again each frame.
+/// The cut squares are dropped from GPUI's atlas a second after they were last painted, so the element must not be in
+/// a view whose last frame GPUI paints again without painting it (`AnyView::cached`).
 pub(crate) fn cover_picture(picture: Arc<RenderImage>, radii: [f32; 4]) -> impl IntoElement {
     canvas(
         |_, _, _| {},
-        move |bounds, _, window, cx| {
-            let (w, h) = (f32::from(bounds.size.width), f32::from(bounds.size.height));
-            if w <= 0. || h <= 0. {
-                return;
-            }
-            let Some(cut) = cover_cut(&picture, w / h, window, cx) else {
-                return;
-            };
-            let corners = Corners {
-                top_left: px(radii[0]),
-                top_right: px(radii[1]),
-                bottom_right: px(radii[2]),
-                bottom_left: px(radii[3]),
-            };
-            window.paint_image(bounds, corners, cut, 0, false).ok();
-        },
+        move |bounds, _, window, cx| paint_cover(window, cx, &picture, bounds, radii),
     )
     .absolute()
     .size_full()
 }
 
-/// The centred part of `picture` with the shape `aspect` (width / height). A cut whose shape is within 1% of it is
-/// kept, so that a box scaled about its centre, whose laid-out shape wavers by a fraction of a pixel, keeps its cut.
-fn cover_cut(picture: &Arc<RenderImage>, aspect: f32, window: &mut Window, cx: &App) -> Option<Arc<RenderImage>> {
-    let size = picture.size(0);
-    let (pw, ph) = (u32::from(size.width), u32::from(size.height));
-    if pw == 0 || ph == 0 {
-        return None;
+fn paint_cover(window: &mut Window, cx: &App, picture: &Arc<RenderImage>, bounds: Bounds<Pixels>, radii: [f32; 4]) {
+    let picture_size = picture.size(0);
+    let (pw, ph) = (u32::from(picture_size.width), u32::from(picture_size.height));
+    let (x, y) = (f32::from(bounds.origin.x), f32::from(bounds.origin.y));
+    let (w, h) = (f32::from(bounds.size.width), f32::from(bounds.size.height));
+    if pw == 0 || ph == 0 || w <= 0. || h <= 0. {
+        return;
     }
-    let (cw, ch) = if pw as f32 / ph as f32 > aspect {
-        (((ph as f32 * aspect).round() as u32).clamp(1, pw), ph)
-    } else {
-        (pw, ((pw as f32 / aspect).round() as u32).clamp(1, ph))
-    };
-    if (cw, ch) == (pw, ph) {
-        return Some(picture.clone());
+    let k = (w / pw as f32).max(h / ph as f32);
+    let cover = (x + (w - pw as f32 * k) / 2., y + (h - ph as f32 * k) / 2.);
+    let cover_bounds = Bounds::new(
+        point(px(cover.0), px(cover.1)),
+        size(px(pw as f32 * k), px(ph as f32 * k)),
+    );
+    let [tl, tr, br, bl] = radii.map(|r| r.clamp(0., w.min(h) / 2.));
+
+    let mut edges = vec![y, y + tl, y + tr, y + h - bl, y + h - br, y + h];
+    edges.sort_by(f32::total_cmp);
+    edges.dedup();
+    for band in edges.windows(2) {
+        let (top, bottom) = (band[0], band[1]);
+        let middle = (top + bottom) / 2.;
+        let side = |upper: f32, lower: f32| {
+            if middle < y + upper {
+                upper
+            } else if middle > y + h - lower {
+                lower
+            } else {
+                0.
+            }
+        };
+        let (left, right) = (side(tl, bl), side(tr, br));
+        let band = Bounds::new(
+            point(px(x + left), px(top)),
+            size(px(w - left - right), px(bottom - top)),
+        );
+        window.with_content_mask(Some(ContentMask { bounds: band }), |window| {
+            window
+                .paint_image(cover_bounds, Corners::default(), picture.clone(), 0, false)
+                .ok();
+        });
     }
-    COVERS.with(|covers| {
-        let mut covers = covers.borrow_mut();
-        if let Some(cut) = covers.get(&picture.id) {
-            let kept = cut.size(0);
-            let kept = u32::from(kept.width) as f32 / u32::from(kept.height) as f32;
-            if (kept / aspect - 1.).abs() < 0.01 {
-                return Some(cut.clone());
+
+    // Each square is painted bigger on its two inner sides and clipped to its place, so that its inner edges are cut
+    // as the bands' are, with no blended pixels between them. GPUI rounds an image's corner only in the quarter of
+    // the image around it, so the painted square is twice the radius, as far as the box goes.
+    let squares = [
+        (tl, (x, y), (false, false)),
+        (tr, (x + w - tr, y), (true, false)),
+        (br, (x + w - br, y + h - br), (true, true)),
+        (bl, (x, y + h - bl), (false, true)),
+    ];
+    for (corner, (r, (sx, sy), (right, bottom))) in squares.into_iter().enumerate() {
+        if r <= 0. {
+            continue;
+        }
+        let place = Bounds::new(point(px(sx), px(sy)), size(px(r), px(r)));
+        let (pw_, ph_) = ((2. * r + 2.).min(w), (2. * r + 2.).min(h));
+        let painted = (
+            if right { sx + r - pw_ } else { sx },
+            if bottom { sy + r - ph_ } else { sy },
+            pw_,
+            ph_,
+        );
+        let from = |at: f32, start: f32, length: u32| ((at - start) / k).round().clamp(0., length as f32) as u32;
+        let (x0, y0) = (from(painted.0, cover.0, pw), from(painted.1, cover.1, ph));
+        let (x1, y1) = (
+            from(painted.0 + painted.2, cover.0, pw).max(x0 + 1).min(pw),
+            from(painted.1 + painted.3, cover.1, ph).max(y0 + 1).min(ph),
+        );
+        if x1 <= x0 || y1 <= y0 {
+            continue;
+        }
+        let Some(cut) = corner_cut(picture, [x0, y0, x1 - x0, y1 - y0], window, cx) else {
+            continue;
+        };
+        let mut corners = Corners::default();
+        *[
+            &mut corners.top_left,
+            &mut corners.top_right,
+            &mut corners.bottom_right,
+            &mut corners.bottom_left,
+        ][corner] = px(r);
+        let painted = Bounds::new(point(px(painted.0), px(painted.1)), size(px(painted.2), px(painted.3)));
+        window.with_content_mask(Some(ContentMask { bounds: place }), |window| {
+            window.paint_image(painted, corners, cut, 0, false).ok();
+        });
+    }
+}
+
+thread_local! {
+    static CORNER_CUTS: RefCell<HashMap<(ImageId, [u32; 4]), (Arc<RenderImage>, Instant)>> =
+        RefCell::new(HashMap::new());
+}
+
+/// The part of `picture` at `[x, y, width, height]` (its own pixels), as a picture of its own. A cut that was not
+/// painted for a second is in no frame on screen, and is dropped from GPUI's atlas when another is made.
+fn corner_cut(picture: &Arc<RenderImage>, rect: [u32; 4], window: &mut Window, cx: &App) -> Option<Arc<RenderImage>> {
+    CORNER_CUTS.with(|cuts| {
+        let mut cuts = cuts.borrow_mut();
+        let now = Instant::now();
+        if let Some((cut, painted)) = cuts.get_mut(&(picture.id, rect)) {
+            *painted = now;
+            return Some(cut.clone());
+        }
+        let stale: Vec<_> = cuts
+            .iter()
+            .filter(|(_, (_, painted))| now.duration_since(*painted) > Duration::from_secs(1))
+            .map(|(key, _)| *key)
+            .collect();
+        for key in stale {
+            if let Some((cut, _)) = cuts.remove(&key) {
+                window.drop_image(cut).ok();
             }
         }
+        let [x0, y0, cw, ch] = rect;
+        let pw = u32::from(picture.size(0).width);
         let bytes = picture.as_bytes(0)?;
-        let (x0, y0) = ((pw - cw) / 2, (ph - ch) / 2);
         // A BMP's pixels are in the order GPUI keeps an image's (BGRA), so the rows are copied as they are.
         let mut file = Vec::new();
         let pixels = crate::canvas_2d::bmp(&mut file, cw as usize, ch as usize);
@@ -855,9 +930,7 @@ fn cover_cut(picture: &Arc<RenderImage>, aspect: f32, window: &mut Window, cx: &
             row.copy_from_slice(bytes.get(from..from + row_bytes)?);
         }
         let cut = crate::canvas_2d::bmp_image(file, cx)?;
-        if let Some(old) = covers.insert(picture.id, cut.clone()) {
-            window.drop_image(old).ok();
-        }
+        cuts.insert((picture.id, rect), (cut.clone(), now));
         Some(cut)
     })
 }

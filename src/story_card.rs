@@ -2,8 +2,9 @@
 //!
 //! ## Differences from EasyUI
 //!
-//! - An image that does not load (the gallery's GPUI app has no HTTP client, so a web address never does) shows a
-//!   dark two-color gradient instead.
+//! - An image that does not load shows a dark two-color gradient instead. GPUI's `img` rounds the corners of the whole
+//!   picture `object-fit: cover` scales, which reach past the card, so the picture is painted with the card's corners
+//!   cut out of it.
 //! - The preview images' `group-hover:scale-105` is not drawn: GPUI clips to rectangles, and a scaled image would show
 //!   outside the card's round corners. The cards' own `whileHover` scale grows the card's drawn box about its center;
 //!   its text keeps its size.
@@ -16,13 +17,12 @@
 use std::time::{Duration, Instant};
 
 use gpui::{
-    AnyElement, App, ClickEvent, ElementId, FocusHandle, FontWeight, Hsla, ImageSource, IntoElement, KeyDownEvent,
-    KeyUpEvent, KeyboardButton, MouseButton, ObjectFit, ParentElement, RenderOnce, ScrollWheelEvent, SharedString,
-    Styled, StyledImage, Subscription, Task, Window, canvas, div, img, linear_color_stop, linear_gradient, prelude::*,
-    px, relative,
+    AnyElement, App, ClickEvent, ElementId, FocusHandle, FontWeight, Hsla, IntoElement, KeyDownEvent, KeyUpEvent,
+    KeyboardButton, MouseButton, ParentElement, RenderOnce, ScrollWheelEvent, SharedString, Styled, Subscription, Task,
+    Window, canvas, div, linear_color_stop, linear_gradient, prelude::*, px, relative,
 };
 
-use crate::card_canvas::{P2, flag, hex, hexa, key, measure, place, stroke_round};
+use crate::card_canvas::{self, P2, flag, hex, hexa, key, measure, place, stroke_round};
 use crate::focus::{is_focus_visible, outline, outline_with_border};
 use crate::motion::{self, Spring, Transition, Tween};
 use crate::tailwind::{
@@ -533,7 +533,7 @@ impl StoryCards {
                 .right(grow)
                 .rounded(px(radius))
                 .overflow_hidden()
-                .child(story_image(card, slot.rem_euclid(len) as usize, radius));
+                .child(story_image(card, slot.rem_euclid(len) as usize, radius, window, cx));
             if active {
                 face = face
                     .child(
@@ -711,21 +711,19 @@ impl StoryCards {
 }
 
 /// The story's image, or a gradient when it does not load.
-fn story_image(card: &StoryCard, index: usize, radius: f32) -> impl IntoElement + use<> {
+fn story_image(card: &StoryCard, index: usize, radius: f32, window: &mut Window, cx: &mut App) -> AnyElement {
     const FALLBACKS: [(u32, u32); 4] = [
         (0x3b4252, 0x1c1f26),
         (0x4a3f35, 0x1f1a16),
         (0x2f4a3a, 0x141f19),
         (0x2a3550, 0x11151f),
     ];
-    let (top, bottom) = FALLBACKS[index % FALLBACKS.len()];
-    img(ImageSource::from(card.image.clone()))
-        .absolute()
-        .size_full()
-        .rounded(px(radius))
-        .object_fit(ObjectFit::Cover)
-        .with_fallback(move || {
+    match card_canvas::load_picture(&card.image, window, cx) {
+        Some(Ok(picture)) => card_canvas::cover_picture(picture, [radius; 4]).into_any_element(),
+        Some(Err(_)) => {
+            let (top, bottom) = FALLBACKS[index % FALLBACKS.len()];
             div()
+                .absolute()
                 .size_full()
                 .rounded(px(radius))
                 .bg(linear_gradient(
@@ -734,7 +732,9 @@ fn story_image(card: &StoryCard, index: usize, radius: f32) -> impl IntoElement 
                     linear_color_stop(hex(bottom), 1.),
                 ))
                 .into_any_element()
-        })
+        }
+        None => div().into_any_element(),
+    }
 }
 
 /// The active story's title, text and link, `progress` of the way in (0 to 1).
