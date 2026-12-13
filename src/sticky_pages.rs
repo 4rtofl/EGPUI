@@ -11,8 +11,8 @@
 //! - `tracking-widest`・`tracking-tight`（字の間隔）は無い。`className` は無い。
 
 use gpui::{
-    AnyElement, App, BoxShadow, ElementId, FontWeight, Hsla, IntoElement, ParentElement, Pixels, RenderOnce,
-    ScrollHandle, SharedString, Styled, Window, div, point, px, relative, rgb,
+    AnyElement, App, ElementId, FontWeight, Hsla, IntoElement, ParentElement, Pixels, RenderOnce, ScrollHandle,
+    SharedString, Styled, Window, div, px, relative, rgb,
 };
 
 use crate::nav_layout::{key, measure_in, use_measured};
@@ -317,12 +317,13 @@ impl RenderOnce for StickyPages {
                 page = page.rounded_t(radius);
             }
             if self.shadow {
-                page = page.shadow(vec![BoxShadow {
-                    color: gpui::black().alpha(0.25),
-                    offset: point(px(0.), px(-25.)),
-                    blur_radius: px(50.),
-                    spread_radius: px(-12.),
-                }]);
+                page = page.shadow(vec![crate::theme::shadow(
+                    0.,
+                    -25.,
+                    50.,
+                    -12.,
+                    gpui::black().alpha(0.25),
+                )]);
             }
             if self.border {
                 page = page.border_t_1().border_color(gpui::white().alpha(0.1));

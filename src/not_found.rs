@@ -11,8 +11,8 @@
 //!   The ambient lights' blurred radial gradients and the glow under the glass are blurred box shadows.
 //! - The strokes' round joins are bevels with a disc over each corner.
 //! - The heading's gradient is drawn as horizontal strips of the text, each in the gradient's color there.
-//! - The letter-spacing of the label above the heading is drawn by spacing its characters apart; the heading's
-//!   `tracking-[-0.03em]` goes.
+//! - The letter-spacing of the label above the heading is drawn by spacing its characters apart, and the heading's
+//!   `tracking-[-0.03em]` by drawing its glyphs closer, which breaks its lines at the words itself.
 //! - Without a browser, the path is not read from the location, the "Go back" button shows only when `on_back`,
 //!   `on_secondary_action` or `secondary_action_label` is given, and links run `on_navigate` (opening `http(s)` links
 //!   when it is not given) in place of `LinkComponent`. `include_document_metadata` sets the window's title.
@@ -24,13 +24,13 @@ use std::rc::Rc;
 use std::time::Instant;
 
 use gpui::{
-    AnyElement, App, Background, Bounds, BoxShadow, ClickEvent, ContentMask, DispatchPhase, ElementId, FontWeight,
-    Hitbox, HitboxBehavior, Hsla, IntoElement, MouseExitEvent, MouseMoveEvent, ParentElement, PathBuilder, PathStyle,
-    Pixels, Point, RenderOnce, Rgba, SharedString, StrokeOptions, Styled, TextAlign, TextRun, Window, canvas, div,
-    font, linear_color_stop, linear_gradient, point, prelude::*, px, relative, rgb, rgba, size,
+    AnyElement, App, Background, Bounds, ClickEvent, ContentMask, DispatchPhase, ElementId, FontWeight, Hitbox,
+    HitboxBehavior, Hsla, IntoElement, MouseExitEvent, MouseMoveEvent, ParentElement, PathBuilder, PathStyle, Pixels,
+    Point, RenderOnce, Rgba, SharedString, StrokeOptions, Styled, TextRun, Window, canvas, div, font,
+    linear_color_stop, linear_gradient, point, prelude::*, px, relative, rgb, rgba, size,
 };
 
-use crate::focus::{focus_visible, is_focus_visible, outline};
+use crate::focus::{is_focus_visible, outline_with_border};
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Spring, Transition, Tween};
 use crate::showcase::{child_id, gradient_at, pointer, scale_box, tab_stop, tracked_text};
@@ -38,7 +38,7 @@ use crate::tailwind::TailwindShadow;
 use crate::tailwind::{
     NEUTRAL_100, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500, NEUTRAL_600, NEUTRAL_700, NEUTRAL_950, WHITE,
 };
-use crate::theme::ActiveTheme;
+use crate::theme::{ActiveTheme, gaussian_shadow};
 
 /// The illustration's stage, which is scaled to the illustration's width.
 const W: f32 = 460.;
@@ -422,12 +422,8 @@ fn paint_illustration(window: &mut Window, stage: &Stage, pose: &Pose) {
             glow_size,
         ),
         px(24. * scale).into(),
-        &[BoxShadow {
-            color: rgba(0x3544bb8c).into(),
-            offset: point(px(0.), px(0.)),
-            blur_radius: px(22. * scale),
-            spread_radius: px(0.),
-        }],
+        // `filter: blur(22px)`.
+        &[gaussian_shadow(0., 0., 22. * scale, 0., rgba(0x3544bb8c).into())],
     );
     let folder = folder_outline();
     let mut y = 0.;
@@ -651,7 +647,10 @@ impl RenderOnce for NotFoundIllustration {
                 window.request_animation_frame();
             },
         )
-        .size_full();
+        // taffy lays a `size_full` child of a `max_w` box out at the box's width before `max_w`; an absolute one
+        // takes the box's own.
+        .absolute()
+        .inset_0();
         div()
             .relative()
             .mx_auto()
@@ -895,10 +894,10 @@ struct PageState {
 /// The page's `focus` classes on a box with corners of `radius`: `ring-offset-2 ring-offset-[#15161b]`, then the
 /// page's `:focus-visible` outline over the `ring-2 ring-white/60`, which it covers (`outline-none` does not take the
 /// outline away, as the page's rule comes later).
-fn focus_marks(radius: Pixels, color: Hsla) -> [gpui::Div; 2] {
+fn focus_marks(radius: Pixels, border: f32, color: Hsla) -> [gpui::Div; 2] {
     [
-        outline(radius, 2., 0., rgb(0x15161b).into()),
-        focus_visible(radius, color),
+        outline_with_border(radius, border, 2., 0., rgb(0x15161b).into()),
+        outline_with_border(radius, border, 2., 2., color),
     ]
 }
 
@@ -929,78 +928,122 @@ fn navigate(on_navigate: &Option<OnNavigate>, href: &SharedString, window: &mut 
     }
 }
 
-/// `text` in a vertical gradient from `from` to `to`, drawn as strips each in the gradient's color there.
+/// `text` in a vertical gradient from `from` to `to`, drawn as strips each in the gradient's color there, with
+/// `tracking` (a fraction of `font_size`) after each character as CSS's letter-spacing, in centered lines no wider
+/// than its box. The box's width is kept under `key`, to break the lines at it.
+#[allow(clippy::too_many_arguments)]
 fn gradient_text(
+    window: &mut Window,
+    cx: &mut App,
+    key: ElementId,
     text: SharedString,
     font_size: Pixels,
     weight: FontWeight,
     family: SharedString,
     from: Hsla,
     to: Hsla,
+    tracking: f32,
 ) -> gpui::Div {
     let line_height = font_size * 1.1;
-    let painted = text.clone();
-    div()
-        .relative()
-        .w_full()
-        .text_size(font_size)
-        .line_height(line_height)
-        .font_weight(weight)
-        .text_color(gpui::transparent_black())
-        .child(text)
-        .child(
-            canvas(
-                |_, _, _| {},
-                move |bounds, _, window, cx| {
-                    const STRIPS: usize = 16;
-                    let font = gpui::Font {
-                        weight,
-                        ..font(family.clone())
-                    };
-                    let edge = |index: usize| bounds.origin.y + bounds.size.height * (index as f32 / STRIPS as f32);
-                    for index in 0..STRIPS {
-                        let run = TextRun {
-                            len: painted.len(),
-                            font: font.clone(),
-                            color: motion::mix_css(from, to, (index as f32 + 0.5) / STRIPS as f32),
-                            background_color: None,
-                            underline: None,
-                            strikethrough: None,
-                        };
-                        let Ok(lines) = window.text_system().shape_text(
-                            painted.clone(),
-                            font_size,
-                            &[run],
-                            Some(bounds.size.width),
-                            None,
-                        ) else {
-                            return;
-                        };
-                        let strip = Bounds::new(
-                            point(bounds.origin.x, edge(index)),
-                            size(bounds.size.width, edge(index + 1) - edge(index)),
-                        );
-                        window.with_content_mask(Some(ContentMask { bounds: strip }), |window| {
-                            let mut y = bounds.origin.y;
-                            for line in &lines {
-                                line.paint(
-                                    point(bounds.origin.x, y),
-                                    line_height,
-                                    TextAlign::Center,
-                                    Some(bounds),
-                                    window,
-                                    cx,
-                                )
-                                .ok();
-                                y += line.size(line_height).height;
-                            }
-                        });
+    let width = window.use_keyed_state(key, cx, |_, _| px(0.));
+    let available = *width.read(cx);
+    let font = gpui::Font { weight, ..font(family) };
+    let run = TextRun {
+        len: text.len(),
+        font,
+        color: gpui::white(),
+        background_color: None,
+        underline: None,
+        strikethrough: None,
+    };
+    let shaped = window.text_system().shape_line(text.clone(), font_size, &[run], None);
+    let spacing = font_size * tracking;
+    // Where each character starts, with the spacing of those before it, and where the text ends.
+    let chars: Vec<(usize, char)> = text.char_indices().collect();
+    let glyph_x = |byte: usize| {
+        shaped
+            .runs
+            .iter()
+            .flat_map(|run| &run.glyphs)
+            .find(|glyph| glyph.index == byte)
+            .map(|glyph| glyph.position.x)
+    };
+    let mut starts: Vec<Pixels> = chars
+        .iter()
+        .enumerate()
+        .map(|(index, (byte, _))| glyph_x(*byte).unwrap_or(px(0.)) + spacing * index as f32)
+        .collect();
+    starts.push(shaped.width + spacing * chars.len() as f32);
+    // Each glyph: its character, its font and id, and its offset from where its character starts.
+    let glyphs: Vec<(usize, gpui::FontId, gpui::GlyphId, Pixels)> = shaped
+        .runs
+        .iter()
+        .flat_map(|run| run.glyphs.iter().map(move |glyph| (run.font_id, glyph)))
+        .filter_map(|(font_id, glyph)| {
+            let index = chars.iter().position(|(byte, _)| *byte == glyph.index)?;
+            let start = glyph_x(glyph.index).unwrap_or(glyph.position.x);
+            Some((index, font_id, glyph.id, glyph.position.x - start))
+        })
+        .collect();
+    let (ascent, descent) = (shaped.ascent, shaped.descent);
+    // Lines of whole words, as `[first, end)` character ranges, the spaces between lines left out.
+    let mut lines: Vec<(usize, usize)> = Vec::new();
+    let mut line_start = 0;
+    let mut line_end = 0;
+    let mut index = 0;
+    while index < chars.len() {
+        let word_end = (index..chars.len()).find(|&i| chars[i].1 == ' ').unwrap_or(chars.len());
+        if line_end > line_start && available > px(0.) && starts[word_end] - starts[line_start] > available {
+            lines.push((line_start, line_end));
+            line_start = index;
+        }
+        line_end = word_end;
+        index = word_end + 1;
+    }
+    lines.push((line_start, line_end.max(line_start)));
+    let line_count = lines.len();
+    div().relative().w_full().h(line_height * line_count as f32).child(
+        canvas(
+            move |bounds, window, cx| {
+                width.update(cx, |width, _| {
+                    if *width != bounds.size.width {
+                        *width = bounds.size.width;
+                        window.refresh();
                     }
-                },
-            )
-            .absolute()
-            .inset_0(),
+                })
+            },
+            move |bounds, _, window, _| {
+                const STRIPS: usize = 16;
+                let padding_top = (line_height - ascent - descent) / 2.;
+                let edge = |index: usize| bounds.origin.y + bounds.size.height * (index as f32 / STRIPS as f32);
+                for strip_index in 0..STRIPS {
+                    let color = motion::mix_css(from, to, (strip_index as f32 + 0.5) / STRIPS as f32);
+                    let strip = Bounds::new(
+                        point(bounds.origin.x, edge(strip_index)),
+                        size(bounds.size.width, edge(strip_index + 1) - edge(strip_index)),
+                    );
+                    window.with_content_mask(Some(ContentMask { bounds: strip }), |window| {
+                        for (row, (first, end)) in lines.iter().enumerate() {
+                            // The trailing spacing counts in the line's width, as Chrome's.
+                            let line_width = starts[*end] - starts[*first];
+                            let left = bounds.origin.x + (bounds.size.width - line_width) / 2.;
+                            let baseline = bounds.origin.y + line_height * row as f32 + padding_top + ascent;
+                            for (index, font_id, glyph_id, offset) in
+                                glyphs.iter().filter(|(index, ..)| (*first..*end).contains(index))
+                            {
+                                let x = left + starts[*index] - starts[*first] + *offset;
+                                window
+                                    .paint_glyph(point(x, baseline), *font_id, *glyph_id, font_size, color)
+                                    .ok();
+                            }
+                        }
+                    });
+                }
+            },
         )
+        .absolute()
+        .inset_0(),
+    )
 }
 
 /// EasyUI's house icon: `M3 11.5 12 4l9 7.5M5.5 10v9.5h13V10` on a 24px grid, drawn 16px with round ends.
@@ -1045,13 +1088,8 @@ fn ambient(top: f32, width: f32, height: f32, color: u32, blur: f32) -> impl Int
                 .w(px(width / 2.))
                 .h(px(height / 2.))
                 .rounded_full()
-                .shadow(vec![BoxShadow {
-                    // The blurred ellipse is about 70% as strong at its middle as its color.
-                    color: rgba(color).into(),
-                    offset: point(px(0.), px(0.)),
-                    blur_radius: px(falloff),
-                    spread_radius: px(0.),
-                }]),
+                // The blurred ellipse is about 70% as strong at its middle as its color.
+                .shadow(vec![gaussian_shadow(0., 0., falloff, 0., rgba(color).into())]),
         )
 }
 
@@ -1122,12 +1160,17 @@ impl RenderOnce for NotFound {
             .mt_3()
             .w_full()
             .child(gradient_text(
+                window,
+                cx,
+                child_id(&id, "heading-width"),
                 self.title.clone(),
                 px(if sm { 44. } else { 32. }),
                 FontWeight::SEMIBOLD,
                 theme.font_sans.clone(),
                 rgb(WHITE).into(),
                 neutral(NEUTRAL_400),
+                // `tracking-[-0.03em]`
+                -0.03,
             ));
 
         let description = risen(rise(window, cx, &id, "description", 0.3))
@@ -1219,7 +1262,7 @@ impl RenderOnce for NotFound {
                     .child(house(neutral(NEUTRAL_950)))
                     .child(home_label)
                     .when(home_focus_shown, |button| {
-                        button.children(focus_marks(px(22. * home_scale), theme.indicator_active))
+                        button.children(focus_marks(px(22. * home_scale), 0., theme.indicator_active))
                     }),
                 home_scale,
                 home.size,
@@ -1275,7 +1318,7 @@ impl RenderOnce for NotFound {
                         })
                         .child(back_label.clone())
                         .when(back_focus_shown, |button| {
-                            button.children(focus_marks(px(22. * scale), theme.indicator_active))
+                            button.children(focus_marks(px(22. * scale), 1., theme.indicator_active))
                         }),
                     scale,
                     back.size,
@@ -1362,7 +1405,7 @@ impl RenderOnce for NotFound {
                                     .child(description)
                             }))
                             .when(focus_shown, |card| {
-                                card.children(focus_marks(theme.rounded_2xl() * scale, theme.indicator_active))
+                                card.children(focus_marks(theme.rounded_2xl() * scale, 1., theme.indicator_active))
                             }),
                         scale,
                         card.size,
@@ -1433,21 +1476,24 @@ impl RenderOnce for NotFound {
                     .child(ambient(0.18, 560., 420., 0xfe551038, 30.))
                     .child(ambient(0.42, 520., 360., 0x3b46cf38, 36.)),
             )
+            // taffy lays the children of a `max_w` flex box out at its width before `max_w`, which wraps and
+            // centers the text against the wider one: the `max_w` box is a block, and the flex box in it is as wide.
             .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .items_center()
-                    .w_full()
-                    .max_w(px(576.))
-                    .child(NotFoundIllustration::new(child_id(&id, "illustration")).parallax(self.parallax))
-                    .child(badge)
-                    .child(heading)
-                    .child(description)
-                    .children(path)
-                    .child(actions)
-                    .children(suggestions)
-                    .children(footer),
+                div().w_full().max_w(px(576.)).child(
+                    div()
+                        .w_full()
+                        .flex()
+                        .flex_col()
+                        .items_center()
+                        .child(NotFoundIllustration::new(child_id(&id, "illustration")).parallax(self.parallax))
+                        .child(badge)
+                        .child(heading)
+                        .child(description)
+                        .children(path)
+                        .child(actions)
+                        .children(suggestions)
+                        .children(footer),
+                ),
             )
     }
 }

@@ -20,9 +20,10 @@ impl Render for SmallFloatingDockPage {
             .justify_center()
             .gap_6()
             .child(
+                // `w-full max-w-md`: the demo's root has no width, so on easyui.site the box is only as wide as its
+                // text.
                 div()
                     .relative()
-                    .w_full()
                     .max_w(px(448.))
                     .h(px(144.))
                     .rounded(theme.rounded_2xl())

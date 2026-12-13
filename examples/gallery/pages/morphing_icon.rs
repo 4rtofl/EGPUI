@@ -125,8 +125,9 @@ impl Render for MorphingIconPage {
             .id("cta")
             .group("cta")
             .relative()
-            .px_5()
-            .py_2p5()
+            // `px-5 py-2.5` and the 1px border, which the ground below draws out of the flow.
+            .px(px(21.))
+            .py(px(11.))
             .flex()
             .items_center()
             .gap_2p5()
@@ -201,7 +202,8 @@ impl Render for MorphingIconPage {
                 div()
                     .id(action.name)
                     .relative()
-                    .p_3()
+                    // `p-3` and the 1px border, which the ground below draws out of the flow.
+                    .p(px(13.))
                     .cursor_pointer()
                     .child(
                         ground(motion::lerp(1., 0.9, press))
@@ -219,8 +221,10 @@ impl Render for MorphingIconPage {
                                 }
                             }),
                     )
+                    // The `<button>` is an inline block: the 20px icon sits on the baseline of a line of the page's
+                    // 16px text, which makes the line 26.5px tall with the icon at its top.
                     .child(
-                        div().relative().child(
+                        div().relative().h(px(26.5)).child(
                             MorphingIcon::new(
                                 ElementId::Name(format!("morphing-icon-{}", action.name).into()),
                                 Icon::new(action.from).size(px(20.)).color(from_color),

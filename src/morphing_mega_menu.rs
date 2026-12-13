@@ -24,9 +24,9 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use gpui::{
-    AnyElement, App, BoxShadow, ClickEvent, DispatchPhase, ElementId, Entity, FocusHandle, FontWeight, Hsla, Image,
-    ImageFormat, IntoElement, KeyDownEvent, MouseDownEvent, ParentElement, PathBuilder, RenderOnce, SharedString,
-    Styled, Window, canvas, div, img, point, prelude::*, px, relative, rgb,
+    AnyElement, App, ClickEvent, DispatchPhase, ElementId, Entity, FocusHandle, FontWeight, Hsla, Image, ImageFormat,
+    IntoElement, KeyDownEvent, MouseDownEvent, ParentElement, PathBuilder, RenderOnce, SharedString, Styled, Window,
+    canvas, div, img, point, prelude::*, px, relative, rgb,
 };
 
 use crate::focus;
@@ -843,18 +843,8 @@ impl RenderOnce for MorphingMegaMenu {
                     .border_color(border)
                     .bg(surface)
                     .shadow(vec![
-                        BoxShadow {
-                            color: gpui::black().alpha(0.05),
-                            offset: point(px(0.), px(20.)),
-                            blur_radius: px(25.),
-                            spread_radius: px(-5.),
-                        },
-                        BoxShadow {
-                            color: gpui::black().alpha(0.05),
-                            offset: point(px(0.), px(8.)),
-                            blur_radius: px(10.),
-                            spread_radius: px(-6.),
-                        },
+                        crate::theme::shadow(0., 20., 25., -5., gpui::black().alpha(0.05)),
+                        crate::theme::shadow(0., 8., 10., -6., gpui::black().alpha(0.05)),
                     ])
                     .children(contents),
             );

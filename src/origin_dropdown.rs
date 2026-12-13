@@ -531,6 +531,8 @@ impl RenderOnce for OriginDropdown {
                         |_, _, _, _| {},
                     )
                     .absolute()
+                    .top_0()
+                    .left_0()
                     .size_full(),
                 );
             deferred(placed).with_priority(1)
@@ -573,6 +575,8 @@ impl RenderOnce for OriginDropdown {
                 },
             )
             .absolute()
+            .top_0()
+            .left_0()
             .size_full()
         };
 

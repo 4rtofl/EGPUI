@@ -490,15 +490,16 @@ pub fn lerp(a: f32, b: f32, t: f32) -> f32 {
     a + (b - a) * t
 }
 
-/// Two colors mixed as framer-motion mixes them: each channel in linear light, then back.
+/// Two colors mixed as the framer-motion of easyui.site mixes the colors it animates: each sRGB channel and the alpha on
+/// the line between them. (Measured frame by frame on its Expandable Search and Draw Checkbox; mixing in linear light,
+/// as framer-motion's `mix` does, comes out lighter in between.)
 pub fn mix(a: impl Into<Hsla>, b: impl Into<Hsla>, t: f32) -> Hsla {
     let (a, b): (Rgba, Rgba) = (a.into().into(), b.into().into());
-    let channel = |x: f32, y: f32| (x * x + (y * y - x * x) * t).max(0.).sqrt();
     Rgba {
-        r: channel(a.r, b.r),
-        g: channel(a.g, b.g),
-        b: channel(a.b, b.b),
-        a: lerp(a.a, b.a, t),
+        r: lerp(a.r, b.r, t).clamp(0., 1.),
+        g: lerp(a.g, b.g, t).clamp(0., 1.),
+        b: lerp(a.b, b.b, t).clamp(0., 1.),
+        a: lerp(a.a, b.a, t).clamp(0., 1.),
     }
     .into()
 }
@@ -524,6 +525,16 @@ pub fn mix_css(a: impl Into<Hsla>, b: impl Into<Hsla>, t: f32) -> Hsla {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // Measured on easyui.site's Expandable Search: its border's red, from #1F1F1F to #4A4A4A, frame by frame. Mixing in
+    // linear light, as framer-motion's own `mix` reads, gives 44, 58, 66 and 72 instead.
+    #[test]
+    fn colors_mix_as_easyui_site_animates_them() {
+        for (t, red) in [(0.22, 40.), (0.52, 52.), (0.73, 62.), (0.89, 70.)] {
+            let mixed: Rgba = mix(gpui::rgb(0x1f1f1f), gpui::rgb(0x4a4a4a), t).into();
+            assert!((mixed.r * 255. - red).abs() < 1.6, "{t}: {}", mixed.r * 255.);
+        }
+    }
 
     // The springs are solved in closed form for three regimes; a sign wrong in one of them still type-checks.
     #[test]

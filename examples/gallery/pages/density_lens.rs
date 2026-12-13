@@ -19,9 +19,9 @@ fn topology(_: &mut Window, cx: &mut App) -> AnyElement {
             .bg(theme.surface_raised)
             .border_1()
             .border_color(theme.border)
-            .truncate()
             .text_color(theme.text_secondary)
-            .child(name)
+            // taffy sizes a grid row to nothing for an item that clips its overflow: the item's text clips it.
+            .child(div().truncate().child(name))
     };
     div()
         .p_8()

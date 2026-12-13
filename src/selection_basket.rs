@@ -16,7 +16,7 @@ use gpui::{
     RenderOnce, SharedString, Styled, Window, anchored, deferred, div, point, prelude::*, px, rems, rgb,
 };
 
-use crate::focus::{focus_ring, focus_visible, is_focus_visible};
+use crate::focus::{focus_visible, is_focus_visible, outline_with_border};
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Spring, Transition, Tween};
 use crate::showcase::{RemScaled, child_id, pointer, tab_stop};
@@ -338,6 +338,11 @@ impl RenderOnce for SelectionBasket {
                 let [(bg, bg_hover), (border, border_hover), (text, text_hover)] = colors(action.variant, &theme);
                 let text = motion::mix_css(text, text_hover, hover);
                 let on_click = action.on_click.clone();
+                let border_width = if action.variant != SelectionActionVariant::Primary {
+                    1.
+                } else {
+                    0.
+                };
                 let element = div()
                     .id(key)
                     .relative()
@@ -372,7 +377,13 @@ impl RenderOnce for SelectionBasket {
                     .child(action.label.clone())
                     // `focus-ring`
                     .when(focus_shown, |button| {
-                        button.child(focus_ring(theme.rounded_lg(), theme.accent_ring))
+                        button.child(outline_with_border(
+                            theme.rounded_lg(),
+                            border_width,
+                            1.,
+                            1.,
+                            theme.accent_ring,
+                        ))
                     });
                 button.track(element).into_any_element()
             })
@@ -412,7 +423,7 @@ impl RenderOnce for SelectionBasket {
                 )))
                 // `focus-ring`
                 .when(focus_shown, |button| {
-                    button.child(focus_ring(theme.rounded_lg(), theme.accent_ring))
+                    button.child(outline_with_border(theme.rounded_lg(), 1., 1., 1., theme.accent_ring))
                 });
             button.track(element)
         });

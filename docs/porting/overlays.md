@@ -4,7 +4,7 @@
 
 - `AGENTS.md` の 4 つのコマンド（`cargo fmt --all`・`cargo clippy … -D warnings`・`cargo test …`・`cargo build --example gallery …`）は、最後の commit で通ります。
 - 19 部品の gallery のページを、それぞれ `./target/debug/examples/gallery <slug>` で 5 秒動かし、落ちないことと、ログに panic が無いことを確かめました。開いた状態・状態の変わる途中など、gallery の最初の表示に出ない状態も、手元で一時的に書き換えて同じように動かしました（書き換えは commit していません）。
-- 画面は撮れないので、見た目は確かめていません。値が読み取れないところは、easyui.site を Chrome で開いて測りました（Notification Stack の card の位置、DirectionalTooltip の位置、Intro Loader の ESC の印の余白）。
+- 最初のセッションでは画面を撮れなかったので、値が読み取れないところだけ easyui.site を Chrome で開いて測りました（Notification Stack の card の位置、DirectionalTooltip の位置、Intro Loader の ESC の印の余白）。4 回目のセッションで gallery の窓の画像を撮れるようになり、19 部品を見本と並べて比べました（「見本との見た目の比較」の節）。
 
 ## 3 回目のセッション: キーボードの操作とフォーカスの枠
 
@@ -16,6 +16,48 @@
 - modal（Dialog・SettleModal・Morphing Dialog・Sheet）: キーで開くと、最初の tab stop に移したフォーカスに枠が出ます。クリックで開くと枠は出ません。Esc で閉じると、元の button に戻したフォーカスに枠が出ます（easyui.site の Chrome で、Base UI の Dialog がこう動くことを確かめました）。中の Tab は `focus::tab` で移すので、移った先に枠が出ます。
 - 写しの置き換え: `overlay::icon_svg` を `Icon`（`color`・`group_hover_color`・`rotate`）に、`duration` だけの tween を `Tween::ease_in_out` に替えました。3 部品にあった `animate-pulse` の写しは、`overlay::pulse` 1 つにまとめました。
 - gallery: demo の button を tab stop にし、`index.css` の枠を出します。Sheet のページのフォームの欄は `TextInput` にしました。
+
+## 4 回目のセッション: 見本との見た目の比較
+
+`feat/easyui-all` まで進めてから、19 部品を easyui.site の部品のページの見本と並べて比べ、違う所を直しました。19 部品を比べ、見た目の違いを 5 部品（Sheet・Notification Bell・Loader・Focus Mode・Interactive Timeline）で直しました。ほかに、統合で直した影のぼけ方に合わせて、8 部品と Dialog の影の作り方を換えました。
+
+### 比べ方
+
+- 見本: Chrome で `https://easyui.site/components/<slug>` を開き、`getBoundingClientRect()` と `getComputedStyle()` で、位置・大きさ・余白・角丸・枠・影・文字の大きさと行の高さ・色を読みました。開く・選ぶ・広げるなどの状態は、見本を操作してから読みました。
+- gallery: `EGPUI_SHOT` で窓の画像を書き出し、画素を読んで縁の位置と色を見本の値と比べました。開いた状態などは、初めの値を変える一時的な行を足して写しました（commit していません）。
+- 明るさ: サイトの明るさは、ほかのセッションも切り替えるため、比べている途中で変わりました。そのときの明るさで比べ、もう一方は、gallery の色が `Theme` の値と元の class（`dark:` の有無）のとおりかをコードで確かめました。`dark` の class を外側に付けて暗い色に決めている見本は、この群にはありません。
+- 動き: この Mac は「視差効果を減らす」が on なので、見本は動かずに描かれます。手順書のとおり `matchMedia` を差し替えた新しいタブで Unfold Accordion を開き、開くときの高さと chevron の角度を毎フレーム記録しました。高さは `Spring::GENTLE`（170・26・0.9）で計算した値と 0.5px 以内、chevron は `Spring::SNAPPY`（380・30・0.5）の値と 5° 以内で同じでした。ほかの部品の動きは、spring と tween の値が元の値のままであることをコードで確かめました。
+- hover・押した状態・Tab の枠は、元の class と gallery のコードを比べました（枠は 3 回目のセッションで合わせたものです）。
+
+### 部品に共通の違い
+
+- **字間**: easyui.site は html に `letter-spacing: -0.011em`（16px で -0.176px）を付けています。`tracking-tight`（-0.025em）の見出しもあります。GPUI 0.2.2 の文字には字間の指定が無いので、gallery の文は 1 字あたり 0.13〜0.35px 広くなります。文で幅が決まる要素（button・toast・tooltip・trigger）は 1〜6px 広く、文が長いと折り返しの位置が 1 語ずれます（Focus Mode の本文、Stack Unfold Panel の本文）。
+- **影**: GPUI の `BoxShadow` は要素の下も塗り、CSS の `box-shadow` は要素の外だけを塗ります。不透明な地の要素では同じに見えます。半透明の地の要素の違いは、部品ごとの doc の「EasyUI との違い」に書きました（Notification Bell の panel、Intro Loader の Skip、Interactive Timeline の In Progress の badge、Stack Unfold Panel の minimal で開いた card、Focus Mode の薄くした card）。統合で直した影のぼけ方（`theme::shadow`）に合わせて、群の中で `BoxShadow` を直接作っていた 9 か所を `theme::shadow` に換え、Intro Loader の `blur-[80px]` の光りを `theme::gaussian_shadow` にしました。
+- **ページの幅**: gallery のページの欄の中は 916px、easyui.site の Preview の欄の中は 840px です。幅いっぱいに広がる部品（Interactive Timeline）は、gallery の方が広く描かれます。高さで比べました。
+
+### 部品ごと
+
+| 部品 | 同じだったこと | 直したこと | 残る違いと理由 |
+|---|---|---|---|
+| Sheet | panel の幅 416、見出し・欄（36・78）・下の欄（69）・閉じる button の位置、背景の色、暗い色と明るい色の色、spring（380・38・0.9） | Open sheet の button が横いっぱいに伸びていたのを真ん中に置いた。欄の label を見本と同じ 24px の行に置いた（欄ごとに 2px 低かった）。SheetTitle の色を `text_primary` にした（サイトは色の class の無い h2 を `--text-primary` にする） | 文の幅（字間） |
+| SettleModal | 384×197.5 の位置、枠・影の色、閉じる button、文の大きさ、背景の色（暗い色・明るい色） | — | 背景の `backdrop-blur`（GPUI に無い）、文の幅（字間） |
+| Morphing Dialog | dialog の 512×184、中の欄 50、閉じる button の位置 | — | trigger の幅 167（見本 163.4、字間） |
+| Undo Toast | 高さ 68.5、下からの位置、icon の欄、Undo・閉じる button、進み具合の線 | — | 幅 384（見本 377.9、説明の文の字間） |
+| VelocityToast | 340×68.5、icon の色（emerald-400）、進み具合の線の色 | — | — |
+| Notification Stack | card の高さ 63.1、重ねたときと広げたときの位置（広げると 137px おき）、見出しの行 | — | 重ねているときの幅（doc に書いた違い） |
+| Notification Bell | card・bell・trigger の大きさ、panel の 384×239.5 と位置（bell の右に揃え 8px 下）、見出し 48、項目 63.5、既読の項目の地 | 数の印が button の枠の線に横切られていたのを、button の外に置いて枠の上に描いた（GPUI は枠を子の後に描く） | panel の影が 95% の地を少し暗くする |
+| DirectionalTooltip | 高さ 33.5、trigger との間 8px、横にずれる 8px、矢印の位置、色（暗い色・明るい色）、trigger 39×30.5 と間 24 | — | 幅が 2.6〜3px 広い（字間） |
+| Peek Card | 320×240、trigger との間 8px、見出しの線 61.5・客の欄 74.5〜120.5・下の線 200.5、明るい色の色、上下の置き方の計算 | — | — |
+| Loader | カードの高さ（arc・rings 194、dots 172.5、line 161）、切り替えの欄の位置、line の 72px の線、rings の形 | dots が点ごとに 2 つ（拡大しない点と拡大する点）描いていて 6 つに見えたのを、3 つにした | カードの幅 321（見本 317.6、字間） |
+| Orbital Loading Ring | 外の点線の半径 42.5・内の輪 29・中心 12・説明との間 16、色（`dark:` の無い決まった色） | — | — |
+| Morphing Shape Loader | 形の大きさ 125（115.2 と線 9.6）、明るい色の線 #0A0A0A | — | 見本の 0.85 の opacity は動きを止めたときだけで、gallery は動く形を描く |
+| Intro Loader | 画面の 672×384、Skip の 30.5 と右上 24px の位置、進み具合の線、明るい色で Replay Intro の字が白い地に白いこと（元の class のまま） | 光りを `gaussian_shadow` で描くようにした | Skip の影が 90% の地を少し暗くする |
+| Payment Status | カードの 448×436、区切りの線 227・356、下の button 34 | — | — |
+| Focus Mode | 3 列と間 16、card の中の位置（本文の線 156.5・グラフの欄 64・Focus View 30.5）、選んだときの帯 44 と間 16、枠 #4a4a4a、ほかの card の opacity 0.2 | card が余白だけの高さになって中身が消えていたのを、`overflow_hidden` を `min_w_0` に換えて直した（taffy は grid の中で切り取る項目の行を余白の高さにする）。見出しと「892 live deployment pipelines」の文が折り返さずにはみ出し、点が消えていたのを直した。帯の下の間が 2px 狭かったのを直した | 字間で本文が 1 行増え、card が 16px 高い（373、見本 357）。Edge API Throughput が 2 行になる（見本は `tracking-tight` で 1 行）。選んだ card の 1.02 倍は描かない |
+| Smooth Accordion | 448×172.5、線の位置 118.5、項目の間の線が明るい色でも rgb(31,31,31) であること（元の class のまま）、折り返し | — | — |
+| UnfoldAccordion | 閉じた 160、開いた 221.5（中身 61.5）、開くときの高さと chevron の動き | — | — |
+| Stack Unfold Panel | 開いた card 124.5、閉じた card 64.5、間 10、幅 512、色 | — | 本文の折り返しの位置（字間） |
+| Interactive Timeline | 段の高さ 75.5・間 16、タグ 21、輪の色 | 数値の欄が 52 だったのを見本の 61 にした（数値は inline の span で、欄の 16px/24px の行に載る）。状態の輪を、地の下を塗らない枠で描くようにした | 幅（ページの欄の幅の違い）、In Progress の badge の光りが 15% の地を明るくする |
 
 ## 決めたことと理由
 
@@ -59,6 +101,10 @@ demo から足したのは 1 つだけです。Sheet のページに、左・上
 3. **後回しにした描画（`deferred`）の tab stop は、Tab の並びの最後に入る**（GPUI）: Notification Bell と Peek Card の panel は trigger の後ろに描くので、`overlay::popover_tab` で、trigger からの Tab を panel に、panel の最後からの Tab を trigger の次に送っています。trigger の次の要素から Shift+Tab で戻ると、panel ではなく trigger に止まります。
 4. **`auto_height()`**: `height: 0` から `"auto"` への動きです。Activity Feed・Auth Card・Chat も `overlay` から使っています。共通の部分（`motion`）に移すとよいです。
 5. **`delayed()`**: `repeat: Infinity` に `delay` を付けた繰り返しの位置です。`motion` に置けます。
+6. **字間**（GPUI）: GPUI 0.2.2 の文字には `letter-spacing` が無く、easyui.site の `-0.011em` と `tracking-*` を写せません。文の幅が 1〜6px 広く、長い文は折り返しの位置がずれます。直すには GPUI の文字の描き方に手を入れることになるので、crate の説明か README に、残る違いとして書くとよいです。
+7. **文の最小の幅**（GPUI）: GPUI の文は、min-content の幅を測られると折り返さない 1 行の幅を返します。そのため flex の行の中の文は縮まず、折り返さずにはみ出し、隣の点や icon が押しつぶされます（Focus Mode で起きました）。文の要素に `min_w_0()` を付け、隣は `flex_none()` にすると、ブラウザーと同じに折り返します。crate の説明の、幅を決めておく決まりの隣に書くとよいです。
+8. **枠は子の後に描かれる**（GPUI）: GPUI は要素の枠を子の後に描くので、枠に重なる子（Notification Bell の数の印）は枠の線に横切られます。枠の上に出す子は、枠のある要素の外の兄弟にします。
+9. **gallery の画像の時刻**: `runtime_shaders` を付けた gallery は、起動してからしばらく描くのが遅く、最初から動く部品は 2 秒ほど遅れて動き出します。`EGPUI_SHOT_DELAY_MS` の既定の 2000 では、開いた状態の opacity が 0.98 のことがありました。動き終えた形を写すときは 4000 ほどにするとよいです。
 
 この群の中の関数で、ほかの群が使うもの（`trap_tab`・`modal_focus`・`Dialog`）は、形を変えていません。動きは次のように変わりました。
 
