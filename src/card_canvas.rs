@@ -893,9 +893,11 @@ fn paint_cover(window: &mut Window, cx: &App, picture: &Arc<RenderImage>, bounds
     }
 }
 
+/// Cut squares by their picture and their place in it, with when each was last painted.
+type CornerCuts = HashMap<(ImageId, [u32; 4]), (Arc<RenderImage>, Instant)>;
+
 thread_local! {
-    static CORNER_CUTS: RefCell<HashMap<(ImageId, [u32; 4]), (Arc<RenderImage>, Instant)>> =
-        RefCell::new(HashMap::new());
+    static CORNER_CUTS: RefCell<CornerCuts> = RefCell::new(HashMap::new());
 }
 
 /// The part of `picture` at `[x, y, width, height]` (its own pixels), as a picture of its own. A cut that was not
