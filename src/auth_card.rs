@@ -347,7 +347,12 @@ pub(crate) fn secondary_action(
         .border_color(border)
         .flex()
         .justify_center()
-        .child(div().h(px(24.)).pt(px(5.5)).child(text_button(window, cx, id, text, 12., 16., on_click)))
+        .child(
+            div()
+                .h(px(24.))
+                .pt(px(5.5))
+                .child(text_button(window, cx, id, text, 12., 16., on_click)),
+        )
 }
 
 /// JavaScript's `\s`.
