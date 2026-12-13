@@ -32,6 +32,7 @@ pub mod theme;
 
 pub mod button;
 pub mod dialog;
+pub mod directional_tooltip;
 pub mod morphing_dialog;
 pub mod notification_bell;
 pub mod notification_stack;
@@ -46,6 +47,7 @@ pub use theme::{ActiveTheme, Appearance, Theme};
 
 pub use button::{Button, ButtonSize, ButtonVariant};
 pub use dialog::{Dialog, DialogPlacement};
+pub use directional_tooltip::{DirectionalTooltip, TooltipAlign, TooltipSide};
 pub use morphing_dialog::{MorphingDialog, OpenDialog};
 pub use notification_bell::NotificationBell;
 pub use notification_stack::NotificationStack;

@@ -8,6 +8,7 @@ use egpui::{ActiveTheme, Theme};
 use gpui::{AnyView, App, IntoElement, ParentElement, Styled, Window, div};
 
 mod button;
+mod directional_tooltip;
 mod morphing_dialog;
 mod notification_bell;
 mod notification_stack;
@@ -29,6 +30,11 @@ pub const PAGES: &[Page] = &[
         name: "Button",
         slug: "button",
         build: button::build,
+    },
+    Page {
+        name: "DirectionalTooltip",
+        slug: "directional-tooltip",
+        build: directional_tooltip::build,
     },
     Page {
         name: "Morphing Dialog",
