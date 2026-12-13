@@ -49,12 +49,11 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, Context, ElementId, Entity, FocusHandle, FontWeight, Hsla, IntoElement, ParentElement, Render,
-    SharedString, Styled, Subscription, Window, div, prelude::*, px, relative, rgb,
+    AnyElement, App, ClickEvent, Context, ElementId, Entity, FocusHandle, FontWeight, Hsla, IntoElement, ParentElement,
+    Render, SharedString, Styled, Subscription, Window, div, prelude::*, px, relative, rgb,
 };
 
-use crate::command_menu::focus_after_tab;
-use crate::focus::{focus_ring, is_focus_visible, outline};
+use crate::focus::{accepts_click, focus_ring, is_focus_visible, outline};
 use crate::icon::{Icon, IconName};
 use crate::motion::Tween;
 use crate::motion::{self, Spring};
@@ -183,10 +182,7 @@ impl FAQ {
     /// A FAQ with no items: one open at a time, chevrons, no search, no pills, one card.
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let search = cx.new(|cx| TextInput::new(window, cx));
-        let subscriptions = vec![cx.subscribe_in(&search, window, |_, _, event, window, cx| {
-            if matches!(event, TextInputEvent::Tab { .. }) {
-                focus_after_tab(window, cx);
-            }
+        let subscriptions = vec![cx.subscribe_in(&search, window, |_, _, event, _, cx| {
             if matches!(
                 event,
                 TextInputEvent::Change | TextInputEvent::Focus | TextInputEvent::Blur
@@ -502,9 +498,15 @@ impl Render for FAQ {
                                     .hover(|pill| pill.text_color(theme.text_primary).bg(theme.surface))
                             }
                         })
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            this.category = pick.clone();
-                            cx.notify();
+                        .on_click(cx.listener({
+                            let handle = handle.clone();
+                            move |this, event: &ClickEvent, _, cx| {
+                                if !accepts_click(&handle, event, cx) {
+                                    return;
+                                }
+                                this.category = pick.clone();
+                                cx.notify();
+                            }
                         }))
                         .child(category)
                         // `.focus-ring:focus-visible`.
@@ -632,7 +634,15 @@ impl Render for FAQ {
                         }
                         cx.notify();
                     }))
-                    .on_click(cx.listener(move |this, _, window, cx| this.toggle(&toggle_id, window, cx)))
+                    .on_click(cx.listener({
+                        let handle = handle.clone();
+                        move |this, event: &ClickEvent, window, cx| {
+                            if !accepts_click(&handle, event, cx) {
+                                return;
+                            }
+                            this.toggle(&toggle_id, window, cx);
+                        }
+                    }))
                     .child(
                         div()
                             .flex()
