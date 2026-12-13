@@ -35,6 +35,7 @@ pub mod breadcrumb;
 pub mod button;
 pub mod hamburger_menu;
 pub mod pill_navigation;
+pub mod slide_pagination;
 
 pub use assets::{Assets, init};
 pub use icon::{Icon, IconName};
@@ -45,3 +46,4 @@ pub use breadcrumb::{Breadcrumb, BreadcrumbItem, BreadcrumbSeparator};
 pub use button::{Button, ButtonSize, ButtonVariant};
 pub use hamburger_menu::HamburgerMenu;
 pub use pill_navigation::{PillNavigation, PillNavigationChange, PillNavigationItem, PillSubItem};
+pub use slide_pagination::SlidePagination;

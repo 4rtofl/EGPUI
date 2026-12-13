@@ -12,6 +12,7 @@ mod breadcrumb;
 mod button;
 mod hamburger_menu;
 mod pill_navigation;
+mod slide_pagination;
 
 /// A page: EasyUI's name of the component, its slug (easyui.site/components/<slug>), and how to build it.
 pub struct Page {
@@ -46,6 +47,11 @@ pub const PAGES: &[Page] = &[
         name: "Pill Navigation",
         slug: "pill-navigation",
         build: pill_navigation::build,
+    },
+    Page {
+        name: "SlidePagination",
+        slug: "slide-pagination",
+        build: slide_pagination::build,
     },
 ];
 
