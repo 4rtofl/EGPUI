@@ -1,0 +1,314 @@
+//! EasyUI's Typewriter Button (<https://easyui.site/components/typewriter-button>).
+//!
+//! ## EasyUI との違い
+//!
+//! - 1 文字ごとに鳴らすタイプライターの音（`soundEnabled`・`soundVolume`、Web Audio で作る音）は、GPUI に音を出す
+//!   仕組みが無いので、ありません
+//! - hover の 1.02 倍と押したときの 0.97 倍は、地・枠・影に掛けて中心を保って大きさを変え、文字の大きさは変えて
+//!   いません。hover で 1px 上がる動き（`y: -1`）は、`relative()` の `top` を動かしています
+
+use std::rc::Rc;
+use std::time::Duration;
+
+use gpui::{
+    AnimationExt, App, AppContext as _, ClickEvent, ElementId, Entity, FontWeight, Hsla, IntoElement, ParentElement,
+    RenderOnce, SharedString, Styled, Task, Window, div, prelude::*, px, rgb,
+};
+
+use crate::motion::{self, Easing, Spring, Tween};
+use crate::pressable::{self, child_id, css_transition};
+use crate::tailwind::WHITE;
+use crate::theme::{ActiveTheme, Theme};
+
+/// The look of a [`TypewriterButton`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum TypewriterButtonVariant {
+    /// Light and filled.
+    #[default]
+    Primary,
+    /// On a surface, with a border.
+    Secondary,
+    /// Only a border.
+    Outline,
+}
+
+type ClickHandler = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>;
+type CompleteHandler = Rc<dyn Fn(&mut Window, &mut App) + 'static>;
+
+/// A monospaced button that, when clicked, types its label again one character at a time behind a blinking cursor.
+///
+/// ```no_run
+/// use egpui::TypewriterButton;
+/// # fn view() -> impl gpui::IntoElement {
+/// TypewriterButton::new("add", "npx easyui add button").char_duration(65)
+/// # }
+/// ```
+#[derive(IntoElement)]
+pub struct TypewriterButton {
+    id: ElementId,
+    text: SharedString,
+    char_duration: u64,
+    variant: TypewriterButtonVariant,
+    auto_start: bool,
+    disabled: bool,
+    on_click: Option<ClickHandler>,
+    on_complete: Option<CompleteHandler>,
+}
+
+impl TypewriterButton {
+    /// A primary button labeled `text` (EasyUI's `children`), typing a character every 75ms.
+    pub fn new(id: impl Into<ElementId>, text: impl Into<SharedString>) -> Self {
+        Self {
+            id: id.into(),
+            text: text.into(),
+            char_duration: 75,
+            variant: TypewriterButtonVariant::default(),
+            auto_start: false,
+            disabled: false,
+            on_click: None,
+            on_complete: None,
+        }
+    }
+
+    /// Milliseconds between two characters.
+    pub fn char_duration(mut self, milliseconds: u64) -> Self {
+        self.char_duration = milliseconds;
+        self
+    }
+
+    /// The look of the button.
+    pub fn variant(mut self, variant: TypewriterButtonVariant) -> Self {
+        self.variant = variant;
+        self
+    }
+
+    /// Starts typing the first time the button is drawn, from an empty label.
+    pub fn auto_start(mut self, auto_start: bool) -> Self {
+        self.auto_start = auto_start;
+        self
+    }
+
+    /// Dims the button and stops it from being clicked.
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    /// Runs `handler` when the button is clicked (not while it types).
+    pub fn on_click(mut self, handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static) -> Self {
+        self.on_click = Some(Rc::new(handler));
+        self
+    }
+
+    /// Runs `handler` when the last character is typed.
+    pub fn on_complete(mut self, handler: impl Fn(&mut Window, &mut App) + 'static) -> Self {
+        self.on_complete = Some(Rc::new(handler));
+        self
+    }
+}
+
+/// How much of the label is typed.
+struct Typing {
+    /// Characters shown; `None` for the whole label.
+    shown: Option<usize>,
+    typing: bool,
+    /// Whether the button has been drawn before (for `autoStart`, which starts on the first draw).
+    drawn: bool,
+    /// The timer typing the characters; dropping it stops the typing.
+    _task: Option<Task<()>>,
+}
+
+/// Before the first character, EasyUI waits 30ms.
+const FIRST_DELAY: Duration = Duration::from_millis(30);
+
+/// Types `count` characters into `state`, one every `step`, then runs `on_complete`.
+fn start_typing(
+    state: &Entity<Typing>,
+    count: usize,
+    step: Duration,
+    on_complete: Option<CompleteHandler>,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let weak = state.downgrade();
+    let handle = window.window_handle();
+    let task = cx.spawn(async move |cx| {
+        cx.background_executor().timer(FIRST_DELAY).await;
+        for shown in 1..=count {
+            let typed = weak.update(cx, |typing, cx| {
+                typing.shown = Some(shown);
+                cx.notify();
+            });
+            if typed.is_err() {
+                return;
+            }
+            cx.background_executor().timer(step).await;
+        }
+        let ended = weak.update(cx, |typing, cx| {
+            typing.shown = None;
+            typing.typing = false;
+            cx.notify();
+        });
+        if ended.is_ok()
+            && let Some(on_complete) = on_complete
+        {
+            cx.update_window(handle, |_, window, cx| on_complete(window, cx)).ok();
+        }
+    });
+    state.update(cx, |typing, cx| {
+        typing.shown = Some(0);
+        typing.typing = true;
+        typing._task = Some(task);
+        cx.notify();
+    });
+}
+
+fn hsla(color: u32) -> Hsla {
+    rgb(color).into()
+}
+
+/// The colors of a variant at rest and hovered: ground, border, text.
+struct Colors {
+    bg: (Hsla, Hsla),
+    border: (Hsla, Hsla),
+    text: Hsla,
+}
+
+impl Colors {
+    fn of(variant: TypewriterButtonVariant, theme: &Theme) -> Self {
+        let clear = gpui::transparent_black();
+        match variant {
+            TypewriterButtonVariant::Primary => Colors {
+                bg: (hsla(0xfafafa), hsla(WHITE)),
+                border: (clear, clear),
+                text: hsla(0x050505),
+            },
+            TypewriterButtonVariant::Secondary => Colors {
+                bg: (theme.surface, theme.surface_raised),
+                border: (theme.border, theme.border_hover),
+                text: theme.text_primary,
+            },
+            TypewriterButtonVariant::Outline => Colors {
+                bg: (clear, theme.surface),
+                border: (theme.border, theme.border_hover),
+                text: theme.text_primary,
+            },
+        }
+    }
+}
+
+impl RenderOnce for TypewriterButton {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let id = self.id;
+        let enabled = !self.disabled;
+        let count = self.text.chars().count();
+        let step = Duration::from_millis(self.char_duration);
+        let auto_start = self.auto_start;
+        let state = window.use_keyed_state(child_id(&id, "typing"), cx, |_, _| Typing {
+            shown: auto_start.then_some(0),
+            typing: false,
+            drawn: false,
+            _task: None,
+        });
+        if !state.read(cx).drawn {
+            state.update(cx, |typing, _| typing.drawn = true);
+            if auto_start && enabled {
+                start_typing(&state, count, step, self.on_complete.clone(), window, cx);
+            }
+        }
+        let (shown, typing) = {
+            let typing = state.read(cx);
+            (typing.shown, typing.typing)
+        };
+
+        let pointer = pressable::pointer(window, cx, &id);
+        let now = *pointer.read(cx);
+        let lively = enabled && !typing;
+        let scale = motion::animate(
+            window,
+            cx,
+            child_id(&id, "scale"),
+            if lively { now.pick(1., 1.02, 0.97) } else { 1. },
+            Spring::SNAPPY,
+        );
+        let lift = motion::animate(
+            window,
+            cx,
+            child_id(&id, "lift"),
+            if lively && now.hovered && !now.pressed { -1. } else { 0. },
+            Spring::SNAPPY,
+        );
+        let hover = motion::animate(
+            window,
+            cx,
+            child_id(&id, "hover"),
+            if now.hovered && enabled { 1. } else { 0. },
+            css_transition(0.15),
+        );
+
+        let theme = cx.theme();
+        let colors = Colors::of(self.variant, theme);
+        let pick = |(rest, hovered): (Hsla, Hsla)| motion::mix(rest, hovered, hover);
+        let text: SharedString = match shown {
+            Some(shown) => self.text.chars().take(shown).collect::<String>().into(),
+            None => self.text.clone(),
+        };
+
+        let cursor = typing.then(|| {
+            div().w_1p5().h_3p5().ml_0p5().bg(colors.text).with_animation(
+                child_id(&id, "cursor"),
+                Tween::new(0.5, Easing::EASE_IN_OUT).animation().repeat(),
+                |cursor, delta| cursor.opacity(1. - delta),
+            )
+        });
+
+        let element = div()
+            .id(id)
+            .relative()
+            .top(px(lift))
+            .flex()
+            .flex_none()
+            .items_center()
+            .justify_center()
+            .min_w(px(120.))
+            // The 1px border is drawn by the ground below; the padding makes room for it.
+            .px(px(17.))
+            .py(px(11.))
+            .text_xs()
+            .line_height(px(16.))
+            .font_family(theme.font_mono.clone())
+            .font_weight(FontWeight::MEDIUM)
+            .text_color(colors.text);
+        let element = if enabled {
+            let element = pressable::track_pointer(element, &pointer).cursor_pointer();
+            let on_click = self.on_click;
+            let on_complete = self.on_complete;
+            let state = state.clone();
+            element.on_click(move |event, window, cx| {
+                if state.read(cx).typing {
+                    return;
+                }
+                start_typing(&state, count, step, on_complete.clone(), window, cx);
+                if let Some(on_click) = &on_click {
+                    on_click(event, window, cx);
+                }
+            })
+        } else {
+            element.opacity(0.4)
+        };
+
+        element
+            .child(
+                pressable::scaled(scale)
+                    .rounded(theme.rounded_xl())
+                    .bg(pick(colors.bg))
+                    .border_1()
+                    .border_color(pick(colors.border))
+                    .when(self.variant == TypewriterButtonVariant::Primary, |ground| {
+                        ground.shadow_xs()
+                    }),
+            )
+            .child(div().relative().flex().items_center().child(text).children(cursor))
+    }
+}
