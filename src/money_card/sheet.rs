@@ -317,11 +317,8 @@ impl MoneyCard {
                         this.close(cx);
                     }
                     "tab" => {
+                        // `trap_tab` moves the focus with `focus::tab`, so the stop it reaches shows its outline.
                         overlay::trap_tab(&focus, event.keystroke.modifiers.shift, window, cx);
-                        // Moved by a key: the stop it reached shows its outline.
-                        if let Some(focused) = window.focused(cx) {
-                            focus::focus_from_key(&focused, window, cx);
-                        }
                         cx.stop_propagation();
                     }
                     _ => {}
