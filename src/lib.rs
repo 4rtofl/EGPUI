@@ -34,6 +34,7 @@ pub mod airport_matrix_clock;
 pub mod animated_number;
 pub mod batch_gesture_tray;
 pub mod button;
+pub mod dependency_trace;
 
 pub use assets::{Assets, init};
 pub use icon::{Icon, IconName};
@@ -43,3 +44,4 @@ pub use airport_matrix_clock::{AirportMatrixCity, AirportMatrixClock, AirportMat
 pub use animated_number::AnimatedNumber;
 pub use batch_gesture_tray::{BatchAction, BatchActionColor, BatchGestureTray, BatchItem};
 pub use button::{Button, ButtonSize, ButtonVariant};
+pub use dependency_trace::{DependencyTrace, TraceConnection, TraceNode, TraceNodeType};

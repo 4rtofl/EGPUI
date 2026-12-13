@@ -11,6 +11,7 @@ mod airport_matrix_clock;
 mod animated_number;
 mod batch_gesture_tray;
 mod button;
+mod dependency_trace;
 
 /// A page: EasyUI's name of the component, its slug (easyui.site/components/<slug>), and how to build it.
 pub struct Page {
@@ -40,6 +41,11 @@ pub const PAGES: &[Page] = &[
         name: "Button",
         slug: "button",
         build: button::build,
+    },
+    Page {
+        name: "Dependency Trace",
+        slug: "dependency-trace",
+        build: dependency_trace::build,
     },
 ];
 
