@@ -398,13 +398,17 @@ fn details(
                             .text_color(theme.text_subtle)
                             .child(metric.label.to_uppercase()),
                     )
+                    // The value is an inline `<span>`: it sits on the box's own 16px/24px line, its baseline on the 16px
+                    // text's.
                     .child(
-                        div()
-                            .tw_text_xs()
-                            .font_family(theme.font_mono.clone())
-                            .font_weight(FontWeight::MEDIUM)
-                            .text_color(theme.text_primary)
-                            .child(metric.value.clone()),
+                        div().h_6().pt(px(5.25)).child(
+                            div()
+                                .tw_text_xs()
+                                .font_family(theme.font_mono.clone())
+                                .font_weight(FontWeight::MEDIUM)
+                                .text_color(theme.text_primary)
+                                .child(metric.value.clone()),
+                        ),
                     )
             }))
     });
