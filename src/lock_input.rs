@@ -40,13 +40,13 @@
 //! - `disabled` is the [`TextInput`]'s ([`TextInput::disabled`]), as LockInput passes it to its `<input>`.
 
 use gpui::{
-    AnimationExt, App, Entity, FontWeight, Hsla, IntoElement, ParentElement, RenderOnce, SharedString, Styled, Window,
-    div, prelude::*, px, relative, rgb,
+    App, Entity, FontWeight, Hsla, IntoElement, ParentElement, RenderOnce, SharedString, Styled, Window, div,
+    prelude::*, px, relative, rgb,
 };
 
 use crate::focus::{focus_visible, outline};
 use crate::icon::Icon;
-use crate::motion::{self, Spring, Tween};
+use crate::motion::{self, Spring, Tween, WithMotion};
 use crate::tailwind::TailwindText;
 use crate::tailwind::{ROSE_400, ROSE_500};
 use crate::text_input::TextInput;
@@ -254,11 +254,9 @@ impl RenderOnce for LockInput {
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(hsla(ROSE_400))
                         .child(error)
-                        .with_animation(
-                            ("lock-input-error", id),
-                            Spring::SNAPPY.animation(),
-                            |message, delta| message.opacity(delta.clamp(0., 1.)).top(px(-2. * (1. - delta))),
-                        ),
+                        .with_motion(("lock-input-error", id), Spring::SNAPPY, |message, delta| {
+                            message.opacity(delta.clamp(0., 1.)).top(px(-2. * (1. - delta)))
+                        }),
                 )
             })
     }

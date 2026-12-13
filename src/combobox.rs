@@ -62,7 +62,7 @@ use gpui::{
 use crate::focus::{self, focus_visible, is_focus_visible, outline};
 use crate::form::keep_from_submitting;
 use crate::icon::{Icon, IconName};
-use crate::motion::{self, Easing, Spring, Tween};
+use crate::motion::{self, Easing, Spring, Tween, WithMotion};
 use crate::scrollbar::{self, Scrollbar};
 use crate::tailwind::TailwindText;
 use crate::tailwind::{
@@ -757,9 +757,9 @@ impl Render for Combobox {
                                 })),
                         )
                         .when(selected, |row| {
-                            row.child(div().size_4().flex().items_center().justify_center().with_animation(
+                            row.child(div().size_4().flex().items_center().justify_center().with_motion(
                                 ("combobox-check", id),
-                                GLIDE.animation(),
+                                GLIDE,
                                 move |mark, delta| {
                                     mark.opacity(delta.clamp(0., 1.)).child(
                                         Icon::new(IconName::Check)
