@@ -3,12 +3,13 @@
 //! bounds are only known once it is laid out, so they are measured each frame and used the next.
 
 use std::collections::HashMap;
+use std::time::Instant;
 
 use std::f32::consts::PI;
 
 use gpui::{
     App, Bounds, Div, ElementId, Entity, FocusHandle, Hsla, InteractiveElement, IntoElement, MouseButton, Path,
-    PathBuilder, Pixels, Point, Stateful, Styled, Window, canvas, point, px, size,
+    PathBuilder, Pixels, Point, ScrollHandle, Stateful, Styled, Window, canvas, point, px, size,
 };
 
 use crate::motion::{self, Easing, Transition, Tween};
@@ -274,3 +275,66 @@ impl Press {
 
 /// framer-motion's default transition of `scale` when a motion names none: a spring of stiffness 550 and damping 30.
 pub(crate) const SCALE_SPRING: crate::motion::Spring = crate::motion::Spring::new(550., 30., 1.);
+
+/// A smooth scroll of a [`ScrollHandle`] under way, as the browser's `behavior: "smooth"`.
+pub(crate) struct SmoothScroll {
+    from: f32,
+    to: f32,
+    started: Instant,
+    last: f32,
+}
+
+/// The smooth scroll of the component of `key`, kept while it is drawn.
+pub(crate) fn use_smooth_scroll(window: &mut Window, cx: &mut App, key: ElementId) -> Entity<Option<SmoothScroll>> {
+    window.use_keyed_state(key, cx, |_, _| None)
+}
+
+/// How far `scroll` is scrolled down, and how far it can be.
+pub(crate) fn scroll_top(scroll: &ScrollHandle) -> (f32, f32) {
+    (-f32::from(scroll.offset().y), f32::from(scroll.max_offset().height))
+}
+
+// Browsers do not specify a smooth scroll's timing; Chrome's takes about this long for a short distance.
+const SMOOTH_SCROLL: Tween = Tween::new(0.45, Easing::EASE_IN_OUT);
+
+/// Starts scrolling `scroll` smoothly until it is scrolled `top` down (clamped to what it can scroll).
+pub(crate) fn scroll_smoothly(state: &Entity<Option<SmoothScroll>>, scroll: &ScrollHandle, top: f32, cx: &mut App) {
+    let (from, max) = scroll_top(scroll);
+    state.update(cx, |state, cx| {
+        *state = Some(SmoothScroll {
+            from,
+            to: top.clamp(0., max),
+            started: Instant::now(),
+            last: from,
+        });
+        cx.notify();
+    });
+}
+
+/// Moves a smooth scroll under way on, from a component's render (before the scrolled element is laid out). A scroll
+/// by the user meanwhile stops it.
+pub(crate) fn step_smooth_scroll(
+    window: &mut Window,
+    cx: &mut App,
+    state: &Entity<Option<SmoothScroll>>,
+    scroll: &ScrollHandle,
+) {
+    let (now, _) = scroll_top(scroll);
+    state.update(cx, |state, _| {
+        let Some(smooth) = state else { return };
+        if (now - smooth.last).abs() > 0.5 {
+            *state = None;
+            return;
+        }
+        let t = smooth.started.elapsed().as_secs_f32() / SMOOTH_SCROLL.duration;
+        let top = motion::lerp(smooth.from, smooth.to, SMOOTH_SCROLL.easing.apply(t));
+        let x = scroll.offset().x;
+        scroll.set_offset(point(x, px(-top)));
+        smooth.last = top;
+        if t >= 1. {
+            *state = None;
+        } else {
+            window.request_animation_frame();
+        }
+    });
+}

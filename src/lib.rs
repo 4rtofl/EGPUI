@@ -36,6 +36,7 @@ pub mod button;
 pub mod floating_action_dock;
 pub mod hamburger_menu;
 pub mod pill_navigation;
+pub mod scroll_progress_nav;
 pub mod slide_pagination;
 pub mod small_floating_dock;
 pub mod stepper;
@@ -50,6 +51,7 @@ pub use button::{Button, ButtonSize, ButtonVariant};
 pub use floating_action_dock::{DockItem, FloatingActionDock};
 pub use hamburger_menu::HamburgerMenu;
 pub use pill_navigation::{PillNavigation, PillNavigationChange, PillNavigationItem, PillSubItem};
+pub use scroll_progress_nav::{NavSectionItem, ScrollProgressNav, ScrollProgressNavMode, ScrollProgressNavPosition};
 pub use slide_pagination::SlidePagination;
 pub use small_floating_dock::{
     SmallFloatingDock, SmallFloatingDockItem, SmallFloatingDockPosition, SmallFloatingDockSize,

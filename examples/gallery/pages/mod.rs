@@ -13,6 +13,7 @@ mod button;
 mod floating_action_dock;
 mod hamburger_menu;
 mod pill_navigation;
+mod scroll_progress_nav;
 mod slide_pagination;
 mod small_floating_dock;
 mod stepper;
@@ -55,6 +56,11 @@ pub const PAGES: &[Page] = &[
         name: "Pill Navigation",
         slug: "pill-navigation",
         build: pill_navigation::build,
+    },
+    Page {
+        name: "Scroll Progress Navigation",
+        slug: "scroll-progress-nav",
+        build: scroll_progress_nav::build,
     },
     Page {
         name: "SlidePagination",
