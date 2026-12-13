@@ -1,17 +1,21 @@
 use std::time::Duration;
 
+use egpui::focus::is_focus_visible;
 use egpui::motion::{Easing, Tween};
 use egpui::{
     AIAgentActivity, ActiveTheme, ActivityStatus, ActivityType, AgentActivityDetails, AgentActivityItemData, Icon,
     IconName, JsonValue,
 };
-use gpui::{AnimationExt as _, AnyView, App, Context, FontWeight, Task, Window, div, prelude::*, px, relative};
+use gpui::{
+    AnimationExt as _, AnyView, App, Context, FocusHandle, FontWeight, Task, Window, div, prelude::*, px, relative,
+};
 
 pub fn build(_: &mut Window, cx: &mut App) -> AnyView {
-    cx.new(|_| AIAgentActivityPage {
+    cx.new(|cx| AIAgentActivityPage {
         activities: initial_activities(),
         is_running: true,
         restart_hovered: false,
+        restart_focus: cx.focus_handle().tab_stop(true),
         _timer: None,
     })
     .into()
@@ -75,6 +79,8 @@ struct AIAgentActivityPage {
     activities: Vec<AgentActivityItemData>,
     is_running: bool,
     restart_hovered: bool,
+    /// The Restart `<button>`, a tab stop.
+    restart_focus: FocusHandle,
     _timer: Option<Task<()>>,
 }
 
@@ -125,7 +131,7 @@ fn step(at: usize) -> Vec<AgentActivityItemData> {
 }
 
 impl Render for AIAgentActivityPage {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme().clone();
         let status = if self.is_running {
             div()
@@ -158,8 +164,11 @@ impl Render for AIAgentActivityPage {
             div().text_color(theme.text_secondary).child("Completed")
         };
 
+        let restart_ring = is_focus_visible(&self.restart_focus, window, cx);
         let restart = div()
             .id("restart")
+            .track_focus(&self.restart_focus)
+            .relative()
             .flex()
             .items_center()
             .gap_1p5()
@@ -178,7 +187,21 @@ impl Render for AIAgentActivityPage {
             }))
             .on_click(cx.listener(|page, _, _, cx| page.restart(cx)))
             .child(Icon::new(IconName::RotateCw).size(px(12.)).color(theme.text_primary))
-            .child("Restart");
+            .child("Restart")
+            // The page's `:focus-visible` outline: 2px of `--indicator-active`, 2px out.
+            .when(restart_ring, |button| {
+                button.child(
+                    div()
+                        .absolute()
+                        .top(px(-4.))
+                        .left(px(-4.))
+                        .right(px(-4.))
+                        .bottom(px(-4.))
+                        .rounded(theme.rounded_lg() + px(4.))
+                        .border_2()
+                        .border_color(theme.indicator_active),
+                )
+            });
 
         div()
             .w_full()
