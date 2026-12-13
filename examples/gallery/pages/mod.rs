@@ -15,6 +15,7 @@ mod donut_chart;
 mod funnel_chart;
 mod interactive_area_chart;
 mod live_line_chart;
+mod metric_hud;
 mod stat_card;
 mod traffic_card;
 
@@ -61,6 +62,11 @@ pub const PAGES: &[Page] = &[
         name: "Live Line Chart",
         slug: "live-line-chart",
         build: live_line_chart::build,
+    },
+    Page {
+        name: "Metric HUD",
+        slug: "metric-hud",
+        build: metric_hud::build,
     },
     Page {
         name: "Stat Card",

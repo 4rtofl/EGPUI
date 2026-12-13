@@ -306,6 +306,7 @@ fn tabs_style(theme: &Theme) -> PillStyle {
         padding: px(2.),
         gap: px(0.),
         radius: px(9999.),
+        pill_radius: None,
         height: px(24.),
         padding_x: px(12.),
         text_size: px(12.),

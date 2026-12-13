@@ -238,6 +238,7 @@ fn range_switch_style(theme: &Theme) -> PillStyle {
         padding: px(3.),
         gap: px(0.),
         radius: px(9999.),
+        pill_radius: None,
         height: px(28.),
         padding_x: px(14.),
         text_size: px(12.),

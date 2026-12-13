@@ -1391,6 +1391,8 @@ pub(crate) struct PillStyle {
     pub padding: Pixels,
     pub gap: Pixels,
     pub radius: Pixels,
+    /// The pill's and the buttons' corners, when they differ from the track's.
+    pub pill_radius: Option<Pixels>,
     pub height: Pixels,
     pub padding_x: Pixels,
     pub text_size: Pixels,
@@ -1415,6 +1417,7 @@ impl PillStyle {
             padding: px(2.),
             gap: px(0.),
             radius: px(9999.),
+            pill_radius: None,
             height: px(28.),
             padding_x: px(12.),
             text_size: px(12.),
@@ -1474,11 +1477,9 @@ impl<T: Clone + PartialEq + 'static> RenderOnce for PillSwitch<T> {
             (state.container, state.buttons.clone())
         };
         let measured = selected.and_then(|index| Some((container?, (*buttons.get(index)?)?)));
+        let pill_radius = style.pill_radius.unwrap_or(style.radius);
         let pill = |el: gpui::Div| {
-            let mut el = el
-                .rounded(style.radius)
-                .bg(style.pill)
-                .shadow(style.pill_shadow.clone());
+            let mut el = el.rounded(pill_radius).bg(style.pill).shadow(style.pill_shadow.clone());
             if let Some(border) = style.pill_border {
                 el = el.border_1().border_color(border);
             }
@@ -1539,7 +1540,7 @@ impl<T: Clone + PartialEq + 'static> RenderOnce for PillSwitch<T> {
                 .justify_center()
                 .h(style.height)
                 .px(style.padding_x)
-                .rounded(style.radius)
+                .rounded(pill_radius)
                 .text_size(style.text_size)
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(color)
