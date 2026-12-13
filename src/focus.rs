@@ -18,12 +18,14 @@ use gpui::{
 
 /// What a browser's page gives the focus, on the window's root element, which tracks `focus` (a handle of its own,
 /// focused when the window opens): Tab and Shift+Tab move the focus ([`tab`]), a click on nothing focusable gives the
-/// focus back to the root, and [`accepts_click`] can tell the element a key was pressed on.
+/// focus back to the root, and [`accepts_click`] can tell the element a key was pressed on. As in Chrome, a key
+/// pressed on the focused element makes it [`is_focus_visible`], and a press of the mouse makes no element so.
 pub fn root(element: Div, focus: &FocusHandle) -> Div {
     let root = focus.clone();
     element
         .track_focus(focus)
         .capture_key_down(note_key_down)
+        .capture_any_mouse_down(|_, _, cx| cx.set_global(KeyboardFocus(None)))
         .on_key_down(|event, window, cx| {
             tab(event, window, cx);
         })
@@ -39,14 +41,16 @@ struct KeyPress(Option<WeakFocusHandle>);
 
 impl Global for KeyPress {}
 
-/// Notes the element Enter or Space goes down on, for [`accepts_click`]. [`root`] calls it before any element sees the
-/// key.
+/// Notes a key going down on the focused element: it now matches `:focus-visible`, and if the key is Enter or Space, it
+/// is the element [`accepts_click`] lets a click by that key through on. [`root`] calls it before any element sees
+/// the key.
 pub fn note_key_down(event: &KeyDownEvent, window: &mut Window, cx: &mut App) {
     let keystroke = &event.keystroke;
+    let focused = window.focused(cx).map(|focus| focus.downgrade());
     if (keystroke.key == "enter" || keystroke.key == "space") && !keystroke.modifiers.modified() {
-        let focused = window.focused(cx).map(|focus| focus.downgrade());
-        cx.set_global(KeyPress(focused));
+        cx.set_global(KeyPress(focused.clone()));
     }
+    cx.set_global(KeyboardFocus(focused));
 }
 
 /// Whether a click on the element `handle` focuses is one a browser makes: GPUI clicks the focused element when Enter
