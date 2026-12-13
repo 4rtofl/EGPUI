@@ -1,11 +1,27 @@
 //! EasyUI's Button (<https://easyui.site/components/button>).
+//!
+//! # EasyUI との違い
+//!
+//! - `whileTap`'s `scale: 0.97` shrinks the ground, the border and the shadow about the center; the label and the
+//!   icons keep their size (GPUI cannot scale an element with its text).
+//! - The `gradient` variant's shimmer is left out: EasyUI moves it on `group-hover`, and the button is not a `group`
+//!   itself, so it shows only under an ancestor with Tailwind's `group` class. The variant is drawn as `secondary`.
+//! - `default` is the same as `primary` in EasyUI, and is [`ButtonVariant::Primary`] here.
+//! - The link's `underline-offset-4` is left out: GPUI draws an underline at the font's own offset.
+//! - The focus ring (`focus-ring`) and `aria-busy` are left out.
+
+use std::f32::consts::TAU;
+use std::time::Instant;
 
 use gpui::{
-    AnyElement, App, ClickEvent, ElementId, FontWeight, Hsla, IntoElement, ParentElement, RenderOnce, SharedString,
-    Styled, Window, div, prelude::*, rems, rgb,
+    AnyElement, App, ClickEvent, ElementId, FontWeight, Hsla, IntoElement, ParentElement, Radians, RenderOnce,
+    SharedString, Styled, Window, div, prelude::*, px, rems, rgb,
 };
 
-use crate::tailwind::{EMERALD_400, EMERALD_500, EMERALD_600, ROSE_400, ROSE_500, WHITE};
+use crate::icon::{Icon, IconName};
+use crate::motion::{self, Spring, Tween};
+use crate::pressable::{child_id, pointer, scaled, track_pointer};
+use crate::tailwind::{EMERALD_400, EMERALD_500, EMERALD_600, ROSE_400, ROSE_500, TailwindText, WHITE};
 use crate::theme::{ActiveTheme, Theme};
 
 /// The look of a [`Button`].
@@ -27,6 +43,8 @@ pub enum ButtonVariant {
     Success,
     /// Text only, underlined when hovered. Takes no [`ButtonSize`].
     Link,
+    /// EasyUI's `gradient`: drawn as [`ButtonVariant::Secondary`] (see the module's notes).
+    Gradient,
 }
 
 /// The size of a [`Button`].
@@ -64,7 +82,10 @@ pub struct Button {
     variant: ButtonVariant,
     size: ButtonSize,
     disabled: bool,
+    loading: bool,
+    loading_text: Option<SharedString>,
     full_width: bool,
+    font_weight: FontWeight,
     left_icon: Option<AnyElement>,
     right_icon: Option<AnyElement>,
     on_click: Option<ClickHandler>,
@@ -79,7 +100,10 @@ impl Button {
             variant: ButtonVariant::default(),
             size: ButtonSize::default(),
             disabled: false,
+            loading: false,
+            loading_text: None,
             full_width: false,
+            font_weight: FontWeight::MEDIUM,
             left_icon: None,
             right_icon: None,
             on_click: None,
@@ -107,6 +131,25 @@ impl Button {
     /// Dims the button and stops it from being hovered or clicked.
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
+        self
+    }
+
+    /// EasyUI's `isLoading`: a spinning [`IconName::LoaderCircle`] in place of the left icon, and the button dimmed
+    /// and not clickable, as when disabled.
+    pub fn loading(mut self, loading: bool) -> Self {
+        self.loading = loading;
+        self
+    }
+
+    /// EasyUI's `loadingText`: the text in place of the label while loading.
+    pub fn loading_text(mut self, text: impl Into<SharedString>) -> Self {
+        self.loading_text = Some(text.into());
+        self
+    }
+
+    /// The label's weight (EasyUI's `font-medium`, unless a class changes it).
+    pub fn font_weight(mut self, weight: FontWeight) -> Self {
+        self.font_weight = weight;
         self
     }
 
@@ -173,7 +216,9 @@ impl Colors {
                 hover_border: None,
                 hover_text: None,
             },
-            ButtonVariant::Secondary => plain(Some(theme.surface), Some(theme.border), theme.text_primary),
+            ButtonVariant::Secondary | ButtonVariant::Gradient => {
+                plain(Some(theme.surface), Some(theme.border), theme.text_primary)
+            }
             ButtonVariant::Outline => plain(None, Some(theme.border), theme.text_primary),
             ButtonVariant::Ghost => Colors {
                 hover_text: Some(theme.text_primary),
@@ -198,80 +243,121 @@ fn hsla(color: u32) -> Hsla {
 }
 
 impl RenderOnce for Button {
-    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let theme = cx.theme();
-        let colors = Colors::of(self.variant, theme);
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let theme = cx.theme().clone();
+        let colors = Colors::of(self.variant, &theme);
         let link = self.variant == ButtonVariant::Link;
-        let enabled = !self.disabled;
+        let enabled = !self.disabled && !self.loading;
+
+        let pointer = pointer(window, cx, &self.id);
+        let state = *pointer.read(cx);
+        let hovered = enabled && state.hovered;
+        // `transition-colors duration-150`: the colors move; the primary variant's `hover:opacity-90` does not.
+        let hover = motion::animate(
+            window,
+            cx,
+            child_id(&self.id, "hover"),
+            hovered as u8 as f32,
+            Tween::TAILWIND,
+        );
+        let pressed = enabled && state.pressed;
+        let scale = motion::animate(
+            window,
+            cx,
+            child_id(&self.id, "press"),
+            if pressed { 0.97 } else { 1. },
+            Spring::SNAPPY,
+        );
+        let clear = |color: Hsla| Hsla { a: 0., ..color };
+        let between = |rest: Option<Hsla>, hovered: Option<Hsla>| -> Option<Hsla> {
+            match (rest, hovered.or(rest)) {
+                (None, None) => None,
+                (rest, to) => {
+                    let to = to.unwrap_or_else(|| clear(rest.unwrap_or_default()));
+                    Some(motion::mix_css(rest.unwrap_or(clear(to)), to, hover))
+                }
+            }
+        };
+        let bg = between(colors.bg, colors.hover_bg);
+        let border = between(colors.border, colors.hover_border);
+        let text = motion::mix_css(colors.text, colors.hover_text.unwrap_or(colors.text), hover);
 
         let mut button = div()
-            .id(self.id)
+            .id(self.id.clone())
+            .relative()
             .flex()
             .flex_none()
             .items_center()
             .justify_center()
             .whitespace_nowrap()
-            .font_weight(FontWeight::MEDIUM)
-            .text_color(colors.text);
+            .font_weight(self.font_weight)
+            .text_color(text);
 
         if !link {
-            // Every variant but Link keeps a 1px border, transparent where it has none, so all are the same size.
-            button = button
-                .border_1()
-                .border_color(colors.border.unwrap_or(gpui::transparent_black()));
-            button = match self.size {
-                ButtonSize::Sm => button.h_8().px_3().gap_1p5().text_xs().rounded(theme.rounded_md()),
-                ButtonSize::Md => button
-                    .h_10()
-                    .px(rems(1.125))
-                    .gap_2()
-                    .text_sm()
-                    .rounded(theme.rounded_lg()),
-                ButtonSize::Lg => button.h_12().px_6().gap_2p5().text_base().rounded(theme.rounded_lg()),
-                ButtonSize::Icon => button.size_10().rounded(theme.rounded_lg()),
+            let radius = match self.size {
+                ButtonSize::Sm => theme.rounded_md(),
+                _ => theme.rounded_lg(),
             };
-        }
-        if let Some(bg) = colors.bg {
-            button = button.bg(bg);
-        }
-        if self.variant == ButtonVariant::Primary {
-            button = button.shadow_xs();
+            button = match self.size {
+                ButtonSize::Sm => button.h_8().px_3().gap_1p5().tw_text_xs(),
+                ButtonSize::Md => button.h_10().px(rems(1.125)).gap_2().tw_text_sm(),
+                ButtonSize::Lg => button.h_12().px_6().gap_2p5().tw_text_base(),
+                ButtonSize::Icon => button.size_10(),
+            };
+            // The ground, the 1px border (transparent where a variant has none, so all are the same size) and the
+            // shadow, which `whileTap` scales.
+            let ground = scaled(scale)
+                .rounded(radius * scale)
+                .border_1()
+                .border_color(border.unwrap_or(gpui::transparent_black()))
+                .when_some(bg, |ground, bg| ground.bg(bg))
+                .when(self.variant == ButtonVariant::Primary, |ground| ground.shadow_xs());
+            button = button.child(ground);
         }
         if self.full_width {
             button = button.w_full();
         }
 
         if enabled {
-            let variant = self.variant;
-            button = button.cursor_pointer().hover(move |style| {
-                let mut style = style;
-                if variant == ButtonVariant::Primary {
-                    style = style.opacity(0.9);
-                }
-                if variant == ButtonVariant::Link {
-                    style = style.underline();
-                }
-                if let Some(bg) = colors.hover_bg {
-                    style = style.bg(bg);
-                }
-                if let Some(border) = colors.hover_border {
-                    style = style.border_color(border);
-                }
-                if let Some(text) = colors.hover_text {
-                    style = style.text_color(text);
-                }
-                style
-            });
+            button = button.cursor_pointer();
+            if hovered && self.variant == ButtonVariant::Primary {
+                button = button.opacity(0.9);
+            }
+            if hovered && link {
+                button = button.underline();
+            }
             if let Some(on_click) = self.on_click {
                 button = button.on_click(on_click);
             }
+            button = track_pointer(button, &pointer);
         } else {
             button = button.opacity(0.3);
         }
 
+        let spinner = self.loading.then(|| {
+            let started = window.use_keyed_state(child_id(&self.id, "spin"), cx, |_, _| Instant::now());
+            // `animate-spin`: a turn a second, linear.
+            let turn = started.read(cx).elapsed().as_secs_f32().fract();
+            window.request_animation_frame();
+            let size = if self.size == ButtonSize::Sm { px(12.) } else { px(16.) };
+            Icon::new(IconName::LoaderCircle)
+                .size(size)
+                .color(text)
+                .rotate(Radians(turn * TAU))
+        });
+        let label = match (self.loading, self.loading_text) {
+            (true, Some(loading_text)) => Some(loading_text),
+            _ => self.label,
+        };
+        let left = match spinner {
+            Some(spinner) => Some(spinner.into_any_element()),
+            None => self.left_icon,
+        };
+        let right = (!self.loading).then_some(self.right_icon).flatten();
+
         button
-            .children(self.left_icon.map(|icon| div().flex_none().child(icon)))
-            .children(self.label)
-            .children(self.right_icon.map(|icon| div().flex_none().child(icon)))
+            .children(left.map(|icon| div().relative().flex_none().child(icon)))
+            .children(label.map(|label| div().relative().child(label)))
+            .children(right.map(|icon| div().relative().flex_none().child(icon)))
     }
 }

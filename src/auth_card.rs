@@ -5,11 +5,10 @@
 use std::f32::consts::TAU;
 use std::rc::Rc;
 use std::sync::LazyLock;
-use std::time::Duration;
 
 use gpui::{
-    Animation, AnimationExt, AnyElement, App, Div, ElementId, FontWeight, Hsla, IntoElement, ParentElement, Pixels,
-    Radians, SharedString, Stateful, Styled, Window, black, canvas, div, prelude::*, px, relative, rgb,
+    AnyElement, App, Div, ElementId, FontWeight, Hsla, IntoElement, ParentElement, SharedString, Stateful, Styled,
+    Window, black, canvas, div, prelude::*, px, relative, rgb,
 };
 
 use crate::button::{Button, ButtonSize, ButtonVariant};
@@ -274,37 +273,15 @@ pub(crate) fn submit_button(
     theme: &Theme,
     on_click: Handler,
 ) -> Button {
-    let button = Button::new(id.clone())
+    Button::new(id)
         .variant(ButtonVariant::Primary)
         .size(ButtonSize::Md)
         .full_width(true)
-        .disabled(loading);
-    if loading {
-        button
-            .label(loading_text)
-            .left_icon(spinner(child_id(&id, "spinner"), theme.bg, px(16.)))
-    } else {
-        button
-            .label(label)
-            .right_icon(Icon::new(IconName::ArrowRight).size(px(16.)).color(theme.bg))
-            .on_click(move |_, window, cx| on_click(window, cx))
-    }
-}
-
-/// lucide's Loader2 with `animate-spin`: a turn a second, at an even speed.
-fn spinner(id: ElementId, color: Hsla, size: Pixels) -> impl IntoElement {
-    div().flex_none().size(size).with_animation(
-        id,
-        Animation::new(Duration::from_secs(1)).repeat(),
-        move |spinner, delta| {
-            spinner.child(
-                Icon::new(IconName::LoaderCircle)
-                    .size(size)
-                    .color(color)
-                    .rotate(Radians(delta * TAU)),
-            )
-        },
-    )
+        .loading(loading)
+        .loading_text(loading_text)
+        .label(label)
+        .right_icon(Icon::new(IconName::ArrowRight).size(px(16.)).color(theme.bg))
+        .on_click(move |_, window, cx| on_click(window, cx))
 }
 
 /// A text button in `text-text-secondary hover:text-text-primary transition-colors`, `size` px on lines of `line`.

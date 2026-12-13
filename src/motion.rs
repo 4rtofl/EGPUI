@@ -494,6 +494,24 @@ pub fn mix(a: impl Into<Hsla>, b: impl Into<Hsla>, t: f32) -> Hsla {
     .into()
 }
 
+/// Two colors mixed as a CSS `transition` mixes them: in sRGB as written, with the alpha premultiplied, so a
+/// transparent end takes no color of its own.
+pub fn mix_css(a: impl Into<Hsla>, b: impl Into<Hsla>, t: f32) -> Hsla {
+    let (a, b): (Rgba, Rgba) = (a.into().into(), b.into().into());
+    let alpha = lerp(a.a, b.a, t);
+    if alpha <= 0. {
+        return Rgba { a: 0., ..b }.into();
+    }
+    let channel = |x: f32, y: f32| (lerp(x * a.a, y * b.a, t) / alpha).clamp(0., 1.);
+    Rgba {
+        r: channel(a.r, b.r),
+        g: channel(a.g, b.g),
+        b: channel(a.b, b.b),
+        a: alpha,
+    }
+    .into()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
