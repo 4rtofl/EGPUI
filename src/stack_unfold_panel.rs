@@ -8,7 +8,7 @@
 //! # EasyUI との違い
 //!
 //! - The body's height is measured while drawing: the first frame of an open card is drawn closed.
-//! - No focus ring and no `aria-expanded`/`aria-controls`.
+//! - No `aria-expanded`/`aria-controls`.
 
 use std::rc::Rc;
 
@@ -17,9 +17,10 @@ use gpui::{
     StyleRefinement, Styled, Window, div, point, prelude::*, px, relative, rgb, rgba,
 };
 
-use crate::icon::IconName;
+use crate::focus::is_focus_visible;
+use crate::icon::{Icon, IconName};
 use crate::motion::{self, Spring};
-use crate::overlay::{auto_height, child_id, icon_svg};
+use crate::overlay::{Ring, auto_height, child_id, focus_rings, tab_stop};
 use crate::smooth_accordion::item_key;
 use crate::tailwind::TailwindText;
 use crate::tailwind::WHITE;
@@ -219,8 +220,12 @@ impl RenderOnce for StackUnfoldPanel {
                     }
                 };
                 let chevron_group = format!("stack-unfold-chevron-{}", card.id);
+                // A disabled `<button>` takes no focus.
+                let focus = tab_stop(window, cx, item_key(&id, "trigger-focus", &card.id));
+                let focus_visible = !card.disabled && is_focus_visible(&focus, window, cx);
                 let header = div()
                     .id(item_key(&id, "trigger", &card.id))
+                    .when(!card.disabled, |header| header.track_focus(&focus))
                     .w_full()
                     .px_4()
                     .py(px(14.))
@@ -289,14 +294,22 @@ impl RenderOnce for StackUnfoldPanel {
                                     .p_1()
                                     .rounded(theme.rounded_lg())
                                     .child(
-                                        icon_svg(IconName::ChevronDown)
+                                        Icon::new(IconName::ChevronDown)
                                             .size(px(16.))
-                                            .text_color(theme.text_subtle)
-                                            .group_hover(chevron_group, |style| style.text_color(rgb(WHITE)))
-                                            .with_transformation(gpui::Transformation::rotate(gpui::radians(turn))),
+                                            .color(theme.text_subtle)
+                                            .group_hover_color(chevron_group, rgb(WHITE))
+                                            .rotate(gpui::radians(turn)),
                                     ),
                             ),
-                    );
+                    )
+                    // `focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white`: the card's
+                    // `overflow-hidden` clips it but below the header of an open card, as in a browser.
+                    .children(focus_rings(
+                        focus_visible,
+                        px(0.),
+                        0.,
+                        &[Ring::tailwind(2., rgb(WHITE))],
+                    ));
 
                 let mut card_box = div()
                     .id(item_key(&id, "card", &card.id))
