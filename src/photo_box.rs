@@ -11,7 +11,8 @@
 //!   GPUI has neither. The cover's frosted strip is its gradient through its mask, without the blur.
 //! - `inset` shadows are a 1px light line along the top edge; the latch's inner shadow is not drawn.
 //! - Text that EasyUI sets in `"Hiragino Sans","Noto Sans JP",…` is in Hiragino Sans. The box's
-//!   `tracking-[0.24em]` label is drawn glyph by glyph; the cover title's `tracking-[0.02em]` is not drawn.
+//!   `tracking-[0.24em]` label is drawn glyph by glyph. The cover title has its `tracking-[0.02em]` when it fits on
+//!   one line; a longer title wraps without it, as `TrackedText` draws one line.
 //! - The cursor is a pointing hand over the prints (`zoom-in`) and over the opened print (`zoom-out`).
 //! - Touch is not handled: GPUI has no touch events.
 
@@ -26,12 +27,14 @@ use gpui::{
 use crate::canvas_2d::{Mix, gradient_at};
 use crate::card_canvas::{
     Align, Lettering, P2, Text, cubic, ellipse, fill, fill_clipped, fill_outside, hex, hexa, indexed_key, key,
-    lettered_line, paint_linear_gradient, paint_turned, quadratic, rounded_rect, soft_shadow, stroke, stroke_round,
+    lettered_line, lettered_width, paint_linear_gradient, paint_turned, quadratic, rounded_rect, soft_shadow, stroke,
+    stroke_round,
 };
 use crate::focus::{focus_from_key, focus_visible, is_focus_visible, keyed_focus};
 use crate::layout::measure;
 use crate::motion::Spring;
 use crate::motion::{self, Easing, Transition, Tween};
+use crate::text::TrackedText;
 use crate::theme::{ActiveTheme, shadow};
 
 /// The picture on a print: one of EasyUI's three drawings.
@@ -411,6 +414,24 @@ impl RenderOnce for PhotoBox {
             .opacity(dim)
             .child(highlight(0.25, 2.));
 
+        // `tracking-[0.02em]` on a title that fits on one line; a longer one wraps without it.
+        let title_line = Text {
+            text: self.title.clone(),
+            family: JP.into(),
+            weight: FontWeight::MEDIUM,
+            size: 23. * k,
+            color: hex(0xffffff),
+            align: Align::Start,
+        };
+        let title_lettering = Lettering {
+            spacing: 0.02,
+            line_height: 1.,
+        };
+        let title = if lettered_width(window, &title_line, title_lettering) <= (COVER.2 - 36.) * k {
+            TrackedText::new(self.title.clone(), 0.02).into_any_element()
+        } else {
+            self.title.clone().into_any_element()
+        };
         let cover = {
             let (cx0, cy0, cw, ch) = COVER;
             let cover_dim = dim;
@@ -446,7 +467,7 @@ impl RenderOnce for PhotoBox {
                                 .line_height(relative(1.))
                                 .font_weight(FontWeight::MEDIUM)
                                 .text_color(hex(0xffffff))
-                                .child(self.title.clone()),
+                                .child(title),
                         )
                         .child(
                             div()

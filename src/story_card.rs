@@ -12,7 +12,8 @@
 //! - The arrow keys move the stories from anywhere in the window, as EasyUI's `window` listener does, unless an
 //!   element that took them stopped them (as a text field or a [`Calendar`](crate::Calendar) does).
 //! - Touch swipes are not handled: GPUI has no touch events.
-//! - `useReducedMotion` and `tracking-tight` are not followed.
+//! - `useReducedMotion` is not followed. `tracking-tight` is not drawn: the heading is cut with "…" by `TruncatedText`
+//!   and the stories' titles wrap, and neither has letter spacing.
 
 use std::time::{Duration, Instant};
 
