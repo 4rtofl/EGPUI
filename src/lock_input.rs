@@ -36,7 +36,8 @@
 //!   outside the box only).
 //! - `leftIcon` and `rightIcon` take an [`Icon`], which LockInput colors (`text-primary` while focused,
 //!   `text-subtle` otherwise): GPUI's `svg` does not take its parent's text color, as `currentColor` does.
-//! - The label's `tracking-tight` (letter spacing) is left out: GPUI has none.
+//! - The label's `tracking-tight` is drawn with [`TrackedText`](crate::text::TrackedText): GPUI's own text has no
+//!   letter spacing.
 //! - `disabled` is the [`TextInput`]'s ([`TextInput::disabled`]), as LockInput passes it to its `<input>`.
 
 use gpui::{
@@ -49,6 +50,7 @@ use crate::icon::Icon;
 use crate::motion::{self, Spring, Tween, WithMotion};
 use crate::tailwind::TailwindText;
 use crate::tailwind::{ROSE_400, ROSE_500};
+use crate::text::TrackedText;
 use crate::text_input::TextInput;
 use crate::theme::ActiveTheme;
 
@@ -165,7 +167,8 @@ impl RenderOnce for LockInput {
                     .when(!disabled, |label| {
                         label.on_click(move |_, window, cx| input.read(cx).focus(window))
                     })
-                    .child(label)
+                    // `tracking-tight`.
+                    .child(TrackedText::new(label, -0.025))
             }))
             .child(
                 div()
