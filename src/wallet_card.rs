@@ -11,7 +11,7 @@
 //! - The cyan bloom under the surface is not drawn: in EasyUI it sits under the surface's opaque gradient, which
 //!   hides it.
 //! - The button's `brightness-110` on hover is its colors made 10% lighter. The tracking of the text goes, and
-//!   `className`, the focus outline and `prefers-reduced-motion` are not taken.
+//!   `className` and `prefers-reduced-motion` are not taken.
 //! - As in EasyUI, the shine is drawn at the pointer's place in the card, measured from the surface's corner, so it
 //!   sits 84px under the pointer.
 
@@ -23,8 +23,9 @@ use gpui::{
     rgb, size,
 };
 
+use crate::focus::{is_focus_visible, outline};
 use crate::motion::{self, Easing, Spring, Tween};
-use crate::showcase::{child_id, gradient_at, pointer};
+use crate::showcase::{child_id, gradient_at, pointer, tab_stop};
 use crate::theme::shadow;
 
 type Stops = [(f32, [f32; 4])];
@@ -300,6 +301,9 @@ impl RenderOnce for WalletCard {
 
         let button = pointer(window, cx, child_id(&id, "button"));
         let active = !self.disabled;
+        // A `<button>`, out of the tab order while `disabled`.
+        let focus = tab_stop(window, cx, child_id(&id, "focus"));
+        let focus_shown = active && is_focus_visible(&focus, window, cx);
         let hovered = motion::animate(
             window,
             cx,
@@ -314,7 +318,7 @@ impl RenderOnce for WalletCard {
             cx,
             child_id(&id, "tap"),
             if pressed { 0.97 } else { 1. },
-            Spring::new(550., 30., 1.),
+            Spring::FRAMER_SCALE,
         );
         let press = motion::animate(
             window,
@@ -327,8 +331,8 @@ impl RenderOnce for WalletCard {
         let scale = tap * press;
         let size = button.size;
         let (from, to) = (
-            motion::mix(rgb(0x1675e8), brighten(0x1675e8), hovered),
-            motion::mix(rgb(0x4698ed), brighten(0x4698ed), hovered),
+            motion::mix_css(rgb(0x1675e8), brighten(0x1675e8), hovered),
+            motion::mix_css(rgb(0x4698ed), brighten(0x4698ed), hovered),
         );
         let on_use_wallet = self.on_use_wallet.clone();
         let grow_x = size.width * (scale - 1.) / 2.;
@@ -362,13 +366,20 @@ impl RenderOnce for WalletCard {
             )])
             .when(!active, |button| button.opacity(0.5))
             .when(active, |button| {
-                button.cursor_pointer().on_click(move |event, window, cx| {
-                    if let Some(on_use_wallet) = &on_use_wallet {
-                        on_use_wallet(event, window, cx);
-                    }
-                })
+                button
+                    .cursor_pointer()
+                    .track_focus(&focus)
+                    .on_click(move |event, window, cx| {
+                        if let Some(on_use_wallet) = &on_use_wallet {
+                            on_use_wallet(event, window, cx);
+                        }
+                    })
             })
-            .child(self.button_label.clone());
+            .child(self.button_label.clone())
+            // `focus-visible:outline-2 outline-white outline-offset-3`, in place of the page's outline.
+            .when(focus_shown, |button| {
+                button.child(outline(size.height.max(px(35.)) / 2., 2., 3., white(1.)))
+            });
         let use_wallet = button.track(use_wallet);
 
         let surface_inset = (px(84.), px(4.));

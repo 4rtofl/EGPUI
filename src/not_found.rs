@@ -30,9 +30,10 @@ use gpui::{
     font, linear_color_stop, linear_gradient, point, prelude::*, px, relative, rgb, rgba, size,
 };
 
+use crate::focus::{focus_visible, is_focus_visible, outline};
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Spring, Transition, Tween};
-use crate::showcase::{child_id, gradient_at, pointer, scale_box, tracked_text};
+use crate::showcase::{child_id, gradient_at, pointer, scale_box, tab_stop, tracked_text};
 use crate::tailwind::{
     NEUTRAL_100, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500, NEUTRAL_600, NEUTRAL_700, NEUTRAL_950, WHITE,
 };
@@ -404,7 +405,7 @@ fn paint_illustration(window: &mut Window, stage: &Stage, pose: &Pose) {
         if *cornered {
             let top = outline.iter().map(|p| p.1).fold(f32::MAX, f32::min);
             for corner in outline.iter().chain(counter.iter()) {
-                let color = motion::mix(ink_top, ink_bottom, (corner.1 - top) / 154.);
+                let color = motion::mix_css(ink_top, ink_bottom, (corner.1 - top) / 154.);
                 disc(window, stage.at(pose.ink(*corner)), px(3. * scale), color);
             }
         }
@@ -886,6 +887,18 @@ impl ParentElement for NotFound {
 
 struct PageState {
     window_title: Option<SharedString>,
+    /// The heading's: `tabIndex={-1}`, out of the tab order, focused when the page is first drawn.
+    heading: gpui::FocusHandle,
+}
+
+/// The page's `focus` classes on a box with corners of `radius`: `ring-offset-2 ring-offset-[#15161b]`, then the
+/// page's `:focus-visible` outline over the `ring-2 ring-white/60`, which it covers (`outline-none` does not take the
+/// outline away, as the page's rule comes later).
+fn focus_marks(radius: Pixels, color: Hsla) -> [gpui::Div; 2] {
+    [
+        outline(radius, 2., 0., rgb(0x15161b).into()),
+        focus_visible(radius, color),
+    ]
 }
 
 /// Something rising 12px into place as `progress` goes from 0 to 1.
@@ -948,7 +961,7 @@ fn gradient_text(
                         let run = TextRun {
                             len: painted.len(),
                             font: font.clone(),
-                            color: motion::mix(from, to, (index as f32 + 0.5) / STRIPS as f32),
+                            color: motion::mix_css(from, to, (index as f32 + 0.5) / STRIPS as f32),
                             background_color: None,
                             underline: None,
                             strikethrough: None,
@@ -1047,7 +1060,17 @@ impl RenderOnce for NotFound {
         let id = self.id.clone();
         let viewport = window.viewport_size();
         let sm = viewport.width >= px(640.);
-        let state = window.use_keyed_state(id.clone(), cx, |_, _| PageState { window_title: None });
+        let state = window.use_keyed_state(id.clone(), cx, |window, cx| {
+            // `headingRef.current?.focus()` on mount, so that Tab goes on from the heading.
+            let heading = cx.focus_handle();
+            let focus = heading.clone();
+            window.defer(cx, move |window, _| window.focus(&focus));
+            PageState {
+                window_title: None,
+                heading,
+            }
+        });
+        let heading_focus = state.read(cx).heading.clone();
         if self.include_document_metadata {
             let title: SharedString = self
                 .document_title
@@ -1093,6 +1116,8 @@ impl RenderOnce for NotFound {
             .child(tracked_text(window, &badge_text, badge_font.clone(), 11.5, 0.22));
 
         let heading = risen(rise(window, cx, &id, "title", 0.22))
+            .id(child_id(&id, "heading"))
+            .track_focus(&heading_focus)
             .mt_3()
             .w_full()
             .child(gradient_text(
@@ -1157,14 +1182,16 @@ impl RenderOnce for NotFound {
                 .children(self.children)
         } else {
             let home = pointer(window, cx, child_id(&id, "home"));
+            let home_focus = tab_stop(window, cx, child_id(&id, "home-focus"));
+            let home_focus_shown = is_focus_visible(&home_focus, window, cx);
             let home_hover = motion::animate(
                 window,
                 cx,
                 child_id(&id, "home-hover"),
                 if home.hovered { 1. } else { 0. },
-                Tween::tailwind(0.15),
+                Tween::TAILWIND,
             );
-            let home_scale = home.scale(window, cx, child_id(&id, "home-scale"), 1., 0.97, Tween::tailwind(0.15));
+            let home_scale = home.scale(window, cx, child_id(&id, "home-scale"), 1., 0.97, Tween::TAILWIND);
             let on_action = self.on_action.clone();
             let on_navigate = self.on_navigate.clone();
             let home_href = self.home_href.clone();
@@ -1177,18 +1204,22 @@ impl RenderOnce for NotFound {
                     .justify_center()
                     .gap_2()
                     .rounded_full()
-                    .bg(motion::mix(rgb(WHITE), rgb(NEUTRAL_100), home_hover))
+                    .bg(motion::mix_css(rgb(WHITE), rgb(NEUTRAL_100), home_hover))
                     .text_size(px(14.))
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(neutral(NEUTRAL_950))
                     .shadow_sm()
                     .cursor_pointer()
+                    .track_focus(&home_focus)
                     .on_click(move |event, window, cx| match &on_action {
                         Some(on_action) => on_action(event, window, cx),
                         None => navigate(&on_navigate, &home_href, window, cx),
                     })
                     .child(house(neutral(NEUTRAL_950)))
-                    .child(home_label),
+                    .child(home_label)
+                    .when(home_focus_shown, |button| {
+                        button.children(focus_marks(px(22. * home_scale), theme.indicator_active))
+                    }),
                 home_scale,
                 home.size,
                 size(px(24.), px(0.)),
@@ -1197,14 +1228,16 @@ impl RenderOnce for NotFound {
             let back = back_visible.then(|| {
                 let dark = theme.is_dark();
                 let back = pointer(window, cx, child_id(&id, "back"));
+                let back_focus = tab_stop(window, cx, child_id(&id, "back-focus"));
+                let back_focus_shown = is_focus_visible(&back_focus, window, cx);
                 let hover = motion::animate(
                     window,
                     cx,
                     child_id(&id, "back-hover"),
                     if back.hovered { 1. } else { 0. },
-                    Tween::tailwind(0.15),
+                    Tween::TAILWIND,
                 );
-                let scale = back.scale(window, cx, child_id(&id, "back-scale"), 1., 0.97, Tween::tailwind(0.15));
+                let scale = back.scale(window, cx, child_id(&id, "back-scale"), 1., 0.97, Tween::TAILWIND);
                 let ink = |alpha: f32| {
                     if dark {
                         white(alpha)
@@ -1226,19 +1259,23 @@ impl RenderOnce for NotFound {
                         .items_center()
                         .justify_center()
                         .rounded_full()
-                        .bg(motion::mix(ink(0.04), ink(if dark { 0.08 } else { 0.06 }), hover))
+                        .bg(motion::mix_css(ink(0.04), ink(if dark { 0.08 } else { 0.06 }), hover))
                         .border_1()
                         .border_color(ink(if dark { 0.12 } else { 0.1 }))
                         .text_size(px(14.))
                         .font_weight(FontWeight::MEDIUM)
-                        .text_color(motion::mix(text, text_hover, hover))
+                        .text_color(motion::mix_css(text, text_hover, hover))
                         .cursor_pointer()
+                        .track_focus(&back_focus)
                         .on_click(move |event, window, cx| {
                             if let Some(handler) = on_secondary_action.as_ref().or(on_back.as_ref()) {
                                 handler(event, window, cx);
                             }
                         })
-                        .child(back_label.clone()),
+                        .child(back_label.clone())
+                        .when(back_focus_shown, |button| {
+                            button.children(focus_marks(px(22. * scale), theme.indicator_active))
+                        }),
                     scale,
                     back.size,
                     size(px(23.), px(0.)),
@@ -1270,6 +1307,8 @@ impl RenderOnce for NotFound {
                 .map(|(index, suggestion)| {
                     let key = child_id(&id, format!("suggestion-{index}"));
                     let card = pointer(window, cx, child_id(&key, "pointer"));
+                    let focus = tab_stop(window, cx, child_id(&key, "focus"));
+                    let focus_shown = is_focus_visible(&focus, window, cx);
                     let hover = motion::animate(
                         window,
                         cx,
@@ -1288,11 +1327,12 @@ impl RenderOnce for NotFound {
                             .flex()
                             .flex_col()
                             .rounded(theme.rounded_2xl())
-                            .bg(motion::mix(white(0.03), white(0.06), hover))
+                            .bg(motion::mix_css(white(0.03), white(0.06), hover))
                             .border_1()
-                            .border_color(motion::mix(white(0.07), white(0.14), hover))
+                            .border_color(motion::mix_css(white(0.07), white(0.14), hover))
                             .text_left()
                             .cursor_pointer()
+                            .track_focus(&focus)
                             .on_click(move |_, window, cx| navigate(&on_navigate, &href, window, cx))
                             .child(
                                 div()
@@ -1319,7 +1359,10 @@ impl RenderOnce for NotFound {
                                     .line_height(relative(1.375))
                                     .text_color(neutral(NEUTRAL_500))
                                     .child(description)
-                            })),
+                            }))
+                            .when(focus_shown, |card| {
+                                card.children(focus_marks(theme.rounded_2xl() * scale, theme.indicator_active))
+                            }),
                         scale,
                         card.size,
                         size(px(15.), px(15.)),

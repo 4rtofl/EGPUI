@@ -4,7 +4,8 @@
 //! ## EasyUI との違い
 //!
 //! - The pointer is the mouse: a press on the content starts the pull, and the tabs, chart and buttons of the card
-//!   keep their presses to themselves. Content given as children starts the pull from anywhere on it.
+//!   keep their presses to themselves. In content given as children, a press on an element that takes the focus
+//!   on a press (a button) starts no pull, as EasyUI skips presses inside a `button`.
 //! - framer-motion moves the content with a spring that follows a value, which itself springs to place on release;
 //!   both are kept here, the release starting from rest.
 //! - The card's value crossfades without its 2px blur, and its chart's glow (`feGaussianBlur`) is wider, fainter
@@ -13,7 +14,9 @@
 //!   and the negative tracking of the value go.
 //! - The card's chart is drawn at its box's width by 116px as EasyUI stretches it, its circles and lines keeping
 //!   their shape.
-//! - The screen-reader button, `className` and `prefers-reduced-motion` are not taken.
+//! - The screen-reader button (`sr-only`) is an empty tab stop after the content, refreshing on Enter and Space; its
+//!   text is not read out, as GPUI has no accessibility tree. `className` and `prefers-reduced-motion` are not
+//!   taken.
 
 mod financial_stats_card;
 
@@ -30,9 +33,10 @@ use gpui::{
     Result, SharedString, Styled, Task, Window, canvas, div, percentage, point, prelude::*, px, rems, rgb, size,
 };
 
+use crate::focus::{focus_visible, is_focus_visible};
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Spring, Transition, Tween};
-use crate::showcase::{RemScaled, child_id};
+use crate::showcase::{RemScaled, child_id, tab_stop};
 use crate::tailwind::TailwindText;
 use crate::tailwind::{NEUTRAL_200, NEUTRAL_400, NEUTRAL_600, NEUTRAL_800, WHITE};
 use crate::theme::{ActiveTheme, shadow};
@@ -624,6 +628,21 @@ impl RenderOnce for PullToRefresh {
         };
 
         let disabled = self.disabled;
+        // `tabIndex={disabled ? -1 : 0}`: a click focuses it either way.
+        let focus = focus.tab_stop(!disabled);
+        let focus_shown = is_focus_visible(&focus, window, cx);
+        // The `sr-only` button: `disabled` while disabled or refreshing.
+        let refresh_button = (!disabled && status != PullStatus::Refreshing).then(|| {
+            let refresh_focus = tab_stop(window, cx, child_id(&id, "refresh-focus"));
+            let (state, settings) = (state.clone(), settings.clone());
+            div()
+                .id(child_id(&id, "refresh-button"))
+                .absolute()
+                .size_0()
+                .overflow_hidden()
+                .track_focus(&refresh_focus)
+                .on_click(move |_, window, cx| execute_refresh(&state, &settings, window, cx))
+        });
         let down = state.clone();
         let keys = (state.clone(), settings.clone());
         div()
@@ -646,20 +665,20 @@ impl RenderOnce for PullToRefresh {
                 }
             })
             .on_mouse_down(MouseButton::Left, move |event, window, cx| {
-                let focus = down.update(cx, |state, cx| {
+                // A focusable element under the pointer has taken the focus: EasyUI's `target.closest('button')`.
+                if window.default_prevented() {
+                    return;
+                }
+                down.update(cx, |state, cx| {
                     if disabled || matches!(state.status, PullStatus::Refreshing | PullStatus::Complete) {
-                        return None;
+                        return;
                     }
                     state.drag = Some(Drag {
                         start: event.position,
                         started: Instant::now(),
                     });
                     cx.notify();
-                    Some(state.focus.clone())
                 });
-                if let Some(focus) = focus {
-                    window.focus(&focus);
-                }
             })
             .on_key_down(move |event, window, cx| {
                 let keystroke = &event.keystroke;
@@ -675,6 +694,11 @@ impl RenderOnce for PullToRefresh {
             .child(div().w_full().relative().top(px(smooth)).child(content))
             .children(indicator)
             .child(listeners)
+            .children(refresh_button)
+            // `outline-none` gives way to the page's `:focus-visible` outline.
+            .when(focus_shown, |panel| {
+                panel.child(focus_visible(px(0.), cx.theme().indicator_active))
+            })
     }
 }
 

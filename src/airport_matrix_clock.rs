@@ -8,7 +8,11 @@
 //!   have no daylight saving time; the US and the UK switch as they have since 2007 and 1996), where EasyUI asks
 //!   the browser's `Intl.DateTimeFormat`.
 //! - The country and the city selectors are drawn as a button that opens a list below it, where EasyUI uses the
-//!   browser's `<select>`; they take no keyboard input.
+//!   browser's `<select>`. Their keys are those of a closed `<select>` in Chrome on Windows (Up and Down choose the
+//!   option before or after; Enter, Space and Alt+Down open the list) and of its open list (Up, Down, Home and End
+//!   move the mark; Enter and Space pick; Escape and Tab close). Typing a letter does not jump to an option.
+//! - The selectors keep their border color with the focus: EasyUI defines no `accent-blue`, so its
+//!   `focus-visible:border-accent-blue` colors nothing on easyui.site.
 //! - Letter-spacing (`tracking-[0.18em]`, `tracking-[0.12em]`) is drawn by spacing each character of the labels
 //!   apart: GPUI has no letter-spacing.
 //! - `prefers-reduced-motion` is not read: GPUI has no such setting. The aria labels are not set: GPUI has no
@@ -22,9 +26,10 @@ use gpui::{
     Pixels, RenderOnce, Styled, Task, Window, anchored, canvas, deferred, div, fill, point, prelude::*, px, rgb, size,
 };
 
+use crate::focus::{focus_visible, is_focus_visible};
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Spring, Transition, Tween};
-use crate::showcase::{child_id, tracked_mono};
+use crate::showcase::{child_id, tab_stop, tracked_mono};
 use crate::tailwind::TailwindText;
 use crate::theme::{ActiveTheme, Theme};
 
@@ -453,6 +458,8 @@ struct ClockState {
     country: AirportMatrixCountry,
     city: AirportMatrixCity,
     open: Option<Menu>,
+    /// The option the open list marks, which the arrow keys move and Enter picks.
+    highlight: usize,
     /// The width of each selector, which its list takes.
     menu_widths: [Pixels; 2],
     _timer: Task<()>,
@@ -645,6 +652,7 @@ impl RenderOnce for AirportMatrixClock {
             country: AirportMatrixCountry::UnitedStates,
             city: AirportMatrixCity::Chicago,
             open: None,
+            highlight: 0,
             menu_widths: [px(0.); 2],
             _timer: ClockState::tick(interval, cx),
         });
@@ -733,10 +741,14 @@ impl RenderOnce for AirportMatrixClock {
                 let remove = controls_visible.then(|| {
                     let update_cities = update_cities.clone();
                     let selected = selected.clone();
+                    // Out of the tab order while `disabled`.
                     let disabled = row_count <= 1;
+                    let focus = tab_stop(window, cx, child_id(&row_key, "remove-focus"));
+                    let focus_shown = !disabled && is_focus_visible(&focus, window, cx);
                     let (hover_bg, hover_text) = (palette.remove_hover_bg, palette.remove_hover_text);
                     div()
                         .id(child_id(&row_key, "remove"))
+                        .relative()
                         .flex_none()
                         .size_6()
                         .flex()
@@ -754,6 +766,7 @@ impl RenderOnce for AirportMatrixClock {
                                 button
                                     .cursor_pointer()
                                     .hover(move |style| style.bg(hover_bg).text_color(hover_text))
+                                    .track_focus(&focus)
                                     .on_click(move |_, window, cx| {
                                         if selected.len() <= 1 {
                                             return;
@@ -762,6 +775,10 @@ impl RenderOnce for AirportMatrixClock {
                                         update_cities(next, window, cx);
                                     })
                             }
+                        })
+                        // The page's `:focus-visible` outline.
+                        .when(focus_shown, |button| {
+                            button.child(focus_visible(theme.rounded(), theme.indicator_active))
                         })
                 });
 
@@ -817,7 +834,7 @@ impl RenderOnce for AirportMatrixClock {
         .inset_0();
 
         let footer = if controls_visible {
-            controls(&self.id, &state, &selected, update_cities, &theme, &palette, cx).into_any_element()
+            controls(window, cx, &self.id, &state, &selected, update_cities, &theme, &palette).into_any_element()
         } else {
             div()
                 .border_t_1()
@@ -937,17 +954,25 @@ fn country_label(
 }
 
 /// The selectors and the button that add a city.
+#[allow(clippy::too_many_arguments)]
 fn controls(
+    window: &mut Window,
+    cx: &mut App,
     id: &ElementId,
     state: &Entity<ClockState>,
     selected: &[AirportMatrixCity],
     update_cities: UpdateCities,
     theme: &Theme,
     palette: &Palette,
-    cx: &App,
 ) -> impl IntoElement {
     let snapshot = state.read(cx);
-    let (country, city, open, menu_widths) = (snapshot.country, snapshot.city, snapshot.open, snapshot.menu_widths);
+    let (country, city, open, highlight, menu_widths) = (
+        snapshot.country,
+        snapshot.city,
+        snapshot.open,
+        snapshot.highlight,
+        snapshot.menu_widths,
+    );
     let country_cities: Vec<AirportMatrixCity> = AirportMatrixCity::ALL
         .iter()
         .copied()
@@ -1022,14 +1047,16 @@ fn controls(
         }
     };
 
-    let field = |menu: Menu, label: &'static str, options: Vec<(&'static str, bool)>, pick: PickOption| {
+    let mut field = |menu: Menu, label: &'static str, options: Vec<(&'static str, bool)>, pick: PickOption| {
         select(
+            window,
+            cx,
             child_id(id, format!("{menu:?}")),
             state,
             menu,
             label,
             options,
-            open == Some(menu),
+            (open == Some(menu)).then_some(highlight),
             menu_widths[menu as usize],
             pick,
             theme,
@@ -1037,19 +1064,15 @@ fn controls(
         )
     };
 
-    let mut country_field = div().min_w_0().flex_basis(px(0.)).child(field(
-        Menu::Country,
-        country.name(),
-        country_options,
-        Rc::new(pick_country),
-    ));
+    let country_select = field(Menu::Country, country.name(), country_options, Rc::new(pick_country));
+    let city_select = field(Menu::City, city.name(), city_options, Rc::new(pick_city));
+    let mut country_field = div().min_w_0().flex_basis(px(0.)).child(country_select);
     country_field.style().flex_grow = Some(0.9);
-    let mut city_field =
-        div()
-            .min_w_0()
-            .flex_basis(px(0.))
-            .child(field(Menu::City, city.name(), city_options, Rc::new(pick_city)));
+    let mut city_field = div().min_w_0().flex_basis(px(0.)).child(city_select);
     city_field.style().flex_grow = Some(1.1);
+    // Out of the tab order while `disabled`.
+    let add_focus = tab_stop(window, cx, child_id(id, "add-focus"));
+    let add_focus_shown = can_add && is_focus_visible(&add_focus, window, cx);
 
     div()
         .border_t_1()
@@ -1072,6 +1095,7 @@ fn controls(
             div().flex().gap_2().child(country_field).child(city_field).child(
                 div()
                     .id(child_id(id, "add"))
+                    .relative()
                     .flex_none()
                     .rounded(theme.rounded_md())
                     .bg(palette.add_bg)
@@ -1088,33 +1112,56 @@ fn controls(
                             button
                                 .cursor_pointer()
                                 .hover(move |style| style.bg(hover))
+                                .track_focus(&add_focus)
                                 .on_click(move |_, window, cx| add(window, cx))
                         } else {
                             button.opacity(0.4).cursor_not_allowed()
                         }
+                    })
+                    // The page's `:focus-visible` outline.
+                    .when(add_focus_shown, |button| {
+                        button.child(focus_visible(theme.rounded_md(), theme.indicator_active))
                     }),
             ),
         )
 }
 
-/// A selector: the chosen option, and when `open`, the list of options under it.
+/// A `<select>`: the chosen option, and while `highlight` is given, the list of options under it with that one marked.
+/// With the focus, Enter, Space and Alt+Down open the list, and Up and Down choose the option before or after; in the
+/// open list, Up, Down, Home and End move the mark, Enter and Space pick the marked option, and Escape and Tab close
+/// the list.
 #[allow(clippy::too_many_arguments)]
 fn select(
+    window: &mut Window,
+    cx: &mut App,
     id: ElementId,
     state: &Entity<ClockState>,
     menu: Menu,
     label: &'static str,
     options: Vec<(&'static str, bool)>,
-    open: bool,
+    highlight: Option<usize>,
     menu_width: Pixels,
     pick: PickOption,
     theme: &Theme,
     palette: &Palette,
-) -> impl IntoElement {
-    let toggle = state.clone();
+) -> gpui::Div {
+    let focus = tab_stop(window, cx, child_id(&id, "focus"));
+    let focus_shown = is_focus_visible(&focus, window, cx);
+    let chosen = options.iter().position(|(_, chosen)| *chosen).unwrap_or(0);
+    let count = options.len();
+    let set_open = {
+        let state = state.clone();
+        move |open: bool, highlight: usize, cx: &mut App| {
+            state.update(cx, |state, cx| {
+                state.open = open.then_some(menu);
+                state.highlight = highlight;
+                cx.notify();
+            })
+        }
+    };
     let measure = state.clone();
     let close = state.clone();
-    let list = open.then(|| {
+    let list = highlight.map(|marked| {
         let hover = theme.surface_hover;
         deferred(
             anchored().snap_to_window_with_margin(px(8.)).child(
@@ -1140,16 +1187,22 @@ fn select(
                             cx.notify();
                         });
                     })
-                    .children(options.into_iter().enumerate().map(|(index, (option, chosen))| {
+                    .children(options.into_iter().enumerate().map(|(index, (option, _))| {
                         let pick = pick.clone();
+                        let set_open = set_open.clone();
                         div()
                             .id(index)
                             .px_2()
                             .py_1()
                             .rounded(theme.rounded())
                             .cursor_pointer()
-                            .when(chosen, |option| option.bg(hover))
-                            .hover(move |style| style.bg(hover))
+                            .when(index == marked, |option| option.bg(hover))
+                            // The pointer moves the mark, as in a browser's list.
+                            .on_hover(move |hovered, _, cx| {
+                                if *hovered {
+                                    set_open(true, index, cx);
+                                }
+                            })
                             .on_click(move |_, _, cx| pick(index, cx))
                             .child(option)
                     })),
@@ -1158,12 +1211,15 @@ fn select(
         .with_priority(1)
     });
 
+    let toggle = set_open.clone();
+    let keys = (state.clone(), set_open, pick);
     div()
         .relative()
         .w_full()
         .child(
             div()
                 .id(id.clone())
+                .relative()
                 .w_full()
                 .flex()
                 .items_center()
@@ -1179,11 +1235,41 @@ fn select(
                 .text_size(px(10.))
                 .text_color(theme.text_primary)
                 .cursor_pointer()
-                .on_click(move |_, _, cx| {
-                    toggle.update(cx, |state, cx| {
-                        state.open = if state.open == Some(menu) { None } else { Some(menu) };
-                        cx.notify();
-                    });
+                .track_focus(&focus)
+                // The keys open and close the list on their way down, below; GPUI's click on their way up is not
+                // taken.
+                .on_click(move |event, _, cx| {
+                    if !event.is_keyboard() {
+                        toggle(highlight.is_none(), chosen, cx);
+                    }
+                })
+                .on_key_down(move |event, _, cx| {
+                    let (state, set_open, pick) = &keys;
+                    let (open, marked) = {
+                        let state = state.read(cx);
+                        (state.open == Some(menu), state.highlight)
+                    };
+                    let last = count.saturating_sub(1);
+                    let keystroke = &event.keystroke;
+                    match (open, keystroke.key.as_str()) {
+                        (false, "down") if keystroke.modifiers.alt => set_open(true, chosen, cx),
+                        (false, "enter" | "space") => set_open(true, chosen, cx),
+                        (false, "up") if chosen > 0 => pick(chosen - 1, cx),
+                        (false, "down") if chosen < last => pick(chosen + 1, cx),
+                        (true, "up") => set_open(true, marked.saturating_sub(1), cx),
+                        (true, "down") => set_open(true, (marked + 1).min(last), cx),
+                        (true, "home") => set_open(true, 0, cx),
+                        (true, "end") => set_open(true, last, cx),
+                        (true, "enter" | "space") => pick(marked, cx),
+                        (true, "escape") => set_open(false, marked, cx),
+                        // The list closes, and Tab goes on to move the focus.
+                        (true, "tab") => {
+                            set_open(false, marked, cx);
+                            return;
+                        }
+                        _ => return,
+                    }
+                    cx.stop_propagation();
                 })
                 .child(div().min_w_0().truncate().child(label))
                 .child(Icon::new(IconName::ChevronDown).size(px(10.)).color(palette.muted))
@@ -1196,7 +1282,11 @@ fn select(
                     )
                     .absolute()
                     .inset_0(),
-                ),
+                )
+                // `outline-none` gives way to the page's `:focus-visible` outline.
+                .when(focus_shown, |field| {
+                    field.child(focus_visible(theme.rounded_md(), theme.indicator_active))
+                }),
         )
         .child(div().absolute().top_full().left_0().children(list))
 }

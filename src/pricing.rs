@@ -9,8 +9,7 @@
 //! - The buttons scale by their width and height; their text keeps its size.
 //! - The letter-spacing of the eyebrow is drawn by spacing its characters apart; the negative tracking of the price
 //!   and heading goes.
-//! - The focus rings, `className` and `prefers-reduced-motion` are not taken. As in EasyUI, a feature's
-//!   `description` is not drawn.
+//! - `className` and `prefers-reduced-motion` are not taken. As in EasyUI, a feature's `description` is not drawn.
 
 use std::rc::Rc;
 use std::time::Duration;
@@ -21,9 +20,10 @@ use gpui::{
     rgb,
 };
 
+use crate::focus::{is_focus_visible, outline};
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Spring, Transition, Tween};
-use crate::showcase::{child_id, pointer, tracked_text};
+use crate::showcase::{child_id, pointer, tab_stop, tracked_text};
 use crate::tailwind::TailwindText;
 use crate::tailwind::WHITE;
 use crate::theme::{ActiveTheme, Theme, shadow};
@@ -372,6 +372,16 @@ fn card(
         if pointer.hovered { 1. } else { 0. },
         Tween::new(0.3, EASE_OUT),
     );
+    // `focus-within:ring-2 ring-[var(--indicator-active)]/40 ring-offset-2 ring-offset-bg`, which the card's
+    // `transition-[…,box-shadow] duration-300 ease-out` fades in and out: the card's only focusable is its button.
+    let cta_focus = tab_stop(window, cx, child_id(&key, "cta-focus"));
+    let ring = motion::animate(
+        window,
+        cx,
+        child_id(&key, "ring"),
+        if cta_focus.is_focused(window) { 1. } else { 0. },
+        Tween::new(0.3, EASE_OUT),
+    );
     let (bg, text, border, border_hover, shadows) = if featured {
         if dark {
             (
@@ -430,7 +440,7 @@ fn card(
             .min_w_0()
             .rounded(theme.rounded_2xl())
             .border_1()
-            .border_color(motion::mix(border, border_hover, hovered))
+            .border_color(motion::mix_css(border, border_hover, hovered))
             .bg(bg)
             .text_color(text)
             .shadow(shadows)
@@ -505,23 +515,40 @@ fn card(
                             .child(div().line_height(relative(1.625)).child(feature.label.clone()))
                     })),
             )
-            .child(cta(window, cx, &key, tier, featured, at, theme));
+            .child(cta(window, cx, &key, &cta_focus, tier, featured, at, theme))
+            .when(ring > 0., |card| {
+                let radius = theme.rounded_2xl();
+                card.children(ring_shadows(radius, ring, theme.indicator_active.opacity(0.4), theme))
+            });
     pointer.track(card)
 }
 
+/// Tailwind's `ring-2 ring-offset-2 ring-offset-bg` around a box with corners of `radius`: 2px of the page's color
+/// out of the box, then 2px of `color`. `shown` (0 to 1) grows them from nothing, as a transition of the shadows does.
+fn ring_shadows(radius: gpui::Pixels, shown: f32, color: Hsla, theme: &Theme) -> [gpui::Div; 2] {
+    let width = 2. * shown;
+    [
+        outline(radius, width, 0., theme.bg.opacity(shown)),
+        outline(radius, width, width, color.opacity(shown)),
+    ]
+}
+
 /// A tier's button: the pro one with a sheen and a beam that crosses it on hover, the free one outlined.
+#[allow(clippy::too_many_arguments)]
 fn cta(
     window: &mut Window,
     cx: &mut App,
     key: &ElementId,
+    focus: &gpui::FocusHandle,
     tier: &PricingTier,
     featured: bool,
     at: &Breakpoints,
     theme: &Theme,
-) -> gpui::Stateful<gpui::Div> {
+) -> gpui::Div {
     let dark = theme.is_dark();
     let hex = |value: u32| Hsla::from(rgb(value));
     let pointer = pointer(window, cx, child_id(key, "cta-pointer"));
+    let focus_shown = is_focus_visible(focus, window, cx);
     let scale = pointer.scale(
         window,
         cx,
@@ -617,11 +644,7 @@ fn cta(
     let button = div()
         .id(child_id(key, "cta"))
         .relative()
-        .mt(px(if at.sm { 40. } else { 32. }) - grow)
-        .mb(-grow)
-        .left(relative((1. - scale) / 2.))
-        .w(relative(scale))
-        .h(px(height * scale))
+        .size_full()
         .flex()
         .items_center()
         .justify_center()
@@ -635,6 +658,7 @@ fn cta(
         .border_1()
         .border_color(border)
         .cursor_pointer()
+        .track_focus(focus)
         .on_click(move |event, window, cx| {
             if let Some(on_click) = &on_click {
                 on_click(event, window, cx);
@@ -643,5 +667,17 @@ fn cta(
         .children(sheen)
         .children(beam)
         .child(div().relative().child(tier.cta_label.clone()));
-    pointer.track(button)
+    // The button clips its sheen and beam; its focus ring is drawn around it, outside the clip.
+    div()
+        .relative()
+        .mt(px(if at.sm { 40. } else { 32. }) - grow)
+        .mb(-grow)
+        .left(relative((1. - scale) / 2.))
+        .w(relative(scale))
+        .h(px(height * scale))
+        .child(pointer.track(button))
+        // `focus-visible:outline-none focus-visible:ring-2 ring-[var(--indicator-active)]/50 ring-offset-2`
+        .when(focus_shown, |wrapper| {
+            wrapper.children(ring_shadows(radius, 1., theme.indicator_active.opacity(0.5), theme))
+        })
 }

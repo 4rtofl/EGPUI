@@ -7,7 +7,7 @@
 //! - The toolbar scales by its rem size, which its spacing and text are set in; the icons are scaled with it.
 //! - An action's `icon` is an `IconName`, drawn in the button's text color as `currentColor` would.
 //! - The toolbar has no `backdrop-blur`, and its row of actions does not scroll sideways: it is clipped. The link
-//!   underline has no `underline-offset`. `className` and the focus rings are not taken.
+//!   underline has no `underline-offset`. `className` is not taken.
 
 use std::rc::Rc;
 
@@ -16,9 +16,10 @@ use gpui::{
     RenderOnce, SharedString, Styled, Window, anchored, deferred, div, point, prelude::*, px, rems, rgb,
 };
 
+use crate::focus::{focus_ring, focus_visible, is_focus_visible};
 use crate::icon::{Icon, IconName};
-use crate::motion::{self, Easing, Spring, Transition, Tween};
-use crate::showcase::{RemScaled, child_id, pointer};
+use crate::motion::{self, Spring, Transition, Tween};
+use crate::showcase::{RemScaled, child_id, pointer, tab_stop};
 use crate::tailwind::TailwindText;
 use crate::tailwind::{ROSE_400, ROSE_500, WHITE};
 use crate::theme::{ActiveTheme, Theme, shadow};
@@ -221,7 +222,7 @@ impl RenderOnce for SelectionBasket {
         }
 
         // Entering springs in; leaving takes 0.15s, eased in and out, to 16px down.
-        let leave = Transition::from(Tween::new(0.15, Easing::EASE_IN_OUT));
+        let leave = Transition::from(Tween::ease_in_out(0.15));
         let (enter_or_leave, y_target, scale_target) = if visible {
             (Transition::from(Spring::RESPONSIVE), 0., 1.)
         } else {
@@ -252,12 +253,14 @@ impl RenderOnce for SelectionBasket {
             .zip(self.total_count.filter(|total| *total > 0))
             .map(|(on_select_all, total)| {
                 let link = pointer(window, cx, child_id(&id, "all"));
+                let focus = tab_stop(window, cx, child_id(&id, "all-focus"));
+                let focus_shown = is_focus_visible(&focus, window, cx);
                 let hover = motion::animate(
                     window,
                     cx,
                     child_id(&id, "all-hover"),
                     if link.hovered { 1. } else { 0. },
-                    Tween::tailwind(0.15),
+                    Tween::TAILWIND,
                 );
                 let element = div()
                     .id(child_id(&id, "all-link"))
@@ -265,15 +268,20 @@ impl RenderOnce for SelectionBasket {
                     .ml_1()
                     .text_size(rems(11. / 16.))
                     .font_family(theme.font_mono.clone())
-                    .text_color(motion::mix(theme.text_subtle, hex(WHITE), hover))
+                    .text_color(motion::mix_css(theme.text_subtle, hex(WHITE), hover))
                     .underline()
                     .cursor_pointer()
                     .whitespace_nowrap()
+                    .track_focus(&focus)
                     .on_click(move |event, window, cx| on_select_all(event, window, cx))
                     .child(if all_selected {
                         "Select none".to_string()
                     } else {
                         format!("All ({total})")
+                    })
+                    // The page's `:focus-visible` outline.
+                    .when(focus_shown, |link| {
+                        link.child(focus_visible(px(0.), theme.indicator_active))
                     });
                 link.track(element)
             });
@@ -318,15 +326,17 @@ impl RenderOnce for SelectionBasket {
             .map(|action| {
                 let key = child_id(&id, action.id.clone());
                 let button = pointer(window, cx, child_id(&key, "pointer"));
+                let focus = tab_stop(window, cx, child_id(&key, "focus"));
+                let focus_shown = is_focus_visible(&focus, window, cx);
                 let hover = motion::animate(
                     window,
                     cx,
                     child_id(&key, "hover"),
                     if button.hovered { 1. } else { 0. },
-                    Tween::tailwind(0.15),
+                    Tween::TAILWIND,
                 );
                 let [(bg, bg_hover), (border, border_hover), (text, text_hover)] = colors(action.variant, &theme);
-                let text = motion::mix(text, text_hover, hover);
+                let text = motion::mix_css(text, text_hover, hover);
                 let on_click = action.on_click.clone();
                 let element = div()
                     .id(key)
@@ -340,12 +350,15 @@ impl RenderOnce for SelectionBasket {
                     .tw_text_xs()
                     .font_weight(FontWeight::MEDIUM)
                     .whitespace_nowrap()
-                    .bg(motion::mix(bg, bg_hover, hover))
+                    .bg(motion::mix_css(bg, bg_hover, hover))
                     .text_color(text)
                     .when(action.variant != SelectionActionVariant::Primary, |button| {
-                        button.border_1().border_color(motion::mix(border, border_hover, hover))
+                        button
+                            .border_1()
+                            .border_color(motion::mix_css(border, border_hover, hover))
                     })
                     .cursor_pointer()
+                    .track_focus(&focus)
                     .on_click(move |event, window, cx| {
                         if let Some(on_click) = &on_click {
                             on_click(event, window, cx);
@@ -356,19 +369,25 @@ impl RenderOnce for SelectionBasket {
                             .icon
                             .map(|icon| Icon::new(icon).size(px(14. * scale)).color(text)),
                     )
-                    .child(action.label.clone());
+                    .child(action.label.clone())
+                    // `focus-ring`
+                    .when(focus_shown, |button| {
+                        button.child(focus_ring(theme.rounded_lg(), theme.accent_ring))
+                    });
                 button.track(element).into_any_element()
             })
             .collect();
 
         let clear = self.on_clear_selection.clone().map(|on_clear| {
             let button = pointer(window, cx, child_id(&id, "clear"));
+            let focus = tab_stop(window, cx, child_id(&id, "clear-focus"));
+            let focus_shown = is_focus_visible(&focus, window, cx);
             let hover = motion::animate(
                 window,
                 cx,
                 child_id(&id, "clear-hover"),
                 if button.hovered { 1. } else { 0. },
-                Tween::tailwind(0.15),
+                Tween::TAILWIND,
             );
             let element = div()
                 .id(child_id(&id, "clear-button"))
@@ -377,19 +396,24 @@ impl RenderOnce for SelectionBasket {
                 .size_7()
                 .ml_1()
                 .rounded(theme.rounded_lg())
-                .bg(motion::mix(theme.surface_raised, theme.surface, hover))
+                .bg(motion::mix_css(theme.surface_raised, theme.surface, hover))
                 .border_1()
-                .border_color(motion::mix(theme.border, theme.border_hover, hover))
+                .border_color(motion::mix_css(theme.border, theme.border_hover, hover))
                 .flex()
                 .items_center()
                 .justify_center()
                 .cursor_pointer()
+                .track_focus(&focus)
                 .on_click(move |event, window, cx| on_clear(event, window, cx))
-                .child(Icon::new(IconName::X).size(px(14. * scale)).color(motion::mix(
+                .child(Icon::new(IconName::X).size(px(14. * scale)).color(motion::mix_css(
                     theme.text_subtle,
                     theme.text_primary,
                     hover,
-                )));
+                )))
+                // `focus-ring`
+                .when(focus_shown, |button| {
+                    button.child(focus_ring(theme.rounded_lg(), theme.accent_ring))
+                });
             button.track(element)
         });
 
@@ -421,6 +445,8 @@ impl RenderOnce for SelectionBasket {
                     .items_center()
                     .gap_1p5()
                     .py_0p5()
+                    // `overflow-x-auto`: what the row cannot show, the focus rings of its ends included, is cut off.
+                    .overflow_hidden()
                     .children(actions),
             )
             .children(clear);

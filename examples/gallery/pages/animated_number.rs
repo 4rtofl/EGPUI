@@ -3,16 +3,17 @@ use std::time::Duration;
 use egpui::TailwindText;
 use egpui::{ActiveTheme, AnimatedNumber, motion::Easing, tailwind};
 use gpui::{
-    Animation, AnimationExt, AnyView, App, Context, FontWeight, SharedString, Task, Window, div, prelude::*, px, rems,
-    rgb,
+    Animation, AnimationExt, AnyView, App, Context, FocusHandle, FontWeight, Hsla, Pixels, SharedString, Task, Window,
+    div, prelude::*, px, rgb,
 };
 
 pub fn build(_: &mut Window, cx: &mut App) -> AnyView {
-    cx.new(|_| AnimatedNumberPage {
+    cx.new(|cx| AnimatedNumberPage {
         revenue: 12450.,
         growth: 24.5,
         ticker: None,
         seed: seed(),
+        focus: std::array::from_fn(|_| cx.focus_handle().tab_stop(true)),
     })
     .into()
 }
@@ -22,6 +23,21 @@ struct AnimatedNumberPage {
     growth: f64,
     ticker: Option<Task<()>>,
     seed: u64,
+    /// The `<button>`s: the ticker's, then +$1,000, -$500, Randomize and Reset.
+    focus: [FocusHandle; 5],
+}
+
+/// The page's `:focus-visible` outline around a box with corners of `radius`: 2px, 2px out.
+fn focus_outline(radius: Pixels, color: Hsla) -> gpui::Div {
+    div()
+        .absolute()
+        .top(px(-4.))
+        .left(px(-4.))
+        .right(px(-4.))
+        .bottom(px(-4.))
+        .rounded(radius + px(4.))
+        .border_2()
+        .border_color(color)
 }
 
 fn seed() -> u64 {
@@ -66,13 +82,17 @@ impl AnimatedNumberPage {
 }
 
 impl Render for AnimatedNumberPage {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme().clone();
         let live = self.ticker.is_some();
+        let shown: [bool; 5] =
+            std::array::from_fn(|index| egpui::focus::is_focus_visible(&self.focus[index], window, cx));
 
-        let control = |id: &'static str, label: &'static str, muted: bool| {
+        let control = |id: &'static str, label: &'static str, muted: bool, focus: usize| {
             div()
                 .id(id)
+                .relative()
+                .track_focus(&self.focus[focus])
                 .px_3()
                 .py_1p5()
                 .rounded(theme.rounded_lg())
@@ -93,6 +113,9 @@ impl Render for AnimatedNumberPage {
                     }
                 })
                 .child(label)
+                .when(shown[focus], |button| {
+                    button.child(focus_outline(theme.rounded_lg(), theme.indicator_active))
+                })
         };
 
         let dot = div().size_1p5().rounded_full().bg(if live {
@@ -144,8 +167,7 @@ impl Render for AnimatedNumberPage {
                     )
                     .child(
                         div()
-                            .text_size(rems(3.))
-                            .line_height(rems(3.))
+                            .tw_text_5xl()
                             .font_weight(FontWeight::BOLD)
                             .flex()
                             .justify_center()
@@ -190,6 +212,8 @@ impl Render for AnimatedNumberPage {
                             .child(
                                 div()
                                     .id("ticker")
+                                    .relative()
+                                    .track_focus(&self.focus[0])
                                     .px_2p5()
                                     .py_1()
                                     .rounded(theme.rounded_md())
@@ -223,7 +247,10 @@ impl Render for AnimatedNumberPage {
                                         "Ticker Active"
                                     } else {
                                         "Simulate Ticker"
-                                    })),
+                                    }))
+                                    .when(shown[0], |button| {
+                                        button.child(focus_outline(theme.rounded_md(), theme.indicator_active))
+                                    }),
                             ),
                     )
                     .child(
@@ -232,27 +259,31 @@ impl Render for AnimatedNumberPage {
                             .flex_wrap()
                             .items_center()
                             .gap_2()
-                            .child(control("add", "+$1,000", false).on_click(cx.listener(|this, _, _, cx| {
-                                this.revenue += 1000.;
-                                cx.notify();
-                            })))
                             .child(
-                                control("subtract", "-$500", false).on_click(cx.listener(|this, _, _, cx| {
+                                control("add", "+$1,000", false, 1).on_click(cx.listener(|this, _, _, cx| {
+                                    this.revenue += 1000.;
+                                    cx.notify();
+                                })),
+                            )
+                            .child(
+                                control("subtract", "-$500", false, 2).on_click(cx.listener(|this, _, _, cx| {
                                     this.revenue = (this.revenue - 500.).max(100.);
                                     cx.notify();
                                 })),
                             )
-                            .child(
-                                control("randomize", "Randomize", false).on_click(cx.listener(|this, _, _, cx| {
+                            .child(control("randomize", "Randomize", false, 3).on_click(cx.listener(
+                                |this, _, _, cx| {
                                     this.revenue = (this.random() * 88000.).floor() + 12000.;
                                     cx.notify();
+                                },
+                            )))
+                            .child(
+                                control("reset", "Reset", true, 4).on_click(cx.listener(|this, _, _, cx| {
+                                    this.revenue = 12450.;
+                                    this.growth = 24.5;
+                                    cx.notify();
                                 })),
-                            )
-                            .child(control("reset", "Reset", true).on_click(cx.listener(|this, _, _, cx| {
-                                this.revenue = 12450.;
-                                this.growth = 24.5;
-                                cx.notify();
-                            }))),
+                            ),
                     ),
             )
     }

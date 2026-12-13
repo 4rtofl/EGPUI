@@ -223,9 +223,6 @@ const VIEW_WIDTH: f32 = 400.;
 const VIEW_HEIGHT: f32 = 280.;
 const BLUE: u32 = 0x3b82f6;
 
-/// framer-motion's tween when a transition names none, for opacities and weights.
-const DEFAULT_TWEEN: Tween = Tween::new(0.3, Easing::CubicBezier(0.25, 0.1, 0.35, 1.));
-
 fn label_of(label: &str) -> SharedString {
     if label.chars().count() > 8 {
         format!("{}…", label.chars().take(7).collect::<String>()).into()
@@ -282,14 +279,7 @@ impl RenderOnce for DependencyTrace {
                 let opacity = motion::animate(window, cx, child_id(&key, "opacity"), target, Spring::SNAPPY);
                 // The glow mounts each time the line lights, fading in.
                 let glow = if connected {
-                    motion::animate_from(
-                        window,
-                        cx,
-                        child_id(&key, "glow"),
-                        0.,
-                        1.,
-                        Tween::new(0.2, Easing::EASE_IN_OUT),
-                    )
+                    motion::animate_from(window, cx, child_id(&key, "glow"), 0., 1., Tween::ease_in_out(0.2))
                 } else {
                     0.
                 };
@@ -347,14 +337,14 @@ impl RenderOnce for DependencyTrace {
                     cx,
                     child_id(&key, "label-opacity"),
                     if dimmed { 0.25 } else { 1. },
-                    DEFAULT_TWEEN,
+                    Tween::FRAMER_DEFAULT,
                 );
                 let weight = motion::animate(
                     window,
                     cx,
                     child_id(&key, "weight"),
                     if is_active { 700. } else { 500. },
-                    DEFAULT_TWEEN,
+                    Tween::FRAMER_DEFAULT,
                 );
                 let ring = is_active.then(|| {
                     let started = *window

@@ -13,15 +13,15 @@
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, Bounds, ElementId, FocusHandle, FontWeight, Hsla, IntoElement, KeyDownEvent, MouseButton,
-    MouseMoveEvent, ParentElement, Pixels, RenderOnce, SharedString, Styled, Window, canvas, div, prelude::*, px, rems,
-    rgb,
+    AnyElement, App, Bounds, ElementId, FontWeight, Hsla, IntoElement, KeyDownEvent, MouseButton, MouseMoveEvent,
+    ParentElement, Pixels, RenderOnce, SharedString, Styled, Window, canvas, div, prelude::*, px, rems, rgb,
 };
 
+use crate::focus::{focus_visible, is_focus_visible, outline};
 use crate::icon::{Icon, IconName};
 use crate::motion::Tween;
 use crate::motion::{self, Spring};
-use crate::showcase::{Pointer, RemScaled, child_id, pointer};
+use crate::showcase::{Pointer, RemScaled, child_id, pointer, tab_stop};
 use crate::tailwind::TailwindText;
 use crate::theme::{ActiveTheme, Theme, shadow};
 
@@ -153,7 +153,6 @@ struct CorridorState {
     /// The pointer's offset from the middle, up to 7.5px each way.
     parallax: (f32, f32),
     bounds: Bounds<Pixels>,
-    focus: FocusHandle,
 }
 
 type SetIndex = Rc<dyn Fn(isize, &mut Window, &mut App)>;
@@ -161,16 +160,17 @@ type SetIndex = Rc<dyn Fn(isize, &mut Window, &mut App)>;
 impl RenderOnce for DepthCorridor {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.theme().clone();
-        let state = window.use_keyed_state(self.id.clone(), cx, |_, cx| CorridorState {
+        let state = window.use_keyed_state(self.id.clone(), cx, |_, _| CorridorState {
             index: 0,
             parallax: (0., 0.),
             bounds: Bounds::default(),
-            focus: cx.focus_handle(),
         });
-        let (internal, parallax, focus) = {
+        let (internal, parallax) = {
             let state = state.read(cx);
-            (state.index, state.parallax, state.focus.clone())
+            (state.index, state.parallax)
         };
+        // `tabIndex={0}`: the corridor takes the focus, and its arrow keys, from a click or Tab.
+        let focus = tab_stop(window, cx, child_id(&self.id, "focus"));
         let active = self.active_layer_index.unwrap_or(internal);
         let count = self.layers.len();
         let parallax = if self.enable_parallax { parallax } else { (0., 0.) };
@@ -201,6 +201,28 @@ impl RenderOnce for DepthCorridor {
             .map(|(index, layer)| (index, index as i32 - active as i32, layer))
             .filter(|(_, offset, _)| offset.abs() <= 3)
             .collect();
+        // The cards are `<button>`s, which Tab reaches in their order; they are drawn farthest first, so each one's
+        // focus is kept by an empty element, placed in their order before them.
+        let select = |index: usize| {
+            let set_index = set_index.clone();
+            move |window: &mut Window, cx: &mut App| set_index(index as isize, window, cx)
+        };
+        let card_focus = |window: &mut Window, cx: &mut App, layer: &DepthLayer| {
+            tab_stop(window, cx, child_id(&child_id(&self.id, layer.id.clone()), "focus"))
+        };
+        let focus_stops: Vec<AnyElement> = visible
+            .iter()
+            .map(|(index, _, layer)| {
+                let select = select(*index);
+                div()
+                    .id(child_id(&child_id(&self.id, layer.id.clone()), "focus-stop"))
+                    .absolute()
+                    .size_0()
+                    .track_focus(&card_focus(window, cx, layer))
+                    .on_click(move |_, window, cx| select(window, cx))
+                    .into_any_element()
+            })
+            .collect();
         visible.sort_by_key(|(index, offset, _)| (std::cmp::Reverse(offset.abs()), *index));
         let pointers: Vec<Pointer> = visible
             .iter()
@@ -229,8 +251,10 @@ impl RenderOnce for DepthCorridor {
                 cx,
                 child_id(&key, "current"),
                 if is_current { 1. } else { 0. },
-                Tween::tailwind(0.15),
+                Tween::TAILWIND,
             );
+            let card_focus = card_focus(window, cx, &layer);
+            let card_focus_shown = is_focus_visible(&card_focus, window, cx);
             let hovered = motion::animate(
                 window,
                 cx,
@@ -240,18 +264,28 @@ impl RenderOnce for DepthCorridor {
                 } else {
                     0.
                 },
-                Tween::tailwind(0.15),
+                Tween::TAILWIND,
             );
 
             // The perspective divides the offset from the middle and the size alike.
             let projection = perspective / (perspective - z);
             let size = scale * projection;
-            let select = {
-                let set_index = set_index.clone();
-                move |window: &mut Window, cx: &mut App| set_index(index as isize, window, cx)
-            };
+            let select = select(index);
             let card = layer_card(&theme, key, layer, index, size, focused, hovered, opacity)
-                .on_click(move |_, window, cx| select(window, cx));
+                .on_mouse_down(MouseButton::Left, move |_, window, _| {
+                    window.focus(&card_focus);
+                    window.prevent_default();
+                })
+                .on_click(move |_, window, cx| select(window, cx))
+                // The page's `:focus-visible` outline, shrunk with the card.
+                .when(card_focus_shown, |card| {
+                    card.child(outline(
+                        theme.rounded_2xl() * size,
+                        2. * size,
+                        2. * size,
+                        theme.indicator_active,
+                    ))
+                });
             let card = RemScaled {
                 rem: rem * size,
                 child: pointer.track(card).into_any_element(),
@@ -268,6 +302,15 @@ impl RenderOnce for DepthCorridor {
         }
 
         let keys = set_index.clone();
+        // `focus-visible:outline-none focus-visible:ring-2 ring-[var(--indicator-active)] focus:ring-2
+        // focus:ring-white/20`
+        let ring = if is_focus_visible(&focus, window, cx) {
+            Some(theme.indicator_active)
+        } else if focus.is_focused(window) {
+            Some(gpui::white().opacity(0.2))
+        } else {
+            None
+        };
         let (track, leave, measure) = (state.clone(), state.clone(), state.clone());
         let enable_parallax = self.enable_parallax;
         div()
@@ -285,10 +328,9 @@ impl RenderOnce for DepthCorridor {
             .flex_col()
             .items_center()
             .justify_center()
-            .when(focus.is_focused(window), |corridor| {
-                corridor.shadow(vec![shadow(0., 0., 0., 2., gpui::white().opacity(0.2))])
+            .when_some(ring, |corridor, ring| {
+                corridor.shadow(vec![shadow(0., 0., 0., 2., ring)])
             })
-            .on_mouse_down(MouseButton::Left, move |_, window, _| window.focus(&focus))
             .on_key_down(
                 move |event: &KeyDownEvent, window, cx| match event.keystroke.key.as_str() {
                     "right" | "down" => {
@@ -325,7 +367,15 @@ impl RenderOnce for DepthCorridor {
                     });
                 }
             })
-            .child(div().relative().w_full().max_w(px(512.)).h_56().children(cards))
+            .child(
+                div()
+                    .relative()
+                    .w_full()
+                    .max_w(px(512.))
+                    .h_56()
+                    .children(focus_stops)
+                    .children(cards),
+            )
             .child(controls(window, cx, &self.id, active, count, set_index, &theme))
             .child(
                 canvas(
@@ -351,9 +401,9 @@ fn layer_card(
     hovered: f32,
     opacity: f32,
 ) -> gpui::Stateful<gpui::Div> {
-    let bg = motion::mix(theme.surface.opacity(0.9), theme.surface_raised, focused);
-    let border = motion::mix(
-        motion::mix(theme.border.opacity(0.6), theme.border_hover, hovered),
+    let bg = motion::mix_css(theme.surface.opacity(0.9), theme.surface_raised, focused);
+    let border = motion::mix_css(
+        motion::mix_css(theme.border.opacity(0.6), theme.border_hover, hovered),
         theme.border,
         focused,
     );
@@ -425,6 +475,9 @@ fn controls(
     let arrow = |window: &mut Window, cx: &mut App, name: &'static str, icon: IconName, to: isize, disabled: bool| {
         let key = child_id(id, name);
         let pointer = pointer(window, cx, child_id(&key, "pointer"));
+        // Out of the tab order while `disabled`.
+        let focus = tab_stop(window, cx, child_id(&key, "focus"));
+        let focus_shown = !disabled && is_focus_visible(&focus, window, cx);
         let color: Hsla = if pointer.hovered && !disabled {
             gpui::white()
         } else {
@@ -443,8 +496,13 @@ fn controls(
                 } else {
                     button
                         .cursor_pointer()
+                        .track_focus(&focus)
                         .on_click(move |_, window, cx| set_index(to, window, cx))
                 }
+            })
+            // The page's `:focus-visible` outline.
+            .when(focus_shown, |button| {
+                button.child(focus_visible(px(12.), theme.indicator_active))
             });
         pointer.track(button)
     };
@@ -473,26 +531,34 @@ fn controls(
                 cx,
                 child_id(&key, "width"),
                 if is_active { 16. } else { 6. },
-                Tween::tailwind(0.15),
+                Tween::TAILWIND,
             );
             let lit = motion::animate(
                 window,
                 cx,
                 child_id(&key, "lit"),
                 if is_active { 1. } else { 0. },
-                Tween::tailwind(0.15),
+                Tween::TAILWIND,
             );
             let set_index = set_index.clone();
             let hover: Hsla = rgb(0x4a4a4a).into();
+            let focus = tab_stop(window, cx, child_id(&key, "focus"));
+            let focus_shown = is_focus_visible(&focus, window, cx);
             div()
                 .id(key)
+                .relative()
                 .h(px(6.))
                 .w(px(width))
                 .rounded_full()
                 .cursor_pointer()
-                .bg(motion::mix(theme.surface_hover, rgb(0xfafafa), lit))
+                .bg(motion::mix_css(theme.surface_hover, rgb(0xfafafa), lit))
                 .when(!is_active, |dot| dot.hover(move |style| style.bg(hover)))
+                .track_focus(&focus)
                 .on_click(move |_, window, cx| set_index(index as isize, window, cx))
+                // The page's `:focus-visible` outline.
+                .when(focus_shown, |dot| {
+                    dot.child(focus_visible(px(3.), theme.indicator_active))
+                })
                 .into_any_element()
         })
         .collect();

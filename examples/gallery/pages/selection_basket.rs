@@ -1,16 +1,19 @@
 use egpui::TailwindText;
 use egpui::{ActiveTheme, Icon, IconName, SelectionBasket, SelectionBasketMode};
-use gpui::{AnyView, App, Context, FontWeight, Hsla, Window, div, prelude::*, px, rgb};
+use gpui::{AnyView, App, Context, FocusHandle, FontWeight, Hsla, Window, div, prelude::*, px, rgb};
 
 pub fn build(_: &mut Window, cx: &mut App) -> AnyView {
-    cx.new(|_| SelectionBasketPage {
+    cx.new(|cx| SelectionBasketPage {
         selected: vec!["item-1", "item-3"],
+        select_all: cx.focus_handle().tab_stop(true),
     })
     .into()
 }
 
 /// EasyUI's `SelectionBasketShowcase`: four files to select, over a basket kept inside the card.
 struct SelectionBasketPage {
+    /// The `<button>` above the list.
+    select_all: FocusHandle,
     selected: Vec<&'static str>,
 }
 
@@ -33,7 +36,7 @@ impl SelectionBasketPage {
 }
 
 impl Render for SelectionBasketPage {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme().clone();
         let all = self.selected.len() == ITEMS.len();
         let rows = ITEMS.iter().map(|&(id, name, size, kind)| {
@@ -151,8 +154,24 @@ impl Render for SelectionBasketPage {
                                         .hover(|style| style.text_color(rgb(0xffffff)))
                                         .underline()
                                         .cursor_pointer()
+                                        .relative()
+                                        .track_focus(&self.select_all)
                                         .on_click(cx.listener(|page, _, _, cx| page.select_all(cx)))
-                                        .child(if all { "Deselect All" } else { "Select All" }),
+                                        .child(if all { "Deselect All" } else { "Select All" })
+                                        // The page's `:focus-visible` outline: 2px, 2px out.
+                                        .when(egpui::focus::is_focus_visible(&self.select_all, window, cx), |button| {
+                                            button.child(
+                                                div()
+                                                    .absolute()
+                                                    .top(px(-4.))
+                                                    .left(px(-4.))
+                                                    .right(px(-4.))
+                                                    .bottom(px(-4.))
+                                                    .rounded(px(4.))
+                                                    .border_2()
+                                                    .border_color(theme.indicator_active),
+                                            )
+                                        }),
                                 ),
                         )
                         .child(div().flex().flex_col().gap_1p5().children(rows)),

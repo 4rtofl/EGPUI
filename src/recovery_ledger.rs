@@ -15,9 +15,10 @@ use gpui::{
     RenderOnce, Result, SharedString, Styled, Task, Window, canvas, div, percentage, prelude::*, px, relative, rgb,
 };
 
+use crate::focus::{focus_ring, focus_visible, is_focus_visible};
 use crate::icon::{Icon, IconName};
-use crate::motion::{self, Easing, Spring, Transition, Tween};
-use crate::showcase::{child_id, pointer};
+use crate::motion::{self, Spring, Transition, Tween};
+use crate::showcase::{child_id, pointer, tab_stop};
 use crate::tailwind::TailwindText;
 use crate::tailwind::{EMERALD_400, EMERALD_500, WHITE};
 use crate::theme::{ActiveTheme, Theme};
@@ -277,10 +278,6 @@ impl RenderOnce for RecoveryLedger {
     }
 }
 
-/// framer-motion's transitions when none is given: a spring for `y`, a quick ease for `opacity`.
-const DEFAULT_Y: Spring = Spring::new(500., 25., 1.);
-const DEFAULT_OPACITY: Tween = Tween::new(0.3, Easing::CubicBezier(0.25, 0.1, 0.35, 1.));
-
 #[allow(clippy::too_many_arguments)]
 fn ledger_entry(
     window: &mut Window,
@@ -301,7 +298,7 @@ fn ledger_entry(
         child_id(&key, "y"),
         10.,
         0.,
-        Transition::from(DEFAULT_Y).delay(delay),
+        Transition::from(Spring::FRAMER_TRANSFORM).delay(delay),
     );
     let shown = motion::animate_from(
         window,
@@ -309,7 +306,7 @@ fn ledger_entry(
         child_id(&key, "opacity"),
         0.,
         1.,
-        Transition::from(DEFAULT_OPACITY).delay(delay),
+        Transition::from(Tween::FRAMER_DEFAULT).delay(delay),
     );
     let emerald = |value: u32| Hsla::from(rgb(value));
     let is_current = ledger.current_entry_id.as_ref() == Some(&entry.id);
@@ -321,7 +318,7 @@ fn ledger_entry(
         cx,
         child_id(&key, "pip-hover"),
         if pip_pointer.hovered { 1. } else { 0. },
-        Tween::tailwind(0.15),
+        Tween::TAILWIND,
     );
     let pip = div()
         .id(child_id(&key, "pip-dot"))
@@ -338,7 +335,7 @@ fn ledger_entry(
         .border_color(if is_current {
             emerald(EMERALD_400)
         } else {
-            motion::mix(theme.border, theme.border_hover, pip_hover)
+            motion::mix_css(theme.border, theme.border_hover, pip_hover)
         })
         .when(is_current, |pip| {
             pip.child(div().size_1p5().rounded_full().bg(emerald(EMERALD_400)))
@@ -355,7 +352,7 @@ fn ledger_entry(
         } else {
             0.
         },
-        Tween::tailwind(0.15),
+        Tween::TAILWIND,
     );
     let (card_bg, card_border) = if is_current {
         (theme.surface_raised, emerald(EMERALD_500).opacity(0.3))
@@ -363,8 +360,8 @@ fn ledger_entry(
         (theme.surface_raised, theme.border_hover)
     } else {
         (
-            motion::mix(theme.surface, theme.surface_raised, card_hover),
-            motion::mix(theme.border, theme.border_hover, card_hover),
+            motion::mix_css(theme.surface, theme.surface_raised, card_hover),
+            motion::mix_css(theme.border, theme.border_hover, card_hover),
         )
     };
 
@@ -375,12 +372,12 @@ fn ledger_entry(
             cx,
             child_id(&key, "revert-hover"),
             if button.hovered { 1. } else { 0. },
-            Tween::tailwind(0.15),
+            Tween::TAILWIND,
         );
         let icon: AnyElement = if is_restoring {
             Icon::new(IconName::LoaderCircle)
                 .size(px(12.))
-                .color(motion::mix(theme.text_secondary, rgb(0x050505), hover))
+                .color(motion::mix_css(theme.text_secondary, rgb(0x050505), hover))
                 .with_animation(
                     child_id(&key, "spin"),
                     Animation::new(Duration::from_secs(1)).repeat(),
@@ -390,13 +387,16 @@ fn ledger_entry(
         } else {
             Icon::new(IconName::RotateCcw)
                 .size(px(12.))
-                .color(motion::mix(theme.text_secondary, rgb(0x050505), hover))
+                .color(motion::mix_css(theme.text_secondary, rgb(0x050505), hover))
                 .into_any_element()
         };
         let on_restore = ledger.on_restore.clone();
         let state = state.clone();
         let entry_id = entry.id.clone();
+        // `disabled` while any entry restores: out of the tab order then.
         let busy = restoring.is_some();
+        let focus = tab_stop(window, cx, child_id(&key, "revert-focus"));
+        let focus_shown = !busy && is_focus_visible(&focus, window, cx);
         let element = div()
             .id(child_id(&key, "revert-button"))
             .relative()
@@ -405,8 +405,8 @@ fn ledger_entry(
             .rounded(theme.rounded_lg())
             .text_size(px(10.))
             .font_weight(FontWeight::MEDIUM)
-            .bg(motion::mix(theme.surface_raised, rgb(0xfafafa), hover))
-            .text_color(motion::mix(theme.text_secondary, rgb(0x050505), hover))
+            .bg(motion::mix_css(theme.surface_raised, rgb(0xfafafa), hover))
+            .text_color(motion::mix_css(theme.text_secondary, rgb(0x050505), hover))
             .border_1()
             .border_color(theme.border)
             .flex()
@@ -416,7 +416,7 @@ fn ledger_entry(
                 if busy {
                     button.cursor_default()
                 } else {
-                    button.cursor_pointer()
+                    button.cursor_pointer().track_focus(&focus)
                 }
             })
             .on_click(move |_, window, cx| {
@@ -448,11 +448,17 @@ fn ledger_entry(
                 });
             })
             .child(icon)
-            .child("Revert");
+            .child("Revert")
+            // The page's `:focus-visible` outline.
+            .when(focus_shown, |button| {
+                button.child(focus_visible(theme.rounded_lg(), theme.indicator_active))
+            });
         button.track(element)
     });
 
     let chevron_pointer = pointer(window, cx, child_id(&key, "chevron"));
+    let chevron_focus = tab_stop(window, cx, child_id(&key, "toggle-focus"));
+    let chevron_focus_shown = is_focus_visible(&chevron_focus, window, cx);
     let turned = motion::animate(
         window,
         cx,
@@ -484,6 +490,7 @@ fn ledger_entry(
         .p_1()
         .rounded(theme.rounded())
         .cursor_pointer()
+        .track_focus(&chevron_focus)
         .on_click(toggle)
         .child(
             Icon::new(IconName::ChevronDown)
@@ -494,7 +501,11 @@ fn ledger_entry(
                     theme.text_subtle
                 })
                 .rotate(gpui::Radians(turned.to_radians())),
-        );
+        )
+        // `focus-ring rounded`
+        .when(chevron_focus_shown, |chevron| {
+            chevron.child(focus_ring(theme.rounded(), theme.accent_ring))
+        });
     let chevron = chevron_pointer.track(chevron);
 
     let details = details(window, cx, &key, entry, is_expanded, theme);
