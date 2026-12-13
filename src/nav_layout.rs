@@ -173,3 +173,33 @@ pub(crate) fn capsule(center: Point<Pixels>, length: f32, thickness: f32, angle:
     builder.add_polygon(&points, true);
     builder.build().ok()
 }
+
+/// framer-motion's `AnimatePresence mode="wait"` around one child keyed by `current`: the child to draw, its
+/// progress from 0 (hidden) to 1 (shown), and whether it is leaving. When `current` changes, the child drawn leaves
+/// before the next one enters (both with `transition`). `child_key` gives the key of each child's motion.
+pub(crate) fn presence_wait<K: Clone + PartialEq + 'static>(
+    window: &mut Window,
+    cx: &mut App,
+    key: &ElementId,
+    current: Option<K>,
+    child_key: impl Fn(&K) -> ElementId,
+    transition: impl Into<Transition>,
+) -> Option<(K, f32, bool)> {
+    let transition = transition.into();
+    let state = window.use_keyed_state(self::key(key, "presence"), cx, |_, _| None::<K>);
+    let mut drawn = None;
+    if let Some(leaving) = state.read(cx).clone().filter(|shown| Some(shown) != current.as_ref())
+        && let Some(progress) = motion::presence(window, cx, child_key(&leaving), false, transition)
+    {
+        drawn = Some((leaving, progress, true));
+    }
+    if drawn.is_none()
+        && let Some(current) = current
+    {
+        let progress = motion::presence(window, cx, child_key(&current), true, transition).unwrap_or(0.);
+        drawn = Some((current, progress, false));
+    }
+    let shown = drawn.as_ref().map(|(child, _, _)| child.clone());
+    state.update(cx, |state, _| *state = shown);
+    drawn
+}

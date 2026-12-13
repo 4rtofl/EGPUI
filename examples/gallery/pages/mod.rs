@@ -11,6 +11,7 @@ mod animated_tabs;
 mod breadcrumb;
 mod button;
 mod hamburger_menu;
+mod pill_navigation;
 
 /// A page: EasyUI's name of the component, its slug (easyui.site/components/<slug>), and how to build it.
 pub struct Page {
@@ -40,6 +41,11 @@ pub const PAGES: &[Page] = &[
         name: "Hamburger Menu",
         slug: "hamburger-menu",
         build: hamburger_menu::build,
+    },
+    Page {
+        name: "Pill Navigation",
+        slug: "pill-navigation",
+        build: pill_navigation::build,
     },
 ];
 
