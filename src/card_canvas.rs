@@ -568,6 +568,8 @@ pub(crate) enum Align {
     Start,
     /// The origin is the middle of the line.
     Center,
+    /// The origin is the end of the line.
+    End,
 }
 
 /// A line of text for [`paint_text`].
@@ -605,6 +607,7 @@ pub(crate) fn paint_text(window: &mut Window, cx: &mut App, text: &Text, origin:
     let x = match text.align {
         Align::Start => origin.0,
         Align::Center => origin.0 - width / 2.,
+        Align::End => origin.0 - width,
     };
     let _ = line.paint(
         point(px(x), px(origin.1 - line_height / 2.)),
@@ -798,12 +801,14 @@ impl Camera {
 /// A shape drawn in 3D.
 enum Shape {
     Polygon(Vec<P2>, Background),
+    Line(Vec<P2>, f32, Hsla, bool),
     Text(Text, P2),
 }
 
-/// The faces drawn at one depth, in the order they were added.
+/// The faces drawn at one depth, in the order they were added, and the corners of the plane they lie in.
 struct Group {
     depth: f32,
+    corners: Vec<V3>,
     shapes: Vec<Shape>,
 }
 
@@ -889,17 +894,61 @@ impl Scene3 {
     /// Adds `face` filled with `background`: at its own depth, and only while it shows its front unless
     /// `double_sided`. Returns the group to add its decals to, if it is drawn.
     pub fn face(&mut self, face: &Face, background: impl Into<Background>, double_sided: bool) -> Option<usize> {
+        let group = self.group(face, double_sided)?;
+        let outline = self.outline(face);
+        self.groups[group]
+            .shapes
+            .push(Shape::Polygon(outline, background.into()));
+        Some(group)
+    }
+
+    /// Adds an empty group in the plane of `face`, at its depth, while `face` shows its front unless
+    /// `double_sided`.
+    pub fn group(&mut self, face: &Face, double_sided: bool) -> Option<usize> {
         if !double_sided && !self.faces_viewer(face) {
             return None;
         }
         let corners = face.corners();
         let depth = corners.iter().map(|c| c.z).sum::<f32>() / 4.;
-        let outline = self.outline(face);
         self.groups.push(Group {
             depth,
-            shapes: vec![Shape::Polygon(outline, background.into())],
+            corners: corners.to_vec(),
+            shapes: Vec::new(),
         });
         Some(self.groups.len() - 1)
+    }
+
+    /// Where the points of `face`'s own coordinates are drawn on the screen.
+    pub fn project_on(&self, face: &Face, points: &[P2]) -> Vec<P2> {
+        points
+            .iter()
+            .map(|&(x, y)| self.camera.project(face.transform.apply(v3(x, y, 0.))))
+            .collect()
+    }
+
+    /// Adds a polygon in `face`'s own coordinates on top of the faces of `group`.
+    pub fn decal_local(&mut self, group: usize, face: &Face, points: &[P2], background: impl Into<Background>) {
+        let outline = self.project_on(face, points);
+        self.groups[group]
+            .shapes
+            .push(Shape::Polygon(outline, background.into()));
+    }
+
+    /// Adds a line through points in `face`'s own coordinates, `width` wide there, on top of the faces of `group`.
+    pub fn line_local(&mut self, group: usize, face: &Face, points: &[P2], width: f32, color: Hsla, round: bool) {
+        let drawn = self.project_on(face, points);
+        let Some(&start) = points.first() else { return };
+        let origin = self.camera.project(face.transform.apply(v3(start.0, start.1, 0.)));
+        let along = |dx: f32, dy: f32| {
+            let q = self
+                .camera
+                .project(face.transform.apply(v3(start.0 + dx, start.1 + dy, 0.)));
+            ((q.0 - origin.0).powi(2) + (q.1 - origin.1).powi(2)).sqrt()
+        };
+        let scale = (along(1., 0.) + along(0., 1.)) / 2.;
+        self.groups[group]
+            .shapes
+            .push(Shape::Line(drawn, width * scale, color, round));
     }
 
     /// Adds `face` on top of the faces of `group`, at their depth.
@@ -936,16 +985,137 @@ impl Scene3 {
         self.groups
             .sort_by(|a, b| a.depth.partial_cmp(&b.depth).unwrap_or(std::cmp::Ordering::Equal));
         for group in self.groups {
-            for shape in group.shapes {
-                match shape {
-                    Shape::Polygon(outline, background) => fill(window, &outline, background),
-                    Shape::Text(text, origin) => {
-                        paint_text(window, cx, &text, origin);
-                    }
-                }
+            paint_shapes(window, cx, group.shapes);
+        }
+    }
+
+    /// The order [`Scene3::paint_ordered`] paints the groups in.
+    pub fn order(&self) -> Vec<usize> {
+        let eye = v3(self.camera.origin.0, self.camera.origin.1, self.camera.distance);
+        draw_order(&self.groups, eye, |group| {
+            let points = group.shapes.iter().flat_map(|shape| match shape {
+                Shape::Polygon(points, _) | Shape::Line(points, ..) => points.as_slice(),
+                Shape::Text(..) => &[],
+            });
+            bounds_of(points)
+        })
+    }
+
+    /// Paints every face so that a face lying wholly behind another's plane is painted first, as CSS's
+    /// `preserve-3d` hides it; faces that cut through each other's planes go farthest first.
+    pub fn paint_ordered(self, window: &mut Window, cx: &mut App) {
+        let order = self.order();
+        let mut groups: Vec<Option<Group>> = self.groups.into_iter().map(Some).collect();
+        for i in order {
+            if let Some(group) = groups[i].take() {
+                paint_shapes(window, cx, group.shapes);
             }
         }
     }
+}
+
+fn paint_shapes(window: &mut Window, cx: &mut App, shapes: Vec<Shape>) {
+    for shape in shapes {
+        match shape {
+            Shape::Polygon(outline, background) => fill(window, &outline, background),
+            Shape::Line(points, width, color, round) => {
+                if round {
+                    stroke_round(window, &points, width, color);
+                } else {
+                    stroke(window, &points, false, width, color);
+                }
+            }
+            Shape::Text(text, origin) => {
+                paint_text(window, cx, &text, origin);
+            }
+        }
+    }
+}
+
+/// The smallest box around `points`: left, top, right, bottom.
+fn bounds_of<'a>(points: impl Iterator<Item = &'a P2>) -> Option<[f32; 4]> {
+    points.fold(None, |bounds, &(x, y)| {
+        Some(match bounds {
+            None => [x, y, x, y],
+            Some([l, t, r, b]) => [l.min(x), t.min(y), r.max(x), b.max(y)],
+        })
+    })
+}
+
+/// How far `p` is from the plane through `corners`, counted positive on the side of `eye`.
+fn toward_eye(corners: &[V3], eye: V3, p: V3) -> f32 {
+    let (a, b, c) = (corners[0], corners[1], corners[corners.len() - 1]);
+    let (u, v) = (v3(b.x - a.x, b.y - a.y, b.z - a.z), v3(c.x - a.x, c.y - a.y, c.z - a.z));
+    let n = v3(u.y * v.z - u.z * v.y, u.z * v.x - u.x * v.z, u.x * v.y - u.y * v.x);
+    let length = (n.x * n.x + n.y * n.y + n.z * n.z).sqrt();
+    if length < 1e-6 {
+        return 0.;
+    }
+    let side = |q: V3| (n.x * (q.x - a.x) + n.y * (q.y - a.y) + n.z * (q.z - a.z)) / length;
+    side(p) * side(eye).signum()
+}
+
+/// The order to paint `groups` in: Newell's test of each overlapping pair's planes, then the farthest first.
+fn draw_order(groups: &[Group], eye: V3, bounds: impl Fn(&Group) -> Option<[f32; 4]>) -> Vec<usize> {
+    const EPS: f32 = 0.05;
+    let n = groups.len();
+    let boxes: Vec<_> = groups.iter().map(bounds).collect();
+    // `after[i]` lists the groups to paint after group i.
+    let mut after = vec![Vec::new(); n];
+    let mut waiting = vec![0usize; n];
+    let all = |of: &Group, plane: &Group, behind: bool| {
+        of.corners.iter().all(|&p| {
+            let d = toward_eye(&plane.corners, eye, p);
+            if behind { d <= EPS } else { d >= -EPS }
+        })
+    };
+    for i in 0..n {
+        for j in i + 1..n {
+            let (a, b) = (&groups[i], &groups[j]);
+            if a.corners.len() < 3 || b.corners.len() < 3 {
+                continue;
+            }
+            let overlap = match (boxes[i], boxes[j]) {
+                (Some(p), Some(q)) => p[0] < q[2] && q[0] < p[2] && p[1] < q[3] && q[1] < p[3],
+                _ => false,
+            };
+            if !overlap {
+                continue;
+            }
+            let a_first = all(a, b, true) || all(b, a, false);
+            let b_first = all(b, a, true) || all(a, b, false);
+            match (a_first, b_first) {
+                (true, false) => {
+                    after[i].push(j);
+                    waiting[j] += 1;
+                }
+                (false, true) => {
+                    after[j].push(i);
+                    waiting[i] += 1;
+                }
+                _ => {}
+            }
+        }
+    }
+    let mut done = vec![false; n];
+    let mut order = Vec::with_capacity(n);
+    while order.len() < n {
+        let farthest = |ready: bool| {
+            (0..n)
+                .filter(|&i| !done[i] && (!ready || waiting[i] == 0))
+                .min_by(|&a, &b| groups[a].depth.total_cmp(&groups[b].depth))
+        };
+        // A cycle of faces that each hide part of the next leaves none ready: paint the farthest of them.
+        let Some(next) = farthest(true).or_else(|| farthest(false)) else {
+            break;
+        };
+        done[next] = true;
+        order.push(next);
+        for &j in &after[next] {
+            waiting[j] = waiting[j].saturating_sub(1);
+        }
+    }
+    order
 }
 
 #[cfg(test)]
@@ -995,6 +1165,33 @@ mod tests {
         let back = Face::new(Transform3::IDENTITY.translate(100., 0., 0.).rotate_y(180.), 100., 100.);
         assert!(scene.faces_viewer(&front));
         assert!(!scene.faces_viewer(&back));
+    }
+
+    #[test]
+    fn a_face_under_another_plane_is_painted_first() {
+        // A box's closed flaps seen from above: the minor flap lies 1.5 below the major one, though its middle is
+        // nearer to the viewer.
+        let group = |corners: [V3; 4]| Group {
+            depth: corners.iter().map(|c| c.z).sum::<f32>() / 4.,
+            corners: corners.to_vec(),
+            shapes: Vec::new(),
+        };
+        let major = group([
+            v3(-100., -100., -100.),
+            v3(100., -100., -100.),
+            v3(100., -100., 0.),
+            v3(-100., -100., 0.),
+        ]);
+        let minor = group([
+            v3(0., -98.5, -100.),
+            v3(100., -98.5, -100.),
+            v3(100., -98.5, 100.),
+            v3(0., -98.5, 100.),
+        ]);
+        assert!(minor.depth > major.depth);
+        let eye = v3(0., -1000., 1000.);
+        let order = draw_order(&[major, minor], eye, |_| Some([0., 0., 10., 10.]));
+        assert_eq!(order, vec![1, 0]);
     }
 
     #[test]

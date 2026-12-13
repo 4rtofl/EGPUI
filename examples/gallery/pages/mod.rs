@@ -12,6 +12,7 @@ mod button;
 mod calendar;
 mod date_picker;
 mod mac_os_folder_cards;
+mod package_box;
 mod photo_box;
 mod profile_card;
 mod reveal_card;
@@ -52,6 +53,11 @@ pub const PAGES: &[Page] = &[
         name: "macOS Folder Cards",
         slug: "mac-os-folder-cards",
         build: mac_os_folder_cards::build,
+    },
+    Page {
+        name: "Package Box",
+        slug: "package-box",
+        build: package_box::build,
     },
     Page {
         name: "Photo Box",
