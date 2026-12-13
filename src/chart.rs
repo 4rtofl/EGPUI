@@ -1709,22 +1709,18 @@ impl<T: Clone + PartialEq + 'static> RenderOnce for PillSwitch<T> {
         }
         root = root.child(measure_container(state.clone()));
         if let Some((container, button)) = measured {
-            let x = f32::from(button.origin.x - container.origin.x);
-            let x = motion::animate(window, cx, key(&self.id, "pill-x"), x, style.spring);
-            let w = motion::animate(
-                window,
-                cx,
-                key(&self.id, "pill-w"),
-                f32::from(button.size.width),
-                style.spring,
-            );
+            let target = Bounds {
+                origin: button.origin - container.origin,
+                size: button.size,
+            };
+            let bounds = layout::animate_bounds(window, cx, &key(&self.id, "pill"), target, style.spring);
             root = root.child(
                 pill(div())
                     .absolute()
-                    .left(px(x))
-                    .top(button.origin.y - container.origin.y)
-                    .w(px(w))
-                    .h(button.size.height),
+                    .left(bounds.left())
+                    .top(bounds.top())
+                    .w(bounds.size.width)
+                    .h(bounds.size.height),
             );
         }
         let count = self.options.len();

@@ -1821,20 +1821,16 @@ impl SchedulePlanner {
         // framer-motion's `layoutId`: the highlight springs from the tab it left to the one it is in.
         let moving = ready.then(|| {
             let tab = measured.tabs[active];
-            let mut spring = |name: &'static str, target: Pixels| {
-                px(motion::animate(
-                    window,
-                    cx,
-                    child_id(&self.id, name),
-                    f32::from(target),
-                    Spring::SNAPPY,
-                ))
+            let target = Bounds {
+                origin: tab.origin - measured.list.origin,
+                size: tab.size,
             };
-            let left = spring("tab-left", tab.origin.x - measured.list.origin.x);
-            let top = spring("tab-top", tab.origin.y - measured.list.origin.y);
-            let width = spring("tab-width", tab.size.width);
-            let height = spring("tab-height", tab.size.height);
-            indicator().left(left).top(top).w(width).h(height)
+            let bounds = layout::animate_bounds(window, cx, &child_id(&self.id, "tab"), target, Spring::SNAPPY);
+            indicator()
+                .left(bounds.left())
+                .top(bounds.top())
+                .w(bounds.size.width)
+                .h(bounds.size.height)
         });
         let tabs: Vec<Stateful<Div>> = VIEWS
             .iter()

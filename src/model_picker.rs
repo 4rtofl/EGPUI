@@ -1014,24 +1014,19 @@ impl ModelPicker {
                     .any(|model| &model.id == id && !model.disabled)
             });
             if let Some(row) = active.and_then(|id| self.rows.get(&id).copied()) {
+                let target = Bounds {
+                    origin: row.origin - self.content_origin,
+                    size: row.size,
+                };
                 let spring = Spring::from_duration(0.3, 0.08);
-                let top = f32::from(row.origin.y - self.content_origin.y);
-                let left = f32::from(row.origin.x - self.content_origin.x);
-                let top = motion::animate(window, cx, self.key("highlight-top"), top, spring);
-                let height = motion::animate(
-                    window,
-                    cx,
-                    self.key("highlight-height"),
-                    f32::from(row.size.height),
-                    spring,
-                );
+                let bounds = layout::animate_bounds(window, cx, &self.key("highlight"), target, spring);
                 content = content.child(
                     div()
                         .absolute()
-                        .top(px(top))
-                        .left(px(left))
-                        .w(row.size.width)
-                        .h(px(height))
+                        .top(bounds.top())
+                        .left(bounds.left())
+                        .w(bounds.size.width)
+                        .h(bounds.size.height)
                         .rounded(theme.rounded_lg())
                         .bg(tone(dark, gpui::black().opacity(0.05), gpui::white().opacity(0.07))),
                 );
