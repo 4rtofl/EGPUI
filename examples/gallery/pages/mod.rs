@@ -9,6 +9,7 @@ use gpui::{AnyView, App, IntoElement, ParentElement, Styled, Window, div};
 
 mod airport_matrix_clock;
 mod animated_number;
+mod batch_gesture_tray;
 mod button;
 
 /// A page: EasyUI's name of the component, its slug (easyui.site/components/<slug>), and how to build it.
@@ -29,6 +30,11 @@ pub const PAGES: &[Page] = &[
         name: "Animated Number Morph",
         slug: "animated-number",
         build: animated_number::build,
+    },
+    Page {
+        name: "Batch Gesture Tray",
+        slug: "batch-gesture-tray",
+        build: batch_gesture_tray::build,
     },
     Page {
         name: "Button",

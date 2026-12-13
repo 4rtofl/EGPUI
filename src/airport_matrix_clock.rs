@@ -19,12 +19,12 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use gpui::{
     AnyElement, App, Bounds, ContentMask, Context, ElementId, Entity, FontWeight, Hsla, IntoElement, ParentElement,
-    Pixels, RenderOnce, SharedString, Styled, Task, Window, anchored, canvas, deferred, div, fill, point, prelude::*,
-    px, rgb, size,
+    Pixels, RenderOnce, Styled, Task, Window, anchored, canvas, deferred, div, fill, point, prelude::*, px, rgb, size,
 };
 
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Spring, Transition, Tween};
+use crate::showcase::{child_id, tracked_mono};
 use crate::theme::{ActiveTheme, Theme};
 
 /// A country the clock has cities in.
@@ -391,10 +391,6 @@ fn matrix_cell(layers: Vec<Layer>, color: Hsla) -> impl IntoElement {
     .h(px(CELL_HEIGHT))
 }
 
-fn child_id(id: &ElementId, name: impl Into<SharedString>) -> ElementId {
-    ElementId::NamedChild(Box::new(id.clone()), name.into())
-}
-
 /// A line of dot-matrix characters. When `rebuild` counts a new hover, each character slides up into place, a
 /// little after the one before it, and from the second hover on, the drawing it replaces slides up and out.
 fn matrix_text(window: &mut Window, cx: &mut App, key: &ElementId, text: &str, rebuild: u32, color: Hsla) -> gpui::Div {
@@ -439,19 +435,6 @@ fn matrix_text(window: &mut Window, cx: &mut App, key: &ElementId, text: &str, r
         })
         .collect();
     div().flex().min_w_0().items_center().gap(px(CELL_GAP)).children(cells)
-}
-
-/// Monospaced `text` with `tracking` (a fraction of `font_size`) after each character, as CSS's letter-spacing.
-fn tracked(text: &str, font_size: f32, tracking: f32) -> gpui::Div {
-    let space = font_size * 0.6;
-    div().flex().children(text.chars().map(|char| {
-        let cell = div().flex_none().mr(px(font_size * tracking));
-        if char == ' ' {
-            cell.w(px(space))
-        } else {
-            cell.child(char.to_string())
-        }
-    }))
 }
 
 /// Which selector's list is open.
@@ -844,9 +827,9 @@ impl RenderOnce for AirportMatrixClock {
                 .text_size(px(9.))
                 .text_color(rgb(0x8a8a8a))
                 .child(
-                    tracked(&format!("{row_count} CITIES"), 9., 0.12)
-                        .child(div().px_1p5().opacity(0.5).child(tracked("/", 9., 0.12)))
-                        .child(tracked("IANA TIME ZONES", 9., 0.12)),
+                    tracked_mono(&format!("{row_count} CITIES"), 9., 0.12)
+                        .child(div().px_1p5().opacity(0.5).child(tracked_mono("/", 9., 0.12)))
+                        .child(tracked_mono("IANA TIME ZONES", 9., 0.12)),
                 )
                 .into_any_element()
         };
@@ -876,7 +859,7 @@ impl RenderOnce for AirportMatrixClock {
                             .px_6()
                             .py_3()
                             .child(
-                                tracked("WORLD CLOCK", 10., 0.18)
+                                tracked_mono("WORLD CLOCK", 10., 0.18)
                                     .font_family(theme.font_mono.clone())
                                     .text_size(px(10.))
                                     .text_color(palette.muted),
@@ -1081,8 +1064,8 @@ fn controls(
                 .font_family(theme.font_mono.clone())
                 .text_size(px(9.))
                 .text_color(palette.muted)
-                .child(tracked("ADD A CITY", 9., 0.12))
-                .child(tracked(&format!("{} / 5 CITIES", selected.len()), 9., 0.12)),
+                .child(tracked_mono("ADD A CITY", 9., 0.12))
+                .child(tracked_mono(&format!("{} / 5 CITIES", selected.len()), 9., 0.12)),
         )
         .child(
             div().flex().gap_2().child(country_field).child(city_field).child(

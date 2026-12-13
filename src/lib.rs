@@ -26,11 +26,13 @@ mod assets;
 pub mod icon;
 mod icon_names;
 pub mod motion;
+mod showcase;
 pub mod tailwind;
 pub mod theme;
 
 pub mod airport_matrix_clock;
 pub mod animated_number;
+pub mod batch_gesture_tray;
 pub mod button;
 
 pub use assets::{Assets, init};
@@ -39,4 +41,5 @@ pub use theme::{ActiveTheme, Appearance, Theme};
 
 pub use airport_matrix_clock::{AirportMatrixCity, AirportMatrixClock, AirportMatrixCountry, AirportMatrixFormat};
 pub use animated_number::AnimatedNumber;
+pub use batch_gesture_tray::{BatchAction, BatchActionColor, BatchGestureTray, BatchItem};
 pub use button::{Button, ButtonSize, ButtonVariant};
