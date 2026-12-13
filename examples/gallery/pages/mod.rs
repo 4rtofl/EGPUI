@@ -8,6 +8,7 @@ use egpui::{ActiveTheme, Theme};
 use gpui::{AnyView, App, IntoElement, ParentElement, Styled, Window, div};
 
 mod book_call_button;
+mod branching_submenu;
 mod button;
 mod drag_to_confirm;
 mod liquid_ripple_button;
@@ -37,6 +38,11 @@ pub const PAGES: &[Page] = &[
         name: "Book Call Button",
         slug: "book-call-button",
         build: book_call_button::build,
+    },
+    Page {
+        name: "Branching Submenu",
+        slug: "branching-submenu",
+        build: branching_submenu::build,
     },
     Page {
         name: "Button",
