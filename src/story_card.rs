@@ -10,22 +10,24 @@
 //! - `backdrop-blur-md` on the link is not drawn: GPUI has no backdrop filter.
 //! - The arrow keys move the stories from anywhere in the window, as EasyUI's `window` listener does, unless an
 //!   element that took them stopped them (as a text field or a [`Calendar`](crate::Calendar) does).
-//! - Touch swipes are not handled: GPUI has no touch events. Tab and Enter on the cards are not handled.
+//! - Touch swipes are not handled: GPUI has no touch events.
 //! - `useReducedMotion` and `tracking-tight` are not followed.
-//! - The focus ring of a clicked arrow button is the mouse's (`focus:ring-zinc-400`); the keyboard's
-//!   (`focus-visible`) is not drawn.
 
 use std::time::{Duration, Instant};
 
 use gpui::{
-    AnyElement, App, BoxShadow, ElementId, FontWeight, Hsla, ImageSource, IntoElement, MouseButton, ObjectFit,
-    ParentElement, RenderOnce, ScrollWheelEvent, SharedString, Styled, StyledImage, Subscription, Task, Window, canvas,
-    div, img, linear_color_stop, linear_gradient, point, prelude::*, px, relative,
+    AnyElement, App, BoxShadow, ClickEvent, ElementId, FocusHandle, FontWeight, Hsla, ImageSource, IntoElement,
+    KeyDownEvent, KeyUpEvent, KeyboardButton, MouseButton, ObjectFit, ParentElement, RenderOnce, ScrollWheelEvent,
+    SharedString, Styled, StyledImage, Subscription, Task, Window, canvas, div, img, linear_color_stop,
+    linear_gradient, point, prelude::*, px, relative,
 };
 
-use crate::card_canvas::{P2, TextSize, flag, hex, hexa, key, measure, place, stroke_round};
-use crate::motion::{self, Easing, Spring, Transition, Tween};
-use crate::tailwind::{ZINC_50, ZINC_200, ZINC_300, ZINC_400, ZINC_600, ZINC_700, ZINC_800, ZINC_900, ZINC_950};
+use crate::card_canvas::{P2, flag, hex, hexa, key, measure, place, stroke_round};
+use crate::focus::{is_focus_visible, outline};
+use crate::motion::{self, Spring, Transition, Tween};
+use crate::tailwind::{
+    TailwindText, ZINC_50, ZINC_200, ZINC_300, ZINC_400, ZINC_600, ZINC_700, ZINC_800, ZINC_900, ZINC_950,
+};
 use crate::theme::ActiveTheme;
 
 /// One story in [`StoryCards`] (`StoryCard`).
@@ -220,10 +222,6 @@ impl StoryCards {
 
 /// `{ type: 'spring', stiffness: 150, damping: 24, mass: 0.8 }`
 const SPRING: Spring = Spring::new(150., 24., 0.8);
-/// framer-motion's default spring for `scale`.
-const SCALE_SPRING: Spring = Spring::new(550., 30., 1.);
-/// Tailwind's `transition-colors` and `transition-opacity`.
-const FAST: Tween = Tween::new(0.15, Easing::CubicBezier(0.4, 0., 0.2, 1.));
 
 struct StoryState {
     virtual_index: i64,
@@ -286,13 +284,29 @@ impl Screen {
     }
 }
 
-trait SizeAt: TextSize {
+trait SizeAt: TailwindText {
     fn tw_text_at(self, (size, line_height): (f32, f32)) -> Self {
         self.tw_text(size, line_height)
     }
 }
 
-impl<T: TextSize> SizeAt for T {}
+impl<T: TailwindText> SizeAt for T {}
+
+/// A tab stop's focus handle, kept under `key`, and whether it matches `:focus-visible`.
+fn tab_stop(window: &mut Window, cx: &mut App, key: ElementId, tab_stop: bool) -> (FocusHandle, bool) {
+    let focus = window
+        .use_keyed_state(key, cx, |_, cx| cx.focus_handle())
+        .read(cx)
+        .clone()
+        .tab_stop(tab_stop);
+    let ring = is_focus_visible(&focus, window, cx);
+    (focus, ring)
+}
+
+/// Whether a click opens a link: a link follows Enter, and not Space.
+fn follows_link(event: &ClickEvent) -> bool {
+    !matches!(event, ClickEvent::Keyboard(click) if click.button == KeyboardButton::Space)
+}
 
 fn update(state: &gpui::Entity<StoryState>, cx: &mut App, change: impl FnOnce(&mut StoryState)) {
     state.update(cx, |state, cx| {
@@ -473,6 +487,7 @@ impl StoryCards {
         let track_w = track.map_or(0., |bounds| f32::from(bounds.size.width));
         let gap = screen.pick(10., 12., 12.);
         let radius = screen.pick(19.6, 25.2, 25.2);
+        let indicator = cx.theme().indicator_active;
 
         let mut cards = Vec::new();
         for offset in -1..=4_i64 {
@@ -492,7 +507,13 @@ impl StoryCards {
             let (card_hovered, card_hover) = flag(window, cx, slot_key("hover"));
             let hovered = card_hovered && !hidden;
             let scale = motion::animate(window, cx, slot_key("scale"), if hovered { 1.02 } else { 1. }, SPRING);
-            let shade = motion::animate(window, cx, slot_key("shade"), if hovered { 1. } else { 0. }, FAST);
+            let shade = motion::animate(
+                window,
+                cx,
+                slot_key("shade"),
+                if hovered { 1. } else { 0. },
+                Tween::TAILWIND,
+            );
             let content_key = ElementId::NamedChild(Box::new(id.clone()), format!("content-{}-{slot}", card.id).into());
             let content = motion::animate_from(
                 window,
@@ -500,7 +521,7 @@ impl StoryCards {
                 content_key,
                 0.,
                 if active { 1. } else { 0. },
-                Transition::from(Tween::new(0.28, Easing::EASE_IN_OUT)).delay(0.05),
+                Transition::from(Tween::ease_in_out(0.28)).delay(0.05),
             );
 
             let grow = relative(-(scale - 1.) / 2.);
@@ -598,22 +619,49 @@ impl StoryCards {
                     }),
             );
 
+            // `tabIndex={isHidden ? -1 : 0}` and `role="button"`, with `focus-visible:ring-2` of the indicator color.
+            let (card_focus, card_ring) = tab_stop(window, cx, slot_key("focus"), !hidden);
+            let ring = div()
+                .absolute()
+                .top(grow)
+                .bottom(grow)
+                .left(grow)
+                .right(grow)
+                .child(outline(px(radius), 2. * scale, 0., indicator));
             let mut slot_div = div()
                 .id(slot_key("card"))
+                .track_focus(&card_focus)
                 .relative()
                 .flex_none()
                 .h_full()
                 .w(px(width.max(0.) * track_w))
                 .mr(px(margin))
                 .opacity(opacity.clamp(0., 1.))
-                .child(face);
+                .child(face)
+                .when(card_ring, |card| card.child(ring));
             if !hidden {
                 slot_div = slot_div.on_hover(move |hovered, _, cx| card_hover.set(*hovered, cx));
                 if !active {
-                    let state = state.clone();
+                    let (click_state, key_state) = (state.clone(), state.clone());
                     slot_div = slot_div
                         .cursor_pointer()
-                        .on_click(move |_, _, cx| update(&state, cx, |s| s.go_to(slot)));
+                        // Enter and Space act on key down (`onKeyDown`), so the click GPUI sends on their key up is
+                        // left alone.
+                        .on_click(move |event, _, cx| {
+                            if !event.is_keyboard() {
+                                update(&click_state, cx, |s| s.go_to(slot))
+                            }
+                        })
+                        .on_key_down(move |event: &KeyDownEvent, window, cx| {
+                            // `event.target !== event.currentTarget`: keys from the link inside are its own.
+                            if card_focus.is_focused(window)
+                                && matches!(event.keystroke.key.as_str(), "enter" | "space")
+                                && !event.keystroke.modifiers.modified()
+                            {
+                                update(&key_state, cx, |s| s.go_to(slot));
+                                cx.stop_propagation();
+                            }
+                        });
                 }
             }
             cards.push(slot_div);
@@ -721,13 +769,24 @@ fn story_content(
     if let Some(href) = &card.href {
         let (hovered, hover) = flag(window, cx, key(link_key, "hover"));
         let (pressed, press) = flag(window, cx, key(link_key, "press"));
-        let light = motion::animate(window, cx, key(link_key, "light"), if hovered { 1. } else { 0. }, FAST);
+        let light = motion::animate(
+            window,
+            cx,
+            key(link_key, "light"),
+            if hovered { 1. } else { 0. },
+            Tween::TAILWIND,
+        );
         let ground = if pressed { 0.3 } else { motion::lerp(0.15, 0.25, light) };
         let large = screen != Screen::Mobile;
         let href = href.clone();
         let release = press.clone();
+        // An `<a href>`: a tab stop with the page's `:focus-visible` outline.
+        let (focus, ring) = tab_stop(window, cx, key(link_key, "focus"), true);
+        let indicator = cx.theme().indicator_active;
         let mut link = div()
             .id(key(link_key, "link"))
+            .track_focus(&focus)
+            .relative()
             .mt(px(if large { 20. } else { 14. }))
             .flex()
             .items_center()
@@ -744,12 +803,15 @@ fn story_content(
             .on_hover(move |hovered, _, cx| hover.set(*hovered, cx))
             .on_mouse_down(MouseButton::Left, move |_, _, cx| press.set(true, cx))
             .on_mouse_up(MouseButton::Left, move |_, _, cx| release.set(false, cx))
-            .on_click(move |_, _, cx| {
+            .on_click(move |event, _, cx| {
                 cx.stop_propagation();
-                cx.open_url(&href);
+                if follows_link(event) {
+                    cx.open_url(&href);
+                }
             })
             .child(card.cta_label.clone().unwrap_or_else(|| "Read more".into()))
-            .child(arrow(if large { 16. } else { 14. }, 2., false, hex(0xffffff)));
+            .child(arrow(if large { 16. } else { 14. }, 2., false, hex(0xffffff)))
+            .when(ring, |link| link.child(outline(px(14.), 2., 2., indicator)));
         link = if large { link.tw_text_sm() } else { link.tw_text_xs() };
         body = body.child(div().flex().child(link));
     }
@@ -790,16 +852,27 @@ fn render_summary(
     if let Some(href) = &card.href {
         let link_id = key(id, "summary-link");
         let (hovered, hover) = flag(window, cx, key(&link_id, "hover"));
-        let light = motion::animate(window, cx, key(&link_id, "light"), if hovered { 1. } else { 0. }, FAST);
+        let light = motion::animate(
+            window,
+            cx,
+            key(&link_id, "light"),
+            if hovered { 1. } else { 0. },
+            Tween::TAILWIND,
+        );
         let ground = if dark {
-            motion::mix(hex(ZINC_900), hexa(ZINC_800, 0.8), light)
+            motion::mix_css(hex(ZINC_900), hexa(ZINC_800, 0.8), light)
         } else {
-            motion::mix(hex(ZINC_50), hex(crate::tailwind::ZINC_100), light)
+            motion::mix_css(hex(ZINC_50), hex(crate::tailwind::ZINC_100), light)
         };
         let large = screen != Screen::Mobile;
         let href = href.clone();
+        // An `<a href>`: a tab stop with the page's `:focus-visible` outline.
+        let (focus, ring) = tab_stop(window, cx, key(&link_id, "focus"), true);
+        let indicator = cx.theme().indicator_active;
         let link = div()
             .id(link_id)
+            .track_focus(&focus)
+            .relative()
             .flex()
             .flex_none()
             .items_center()
@@ -815,9 +888,14 @@ fn render_summary(
             .text_color(hex(if dark { ZINC_200 } else { ZINC_800 }))
             .cursor_pointer()
             .on_hover(move |hovered, _, cx| hover.set(*hovered, cx))
-            .on_click(move |_, _, cx| cx.open_url(&href))
+            .on_click(move |event, _, cx| {
+                if follows_link(event) {
+                    cx.open_url(&href)
+                }
+            })
             .child(card.cta_label.clone().unwrap_or_else(|| "Read more".into()))
-            .child(arrow(15., 1.8, false, hex(if dark { ZINC_200 } else { ZINC_800 })));
+            .child(arrow(15., 1.8, false, hex(if dark { ZINC_200 } else { ZINC_800 })))
+            .when(ring, |link| link.child(outline(px(19.6), 2., 2., indicator)));
         summary = summary.child(if large { link.tw_text_sm() } else { link.tw_text_xs() });
     }
     summary
@@ -858,12 +936,22 @@ fn nav_button(
     let button_key = |name: &'static str| crate::card_canvas::indexed_key(id, name, index);
     let (hovered, hover) = flag(window, cx, button_key("nav-hover"));
     let (pressed, press) = flag(window, cx, button_key("nav-press"));
-    let focus = window
-        .use_keyed_state(button_key("nav-focus"), cx, |_, cx| cx.focus_handle())
-        .read(cx)
-        .clone();
+    // A `<button>`: `focus:ring-2 focus:ring-zinc-400 focus:ring-offset-2` whenever it has the focus, the ring in
+    // the indicator color (`focus-visible:ring-[var(--indicator-active)]`) when a key moved the focus to it.
+    let (focus, focus_visible) = tab_stop(window, cx, button_key("nav-focus"), true);
     let focused = focus.is_focused(window);
-    let light = motion::animate(window, cx, button_key("nav-light"), if hovered { 1. } else { 0. }, FAST);
+    let ring_color = if focus_visible {
+        cx.theme().indicator_active
+    } else {
+        hex(ZINC_400)
+    };
+    let light = motion::animate(
+        window,
+        cx,
+        button_key("nav-light"),
+        if hovered { 1. } else { 0. },
+        Tween::TAILWIND,
+    );
     let scale = motion::animate(
         window,
         cx,
@@ -875,7 +963,7 @@ fn nav_button(
         } else {
             1.
         },
-        SCALE_SPRING,
+        Spring::FRAMER_SCALE,
     );
 
     let size = screen.pick(36., 40., 40.);
@@ -893,7 +981,7 @@ fn nav_button(
     if focused {
         // `focus:ring-2 focus:ring-offset-2`: a 2px ring outside a 2px band of the page's color.
         shadows.push(BoxShadow {
-            color: hex(ZINC_400),
+            color: ring_color,
             offset: point(px(0.), px(0.)),
             blur_radius: px(0.),
             spread_radius: px(4.),
@@ -909,7 +997,7 @@ fn nav_button(
     let icon = screen.pick(16., 18., 18.) * scale;
     let release = press.clone();
     let leave = press.clone();
-    let focus_down = focus.clone();
+    let (key_press, key_release) = (press.clone(), press.clone());
     div()
         .id(button_key("nav"))
         .track_focus(&focus)
@@ -929,8 +1017,8 @@ fn nav_button(
                 .justify_center()
                 .rounded(px(19.6 * scale))
                 .border_1()
-                .border_color(motion::mix(hex(border), hex(border_hover), light))
-                .bg(motion::mix(ground, ground_hover, light))
+                .border_color(motion::mix_css(hex(border), hex(border_hover), light))
+                .bg(motion::mix_css(ground, ground_hover, light))
                 .shadow(shadows)
                 .child(arrow(icon, 2., back, hex(color))),
         )
@@ -940,16 +1028,19 @@ fn nav_button(
                 leave.set(false, cx);
             }
         })
-        .on_mouse_down(MouseButton::Left, move |_, window, cx| {
-            press.set(true, cx);
-            window.focus(&focus_down);
-        })
-        .on_mouse_down_out(move |_, window, _| {
-            if focus.is_focused(window) {
-                window.blur();
+        .on_mouse_down(MouseButton::Left, move |_, _, cx| press.set(true, cx))
+        .on_mouse_up(MouseButton::Left, move |_, _, cx| release.set(false, cx))
+        // framer-motion's `whileTap` also follows Enter on a focused element.
+        .on_key_down(move |event: &KeyDownEvent, _, cx| {
+            if event.keystroke.key == "enter" {
+                key_press.set(true, cx);
             }
         })
-        .on_mouse_up(MouseButton::Left, move |_, _, cx| release.set(false, cx))
+        .on_key_up(move |event: &KeyUpEvent, _, cx| {
+            if event.keystroke.key == "enter" {
+                key_release.set(false, cx);
+            }
+        })
         .on_click(move |_, _, cx| on_click(cx))
         .into_any_element()
 }
