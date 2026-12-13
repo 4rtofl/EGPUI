@@ -13,7 +13,9 @@
 //! `screencapture` cannot. The pictures are sRGB, as the components are drawn.
 
 use std::{
+    cell::Cell,
     path::PathBuf,
+    rc::Rc,
     time::{Duration, Instant},
 };
 
@@ -81,9 +83,23 @@ fn parse(script: &str) -> Result<Vec<Step>, String> {
 
 fn run(window: AnyWindowHandle, steps: Vec<Step>, cx: &mut App) {
     cx.spawn(async move |cx| {
-        let Ok(Some(target)) = window.update(cx, |_, window, _| input::Target::of(window)) else {
+        // GPUI draws its windows only while the screen's display link runs, and here it often does not (a window
+        // under others): count GPUI's frames, and draw one whenever a frame's time went by without any, so that a
+        // component that steps once a frame (as the demos' `requestAnimationFrame` loops do) keeps the screen's speed.
+        let frames = Rc::new(Cell::new(0u64));
+        let Ok(Some(target)) = window.update(cx, |_, window, _| {
+            count_frames(window, frames.clone());
+            input::Target::of(window)
+        }) else {
             eprintln!("EGPUI_SCRIPT: the window has no AppKit view");
             std::process::exit(1);
+        };
+        let mut seen = frames.get();
+        let mut draw_if_none = || {
+            if frames.get() == seen {
+                target.draw();
+            }
+            seen = frames.get();
         };
         // AppKit's events and frames go through GPUI's own update of the app, so they are sent between updates.
         let fail = |error: Box<dyn std::error::Error>| -> ! {
@@ -94,12 +110,10 @@ fn run(window: AnyWindowHandle, steps: Vec<Step>, cx: &mut App) {
         for step in steps {
             let result = match step {
                 Step::Wait(ms) => {
-                    // GPUI stops drawing a window that other windows cover, and the gallery's window is often under
-                    // another one: draw its frames here, so that the pictures show the page as it is.
                     let end = Instant::now() + Duration::from_millis(ms);
                     while Instant::now() < end {
-                        cx.background_executor().timer(Duration::from_millis(16)).await;
-                        target.draw();
+                        cx.background_executor().timer(target.frame).await;
+                        draw_if_none();
                     }
                     Ok(())
                 }
@@ -124,7 +138,13 @@ fn run(window: AnyWindowHandle, steps: Vec<Step>, cx: &mut App) {
                     target.key_up(&keystroke)
                 }
                 Step::Shot(path) => {
+                    // What the display link draws can be missing from the picture (with the screen asleep, the
+                    // window server shows none of it): draw the page once more, presented as AppKit's own frames
+                    // are, before taking it.
+                    let _ = window.update(cx, |_, window, _| window.refresh());
                     target.draw();
+                    // The window server takes the frame a moment after Core Animation sends it.
+                    cx.background_executor().timer(Duration::from_millis(50)).await;
                     window
                         .update(cx, |_, window, _| capture(window, &path))
                         .unwrap_or_else(|error| Err(error.into()))
@@ -133,11 +153,17 @@ fn run(window: AnyWindowHandle, steps: Vec<Step>, cx: &mut App) {
             if let Err(error) = result {
                 fail(error);
             }
-            target.draw();
         }
         let _ = cx.update(|cx| cx.quit());
     })
     .detach();
+}
+
+fn count_frames(window: &gpui::Window, frames: Rc<Cell<u64>>) {
+    window.on_next_frame(move |window, _| {
+        frames.set(frames.get() + 1);
+        count_frames(window, frames);
+    });
 }
 
 /// Input and frames for the window, as AppKit sends them: GPUI's own `Window::dispatch_event` returns a type private to
@@ -146,6 +172,8 @@ fn run(window: AnyWindowHandle, steps: Vec<Step>, cx: &mut App) {
 // objc 0.2's `msg_send!` checks `feature = "cargo-clippy"`, which this crate does not declare.
 #[allow(unexpected_cfgs)]
 mod input {
+    use std::time::Duration;
+
     use gpui::{Keystroke, Pixels, Point, Window};
     use objc::{
         Encode, Encoding, class, msg_send,
@@ -179,6 +207,8 @@ mod input {
         window: *mut Object,
         layer: *mut Object,
         height: f64,
+        /// A frame of the window's screen: 1/120 s on a ProMotion screen.
+        pub frame: Duration,
     }
 
     impl Target {
@@ -189,17 +219,33 @@ mod input {
             let view = handle.ns_view.as_ptr() as *mut Object;
             let (ns_window, layer): (*mut Object, *mut Object) =
                 unsafe { (msg_send![view, window], msg_send![view, layer]) };
-            (!ns_window.is_null() && !layer.is_null()).then(|| Self {
+            if ns_window.is_null() || layer.is_null() {
+                return None;
+            }
+            let fps: isize = unsafe {
+                let screen: *mut Object = msg_send![ns_window, screen];
+                if screen.is_null() {
+                    60
+                } else {
+                    msg_send![screen, maximumFramesPerSecond]
+                }
+            };
+            Some(Self {
                 window: ns_window,
                 layer,
                 height: f32::from(window.viewport_size().height) as f64,
+                frame: Duration::from_secs_f64(1. / fps.max(1) as f64),
             })
         }
 
-        /// Draws a frame now, as when AppKit resizes the window: the layer asks the view, which runs GPUI's frame.
+        /// Draws a frame now, as AppKit does when it resizes the window: the layer asks the view, which runs GPUI's
+        /// frame.
         pub fn draw(&self) {
             unsafe {
                 let _: () = msg_send![self.layer, display];
+                // The frame is presented with Core Animation's transaction: send it now, not when the run loop next
+                // turns.
+                let _: () = msg_send![class!(CATransaction), flush];
             }
         }
 
@@ -274,6 +320,8 @@ mod input {
 
 #[cfg(not(target_os = "macos"))]
 mod input {
+    use std::time::Duration;
+
     use gpui::{Keystroke, Pixels, Point, Window};
 
     pub const DOWN: u64 = 1;
@@ -281,21 +329,27 @@ mod input {
     pub const MOVED: u64 = 5;
     pub const DRAGGED: u64 = 6;
 
-    pub struct Target;
+    type Result = std::result::Result<(), Box<dyn std::error::Error>>;
+
+    pub struct Target {
+        pub frame: Duration,
+    }
 
     impl Target {
         pub fn of(_: &Window) -> Option<Self> {
-            None
+            Some(Self {
+                frame: Duration::from_millis(16),
+            })
         }
 
         pub fn draw(&self) {}
 
-        pub fn mouse(&self, _: u64, _: Point<Pixels>) -> Result<(), Box<dyn std::error::Error>> {
-            Ok(())
+        pub fn mouse(&self, _: u64, _: Point<Pixels>) -> Result {
+            Err("EGPUI_SCRIPT sends input only on macOS".into())
         }
 
-        pub fn key_up(&self, _: &Keystroke) -> Result<(), Box<dyn std::error::Error>> {
-            Ok(())
+        pub fn key_up(&self, _: &Keystroke) -> Result {
+            Err("EGPUI_SCRIPT sends input only on macOS".into())
         }
     }
 }
