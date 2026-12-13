@@ -32,6 +32,7 @@ pub mod theme;
 
 pub mod button;
 pub mod dialog;
+pub mod morphing_dialog;
 pub mod settle_modal;
 
 pub use assets::{Assets, init};
@@ -40,4 +41,5 @@ pub use theme::{ActiveTheme, Appearance, Theme};
 
 pub use button::{Button, ButtonSize, ButtonVariant};
 pub use dialog::{Dialog, DialogPlacement};
+pub use morphing_dialog::{MorphingDialog, OpenDialog};
 pub use settle_modal::{SettleModal, SettleModalSize};
