@@ -1,12 +1,9 @@
-//! Vector drawing for the illustrated motion components (Butterfly, Evil Eye, Nimbu Mirchi, Morphing Blob, Thinking
-//! Orb, Glitch Text, Scroll Velocity Text): SVG path data, affine transforms, gradients and single glyphs, painted
-//! from a `gpui::canvas`.
+//! Vector drawing for the motion-effects components (Butterfly, Evil Eye, Glitch Text, Meteors, Morphing Blob, Nimbu
+//! Mirchi, Scroll Velocity Text, Text Scramble Decoder, Thinking Orb and Wave Transition): SVG path data, affine
+//! transforms, gradients and single glyphs, painted from a `gpui::canvas`.
 //!
 //! Points are `(x, y)` pairs of `f32`. Shapes are flattened to polygons before they are transformed, so a transform
 //! may scale one axis more than the other (a folding wing) and the result is still exact.
-
-// Until every component of the group that draws with it is in.
-#![allow(dead_code)]
 
 use std::cell::Cell;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -108,15 +105,6 @@ impl Affine {
 pub(crate) struct Contour {
     pub(crate) points: Vec<P>,
     pub(crate) closed: bool,
-}
-
-impl Contour {
-    pub(crate) fn transformed(&self, transform: &Affine) -> Self {
-        Self {
-            points: transform.apply_all(&self.points),
-            closed: self.closed,
-        }
-    }
 }
 
 const CURVE_STEPS: usize = 16;
@@ -414,11 +402,6 @@ pub(crate) enum Paint<'a> {
 }
 
 impl Paint<'_> {
-    /// The paint's alpha multiplied by `opacity`.
-    pub(crate) fn solid(color: Hsla, opacity: f32) -> Paint<'static> {
-        Paint::Solid(color.opacity(opacity))
-    }
-
     /// GPUI's background for a shape whose points are `points` and whose painted area spans `extent` (its
     /// bounds in window coordinates).
     fn background(&self, points: &[P], extent: (P, P), opacity: f32) -> Background {
@@ -768,6 +751,63 @@ pub(crate) fn fill_linear(window: &mut Window, shape: &[P], gradient: Linear, tr
         if piece.len() >= 3 {
             fill_contours(window, &[transform.apply_all(&piece)], paint, opacity);
         }
+    }
+}
+
+/// Strokes the polyline `points` (in window coordinates) `width` wide with `gradient` (in window coordinates) of any
+/// number of stops: the line is cut where it crosses a stop, so each piece's two-color gradient is exact.
+pub(crate) fn stroke_linear(
+    window: &mut Window,
+    points: &[P],
+    closed: bool,
+    width: f32,
+    gradient: Linear,
+    opacity: f32,
+) {
+    let Linear { from, to, stops } = gradient;
+    if points.len() < 2 || stops.is_empty() {
+        return;
+    }
+    let paint = Paint::Linear { from, to, stops };
+    let (dx, dy) = (to.0 - from.0, to.1 - from.1);
+    let length_sq = dx * dx + dy * dy;
+    if length_sq <= f32::EPSILON {
+        stroke(window, points, closed, width, paint, opacity);
+        return;
+    }
+    let t_of = |(x, y): P| ((x - from.0) * dx + (y - from.1) * dy) / length_sq;
+    let mut line = points.to_vec();
+    if closed {
+        line.push(points[0]);
+    }
+    let mut pieces: Vec<Vec<P>> = vec![vec![line[0]]];
+    for pair in line.windows(2) {
+        let (a, b) = (pair[0], pair[1]);
+        let (ta, tb) = (t_of(a), t_of(b));
+        let mut crossings: Vec<f32> = stops
+            .iter()
+            .map(|&(t, _)| t)
+            .filter(|&t| t > ta.min(tb) && t < ta.max(tb))
+            .collect();
+        crossings.sort_by(|x, y| if ta < tb { x.total_cmp(y) } else { y.total_cmp(x) });
+        for t in crossings {
+            let k = (t - ta) / (tb - ta);
+            let cut = (a.0 + (b.0 - a.0) * k, a.1 + (b.1 - a.1) * k);
+            if let Some(piece) = pieces.last_mut() {
+                piece.push(cut);
+            }
+            pieces.push(vec![cut]);
+        }
+        if let Some(piece) = pieces.last_mut() {
+            piece.push(b);
+        }
+    }
+    if pieces.len() == 1 {
+        stroke(window, points, closed, width, paint, opacity);
+        return;
+    }
+    for piece in pieces {
+        stroke(window, &piece, false, width, paint, opacity);
     }
 }
 

@@ -7,6 +7,7 @@
 use egpui::{ActiveTheme, Theme};
 use gpui::{AnyView, App, IntoElement, ParentElement, Styled, Window, div};
 
+mod butterfly;
 mod button;
 mod circular_orbit;
 mod cursor_follower;
@@ -29,6 +30,11 @@ pub struct Page {
 
 /// The pages, in the order of EasyUI's names.
 pub const PAGES: &[Page] = &[
+    Page {
+        name: "Butterfly",
+        slug: "butterfly",
+        build: butterfly::build,
+    },
     Page {
         name: "Button",
         slug: "button",

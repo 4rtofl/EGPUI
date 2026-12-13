@@ -31,6 +31,7 @@ pub mod tailwind;
 pub mod theme;
 mod vector;
 
+pub mod butterfly;
 pub mod button;
 pub mod circular_orbit;
 pub mod cursor_follower;
@@ -48,6 +49,7 @@ pub use assets::{Assets, init};
 pub use icon::{Icon, IconName};
 pub use theme::{ActiveTheme, Appearance, Theme};
 
+pub use butterfly::{AsciiSide, Butterfly, ButterflyBehavior, ButterflyVariant};
 pub use button::{Button, ButtonSize, ButtonVariant};
 pub use circular_orbit::{CircularOrbit, OrbitItem};
 pub use cursor_follower::CursorFollower;
