@@ -14,7 +14,7 @@
 //!   オブジェクトの形は無く、[`DynamicIslandSocialItem`] の並びで受ける。
 //! - GitHub・X・LinkedIn・Instagram のアイコン（部品の中の SVG）は、同じ SVG を画像として描き、hover の色は 2 つの
 //!   色の画像を重ねて移す。
-//! - `title` の tooltip、`backdrop-blur-md`・`tracking-tight`・`focus-ring`・`aria-*`、`useReducedMotion`、
+//! - `title` の tooltip、`backdrop-blur-md`・`tracking-tight`・`aria-*`、`useReducedMotion`、
 //!   `className`・`idPrefix` は無い。`sm:`（640px）は、ウィンドウの幅で分ける。
 
 use std::rc::Rc;
@@ -27,9 +27,12 @@ use gpui::{
     canvas, div, img, point, prelude::*, px, rgb, white,
 };
 
+use crate::focus::{self, focus_ring};
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Spring, Tween};
-use crate::nav_layout::{Hover, Measured, animate_bounds, key, key_n, measure, on_window_key, use_measured};
+use crate::nav_layout::{
+    Hover, Measured, animate_bounds, is_link_click, key, key_n, measure, on_window_key, use_measured, use_tab_stop,
+};
 use crate::tailwind::TailwindText;
 use crate::tailwind::{
     EMERALD_400, EMERALD_500, EMERALD_600, NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500,
@@ -392,11 +395,44 @@ fn round_button(
     icon: impl FnOnce(Hsla, f32) -> AnyElement,
     on_click: impl Fn(&mut Window, &mut App) + 'static,
 ) -> gpui::Stateful<gpui::Div> {
+    round_control(id, colors, rest, false, window, cx, icon, on_click)
+}
+
+/// [`round_button`] as an `<a href>`: Enter follows it, Space does not.
+fn round_link(
+    id: ElementId,
+    colors: &Colors,
+    rest: Hsla,
+    window: &mut Window,
+    cx: &mut App,
+    icon: impl FnOnce(Hsla, f32) -> AnyElement,
+    on_click: impl Fn(&mut Window, &mut App) + 'static,
+) -> gpui::Stateful<gpui::Div> {
+    round_control(id, colors, rest, true, window, cx, icon, on_click)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn round_control(
+    id: ElementId,
+    colors: &Colors,
+    rest: Hsla,
+    link: bool,
+    window: &mut Window,
+    cx: &mut App,
+    icon: impl FnOnce(Hsla, f32) -> AnyElement,
+    on_click: impl Fn(&mut Window, &mut App) + 'static,
+) -> gpui::Stateful<gpui::Div> {
     let hover = Hover::colors(window, cx, ElementId::NamedChild(Box::new(id.clone()), "hover".into()));
     let color = hover.mix(rest, colors.button_hover);
     let progress = hover.progress;
+    // `focus-ring`: a 1px `--accent-ring` outline, 1px out.
+    let focus = use_tab_stop(window, cx, ElementId::NamedChild(Box::new(id.clone()), "focus".into()));
+    let focus_visible = focus::is_focus_visible(&focus, window, cx);
+    let accent_ring = cx.theme().accent_ring;
     div()
         .id(id)
+        .track_focus(&focus)
+        .relative()
         .size_7()
         .flex_none()
         .flex()
@@ -406,8 +442,13 @@ fn round_button(
         .cursor_pointer()
         .bg(hover.mix(colors.hover_bg.alpha(0.), colors.hover_bg))
         .on_hover(hover.listener())
-        .on_click(move |_, window, cx| on_click(window, cx))
+        .on_click(move |event, window, cx| {
+            if !link || is_link_click(event) {
+                on_click(window, cx);
+            }
+        })
         .child(icon(color, progress))
+        .when(focus_visible, |button| button.child(focus_ring(px(9999.), accent_ring)))
 }
 
 fn icon(name: IconName, size: f32) -> impl FnOnce(Hsla, f32) -> AnyElement {
@@ -916,10 +957,18 @@ impl DynamicIsland {
             let button_id = key(id, name);
             let hover = Hover::colors(window, cx, key(&button_id, "hover"));
             let color = hover.mix(rest, colors.button_hover);
+            // `focus-ring` on a `rounded` button.
+            let focus = use_tab_stop(window, cx, key(&button_id, "focus"));
+            let focus_visible = focus::is_focus_visible(&focus, window, cx);
             (
                 color,
                 div()
                     .id(button_id)
+                    .track_focus(&focus)
+                    .relative()
+                    .when(focus_visible, |button| {
+                        button.child(focus_ring(theme.rounded(), theme.accent_ring))
+                    })
                     .flex()
                     .items_center()
                     .tw_text_xs()
@@ -1035,7 +1084,7 @@ impl DynamicIsland {
                     .into_any_element(),
                 }
             };
-            links = links.child(round_button(
+            links = links.child(round_link(
                 key_n(id, "social", index),
                 colors,
                 colors.button,

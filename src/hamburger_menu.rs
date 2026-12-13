@@ -4,7 +4,7 @@
 //!
 //! - 3 本の線は `canvas` に描く。div は回せない（`rotate`）ので、線を回した形の角の丸い帯として描く。真ん中の線の
 //!   `scaleX` は、帯の長さを縮めて描く。
-//! - `label`（`aria-label`）と `focus-visible` の輪は無い。
+//! - `label`（`aria-label`）は無い。
 
 use std::rc::Rc;
 
@@ -13,8 +13,9 @@ use gpui::{
     prelude::*, px,
 };
 
+use crate::focus;
 use crate::motion::{self, Spring};
-use crate::nav_layout::{Hover, capsule, key};
+use crate::nav_layout::{Hover, capsule, key, ring, use_tab_stop};
 use crate::tailwind::WHITE;
 use crate::theme::ActiveTheme;
 
@@ -92,6 +93,9 @@ impl RenderOnce for HamburgerMenu {
         let thickness = (size * 0.08).max(2.);
 
         let hover = Hover::colors(window, cx, key(&self.id, "hover"));
+        // A `<button>`: a tab stop unless disabled.
+        let focus = use_tab_stop(window, cx, key(&self.id, "focus"));
+        let focus_visible = !self.disabled && focus::is_focus_visible(&focus, window, cx);
         let open = motion::animate(
             window,
             cx,
@@ -144,6 +148,7 @@ impl RenderOnce for HamburgerMenu {
         } else {
             let (is_open, on_change) = (self.is_open, self.on_change);
             button = button
+                .track_focus(&focus)
                 .cursor_pointer()
                 .on_hover(hover.listener())
                 .on_click(move |_, window, cx| {
@@ -152,6 +157,9 @@ impl RenderOnce for HamburgerMenu {
                     }
                 });
         }
-        button
+        // `focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/20`
+        button.when(focus_visible, |button| {
+            button.child(ring(theme.rounded_xl(), 2., gpui::white().alpha(0.2)))
+        })
     }
 }

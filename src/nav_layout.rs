@@ -10,8 +10,9 @@ use std::time::Instant;
 use std::f32::consts::PI;
 
 use gpui::{
-    App, Bounds, Div, ElementId, Entity, FocusHandle, Hsla, InteractiveElement, IntoElement, MouseButton, Path,
-    PathBuilder, Pixels, Point, ScrollHandle, Stateful, Styled, Window, canvas, point, px, size,
+    App, Bounds, ClickEvent, Div, ElementId, Entity, FocusHandle, Hsla, InteractiveElement, IntoElement,
+    KeyboardButton, MouseButton, Path, PathBuilder, Pixels, Point, ScrollHandle, Stateful, Styled, Window, canvas,
+    point, px, size,
 };
 
 use crate::motion::{self, Easing, Transition, Tween};
@@ -32,6 +33,35 @@ pub(crate) fn use_focus(window: &mut Window, cx: &mut App, key: ElementId) -> Fo
         .use_keyed_state(key, cx, |_, cx| cx.focus_handle())
         .read(cx)
         .clone()
+}
+
+/// The focus handle of a tab stop (a `<button>`, an `<a href>`) of `key`, kept while it is drawn. Give it to the
+/// element's `track_focus`, unless the element is disabled.
+pub(crate) fn use_tab_stop(window: &mut Window, cx: &mut App, key: ElementId) -> FocusHandle {
+    window
+        .use_keyed_state(key, cx, |_, cx| cx.focus_handle().tab_stop(true))
+        .read(cx)
+        .clone()
+}
+
+/// Focuses `handle` from the handler of `click`: `:focus-visible` when a key made the click, not a mouse.
+pub(crate) fn focus_after_click(handle: &FocusHandle, click: &ClickEvent, window: &mut Window, cx: &mut App) {
+    if click.is_keyboard() {
+        crate::focus::focus_from_key(handle, window, cx);
+    } else {
+        window.focus(handle);
+    }
+}
+
+/// Whether `click` is one a browser makes on a link: a mouse click or Enter. Space scrolls the page instead.
+pub(crate) fn is_link_click(click: &ClickEvent) -> bool {
+    !matches!(click, ClickEvent::Keyboard(click) if click.button == KeyboardButton::Space)
+}
+
+/// Tailwind's `ring-<width>` in `color`, around a box with corners of `radius`: a `box-shadow` of `width` right
+/// outside the box. Put it last in a parent of the box's size, as [`crate::focus::outline`].
+pub(crate) fn ring(radius: Pixels, width: f32, color: Hsla) -> Div {
+    crate::focus::outline(radius, width, 0., color)
 }
 
 /// Where elements were drawn in the last frame, by slot.
@@ -165,9 +195,9 @@ impl Hover {
         Self::new(window, cx, key, Tween::TAILWIND)
     }
 
-    /// `a` when not hovered and `b` when hovered.
+    /// `a` when not hovered and `b` when hovered, mixed as a CSS `transition`.
     pub(crate) fn mix(&self, a: impl Into<Hsla>, b: impl Into<Hsla>) -> Hsla {
-        motion::mix(a, b, self.progress)
+        motion::mix_css(a, b, self.progress)
     }
 
     /// The listener for the element's `on_hover`.
@@ -295,9 +325,6 @@ impl Press {
             .on_mouse_up_out(MouseButton::Left, set(self.state.clone(), false))
     }
 }
-
-/// framer-motion's default transition of `scale` when a motion names none: a spring of stiffness 550 and damping 30.
-pub(crate) const SCALE_SPRING: crate::motion::Spring = crate::motion::Spring::new(550., 30., 1.);
 
 /// A smooth scroll of a [`ScrollHandle`] under way, as the browser's `behavior: "smooth"`.
 pub(crate) struct SmoothScroll {
@@ -447,9 +474,6 @@ impl gpui::Element for Clip {
 pub(crate) fn fixed(position: Point<Pixels>, child: impl IntoElement) -> impl IntoElement {
     gpui::deferred(gpui::ParentElement::child(gpui::anchored().position(position), child))
 }
-
-/// framer-motion's default transition of `opacity` (and of colors) when a motion names none: a 0.3s tween.
-pub(crate) const OPACITY_TWEEN: Tween = Tween::new(0.3, Easing::CubicBezier(0.25, 0.1, 0.35, 1.));
 
 type KeyHandler = Rc<dyn Fn(&gpui::Keystroke, &mut Window, &mut App) + 'static>;
 

@@ -8,13 +8,14 @@
 //! - `className` は [`Styled`] で受け、広い画面の `aside` に足す。
 //! - `md:`（768px）は、ウィンドウの幅で分ける。
 //! - 今の項目の背景・子の点（`layoutId`）と hover の背景は、項目の位置を毎フレーム測って動かす。hover の背景は、
-//!   hover したときの位置ではなく、その項目の今の位置へ動く。フォーカスで hover の背景を動かす動きは無い。
+//!   hover したときの位置ではなく、その項目の今の位置へ動く。
 //! - 狭い画面の引き出しを左へドラッグして閉じる動き（framer-motion の `drag`）は、マウスの位置を追って写す（3px 動いて
 //!   から追い、`dragElastic` 0.5 で半分だけ動き、離したときに 80px より左か 400px/s より速く左へ動いていれば閉じ、
 //!   そうでなければ spring 200/40 で戻る）。開いている間に背景のスクロールを止める動き（`body` の `overflow: hidden`）と、
-//!   `backdrop-blur-[2px]` は無い。
+//!   `backdrop-blur-[2px]` は無い。引き出しはウィンドウの最後に描くので、Tab で引き出しの項目へ移る順も、ページの
+//!   ほかの要素の後になる（EasyUI は `aside` のすぐ後）。
 //! - ⌘B / Ctrl+B と Esc は、フォーカスの場所によらず受け取る（GPUI の `observe_keystrokes`）。
-//! - `tabular-nums`・`focus-visible:ring`・`aria-*` は無い。
+//! - `tabular-nums`・`aria-*` は無い。
 
 use std::collections::HashSet;
 use std::rc::Rc;
@@ -26,10 +27,11 @@ use gpui::{
     StyleRefinement, Styled, Window, canvas, div, point, prelude::*, px, rgb,
 };
 
+use crate::focus;
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Spring, Tween};
 use crate::nav_layout::{
-    Hover, Measured, OPACITY_TWEEN, fixed, glide, key, key_n, measure, on_window_key, use_measured,
+    Hover, Measured, fixed, glide, key, key_n, measure, on_window_key, ring, use_measured, use_tab_stop,
 };
 use crate::tailwind::TailwindText;
 use crate::tailwind::{
@@ -40,10 +42,10 @@ use crate::theme::ActiveTheme;
 const SPRING: Spring = Spring::new(420., 36., 0.8);
 const EXPANDED: f32 = 248.;
 const COLLAPSED: f32 = 56.;
-const FADE: Tween = Tween::new(0.15, Easing::EASE_IN_OUT);
+const FADE: Tween = Tween::ease_in_out(0.15);
 const LIST: Tween = Tween::new(0.22, Easing::CubicBezier(0.32, 0.72, 0., 1.));
-const CHEVRON: Tween = Tween::new(0.2, Easing::CubicBezier(0.4, 0., 0.2, 1.));
-const TIP: Tween = Tween::new(0.12, Easing::EASE_IN_OUT);
+const CHEVRON: Tween = Tween::tailwind(0.2);
+const TIP: Tween = Tween::ease_in_out(0.12);
 /// framer-motion's spring back to the drag constraints, with `dragElastic` and no momentum.
 const SNAP_BACK: Spring = Spring::new(200., 40., 1.);
 
@@ -269,10 +271,29 @@ struct Colors {
     title: Hsla,
     faint: Hsla,
     badge: Hsla,
+    /// `focus-visible:ring-neutral-400/50 dark:focus-visible:ring-neutral-600/60`
+    ring: Hsla,
 }
 
 fn hsla(color: u32) -> Hsla {
     rgb(color).into()
+}
+
+/// `outline-none focus-visible:ring-2 focus-visible:ring-neutral-400/50 dark:focus-visible:ring-neutral-600/60` on
+/// a button, with `index.css`'s outline, which `outline-none` keeps.
+fn focus_outline(
+    element: gpui::Stateful<gpui::Div>,
+    visible: bool,
+    radius: Pixels,
+    colors: &Colors,
+    cx: &App,
+) -> gpui::Stateful<gpui::Div> {
+    let indicator = cx.theme().indicator_active;
+    element.when(visible, |element| {
+        element
+            .child(ring(radius, 2., colors.ring))
+            .child(focus::focus_visible(radius, indicator))
+    })
 }
 
 impl Colors {
@@ -292,6 +313,11 @@ impl Colors {
             title: pick(NEUTRAL_400, NEUTRAL_500),
             faint: hsla(NEUTRAL_400),
             badge: pick(NEUTRAL_600, NEUTRAL_300),
+            ring: if dark {
+                hsla(NEUTRAL_600).alpha(0.6)
+            } else {
+                hsla(NEUTRAL_400).alpha(0.5)
+            },
         }
     }
 }
@@ -420,7 +446,7 @@ impl RenderOnce for Sidebar {
         // The drawer of narrow windows, and its backdrop.
         let shown = mobile_open && !md;
         let drawer = motion::presence(window, cx, key(&id, "drawer"), mobile_open, SPRING);
-        let backdrop = motion::presence(window, cx, key(&id, "backdrop"), mobile_open, OPACITY_TWEEN);
+        let backdrop = motion::presence(window, cx, key(&id, "backdrop"), mobile_open, Tween::FRAMER_DEFAULT);
         let drawer = (!md && (drawer.is_some() || backdrop.is_some())).then(|| {
             let now = Instant::now();
             let offset = state.update(cx, |state, _| {
@@ -633,6 +659,8 @@ struct Tip {
 }
 
 struct PanelState {
+    /// The item that had the focus in the last frame, for `onFocus`.
+    focused: Option<usize>,
     hovered: Option<usize>,
     hovering: bool,
     tip: Option<Tip>,
@@ -672,6 +700,7 @@ fn panel(id: &ElementId, content: &Content, props: PanelProps, window: &mut Wind
     let collapsed = props.collapsed;
     let active_id = content.active_id.clone();
     let state = window.use_keyed_state(key(id, "state"), cx, |_, _| PanelState {
+        focused: None,
         hovered: None,
         hovering: false,
         tip: None,
@@ -797,8 +826,11 @@ fn panel(id: &ElementId, content: &Content, props: PanelProps, window: &mut Wind
         let color = hover.mix(colors.muted, colors.primary);
         let on_hover = hover.listener();
         let (state, measured) = (state.clone(), measured.clone());
-        div()
+        let focus = use_tab_stop(window, cx, key(id, "toggle-focus"));
+        let focus_visible = focus::is_focus_visible(&focus, window, cx);
+        let toggle = div()
             .id(key(id, "toggle"))
+            .track_focus(&focus)
             .relative()
             .flex()
             .h_9()
@@ -850,7 +882,8 @@ fn panel(id: &ElementId, content: &Content, props: PanelProps, window: &mut Wind
                         .text_color(colors.faint)
                         .child("⌘B"),
                 )
-            })
+            });
+        focus_outline(toggle, focus_visible, theme.rounded_lg(), &colors, cx)
     });
     let footer = props.footer.map(|footer| footer(collapsed));
     let footer = (footer.is_some() || toggle.is_some()).then(|| {
@@ -934,7 +967,28 @@ fn render_item(
         if is_active || child_active { 1. } else { 0. },
         Tween::TAILWIND,
     );
-    let color = motion::mix(hover.mix(colors.muted, colors.primary), colors.primary, activeness);
+    let color = motion::mix_css(hover.mix(colors.muted, colors.primary), colors.primary, activeness);
+    // A `<button>`: a tab stop. `onFocus` moves the hover background and the tooltip to it, as `onMouseEnter` does.
+    let focus = use_tab_stop(window, cx, key_n(id, "item-focus", slot));
+    let focus_visible = focus::is_focus_visible(&focus, window, cx);
+    let focused = focus.is_focused(window);
+    let was_focused = state.read(cx).focused == Some(slot);
+    if focused != was_focused {
+        let tip = (focused && collapsed)
+            .then(|| tip_at(measured, slot, item.label.clone(), cx))
+            .flatten();
+        state.update(cx, |state, cx| {
+            if focused {
+                state.focused = Some(slot);
+                state.hovered = Some(slot);
+                state.hovering = true;
+                state.set_tip(tip);
+            } else {
+                state.focused = None;
+            }
+            cx.notify();
+        });
+    }
 
     let pill = is_active.then(|| {
         let offset = glide(window, cx, &key(id, "active"), slot, measured, SPRING);
@@ -954,7 +1008,7 @@ fn render_item(
         FADE,
     );
     let badge = item.badge.clone().filter(|_| !collapsed).map(|badge| {
-        let shown = motion::animate_from(window, cx, key_n(id, "badge", slot), 0., 1., OPACITY_TWEEN);
+        let shown = motion::animate_from(window, cx, key_n(id, "badge", slot), 0., 1., Tween::FRAMER_DEFAULT);
         div()
             .relative()
             .rounded(theme.rounded_md())
@@ -984,6 +1038,7 @@ fn render_item(
     let on_hover = hover.listener();
     let button = div()
         .id(key_n(id, "item", slot))
+        .track_focus(&focus)
         .relative()
         .flex()
         .h_9()
@@ -1091,7 +1146,9 @@ fn render_item(
                     if active { 1. } else { 0. },
                     Tween::TAILWIND,
                 );
-                let color = motion::mix(hover.mix(colors.muted, colors.primary), colors.primary, activeness);
+                let color = motion::mix_css(hover.mix(colors.muted, colors.primary), colors.primary, activeness);
+                let focus = use_tab_stop(window, cx, key_n(id, "child-focus", child_slot));
+                let focus_visible = focus::is_focus_visible(&focus, window, cx);
                 let dot = active.then(|| {
                     let offset = glide(window, cx, &key(id, "dot"), child_slot, measured, SPRING);
                     div()
@@ -1106,47 +1163,47 @@ fn render_item(
                 let state = state.clone();
                 let (on_active_change, on_navigate) = (content.on_active_change.clone(), props.on_navigate.clone());
                 let child_id = child.id.clone();
-                children = children.child(
-                    div()
-                        .id(key_n(id, "child", child_slot))
-                        .relative()
-                        .flex()
-                        .h_8()
-                        .w_full()
-                        .items_center()
-                        .gap_2()
-                        .rounded(theme.rounded_md())
-                        .px_2()
-                        .text_size(px(13.))
-                        .text_color(color)
-                        .child(measure(measured, child_slot))
-                        .children(dot)
-                        .child(div().flex_1().min_w_0().truncate().child(child.label.clone()))
-                        .children(
-                            child
-                                .badge
-                                .clone()
-                                .map(|badge| div().text_size(px(11.)).text_color(colors.faint).child(badge)),
-                        )
-                        .on_hover(move |hovered, window, cx| {
-                            on_hover(hovered, window, cx);
-                            if *hovered {
-                                state.update(cx, |state, cx| {
-                                    state.hovering = false;
-                                    state.set_tip(None);
-                                    cx.notify();
-                                });
-                            }
-                        })
-                        .on_click(move |_, window, cx| {
-                            if let Some(on_active_change) = &on_active_change {
-                                on_active_change(&child_id, window, cx);
-                            }
-                            if let Some(on_navigate) = &on_navigate {
-                                on_navigate(window, cx);
-                            }
-                        }),
-                );
+                let button = div()
+                    .id(key_n(id, "child", child_slot))
+                    .track_focus(&focus)
+                    .relative()
+                    .flex()
+                    .h_8()
+                    .w_full()
+                    .items_center()
+                    .gap_2()
+                    .rounded(theme.rounded_md())
+                    .px_2()
+                    .text_size(px(13.))
+                    .text_color(color)
+                    .child(measure(measured, child_slot))
+                    .children(dot)
+                    .child(div().flex_1().min_w_0().truncate().child(child.label.clone()))
+                    .children(
+                        child
+                            .badge
+                            .clone()
+                            .map(|badge| div().text_size(px(11.)).text_color(colors.faint).child(badge)),
+                    )
+                    .on_hover(move |hovered, window, cx| {
+                        on_hover(hovered, window, cx);
+                        if *hovered {
+                            state.update(cx, |state, cx| {
+                                state.hovering = false;
+                                state.set_tip(None);
+                                cx.notify();
+                            });
+                        }
+                    })
+                    .on_click(move |_, window, cx| {
+                        if let Some(on_active_change) = &on_active_change {
+                            on_active_change(&child_id, window, cx);
+                        }
+                        if let Some(on_navigate) = &on_navigate {
+                            on_navigate(window, cx);
+                        }
+                    });
+                children = children.child(focus_outline(button, focus_visible, theme.rounded_md(), colors, cx));
             }
             let height = measured
                 .read(cx)
@@ -1167,7 +1224,9 @@ fn render_item(
                 )
         });
 
-    div().child(button).children(list)
+    div()
+        .child(focus_outline(button, focus_visible, theme.rounded_lg(), colors, cx))
+        .children(list)
 }
 
 /// The button that opens the drawer of a [`Sidebar`]; only shown below 768px.
@@ -1216,8 +1275,13 @@ impl RenderOnce for SidebarTrigger {
         };
         let color = hover.mix(muted, primary);
         let on_click = self.on_click.clone();
+        // A `<button>` with no focus class: `index.css`'s outline.
+        let focus = use_tab_stop(window, cx, key(&self.id, "focus"));
+        let focus_visible = focus::is_focus_visible(&focus, window, cx);
         let mut button = div()
             .id(self.id.clone())
+            .track_focus(&focus)
+            .relative()
             .flex()
             .size_9()
             .items_center()
@@ -1232,7 +1296,20 @@ impl RenderOnce for SidebarTrigger {
             })
             .child(Icon::new(IconName::PanelLeft).size(px(18.)).color(color));
         button.style().refine(&self.style);
-        button.into_any_element()
+        let radius = button
+            .style()
+            .corner_radii
+            .top_left
+            .and_then(|radius| match radius {
+                gpui::AbsoluteLength::Pixels(radius) => Some(radius),
+                gpui::AbsoluteLength::Rems(_) => None,
+            })
+            .unwrap_or(theme.rounded_lg());
+        button
+            .when(focus_visible, |button| {
+                button.child(focus::focus_visible(radius, theme.indicator_active))
+            })
+            .into_any_element()
     }
 }
 

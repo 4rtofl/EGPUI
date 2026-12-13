@@ -10,8 +10,7 @@
 //! - 暗い幕と穴（SVG の `mask`）は、canvas に、画面の四角と穴の角の丸い四角を 1 つの形（even-odd）として塗る。
 //! - 幕はページを覆ってマウスとスクロールを受け取らせない（EasyUI は `wheel`・`touchmove` を止める）。
 //! - カードの `scale` 0.96 と、中身の入れ替わりの `filter: blur(3px)` は無い。ボタンの `active:scale-[0.97]` も無い。
-//! - フォーカスの移動（開いたら Next へ、閉じたら元の要素へ）と Tab の閉じ込め、`env(safe-area-inset-bottom)` は無い。
-//!   `useReducedMotion`・`tabular-nums`・`focus-visible:ring`・`aria-*` は無い。
+//! - `env(safe-area-inset-bottom)`・`useReducedMotion`・`tabular-nums`・`aria-*` は無い。
 //! - `sm:`・`max-sm:`（640px）は、ウィンドウの幅で分ける。
 
 use std::collections::HashMap;
@@ -19,12 +18,14 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use gpui::{
-    AnyElement, App, Bounds, BoxShadow, ElementId, FontWeight, Global, Hsla, IntoElement, ParentElement, PathBuilder,
-    Pixels, RenderOnce, SharedString, Styled, Window, canvas, div, point, prelude::*, px, rgb, white,
+    AnyElement, App, Bounds, BoxShadow, ElementId, FocusHandle, FontWeight, Global, Hsla, IntoElement, KeyDownEvent,
+    ParentElement, PathBuilder, Pixels, RenderOnce, SharedString, Styled, Window, canvas, div, point, prelude::*, px,
+    rgb, white,
 };
 
+use crate::focus;
 use crate::motion::{self, Easing, Spring, Transition, Tween};
-use crate::nav_layout::{Hover, fixed, key, key_n, measure, on_window_key, use_measured};
+use crate::nav_layout::{Hover, fixed, key, key_n, measure, on_window_key, ring, use_measured, use_tab_stop};
 use crate::tailwind::TailwindText;
 use crate::tailwind::{
     NEUTRAL_50, NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500, NEUTRAL_600, NEUTRAL_700, NEUTRAL_800,
@@ -346,6 +347,12 @@ struct State {
     moved_at: Instant,
     /// The height of the last measured content, kept while a new step's content is not measured yet.
     content_height: Option<f32>,
+    /// The element that had the focus when the tour opened, and whether its focus was visible.
+    prev_focus: Option<(FocusHandle, bool)>,
+    /// Whether the focus is still to move to Next, once the card is ready.
+    focus_next: bool,
+    /// Whether a key closed the tour, so that the focus moved back is visible.
+    key_close: bool,
 }
 
 // Slots: the steps' contents by their index, the card and the scrolled region.
@@ -390,8 +397,38 @@ impl RenderOnce for ProductTour {
             epoch: 0,
             moved_at: now,
             content_height: None,
+            prev_focus: None,
+            focus_next: false,
+            key_close: false,
         });
         let start_at = self.start_at.min(count.saturating_sub(1));
+        // The focus: kept when the tour opens, to move it back when it closes.
+        let was_open = state.read(cx).was_open;
+        if self.open && !was_open {
+            let prev = window
+                .focused(cx)
+                .map(|prev| (prev.clone(), focus::is_focus_visible(&prev, window, cx)));
+            state.update(cx, |state, _| {
+                state.prev_focus = prev;
+                state.focus_next = true;
+                state.key_close = false;
+            });
+        } else if !self.open && was_open {
+            let (prev, key_close) = state.update(cx, |state, _| (state.prev_focus.take(), state.key_close));
+            let visible = key_close
+                || window
+                    .focused(cx)
+                    .is_some_and(|focused| focus::is_focus_visible(&focused, window, cx));
+            if let Some((prev, _)) = prev {
+                window.on_next_frame(move |window, cx| {
+                    if visible {
+                        focus::focus_from_key(&prev, window, cx);
+                    } else {
+                        window.focus(&prev);
+                    }
+                });
+            }
+        }
         state.update(cx, |state, _| {
             if self.open != state.was_open {
                 state.was_open = self.open;
@@ -460,16 +497,28 @@ impl RenderOnce for ProductTour {
             }
         };
 
+        let key_close = {
+            let state = state.clone();
+            move |cx: &mut App| state.update(cx, |state, _| state.key_close = true)
+        };
         // ← → move between the steps and Esc closes, wherever the focus is.
         if self.open {
-            let (go, close) = (go.clone(), close.clone());
+            let (go, close, key_close) = (go.clone(), close.clone(), key_close.clone());
             on_window_key(
                 window,
                 cx,
                 key(&id, "keys"),
                 move |keystroke, window, cx| match keystroke.key.as_str() {
-                    "escape" => close(TourCloseReason::Dismiss, window, cx),
-                    "right" => go(index as isize + 1, window, cx),
+                    "escape" => {
+                        key_close(cx);
+                        close(TourCloseReason::Dismiss, window, cx);
+                    }
+                    "right" => {
+                        if index + 1 >= count {
+                            key_close(cx);
+                        }
+                        go(index as isize + 1, window, cx);
+                    }
                     "left" => go(index as isize - 1, window, cx),
                     _ => {}
                 },
@@ -674,6 +723,19 @@ impl RenderOnce for ProductTour {
             });
         }
 
+        // The buttons: `outline-none focus-visible:ring-2 focus-visible:ring-neutral-400`, and `index.css`'s outline,
+        // which `outline-none` keeps.
+        let ring_color = hsla(NEUTRAL_400);
+        let indicator = theme.indicator_active;
+        let outline = move |button: gpui::Stateful<gpui::Div>, visible: bool, radius: Pixels| {
+            button.when(visible, |button| {
+                button
+                    .child(ring(radius, 2., ring_color))
+                    .child(focus::focus_visible(radius, indicator))
+            })
+        };
+        let skip_focus = use_tab_stop(window, cx, key(&id, "skip-focus"));
+        let next_focus = use_tab_stop(window, cx, key(&id, "next-focus"));
         let skip_hover = Hover::colors(window, cx, key(&id, "skip-hover"));
         let header = div()
             .flex()
@@ -684,9 +746,11 @@ impl RenderOnce for ProductTour {
             .text_size(px(11.))
             .text_color(hsla(NEUTRAL_500))
             .child(format!("{} of {}", index + 1, count))
-            .child(
+            .child(outline(
                 div()
                     .id(key(&id, "skip"))
+                    .track_focus(&skip_focus)
+                    .relative()
                     .my(px(-6.))
                     .mr(px(-8.))
                     .rounded(theme.rounded())
@@ -696,11 +760,18 @@ impl RenderOnce for ProductTour {
                     .text_color(skip_hover.mix(hsla(NEUTRAL_500), hsla(if dark { NEUTRAL_100 } else { NEUTRAL_900 })))
                     .on_hover(skip_hover.listener())
                     .on_click({
-                        let close = close.clone();
-                        move |_, window, cx| close(TourCloseReason::Skip, window, cx)
+                        let (close, key_close) = (close.clone(), key_close.clone());
+                        move |event, window, cx| {
+                            if event.is_keyboard() {
+                                key_close(cx);
+                            }
+                            close(TourCloseReason::Skip, window, cx)
+                        }
                     })
                     .child("Skip"),
-            );
+                focus::is_focus_visible(&skip_focus, window, cx),
+                theme.rounded(),
+            ));
         let region = div()
             .id(key(&id, "region"))
             .relative()
@@ -717,9 +788,14 @@ impl RenderOnce for ProductTour {
             let active = i == index;
             let progress = motion::animate(window, cx, key_n(&id, "dot", i), if active { 1. } else { 0. }, DOT);
             let go = go.clone();
+            // `outline-none` keeps `index.css`'s outline on the button; the dot takes `group-focus-visible:ring-2`.
+            let focus = use_tab_stop(window, cx, key_n(&id, "dot-focus", i));
+            let focus_visible = focus::is_focus_visible(&focus, window, cx);
             dots = dots.child(
                 div()
                     .id(key_n(&id, "dot-button", i))
+                    .track_focus(&focus)
+                    .relative()
                     .map(|dot| {
                         if small {
                             dot.px_1().py_3()
@@ -731,20 +807,24 @@ impl RenderOnce for ProductTour {
                     .on_click(move |_, window, cx| go(i as isize, window, cx))
                     .child(
                         div()
+                            .relative()
                             .h_1p5()
                             .w(px(motion::lerp(6., 16., progress)))
                             .rounded_full()
-                            .bg(motion::mix(
+                            .bg(motion::mix_css(
                                 hsla(if dark { NEUTRAL_700 } else { NEUTRAL_300 }),
                                 hsla(if dark { NEUTRAL_100 } else { NEUTRAL_900 }),
                                 progress,
-                            )),
-                    ),
+                            ))
+                            .when(focus_visible, |dot| dot.child(ring(px(9999.), 2., ring_color))),
+                    )
+                    .when(focus_visible, |dot| dot.child(focus::focus_visible(px(0.), indicator))),
             );
         }
         let button = |name: &str| {
             div()
                 .id(key(&id, name))
+                .relative()
                 .rounded(theme.rounded_lg())
                 .map(|button| {
                     if small {
@@ -760,21 +840,51 @@ impl RenderOnce for ProductTour {
             let hover = Hover::colors(window, cx, key(&id, "back-hover"));
             let bg = hsla(if dark { NEUTRAL_900 } else { NEUTRAL_100 });
             let go = go.clone();
-            button("back")
-                .text_color(hsla(if dark { NEUTRAL_400 } else { NEUTRAL_600 }))
-                .bg(hover.mix(bg.alpha(0.), bg))
-                .on_hover(hover.listener())
-                .on_click(move |_, window, cx| go(index as isize - 1, window, cx))
-                .child("Back")
+            let focus = use_tab_stop(window, cx, key(&id, "back-focus"));
+            let focus_visible = focus::is_focus_visible(&focus, window, cx);
+            outline(
+                button("back")
+                    .track_focus(&focus)
+                    .text_color(hsla(if dark { NEUTRAL_400 } else { NEUTRAL_600 }))
+                    .bg(hover.mix(bg.alpha(0.), bg))
+                    .on_hover(hover.listener())
+                    .on_click(move |_, window, cx| go(index as isize - 1, window, cx))
+                    .child("Back"),
+                focus_visible,
+                theme.rounded_lg(),
+            )
         });
         let next = {
-            let go = go.clone();
-            button("next")
-                .bg(hsla(if dark { NEUTRAL_100 } else { NEUTRAL_900 }))
-                .text_color(if dark { hsla(NEUTRAL_900) } else { white() })
-                .on_click(move |_, window, cx| go(index as isize + 1, window, cx))
-                .child(if index == count - 1 { "Done" } else { "Next" })
+            let (go, key_close) = (go.clone(), key_close.clone());
+            outline(
+                button("next")
+                    .track_focus(&next_focus)
+                    .bg(hsla(if dark { NEUTRAL_100 } else { NEUTRAL_900 }))
+                    .text_color(if dark { hsla(NEUTRAL_900) } else { white() })
+                    .on_click(move |event, window, cx| {
+                        if event.is_keyboard() && index + 1 >= count {
+                            key_close(cx);
+                        }
+                        go(index as isize + 1, window, cx)
+                    })
+                    .child(if index == count - 1 { "Done" } else { "Next" }),
+                focus::is_focus_visible(&next_focus, window, cx),
+                theme.rounded_lg(),
+            )
         };
+        // Into the card once it is ready: Next takes the focus, visible when the focus before it was.
+        if self.open && ready && state.read(cx).focus_next {
+            let visible = state.read(cx).prev_focus.as_ref().is_some_and(|(_, visible)| *visible);
+            state.update(cx, |state, _| state.focus_next = false);
+            let next_focus = next_focus.clone();
+            window.on_next_frame(move |window, cx| {
+                if visible {
+                    focus::focus_from_key(&next_focus, window, cx);
+                } else {
+                    window.focus(&next_focus);
+                }
+            });
+        }
         let footer = div()
             .flex()
             .items_center()
@@ -804,6 +914,26 @@ impl RenderOnce for ProductTour {
             }])
             .opacity(card_shown.clamp(0., 1.))
             .occlude()
+            // `trapTab`: Tab from the last button goes to the first, Shift-Tab from the first to the last.
+            .on_key_down({
+                let (skip_focus, next_focus) = (skip_focus.clone(), next_focus.clone());
+                move |event: &KeyDownEvent, window, cx| {
+                    let keystroke = &event.keystroke;
+                    if keystroke.key != "tab" {
+                        return;
+                    }
+                    let shift = keystroke.modifiers.shift;
+                    let (from, to) = if shift {
+                        (&skip_focus, &next_focus)
+                    } else {
+                        (&next_focus, &skip_focus)
+                    };
+                    if from.is_focused(window) {
+                        focus::focus_from_key(to, window, cx);
+                        cx.stop_propagation();
+                    }
+                }
+            })
             .child(measure(&measured, CARD_SLOT))
             .child(header)
             .child(region)

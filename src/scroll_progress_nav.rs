@@ -8,9 +8,10 @@
 //!   決まっていない）。途中で利用者がスクロールすると止まる。
 //! - `mode` の `fixed` は、親の中の `absolute` に置く（親を画面いっぱいにすると `fixed` と同じ）。`sticky` は、
 //!   スクロールする要素の上から 12px の所で止まるように、毎フレーム位置をずらす（親の下端では止まらない）。後ろの要素より
-//!   上に描くため（`z-20`）、ウィンドウの最後に、スクロールする要素の範囲で切り取って描く。
+//!   上に描くため（`z-20`）、ウィンドウの最後に、スクロールする要素の範囲で切り取って描く。そのため Tab で移る順も、
+//!   ページのほかの要素の後になる。
 //! - 上の縁の進み具合の線は、丸い角で切り取る代わりに、角の丸みにかかる左右を除いて描く。
-//! - 大きさが変わるときの `layout` の動きと、`transition-all` は無い。`backdrop-blur-md` と `focus-ring`・`aria-*` は無い。
+//! - 大きさが変わるときの `layout` の動きと、`transition-all` は無い。`backdrop-blur-md` と `aria-*` は無い。
 //! - 768px 未満で小さな表示に変わる `md:` は、ウィンドウの幅で分ける。
 
 use std::rc::Rc;
@@ -20,11 +21,12 @@ use gpui::{
     Styled, Window, div, point, prelude::*, px, rgb,
 };
 
+use crate::focus::{self, focus_ring};
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Spring, Tween};
 use crate::nav_layout::{
     Hover, animate_bounds, key, key_n, measure, measure_in, on_top, scroll_smoothly, scroll_top, step_smooth_scroll,
-    sticky_offset, use_measured, use_smooth_scroll,
+    sticky_offset, use_measured, use_smooth_scroll, use_tab_stop,
 };
 use crate::tailwind::TailwindText;
 use crate::theme::ActiveTheme;
@@ -329,11 +331,13 @@ impl RenderOnce for ScrollProgressNav {
                 if is_active { 1. } else { 0. },
                 Tween::TAILWIND,
             );
-            let color = motion::mix(
+            let color = motion::mix_css(
                 hover.mix(theme.text_subtle, theme.text_secondary),
                 theme.text_primary,
                 activeness,
             );
+            let focus = use_tab_stop(window, cx, key_n(&id, "section-focus", index));
+            let focus_visible = focus::is_focus_visible(&focus, window, cx);
             let number = section
                 .index
                 .clone()
@@ -342,6 +346,7 @@ impl RenderOnce for ScrollProgressNav {
             list = list.child(
                 div()
                     .id(key_n(&id, "section-button", index))
+                    .track_focus(&focus)
                     .relative()
                     .flex()
                     .items_center()
@@ -369,7 +374,11 @@ impl RenderOnce for ScrollProgressNav {
                             })
                             .child(number),
                     )
-                    .child(div().relative().child(section.label.clone())),
+                    .child(div().relative().child(section.label.clone()))
+                    // `.focus-ring:focus-visible`
+                    .when(focus_visible, |button| {
+                        button.child(focus_ring(px(9999.), theme.accent_ring))
+                    }),
             );
         }
 
@@ -387,6 +396,9 @@ impl RenderOnce for ScrollProgressNav {
                 Tween::TAILWIND,
             );
             let state = state.clone();
+            // No focus class: `index.css`'s outline.
+            let focus = use_tab_stop(window, cx, key(&id, "toggle-focus"));
+            let focus_visible = focus::is_focus_visible(&focus, window, cx);
             div()
                 .flex()
                 .items_center()
@@ -410,6 +422,8 @@ impl RenderOnce for ScrollProgressNav {
                 .child(
                     div()
                         .id(key(&id, "toggle-button"))
+                        .track_focus(&focus)
+                        .relative()
                         .p_1()
                         .rounded_full()
                         .cursor_pointer()
@@ -425,15 +439,22 @@ impl RenderOnce for ScrollProgressNav {
                                 .size(px(14.))
                                 .rotate(gpui::Radians(turn.to_radians()))
                                 .color(hover.mix(theme.text_subtle, gpui::white())),
-                        ),
+                        )
+                        .when(focus_visible, |button| {
+                            button.child(focus::focus_visible(px(9999.), theme.indicator_active))
+                        }),
                 )
         });
 
         let to_top = floating.then(|| {
             let hover = Hover::colors(window, cx, key(&id, "top"));
             let (smooth, scroll) = (smooth.clone(), scroll.clone());
+            let focus = use_tab_stop(window, cx, key(&id, "top-focus"));
+            let focus_visible = focus::is_focus_visible(&focus, window, cx);
             div()
                 .id(key(&id, "top-button"))
+                .track_focus(&focus)
+                .relative()
                 .flex()
                 .flex_none()
                 .size_6()
@@ -452,17 +473,14 @@ impl RenderOnce for ScrollProgressNav {
                         .size(px(12.))
                         .color(hover.mix(theme.text_subtle, theme.text_primary)),
                 )
+                .when(focus_visible, |button| {
+                    button.child(focus_ring(px(9999.), theme.accent_ring))
+                })
         });
 
         // The line along the top edge: `width: progress%` with `transition-all duration-150`, clipped by the
         // rounded corners, which take about the radius less a 1.5px-high sliver of the circle off each end.
-        let shown = motion::animate(
-            window,
-            cx,
-            key(&id, "progress"),
-            progress,
-            Tween::new(0.15, Tween::TAILWIND.easing),
-        );
+        let shown = motion::animate(window, cx, key(&id, "progress"), progress, Tween::TAILWIND);
         let line = measured.read(cx).get(NAV).map(|nav| {
             let width = f32::from(nav.size.width);
             let radius = f32::from(nav.size.height) / 2.;

@@ -12,22 +12,28 @@
 //! - リンク（`href`）の代わりに、中身の無い項目を押すと [`MorphingMegaMenu::on_navigate`] にその `href` を渡す。
 //!   [`MenuLink`] は [`MenuLink::on_click`] で受ける。
 //! - [`MenuLink`] のアイコン（EasyUI の部品の中の SVG の path）は、同じ path の SVG を画像として描く。
-//! - trigger のフォーカスで開く動きと、ArrowDown で中身のリンクへフォーカスを移す動き、フォーカスが外へ出ると閉じる
-//!   動きは無い。`sm:`（640px）は、ウィンドウの幅で分ける。`className` と `useReducedMotion`・`focus-visible:ring`・
-//!   `aria-*` は無い。
+//! - panel をウィンドウの最後に描くので、Tab で panel のリンクへ移る順も、ページのほかの要素の後になる（EasyUI は
+//!   trigger の並びのすぐ後）。
+//! - 選んでいない中身と閉じた panel の中身（`inert`）は、消えきるまでの 0.18 秒（閉じるときは 0.12 秒）は Tab で
+//!   止まる。消えきった後は描かず、Tab で止まらない。
+//! - メニューの中の、フォーカスを取らない所を押しても閉じない（EasyUI はフォーカスが body へ移って閉じる）。
+//! - `sm:`（640px）は、ウィンドウの幅で分ける。`className` と `useReducedMotion`・`aria-*` は無い。
 
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
 use gpui::{
-    AnyElement, App, BoxShadow, ClickEvent, DispatchPhase, ElementId, Entity, FontWeight, Hsla, Image, ImageFormat,
-    IntoElement, KeyDownEvent, MouseDownEvent, ParentElement, PathBuilder, RenderOnce, SharedString, Styled, Window,
-    canvas, div, img, point, prelude::*, px, relative, rgb,
+    AnyElement, App, BoxShadow, ClickEvent, DispatchPhase, ElementId, Entity, FocusHandle, FontWeight, Hsla, Image,
+    ImageFormat, IntoElement, KeyDownEvent, MouseDownEvent, ParentElement, PathBuilder, RenderOnce, SharedString,
+    Styled, Window, canvas, div, img, point, prelude::*, px, relative, rgb,
 };
 
+use crate::focus;
 use crate::motion::{self, Easing, Spring, Transition, Tween};
-use crate::nav_layout::{Hover, Measured, key, key_n, measure, use_focus, use_measured};
+use crate::nav_layout::{
+    Hover, Measured, is_link_click, key, key_n, measure, ring, use_focus, use_measured, use_tab_stop,
+};
 use crate::tailwind::TailwindText;
 use crate::tailwind::{
     NEUTRAL_50, NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500, NEUTRAL_600, NEUTRAL_700, NEUTRAL_800,
@@ -39,8 +45,6 @@ const EASE_OUT: Easing = Easing::CubicBezier(0.23, 1., 0.32, 1.);
 const GAP: f32 = 12.;
 const ARROW: f32 = 12.;
 const CLOSE_DELAY: Duration = Duration::from_millis(120);
-/// framer-motion's `{ type: "spring", duration: 0.4, bounce: 0.1 }`, as the stiffness and damping it finds.
-const MORPH: Spring = Spring::new(449.5, 38.2, 1.);
 const ARROW_SPRING: Spring = Spring::new(600., 45., 0.6);
 const FADE: Tween = Tween::new(0.18, EASE_OUT);
 const FADE_OUT: Tween = Tween::new(0.12, EASE_OUT);
@@ -164,15 +168,40 @@ impl RenderOnce for MenuLink {
         let icon_color = hsla(if dark { NEUTRAL_300 } else { NEUTRAL_700 });
         let on_click = self.on_click.clone();
         let desc_size = if sm { 13. } else { 12. };
+        // An `<a href>`: a tab stop, `focus-visible:bg-neutral-100` and `index.css`'s outline, which `outline-none`
+        // keeps. Enter follows it; Space does not.
+        let focus = use_tab_stop(
+            window,
+            cx,
+            ElementId::NamedChild(Box::new(self.id.clone()), "focus".into()),
+        );
+        let focus_visible = focus::is_focus_visible(&focus, window, cx);
+        let focus_bg = motion::animate(
+            window,
+            cx,
+            ElementId::NamedChild(Box::new(self.id.clone()), "focus-bg".into()),
+            if focus_visible { 1. } else { 0. },
+            Tween::TAILWIND,
+        );
+        let radius = theme.rounded_xl();
         div()
             .id(self.id.clone())
+            .track_focus(&focus)
+            .relative()
             .flex()
             .gap(px(if sm { 12. } else { 10. }))
-            .rounded(theme.rounded_xl())
+            .rounded(radius)
             .p(px(if sm { 12. } else { 8. }))
-            .bg(hover.mix(hover_bg.alpha(0.), hover_bg))
+            .bg(motion::mix_css(
+                hover_bg.alpha(0.),
+                hover_bg,
+                hover.progress.max(focus_bg),
+            ))
             .on_hover(hover.listener())
             .on_click(move |event, window, cx| {
+                if !is_link_click(event) {
+                    return;
+                }
                 if let Some(on_click) = &on_click {
                     on_click(event, window, cx);
                 }
@@ -213,6 +242,9 @@ impl RenderOnce for MenuLink {
                             .child(self.desc),
                     ),
             )
+            .when(focus_visible, |link| {
+                link.child(focus::focus_visible(radius, theme.indicator_active))
+            })
     }
 }
 
@@ -428,6 +460,12 @@ struct State {
     close_epoch: usize,
     over_root: bool,
     over_panel: bool,
+    /// The trigger that had the focus in the last frame, for `onFocus`.
+    focused: Option<usize>,
+    /// Whether the focus was inside the menu in the last frame, for `onBlur`.
+    focus_within: bool,
+    /// Set by Escape: the next [`show`] does nothing, so that moving the focus back to the trigger does not reopen.
+    just_dismissed: bool,
 }
 
 // Slots: the triggers by their index, the panels after `PANELS`, the menu and the panel.
@@ -446,6 +484,10 @@ fn geometry(measured: &Measured, index: usize) -> Option<((f32, f32), f32)> {
 }
 
 fn show(state: &Entity<State>, measured: &Entity<Measured>, index: usize, cx: &mut App) {
+    if state.read(cx).just_dismissed {
+        state.update(cx, |state, _| state.just_dismissed = false);
+        return;
+    }
     let Some((panel, center)) = geometry(measured.read(cx), index) else {
         return;
     };
@@ -461,6 +503,28 @@ fn show(state: &Entity<State>, measured: &Entity<Measured>, index: usize, cx: &m
             state.arrow_epoch += 1;
         }
         cx.notify();
+    });
+}
+
+/// `querySelector("a,button")?.focus()` on the content of `content`: moves the focus to its first tab stop. A panel
+/// that was closed draws its contents in the next frame, so this waits for it.
+fn focus_first_in(content: FocusHandle, window: &mut Window) {
+    window.on_next_frame(move |window, _| {
+        window.on_next_frame(move |window, cx| {
+            let before = window.focused(cx);
+            window.focus(&content);
+            window.focus_next();
+            let focused = window.focused(cx);
+            match focused {
+                Some(focused) if focused != content && content.contains_focused(window, cx) => {
+                    focus::focus_from_key(&focused, window, cx);
+                }
+                _ => match before {
+                    Some(before) => window.focus(&before),
+                    None => window.blur(),
+                },
+            }
+        });
     });
 }
 
@@ -509,8 +573,16 @@ impl RenderOnce for MorphingMegaMenu {
             close_epoch: 0,
             over_root: false,
             over_panel: false,
+            focused: None,
+            focus_within: false,
+            just_dismissed: false,
         });
         let measured = use_measured(window, cx, key(&id, "bounds"));
+        // The menu's handle tells whether the focus is inside it (`onBlur`); a content's, where its tab stops start.
+        let root_focus = use_focus(window, cx, key(&id, "root-focus"));
+        let content_focus: Vec<FocusHandle> = (0..items.len())
+            .map(|i| use_focus(window, cx, key_n(&id, "content-focus", i)))
+            .collect();
         let (open, index, morph, arrow, arrow_epoch) = {
             let state = state.read(cx);
             (state.open, state.index, state.morph, state.arrow, state.arrow_epoch)
@@ -526,7 +598,10 @@ impl RenderOnce for MorphingMegaMenu {
             .px_1();
         let mut focus_handles = Vec::with_capacity(items.len());
         for (i, item) in items.iter().enumerate() {
-            let focus = use_focus(window, cx, key_n(&id, "trigger-focus", i));
+            // A `<button>`: `outline-none focus-visible:ring-2 focus-visible:ring-neutral-400`, and `index.css`'s
+            // outline, which `outline-none` keeps.
+            let focus = use_tab_stop(window, cx, key_n(&id, "trigger-focus", i));
+            let focus_visible = focus::is_focus_visible(&focus, window, cx);
             focus_handles.push(focus.clone());
             let active = open && index == i;
             let hover = Hover::new(window, cx, key_n(&id, "trigger-hover", i), TRIGGER_BG);
@@ -560,11 +635,26 @@ impl RenderOnce for MorphingMegaMenu {
                 .text_color(text)
                 .bg(bg.alpha(hover.progress.max(activeness).clamp(0., 1.)))
                 .child(measure(&measured, i))
-                .child(item.label.clone());
+                .child(item.label.clone())
+                .when(focus_visible, |trigger| {
+                    trigger
+                        .child(ring(px(9999.), 2., hsla(NEUTRAL_400)))
+                        .child(focus::focus_visible(px(9999.), theme.indicator_active))
+                });
             let trigger = if item.content.is_some() {
                 let (state, measured) = (state.clone(), measured.clone());
                 let (clicked, moved) = ((state.clone(), measured.clone()), (state.clone(), measured.clone()));
+                let pressed = (state.clone(), measured.clone(), content_focus[i].clone());
                 trigger
+                    // ArrowDown opens the panel and moves the focus to its first link.
+                    .on_key_down(move |event: &KeyDownEvent, window, cx| {
+                        if event.keystroke.key != "down" {
+                            return;
+                        }
+                        let (state, measured, content) = &pressed;
+                        show(state, measured, i, cx);
+                        focus_first_in(content.clone(), window);
+                    })
                     .on_hover(move |hovered, window, cx| {
                         on_hover(hovered, window, cx);
                         if *hovered {
@@ -616,6 +706,24 @@ impl RenderOnce for MorphingMegaMenu {
             triggers = triggers.child(trigger);
         }
 
+        // `onFocus` on a trigger with a panel opens it; the focus leaving the menu (`onBlur`) closes it.
+        let focused = focus_handles.iter().position(|focus| focus.is_focused(window));
+        if focused != state.read(cx).focused {
+            state.update(cx, |state, _| state.focused = focused);
+            if let Some(i) = focused
+                && items[i].content.is_some()
+            {
+                show(&state, &measured, i, cx);
+            }
+        }
+        let focus_within = root_focus.contains_focused(window, cx);
+        if focus_within != state.read(cx).focus_within {
+            state.update(cx, |state, _| state.focus_within = focus_within);
+            if !focus_within {
+                close(&state, cx);
+            }
+        }
+
         // The panel: its size and place morph between the items' panels once it is open.
         let panel_size = |slot: usize, cx: &App| {
             measured.read(cx).get(slot).map_or((0., 0.), |bounds| {
@@ -634,7 +742,7 @@ impl RenderOnce for MorphingMegaMenu {
             .map_or(0., |(trigger, root)| f32::from(trigger.center().x - root.left()));
         let (panel_width, x) = place(center, panel_width, root_width);
         let morph_transition: Transition = if morph {
-            MORPH.into()
+            Spring::from_duration(0.4, 0.1).into()
         } else {
             Tween::new(0., Easing::Linear).into()
         };
@@ -674,8 +782,13 @@ impl RenderOnce for MorphingMegaMenu {
                 },
                 FADE,
             );
+            // `inert`: a content that is not shown takes no focus. Not drawn once it has faded out, its links are no tab
+            // stops; it is still laid out, for its size.
+            let inert = !(open && active) && (opacity <= 0.001 || closed);
             let wrapper = div()
                 .id(key_n(&id, "content", i))
+                .track_focus(&content_focus[i])
+                .when(inert, |wrapper| wrapper.invisible())
                 .absolute()
                 .top_0()
                 .left(px(offset))
@@ -830,14 +943,16 @@ impl RenderOnce for MorphingMegaMenu {
                     }
                 }
             })
+            .track_focus(&root_focus)
             .on_key_down({
                 let state = state.clone();
                 move |event: &KeyDownEvent, window, cx| {
                     if event.keystroke.key == "escape" {
                         let index = state.read(cx).index;
+                        state.update(cx, |state, _| state.just_dismissed = true);
                         close(&state, cx);
                         if let Some(focus) = focus_handles.get(index) {
-                            focus.focus(window);
+                            focus::focus_from_key(focus, window, cx);
                         }
                     }
                 }
