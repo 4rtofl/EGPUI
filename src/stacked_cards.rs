@@ -15,7 +15,7 @@
 //!   viewport's.
 
 use gpui::{
-    AnyElement, App, Bounds, BoxShadow, ClickEvent, ElementId, Entity, FontWeight, GlobalElementId, Hsla, ImageSource,
+    AnyElement, App, Bounds, ClickEvent, ElementId, Entity, FontWeight, GlobalElementId, Hsla, ImageSource,
     InspectorElementId, IntoElement, KeyboardButton, LayoutId, MouseButton, ObjectFit, ParentElement, Pixels,
     Refineable, RenderOnce, SharedString, Style, Styled, StyledImage, Window, canvas, div, img, linear_color_stop,
     linear_gradient, point, prelude::*, px, relative,
@@ -25,7 +25,7 @@ use crate::card_canvas::{P2, flag, hex, hexa, key, place, stroke_round};
 use crate::focus::{is_focus_visible, outline};
 use crate::motion::{self, Tween};
 use crate::tailwind::{TailwindText, ZINC_200, ZINC_300, ZINC_400, ZINC_600, ZINC_800, ZINC_900, ZINC_950};
-use crate::theme::ActiveTheme;
+use crate::theme::{ActiveTheme, shadow};
 
 /// One card in [`StackedCards`] (`StackedCard`).
 #[derive(Clone, Debug)]
@@ -393,19 +393,9 @@ impl CardLook<'_> {
         };
 
         let shadow = if dark {
-            BoxShadow {
-                color: hexa(0x000000, 0.5),
-                offset: point(px(0.), px(20. * s)),
-                blur_radius: px(50. * s),
-                spread_radius: px(0.),
-            }
+            shadow(0., 20. * s, 50. * s, 0., hexa(0x000000, 0.5))
         } else {
-            BoxShadow {
-                color: hexa(0x000000, 0.1),
-                offset: point(px(0.), px(12. * s)),
-                blur_radius: px(36. * s),
-                spread_radius: px(0.),
-            }
+            shadow(0., 12. * s, 36. * s, 0., hexa(0x000000, 0.1))
         };
         div()
             .relative()

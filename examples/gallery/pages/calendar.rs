@@ -1,5 +1,6 @@
+use egpui::theme::shadow;
 use egpui::{ActiveTheme, Calendar};
-use gpui::{AnyView, App, BoxShadow, Context, Window, div, hsla, point, prelude::*, px, rgb};
+use gpui::{AnyView, App, Context, Window, div, hsla, prelude::*, rgb};
 
 pub fn build(_: &mut Window, cx: &mut App) -> AnyView {
     cx.new(|_| CalendarPage).into()
@@ -21,12 +22,7 @@ impl Render for CalendarPage {
                     hsla(0., 0., 0., 0.06)
                 })
                 .bg(if dark { rgb(0x121214) } else { rgb(0xffffff) })
-                .shadow(vec![BoxShadow {
-                    color: hsla(0., 0., 0., 0.05),
-                    offset: point(px(0.), px(1.)),
-                    blur_radius: px(2.),
-                    spread_radius: px(0.),
-                }])
+                .shadow(vec![shadow(0., 1., 2., 0., hsla(0., 0., 0., 0.05))])
                 .overflow_hidden()
                 .child(Calendar::new("calendar")),
         )

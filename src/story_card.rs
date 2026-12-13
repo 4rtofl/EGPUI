@@ -16,10 +16,10 @@
 use std::time::{Duration, Instant};
 
 use gpui::{
-    AnyElement, App, BoxShadow, ClickEvent, ElementId, FocusHandle, FontWeight, Hsla, ImageSource, IntoElement,
-    KeyDownEvent, KeyUpEvent, KeyboardButton, MouseButton, ObjectFit, ParentElement, RenderOnce, ScrollWheelEvent,
-    SharedString, Styled, StyledImage, Subscription, Task, Window, canvas, div, img, linear_color_stop,
-    linear_gradient, point, prelude::*, px, relative,
+    AnyElement, App, ClickEvent, ElementId, FocusHandle, FontWeight, Hsla, ImageSource, IntoElement, KeyDownEvent,
+    KeyUpEvent, KeyboardButton, MouseButton, ObjectFit, ParentElement, RenderOnce, ScrollWheelEvent, SharedString,
+    Styled, StyledImage, Subscription, Task, Window, canvas, div, img, linear_color_stop, linear_gradient, prelude::*,
+    px, relative,
 };
 
 use crate::card_canvas::{P2, flag, hex, hexa, key, measure, place, stroke_round};
@@ -28,7 +28,7 @@ use crate::motion::{self, Spring, Transition, Tween};
 use crate::tailwind::{
     TailwindText, ZINC_50, ZINC_200, ZINC_300, ZINC_400, ZINC_600, ZINC_700, ZINC_800, ZINC_900, ZINC_950,
 };
-use crate::theme::ActiveTheme;
+use crate::theme::{ActiveTheme, shadow};
 
 /// One story in [`StoryCards`] (`StoryCard`).
 #[derive(Clone, Debug)]
@@ -972,26 +972,11 @@ fn nav_button(
     } else {
         (ZINC_200, ZINC_300, hex(0xffffff), hex(ZINC_50), ZINC_700)
     };
-    let mut shadows = vec![BoxShadow {
-        color: hexa(0x000000, 0.05),
-        offset: point(px(0.), px(scale)),
-        blur_radius: px(2. * scale),
-        spread_radius: px(0.),
-    }];
+    let mut shadows = vec![shadow(0., scale, 2. * scale, 0., hexa(0x000000, 0.05))];
     if focused {
         // `focus:ring-2 focus:ring-offset-2`: a 2px ring outside a 2px band of the page's color.
-        shadows.push(BoxShadow {
-            color: ring_color,
-            offset: point(px(0.), px(0.)),
-            blur_radius: px(0.),
-            spread_radius: px(4.),
-        });
-        shadows.push(BoxShadow {
-            color: hex(if dark { ZINC_950 } else { 0xffffff }),
-            offset: point(px(0.), px(0.)),
-            blur_radius: px(0.),
-            spread_radius: px(2.),
-        });
+        shadows.push(shadow(0., 0., 0., 4., ring_color));
+        shadows.push(shadow(0., 0., 0., 2., hex(if dark { ZINC_950 } else { 0xffffff })));
     }
     let grow = relative(-(scale - 1.) / 2.);
     let icon = screen.pick(16., 18., 18.) * scale;

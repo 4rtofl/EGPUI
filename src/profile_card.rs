@@ -15,9 +15,8 @@
 use std::rc::Rc;
 
 use gpui::{
-    App, BoxShadow, ClickEvent, ElementId, FocusHandle, FontWeight, Hsla, IntoElement, KeyDownEvent, KeyUpEvent,
-    KeyboardButton, MouseButton, ParentElement, RenderOnce, SharedString, Styled, Window, canvas, div, point,
-    prelude::*, px, relative,
+    App, ClickEvent, ElementId, FocusHandle, FontWeight, Hsla, IntoElement, KeyDownEvent, KeyUpEvent, KeyboardButton,
+    MouseButton, ParentElement, RenderOnce, SharedString, Styled, Window, canvas, div, prelude::*, px, relative,
 };
 
 use crate::card_canvas::{
@@ -26,6 +25,7 @@ use crate::card_canvas::{
 };
 use crate::focus::{is_focus_visible, outline};
 use crate::motion::{self, Easing, Spring, Tween};
+use crate::theme::shadow;
 
 type ActionHandler = Rc<dyn Fn(&mut Window, &mut App) + 'static>;
 
@@ -429,12 +429,7 @@ impl RenderOnce for ProfileCard {
             .rounded(px(RADIUS))
             .bg(hex(0x000000))
             .text_color(hex(0xffffff))
-            .shadow(vec![BoxShadow {
-                color: gpui::hsla(0., 0., 0., 0.14),
-                offset: point(px(0.), px(18.)),
-                blur_radius: px(45.),
-                spread_radius: px(0.),
-            }])
+            .shadow(vec![shadow(0., 18., 45., 0., gpui::hsla(0., 0., 0., 0.14))])
             .child(cover)
             .child(details)
     }

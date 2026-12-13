@@ -11,8 +11,8 @@
 //! - The opened grid fades and slides in and out as EasyUI's does, without its `scale` from 0.98.
 
 use gpui::{
-    AnyElement, App, BoxShadow, ElementId, FontWeight, Hsla, IntoElement, KeyDownEvent, MouseButton, ParentElement,
-    RenderOnce, SharedString, Styled, Window, canvas, div, point, prelude::*, px, relative,
+    AnyElement, App, ElementId, FontWeight, Hsla, IntoElement, KeyDownEvent, MouseButton, ParentElement, RenderOnce,
+    SharedString, Styled, Window, canvas, div, point, prelude::*, px, relative,
 };
 
 use crate::card_canvas::{
@@ -23,7 +23,7 @@ use crate::focus::{focus_ring, is_focus_visible};
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Spring, Transition, Tween};
 use crate::tailwind::TailwindText;
-use crate::theme::{ActiveTheme, Theme};
+use crate::theme::{ActiveTheme, Theme, shadow};
 
 /// One card in a [`MacOSFolderCards`] folder.
 pub struct MacOSFolderCardItem {
@@ -633,12 +633,7 @@ fn paint_folder(
     window.paint_shadows(
         gpui::Bounds::new(point(px(bx), px(by)), gpui::size(px(FOLDER_W * s), px(FOLDER_H * s))),
         gpui::Corners::all(px(22. * s)),
-        &[BoxShadow {
-            color: gpui::hsla(0., 0., 0., 0.4),
-            offset: point(px(0.), px(12. * s)),
-            blur_radius: px(32. * s),
-            spread_radius: px(0.),
-        }],
+        &[shadow(0., 12. * s, 32. * s, 0., gpui::hsla(0., 0., 0., 0.4))],
     );
     fill(window, &body, hex(0xe0e0e0));
     fill(
@@ -681,26 +676,11 @@ fn paint_folder(
         let (sx, sy) = map((x, pocket.1 + dy));
         let shadow = if i == 2 {
             vec![
-                BoxShadow {
-                    color: gpui::hsla(0., 0., 0., 0.1),
-                    offset: point(px(0.), px(4. * s)),
-                    blur_radius: px(6. * s),
-                    spread_radius: px(-s),
-                },
-                BoxShadow {
-                    color: gpui::hsla(0., 0., 0., 0.1),
-                    offset: point(px(0.), px(2. * s)),
-                    blur_radius: px(4. * s),
-                    spread_radius: px(-2. * s),
-                },
+                shadow(0., 4. * s, 6. * s, -s, gpui::hsla(0., 0., 0., 0.1)),
+                shadow(0., 2. * s, 4. * s, -2. * s, gpui::hsla(0., 0., 0., 0.1)),
             ]
         } else {
-            vec![BoxShadow {
-                color: gpui::hsla(0., 0., 0., 0.1 * opacity),
-                offset: point(px(0.), px(1. * s)),
-                blur_radius: px(3. * s),
-                spread_radius: px(0.),
-            }]
+            vec![shadow(0., 1. * s, 3. * s, 0., gpui::hsla(0., 0., 0., 0.1 * opacity))]
         };
         window.paint_shadows(
             gpui::Bounds::new(point(px(sx), px(sy)), gpui::size(px(w * s * scale), px(h * s * scale))),

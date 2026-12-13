@@ -17,8 +17,8 @@
 use std::collections::HashSet;
 
 use gpui::{
-    Animation, AnimationExt as _, App, BoxShadow, ElementId, FontWeight, Hsla, IntoElement, KeyDownEvent,
-    ParentElement, Radians, RenderOnce, SharedString, Styled, Window, div, point, prelude::*, px, relative,
+    Animation, AnimationExt as _, App, ElementId, FontWeight, Hsla, IntoElement, KeyDownEvent, ParentElement, Radians,
+    RenderOnce, SharedString, Styled, Window, div, prelude::*, px, relative,
 };
 
 use crate::card_canvas::{flag, hex, hexa, indexed_key, key, measure};
@@ -26,7 +26,7 @@ use crate::focus::{focus_visible, is_focus_visible};
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Spring, Tween};
 use crate::tailwind::{EMERALD_400, EMERALD_500, EMERALD_600, ROSE_500, TailwindText};
-use crate::theme::{ActiveTheme, Theme};
+use crate::theme::{ActiveTheme, Theme, shadow};
 
 /// What an agent's step does (`ActivityType`). EasyUI keeps it without drawing it, and so does this.
 #[non_exhaustive]
@@ -838,12 +838,7 @@ fn indicator(id: &ElementId, status: ActivityStatus, theme: &Theme) -> impl Into
             .bg(theme.surface)
             .border_1()
             .border_color(theme.border)
-            .shadow(vec![BoxShadow {
-                color: hexa(EMERALD_500, 0.2),
-                offset: point(px(0.), px(0.)),
-                blur_radius: px(0.),
-                spread_radius: px(2.),
-            }])
+            .shadow(vec![shadow(0., 0., 0., 2., hexa(EMERALD_500, 0.2))])
             .child(
                 Icon::new(IconName::RotateCw)
                     .size(px(12.))
