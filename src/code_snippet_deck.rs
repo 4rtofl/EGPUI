@@ -55,7 +55,7 @@ use gpui::{
     Subscription, Task, Window, canvas, deferred, div, prelude::*, px, relative, rgb,
 };
 
-use crate::focus::{accepts_click, focus_visible, is_focus_visible, outline};
+use crate::focus::{accepts_click, focus_visible, is_focus_visible, outline_with_border};
 use crate::icon::{Icon, IconName};
 use crate::motion;
 use crate::motion::Tween;
@@ -556,11 +556,19 @@ impl CodeSnippetDeck {
                             |_, _, _, _| {},
                         )
                         .absolute()
+                        .top_0()
+                        .left_0()
                         .size_full(),
                     )
                     // `focus-visible:ring-2 focus-visible:ring-[var(--indicator-active)]`, with the outline off.
                     .when(focused, |select| {
-                        select.child(outline(theme.rounded_md(), 2., 0., theme.indicator_active))
+                        select.child(outline_with_border(
+                            theme.rounded_md(),
+                            1.,
+                            2.,
+                            0.,
+                            theme.indicator_active,
+                        ))
                     });
                 let list = open.then(|| {
                     let bounds = self.select_bounds.get(&id).copied().unwrap_or_default();
@@ -682,7 +690,7 @@ fn checkbox(checked: bool, dark: bool, ring: Option<Hsla>) -> impl IntoElement {
         .when(checked, |box_| {
             box_.child(Icon::new(IconName::Check).size(px(11.)).stroke_width(3.).color(mark))
         })
-        .children(ring.map(|color| focus_visible(px(0.), color)))
+        .children(ring.map(|color| outline_with_border(px(0.), 1., 2., 2., color)))
 }
 
 fn hex(color: u32) -> Hsla {
@@ -839,7 +847,13 @@ impl Render for CodeSnippetDeck {
                 )
                 .when(wide, |button| button.child("Params"))
                 .when(params_ring, |button| {
-                    button.child(focus_visible(theme.rounded_lg(), theme.indicator_active))
+                    button.child(outline_with_border(
+                        theme.rounded_lg(),
+                        1.,
+                        2.,
+                        2.,
+                        theme.indicator_active,
+                    ))
                 })
         });
         let copy_hover = lit("copy-hover".into(), window, cx, self.hover == Some(Hover::Copy));
@@ -886,7 +900,13 @@ impl Render for CodeSnippetDeck {
                 }
             })
             .when(copy_ring, |button| {
-                button.child(focus_visible(theme.rounded_lg(), theme.indicator_active))
+                button.child(outline_with_border(
+                    theme.rounded_lg(),
+                    1.,
+                    2.,
+                    2.,
+                    theme.indicator_active,
+                ))
             });
 
         let header = div()
@@ -897,6 +917,8 @@ impl Render for CodeSnippetDeck {
             .gap_3()
             .px_4()
             .py_3()
+            // GPUI's `overflow_hidden` cuts square: the header keeps the card's corners itself.
+            .rounded_t(theme.rounded_xl() - px(1.))
             .bg(theme.surface_raised)
             .border_b_1()
             .border_color(theme.border)
@@ -987,6 +1009,7 @@ impl Render for CodeSnippetDeck {
         let footer = div()
             .px_4()
             .py_2p5()
+            .rounded_b(theme.rounded_xl() - px(1.))
             .bg(theme.surface_raised)
             .border_t_1()
             .border_color(theme.border)

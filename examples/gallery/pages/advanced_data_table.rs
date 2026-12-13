@@ -462,6 +462,7 @@ impl Render for AdvancedDataTablePage {
         div()
             .w_full()
             .max_w(px(896.))
+            .mx_auto()
             .min_w_0()
             .py(px(if sm { 24. } else { 8. }))
             .flex()

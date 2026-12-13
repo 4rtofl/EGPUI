@@ -56,7 +56,7 @@ use gpui::{
     prelude::*, px, relative, rgb,
 };
 
-use crate::focus::{accepts_click, focus_visible, is_focus_visible, outline};
+use crate::focus::{accepts_click, focus_visible, is_focus_visible, outline_with_border};
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Spring, Tween};
 use crate::overlay::auto_height;
@@ -453,7 +453,7 @@ impl SmartComparison {
                 .child(div().w_full().child(self.search.clone()))
                 // `focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white`.
                 .when(focused, |field| {
-                    field.child(outline(theme.rounded_lg(), 1., 0., gpui::white()))
+                    field.child(outline_with_border(theme.rounded_lg(), 1., 1., 0., gpui::white()))
                 })
         });
 
@@ -505,7 +505,13 @@ impl SmartComparison {
                 .child("Differences only")
                 // The page's `:focus-visible` outline: the button has no focus classes.
                 .when(is_focus_visible(&handle, window, cx), |button| {
-                    button.child(focus_visible(theme.rounded_lg(), theme.indicator_active))
+                    button.child(outline_with_border(
+                        theme.rounded_lg(),
+                        1.,
+                        2.,
+                        2.,
+                        theme.indicator_active,
+                    ))
                 })
         });
 
@@ -700,7 +706,13 @@ impl SmartComparison {
             .child(plan.cta_text.clone().unwrap_or_else(|| "Get Started".into()))
             // `focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white`.
             .when(cta_ring, |cta| {
-                cta.child(outline(theme.rounded_lg(), 1., 0., gpui::white()))
+                cta.child(outline_with_border(
+                    theme.rounded_lg(),
+                    if plan.featured { 0. } else { 1. },
+                    1.,
+                    0.,
+                    gpui::white(),
+                ))
             });
 
         let bottom = div()
@@ -784,7 +796,13 @@ impl SmartComparison {
             .child(bottom)
             // `focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--indicator-active)]`.
             .when(ring, |card| {
-                card.child(outline(theme.rounded_xl(), 2., 0., theme.indicator_active))
+                card.child(outline_with_border(
+                    theme.rounded_xl(),
+                    1.,
+                    2.,
+                    0.,
+                    theme.indicator_active,
+                ))
             })
             .into_any_element()
     }

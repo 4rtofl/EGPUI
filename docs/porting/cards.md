@@ -6,8 +6,9 @@
 
 ## 確かめたこと
 
-- `cargo fmt --all`・`cargo clippy --all-targets --locked --features gpui/runtime_shaders -- -D warnings`・`cargo test --locked --features gpui/runtime_shaders`・`cargo build --example gallery --features gpui/runtime_shaders` が通ります（単体の test 24 件、doc の test 17 件）。
-- 12 部品の gallery のページを、それぞれ `./target/debug/examples/gallery <slug>` で 5 秒動かし、落ちずに動き続けること、ログに panic が無いことを確かめました。開いた状態などは、gallery の初めの状態を一時的に変えて同じように確かめました。画面は撮れていません。
+- `cargo fmt --all`・`cargo clippy --all-targets --locked --features gpui/runtime_shaders -- -D warnings`・`cargo test --locked --features gpui/runtime_shaders`・`cargo build --example gallery --features gpui/runtime_shaders` が通ります（`CARGO_BUILD_JOBS=4` で流し、test は 228 件と 143 件が通り、1 件は ignore）。
+- 12 部品の gallery のページを、それぞれ `./target/debug/examples/gallery <slug>` で 5 秒動かし、落ちずに動き続けること、ログに panic が無いことを確かめました。
+- 見た目は、`EGPUI_SHOT` と `EGPUI_SCRIPT` で暗い表示と明るい表示の窓の画像を写し、easyui.site の見本と比べました（「見本との見た目の比較」）。
 
 ## 統合する側に直してほしいところ
 
@@ -17,11 +18,18 @@
 2. GPUI は、フォーカスのある要素の `on_click` を Enter と Space の key up で呼びます。browser のリンク（`<a href>`）は Enter だけで開くので、群の中では、Space の click（`ClickEvent::Keyboard` の `KeyboardButton::Space`）を除いて開いています（Profile Card・Stacked Cards・Story Cards）。ほかの群にもリンクがあれば、`focus` に「リンクとして click を受けるか」を返す関数があると、同じ形で書けます。
 3. GPUI の Tab は、フォーカスのある要素が描かれなくなると、window の最初の tab stop へ進みます。browser は消えた要素の位置の次へ進みます。群の中では、macOS Folder Cards が、消えた側の handle を大きさの無い要素に持たせて、browser と同じ所へ進むようにしています。
 4. `src/card_canvas.rs`（3D の面を写して前後を決めて描く `Scene3`、放射状のグラデーション、グラデーションの帯、canvas に文字を描く関数）は、群の中だけで使っています（`pub` でない `mod card_canvas;`）。ほかの群も要るなら、共通の場所へ移してください。
+5. easyui.site の Preview の欄（`relative min-h-[360px]`）は、見本を `w-full flex items-center justify-center` の中に置くので、見本は中身の幅に縮み、高さ 360px 以上の欄の中で上下の真ん中に来ます。gallery のページは上から並べ、幅いっぱいに広げます。幅で形の変わる Reveal Card は、ページの側で同じ形に包みました。`examples/gallery/main.rs` でページを同じ形の中に置くと、部品ごとに包まなくて済みます。
+6. `EGPUI_SCRIPT` について 2 つです。(a) 画像全体の透明度が下がって写ることがありました（#1c1c1f の所が #070708 で、白地に重ねると白っぽく見えます）。同じ手順を流し直すと直りました（Bookshelf・Date Picker・AI Agent Activity・明るい表示の AI Agent Activity で 1 回ずつ）。(b) `click` だけでは押されないページがありました（Bookshelf の本、AI Agent Activity の Collapse all）。先に `move` して 300ms 以上待つと Bookshelf の本は開き、Collapse all は、さらに `down` と `up` に分けると押されました。
+7. GPUI はパスを 8 bit の中間の texture に描くので、半透明のパスを重ねると重ねるたびに色が丸められ、薄い色の色相がずれます（Spotlight Card の光が紫と緑に寄りました）。群の中では、放射状のグラデーションを内の円を抜いた輪で描き、各画素を 1 回だけ塗る形にしました（`card_canvas::Radial::paint`）。ほかの群の、半透明の輪を重ねる光も同じずれが出ます。
+8. GPUI の svg（resvg）はシステムの書体しか見ないので、resvg で回して描く字は、Geist が Helvetica Neue に、JetBrains Mono が Menlo になります（Bookshelf の背、Photo Box の写真の題、Package Box の印）。assets の書体を resvg に渡す関数があると、同じ書体になります。
+9. `image` は dev-dependencies にしか無いので、群の中で `RenderImage` を作るとき、`canvas_2d::bmp` で BMP にして GPUI に読ませています（Stacked Cards・Story Cards の写真の角）。`image` が dependencies にあると、BMP を通さずに作れます。
 
 ## 自分で決めたこと
 
 - gallery のページの中身は、`src/components/docs/detail/demos/items/<slug>.demo.tsx`（中で別の demo を呼ぶものは `src/components/docs/detail/demos/<slug>.demo.tsx`）に合わせました。セッション「EGPUI 作成方針」から、そう知らせがあったためです（`AGENTS.md` の `previews/items` の記述は、`feat/easyui-all` の b4562ac で直っているとのことです）。
-- web の画像は読み込めないので（gallery の GPUI のアプリに HTTP の client が無い）、Stacked Cards と Story Cards では暗い 2 色のグラデーションを代わりに出します。Photo Box と Bookshelf では、画像を回せないので、画像を受け取る props を作らず、EasyUI が描く絵と表紙だけにしました。
+- Stacked Cards と Story Cards は、画像を読み込めないとき暗い 2 色のグラデーションを出します（gallery は `examples/gallery/http.rs` で web の画像を読みます）。Photo Box と Bookshelf では、画像を回せないので、画像を受け取る props を作らず、EasyUI が描く絵と表紙だけにしました。
+- Stacked Cards のカードの題（`h3`）は、部品の class の色（text-white など）にしました。easyui.site では、サイトの `h3` の色（text-primary）が当たり、暗い表示で #f2f2f3、明るい表示で #0a0a0a になって、明るい表示の暗いカードでは題が読めません。
+- Bookshelf の本は perspective なしで描きました。EasyUI は本の枠に `perspective` を付けていますが、本の containing block はその中の位置指定のある要素で、perspective を持たないため、ブラウザは本を perspective なしで描きます（easyui.site で、開いた表紙の裏の幅が 143 × cos 14° = 138.8 になることを確かめました）。
 - 日付の書き方は en-US だけです。今日の日付は、Unix（macOS・Linux）では `localtime_r` で取った地域の日付、ほかでは UTC の日付です。
 - Package Box の伝票の題は、ink の色にしました。easyui.site では、サイトの `h3` の色（ほぼ白）が当たって、白い紙の上で見えません。`AGENTS.md` の `bg-surface` の扱いと同じく、部品の意図に合わせました。
 - フォーカスの枠は、`outline-none` の要素にも全体の outline（2px の `indicator_active`、2px 外）を出しました。`index.css` の決まりが `@layer utilities` の中で Tailwind の class より後にあり、`outline-none` に勝つためです（`focus-visible:outline-none` だけが消します）。easyui.site の Photo Box で、写真と表紙に Tab で移り、そう描かれることを確かめました。写真では白い `ring-offset` の外に青い outline が重なって橙の ring は隠れ、表紙では style の `boxShadow` が ring を上書きして outline だけが出ます。
@@ -150,3 +158,78 @@
 - 矢印キーは、EasyUI の `window` の listener と同じく、window のどこからでも物語を動かします。ただし、キーを受けて止めた要素（文字入力や Calendar）があれば動かしません。
 - タッチのスワイプは扱いません。GPUI にタッチの event がありません。
 - `useReducedMotion` と `tracking-tight` には従いません。
+
+## 見本との見た目の比較
+
+12 部品を easyui.site の見本と並べて比べました。gallery は `EGPUI_SHOT`・`EGPUI_SCRIPT` で写した画像の画素を測り、見本は Chrome で要素の大きさと色を `getComputedStyle`・`getBoundingClientRect` で測りました。この Mac は「視差効果を減らす」が有効なので、`useReducedMotion` を使う見本は、それを外したタブで比べました。
+
+全部品に共通の残る違いは 2 つです。easyui.site の字には負の字間（12px で約 -0.15px）があり、GPUI の字は字間を付けられないので、gallery の文字列が少し長くなります（Reveal Card の枠は 346.8px に対して 355px）。また gallery のページは見本を上から並べるので、見本の欄の上下の真ん中の位置とは縦の位置が違います（「統合する側に直してほしいところ」の 5）。
+
+### AI Agent Activity
+
+- 同じ所: 大きさ・色・字（暗い表示と明るい表示）、Running の輪、Collapse all を押した形（すべて閉じ、Generate output が Active）。
+- 直した所: 影を CSS と同じぼけ方にし、実行中の丸の `ring-2` を地の下を塗らない outline にし、枠のある箱のフォーカスの枠を枠の外から描くようにしました。
+
+### Bookshelf
+
+- 同じ所: 閉じた本の大きさ、hover の形（背と表紙の位置）、開いた形（頁 137 × 193、表紙の裏の幅 139、位置）、下の説明の字。
+- 直した所: 背の題を、resvg で回した 1 行の絵にしました。本の影を CSS と同じぼけ方にしました。表紙の裏の縞の色の順を CSS と同じ（0〜3px が 16%、3〜6px が 9%）にしました。表紙と題の頁の著者名を字間（0.2em・0.22em）付きで折り返し、題の頁では著者名の行数に合わせて題の位置を決めるようにしました。本を perspective なしで描きました（「自分で決めたこと」）。
+- 残る違い: 説明の `blur(4px)` は描きません（GPUI に filter が無い）。Sans と Mono の背の題はシステムの書体です（resvg）。傾いた表紙の字は傾かずに水平のまま描き、著者名のほかの字間は描きません。
+
+### Calendar
+
+- 同じ所: 大きさ・色（暗い表示と明るい表示）、選んだ日の白い地、hover の地（gallery #252525、見本 #262626）。明るい表示の枠（黒 6%）は、どちらもページの地とほぼ同じ色で見えません。
+- 直した所: ページの枠の影を CSS と同じぼけ方にしました。
+- 残る違い: 見本は ja の書き方（2026年12月、日 月 火）で、gallery は en-US です。
+
+### Date Picker
+
+- 同じ所: trigger 288 × 40、開いたときの枠 #525252、窓 278 × 314（trigger の 8px 下、地 #0a0a0a、枠 #262626、角丸 19.6）。opacity の動き（見本は 52ms で 0.34、102ms で 0.73、202ms で 0.97）は、gallery の spring（520・38・0.7）から計算した値と、始まりの約 8ms を除いて同じです。
+- 直した所: 窓の影を CSS と同じぼけ方にし、trigger のフォーカスの枠を枠の外から描くようにしました。
+- 残る違い: 窓の `scale`（0.96 から 1）は描きません（GPUI は日の並びを拡大縮小できない）。日付の書き方は Calendar と同じです。
+
+### macOS Folder Cards
+
+- 同じ所: フォルダー 192 × 143.5 と影、hover で札が出る高さと前のふたの傾き（3px 以内）、開いた札（377 × 125.5、間 14px、地 #1c1c1f、枠 #29292c、角丸 25.2）、明るい表示。
+- 直した所: 影を CSS と同じぼけ方にし、Close のフォーカスの枠を枠の外から描くようにしました。
+
+### Package Box
+
+- 同じ所: 閉じた箱と地面の影、開いた伝票の大きさと位置、字の大きさ。
+- 直した所: 箱の影を CSS と同じぼけ方にしました。PACKING SLIP と TOTAL を字間 0.18em で、印の語を字間 0.16em で -10° 傾けて描くようにしました。
+- 残る違い: 見本の題（Thank you, Ana.）はサイトの `h3` の色で白くなり見えませんが、gallery は ink の色です（「自分で決めたこと」）。印の語はシステムの書体です（resvg）。段ボールの地の模様（`feTurbulence`）は描きません。
+
+### Photo Box
+
+- 同じ所: 閉じた形と開いた形の位置、明るい表示。
+- 直した所: 表紙の段階の色を継ぎ目なく塗り、影を Gaussian のぼけと同じ濃さで重ね、写真の題を写真と一緒に傾け、箱の字（`tracking-[0.24em]`）の間を空けました。
+- 残る違い: 表紙の `backdrop-filter` と、開いた写真の後ろの `blur(2px)` は描きません（GPUI に無い）。表紙の題の字間（0.02em）は描きません。
+
+### Profile Card
+
+- 同じ所: カード 448 × 540、角丸 30、帯の層、明るい表示。
+- 直した所: 影を CSS と同じぼけ方にしました。帯の丸い端の層の段階の色が抜けていたのを直しました。
+- 残る違い: 下の濃い層は不透明で描くので、見本で 90% の opacity から透ける下の青の縁は出ません。字間は描きません。Follow・アバター・リンクの hover と押した形は元の値（1.025 倍・0.97 倍・-3px・75%）で作り、画像では比べていません。
+
+### Reveal Card
+
+- 同じ所: カードの高さ 159、色（暗い表示と明るい表示）、マウスを枠の 80%・30% に置いたときの傾きと光。
+- 直した所: ページで枠を中身の幅に縮めました（見本の Preview と同じ形）。
+- 残る違い: 幅は字間の分だけ広く、355px です。
+
+### Spotlight Card
+
+- 同じ所: 大きさ・色（暗い表示と明るい表示）、光の大きさと位置。
+- 直した所: 光が紫と緑に寄っていたのを、見本と同じ灰色にしました（「統合する側に直してほしいところ」の 7）。
+
+### Stacked Cards
+
+- 同じ所: 見本と同じ幅（678px）にしたときの並びと折り返し、色（暗い表示で地 #09090b と枠 #27272a、明るい表示で #ffffff と #e4e4e7、本文 #d4d4d8・#52525c）、角丸 28、影 0 20px 50px 黒 50%。
+- 直した所: 影を CSS と同じぼけ方にしました。写真の右の角が四角く出ていたのを、カードの角で丸めました。
+- 残る違い: 題の色は部品の class の色です（「自分で決めたこと」）。本文の字間（`tracking-tight` と見本の字間）が無いので、折り返しの位置が少し違います。gallery のページの幅は見本のコードの `max-w-5xl`（1024px）で、easyui.site の欄（678px）より広いです。スクロールで重なる動きは比べていません。
+
+### Story Cards
+
+- 同じ所: 札の幅の割合（68%・12%・8%・6%）、題と本文の大きさ、色、明るい表示。
+- 直した所: 影を CSS と同じぼけ方にし、ボタンの focus の ring を outline にし、フォーカスの枠を枠の外から描くようにしました。写真の角が四角く出ていたのを、札の角で丸めました。札の幅が動く間も、角の正方形だけを切り抜いて描きます。
+- 残る違い: hover で札は 1.02 倍になりますが、写真の `group-hover:scale-105` は描きません（拡大した写真が札の丸い角の外に出るため）。リンクの `backdrop-blur-md` は描きません。

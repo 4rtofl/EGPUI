@@ -100,8 +100,9 @@ pub(crate) fn measure(state: &Entity<Bounds<Pixels>>) -> impl IntoElement {
         move |bounds, _, cx| state.update(cx, |stored, _| *stored = bounds),
         |_, _, _, _| {},
     )
+    // Without an inset, taffy places an absolute child where it would flow, inside the parent's padding.
     .absolute()
-    .size_full()
+    .inset_0()
 }
 
 /// While drawn, sends each move of the pointer anywhere in the window to `on_move`, and the release of its left

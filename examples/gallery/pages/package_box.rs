@@ -1,8 +1,7 @@
 use egpui::focus::is_focus_visible;
+use egpui::theme::shadow;
 use egpui::{ActiveTheme, PackageBox, PackageBoxColors};
-use gpui::{
-    AnyView, App, BoxShadow, Context, FocusHandle, FontWeight, Hsla, Rgba, Window, div, point, prelude::*, px, relative,
-};
+use gpui::{AnyView, App, Context, FocusHandle, FontWeight, Hsla, Rgba, Window, div, prelude::*, px, relative};
 
 pub fn build(_: &mut Window, cx: &mut App) -> AnyView {
     cx.new(|cx| PackageBoxPage {
@@ -95,12 +94,13 @@ impl Render for PackageBoxPage {
                         )
                     });
                 if self.mode == i {
-                    pill.bg(theme.text_primary).text_color(theme.bg).shadow(vec![BoxShadow {
-                        color: gpui::hsla(0., 0., 0., 0.05),
-                        offset: point(px(0.), px(1.)),
-                        blur_radius: px(2.),
-                        spread_radius: px(0.),
-                    }])
+                    pill.bg(theme.text_primary).text_color(theme.bg).shadow(vec![shadow(
+                        0.,
+                        1.,
+                        2.,
+                        0.,
+                        gpui::hsla(0., 0., 0., 0.05),
+                    )])
                 } else {
                     let hover = theme.text_primary;
                     pill.text_color(theme.text_muted).hover(move |s| s.text_color(hover))

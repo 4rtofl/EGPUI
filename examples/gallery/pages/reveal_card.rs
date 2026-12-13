@@ -11,7 +11,9 @@ struct RevealCardPage;
 impl Render for RevealCardPage {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme().clone();
-        div().py_8().flex().justify_center().child(
+        // easyui.site's Preview puts the demo in `w-full flex items-center justify-center`, where it shrinks to the
+        // card's own width.
+        let demo = div().py_8().flex().justify_center().child(
             RevealCard::new("reveal")
                 .reveal_content(
                     div()
@@ -39,6 +41,7 @@ impl Render for RevealCardPage {
                         .text_color(theme.text_secondary)
                         .child("Hover cursor to rotate perspective and reveal telemetry."),
                 ),
-        )
+        );
+        div().w_full().flex().items_center().justify_center().child(demo)
     }
 }

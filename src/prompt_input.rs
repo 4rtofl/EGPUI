@@ -1085,7 +1085,7 @@ impl PromptInput {
         );
         let ground = tone(dark, gpui::black().opacity(0.05), gpui::white().opacity(0.07));
         (
-            ground.opacity(ground.a * t),
+            ground.opacity(t),
             motion::mix_css(hex(NEUTRAL_500), tone(dark, rgb(NEUTRAL_900), rgb(NEUTRAL_100)), t),
         )
     }
@@ -1273,6 +1273,8 @@ impl PromptInput {
             |_, _, _, _| {},
         )
         .absolute()
+        .top_0()
+        .left_0()
         .size_full();
         let button = div()
             .id(self.key("picker-button"))
@@ -1400,7 +1402,7 @@ impl PromptInput {
                     .rounded(theme.rounded_xl())
                     .px_3()
                     .py_2()
-                    .bg(ground.opacity(ground.a * lit))
+                    .bg(ground.opacity(lit))
                     .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
                         if *hovered {
                             this.picker_active = index;
@@ -1499,11 +1501,16 @@ impl PromptInput {
                         shadow(0., 20., 25., -5., gpui::black().opacity(0.1)),
                         shadow(0., 8., 10., -6., gpui::black().opacity(0.1)),
                     ])
-                    .border_1()
-                    .border_color(tone(dark, gpui::black().opacity(0.08), gpui::white().opacity(0.1)))
                     .on_key_down(cx.listener(Self::on_picker_key))
                     .children(rows),
             )
+            // `ring-1`: outside the box, which the scrolling list would cut.
+            .child(outline(
+                theme.rounded_2xl(),
+                1.,
+                0.,
+                tone(dark, gpui::black().opacity(0.08), gpui::white().opacity(0.1)),
+            ))
             // The page's `:focus-visible` outline: `outline-none` leaves it on an element with a `tabindex`.
             .when(ring, |list| {
                 list.child(focus_visible(theme.rounded_2xl(), theme.indicator_active))
@@ -1753,6 +1760,8 @@ impl Render for PromptInput {
             |_, _, _, _| {},
         )
         .absolute()
+        .top_0()
+        .left_0()
         .size_full();
         let input = self.input.clone();
         let field = div()
