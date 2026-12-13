@@ -30,6 +30,7 @@ mod pressable;
 pub mod tailwind;
 pub mod theme;
 
+pub mod alert;
 pub mod avatar_stack;
 pub mod badge;
 pub mod book_call_button;
@@ -55,6 +56,7 @@ pub use assets::{Assets, init};
 pub use icon::{Icon, IconName};
 pub use theme::{ActiveTheme, Appearance, Theme};
 
+pub use alert::{Alert, AlertDescription, AlertTitle, AlertTone};
 pub use avatar_stack::{AvatarStack, AvatarStackItem, AvatarStackOverlap, AvatarStackSize};
 pub use badge::{Badge, BadgeTone, BadgeVariant};
 pub use book_call_button::BookCallButton;
