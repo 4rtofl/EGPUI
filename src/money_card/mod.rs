@@ -69,9 +69,9 @@ use std::rc::Rc;
 use std::time::{Duration, SystemTime};
 
 use gpui::{
-    AlignSelf, AnyElement, App, BoxShadow, Context, ElementId, Entity, FocusHandle, FontFeatures, FontWeight, Hsla,
-    IntoElement, ParentElement, Render, SharedString, Styled, Subscription, Task, Window, canvas, deferred, div,
-    linear_color_stop, linear_gradient, point, prelude::*, px, rgb,
+    AlignSelf, AnyElement, App, BoxShadow, Context, ElementId, Entity, FocusHandle, FontWeight, Hsla, IntoElement,
+    ParentElement, Render, SharedString, Styled, Subscription, Task, Window, canvas, deferred, div, linear_color_stop,
+    linear_gradient, point, prelude::*, px, rgb,
 };
 
 use crate::focus;
@@ -79,6 +79,7 @@ use crate::icon::IconName;
 use crate::motion::{self, Easing, Spring, Tween};
 use crate::overlay::child_id;
 use crate::pressable::{self};
+use crate::tailwind::TailwindText;
 use crate::tailwind::{BLUE_500, EMERALD_600, NEUTRAL_400, NEUTRAL_800, NEUTRAL_900, WHITE};
 use crate::text::TrackedText;
 use crate::theme::{ActiveTheme, gaussian_shadow, shadow};
@@ -532,13 +533,6 @@ impl Cq {
     }
 }
 
-/// `tabular-nums`.
-fn tabular<E: Styled>(mut element: E) -> E {
-    element.text_style().get_or_insert_with(Default::default).font_features =
-        Some(FontFeatures(std::sync::Arc::new(vec![("tnum".into(), 1)])));
-    element
-}
-
 /// The scale of an element pressed (`active:scale-[…]`), along `transition`.
 fn pressed_scale(
     window: &mut Window,
@@ -840,7 +834,7 @@ impl MoneyCard {
                     .text_color(white.opacity(0.85))
                     .child(TrackedText::new("YOUR BALANCE", 0.05))
             }))
-            .child(tabular(
+            .child(
                 div()
                     .relative()
                     .mt(px(cq.of(4.4)))
@@ -855,8 +849,9 @@ impl MoneyCard {
                             .flex()
                             .justify_center()
                             .child(TrackedText::new(balance, -0.035)),
-                    ),
-            ))
+                    )
+                    .tw_tabular_nums(),
+            )
             .into_any_element()
     }
 
@@ -1018,7 +1013,7 @@ impl MoneyCard {
                             .child(format::format_date(transaction.date, &self.locale)),
                     ),
             )
-            .child(tabular(
+            .child(
                 {
                     let mut amount = div();
                     amount.style().align_self = Some(AlignSelf::FlexEnd);
@@ -1036,8 +1031,9 @@ impl MoneyCard {
                         self.money.full(transaction.amount.abs())
                     ),
                     -0.02,
-                )),
-            ))
+                ))
+                .tw_tabular_nums(),
+            )
     }
 
     fn last_transaction(&mut self, window: &mut Window, cx: &mut Context<Self>, cq: Cq) -> AnyElement {

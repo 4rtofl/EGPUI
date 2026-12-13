@@ -21,10 +21,11 @@ use gpui::{
 };
 
 use crate::chart::{
-    self, EASE_OUT, PillStyle, PillSwitch, card_ground, card_shadow, key, muted, ring, shadow_lg, strong, tabular,
+    self, EASE_OUT, PillStyle, PillSwitch, card_ground, card_shadow, key, muted, ring, shadow_lg, strong,
 };
 use crate::focus;
 use crate::motion::{self, Spring, Tween};
+use crate::tailwind::TailwindText;
 use crate::tailwind::{NEUTRAL_50, NEUTRAL_300, NEUTRAL_700, NEUTRAL_900, WHITE};
 use crate::text;
 use crate::theme::{ActiveTheme, Theme, shadow};
@@ -511,7 +512,8 @@ impl RenderOnce for TrafficCard {
             .gap_2()
             .child(
                 // `tracking-[-0.04em]`
-                tabular(text::tracked(&(self.format)(shown), 40., -0.04))
+                text::tracked(&(self.format)(shown), 40., -0.04)
+                    .tw_tabular_nums()
                     .mt(headline_margins[0])
                     .font_weight(FontWeight::SEMIBOLD)
                     .line_height(relative(1.))
@@ -616,7 +618,7 @@ impl RenderOnce for TrafficCard {
                             .font_weight(FontWeight::MEDIUM)
                             .text_color(strong(&theme))
                             .child(div().truncate().child(point.label.clone()))
-                            .child(tabular(div()).flex_none().child((self.format)(totals[a]))),
+                            .child(div().tw_tabular_nums().flex_none().child((self.format)(totals[a]))),
                     )
                     .child(div().mt_1p5().flex().flex_col().gap(px(3.)).children(
                         self.channels.iter().enumerate().filter_map(|(ci, channel)| {
@@ -641,7 +643,8 @@ impl RenderOnce for TrafficCard {
                                             .child(div().truncate().child(channel.label.clone())),
                                     )
                                     .child(
-                                        tabular(div())
+                                        div()
+                                            .tw_tabular_nums()
                                             .flex_none()
                                             .text_color(strong(&theme))
                                             .child((self.format)(value)),
@@ -732,7 +735,8 @@ impl RenderOnce for TrafficCard {
                     })),
             )
             .child(
-                tabular(div())
+                div()
+                    .tw_tabular_nums()
                     .mt_3()
                     .flex()
                     .items_center()

@@ -18,9 +18,7 @@ use gpui::{
     relative,
 };
 
-use crate::chart::{
-    self, Anchor, Baseline, EASE_OUT, P, PillStyle, PillSwitch, TextStyle, key, muted, shadow_sm, tabular,
-};
+use crate::chart::{self, Anchor, Baseline, EASE_OUT, P, PillStyle, PillSwitch, TextStyle, key, muted, shadow_sm};
 use crate::focus;
 use crate::motion::{self, Easing, Spring, Tween};
 use crate::tailwind::TailwindText;
@@ -449,7 +447,8 @@ impl RenderOnce for InteractiveAreaChart {
                     .min_w_0()
                     .child(div().text_size(px(13.)).text_color(muted()).child(self.title.clone()))
                     .child(
-                        tabular(div())
+                        div()
+                            .tw_tabular_nums()
                             .mt_0p5()
                             .tw_text_3xl()
                             .font_weight(FontWeight::SEMIBOLD)
@@ -458,7 +457,8 @@ impl RenderOnce for InteractiveAreaChart {
                             .child(text::tracked(&chart::usd(shown.value, 0, 0), 30., -0.025)),
                     )
                     .child(
-                        tabular(div())
+                        div()
+                            .tw_tabular_nums()
                             .mt_1()
                             .flex()
                             .gap(px(3.5))
@@ -684,7 +684,8 @@ impl RenderOnce for InteractiveAreaChart {
                         .child(tip_date(tip_point.date)),
                 )
                 .child(
-                    tabular(div())
+                    div()
+                        .tw_tabular_nums()
                         .tw_text_sm()
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(chart::pick(&theme, NEUTRAL_900, NEUTRAL_50))

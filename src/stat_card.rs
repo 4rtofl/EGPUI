@@ -21,9 +21,10 @@ use gpui::{
     relative,
 };
 
-use crate::chart::{self, EASE_OUT, P, card_ground, card_shadow, chart_color, key, muted, pct_text, tabular};
+use crate::chart::{self, EASE_OUT, P, card_ground, card_shadow, chart_color, key, muted, pct_text};
 use crate::focus;
 use crate::motion::{self, Easing, Spring, Tween};
+use crate::tailwind::TailwindText;
 use crate::tailwind::{EMERALD_400, EMERALD_500, EMERALD_600, NEUTRAL_50, NEUTRAL_900, ROSE_400, ROSE_500, ROSE_600};
 use crate::text;
 use crate::theme::ActiveTheme;
@@ -260,7 +261,8 @@ impl RenderOnce for StatCard {
                 ),
             };
             let down = rounded < 0.;
-            tabular(div())
+            div()
+                .tw_tabular_nums()
                 .flex()
                 .flex_none()
                 .items_center()
@@ -482,7 +484,8 @@ impl RenderOnce for StatCard {
                     .child(pill),
             )
             .child(
-                tabular(div())
+                div()
+                    .tw_tabular_nums()
                     .mt_1p5()
                     .px_4()
                     .text_size(px(30.))

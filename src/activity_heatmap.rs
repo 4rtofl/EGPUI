@@ -18,10 +18,11 @@ use gpui::{
     Styled, Window, canvas, div, point, prelude::*, px, relative,
 };
 
-use crate::chart::{self, Anchor, Baseline, EASE_OUT, TextStyle, Tooltip, key, muted, strong, tabular};
+use crate::chart::{self, Anchor, Baseline, EASE_OUT, TextStyle, Tooltip, key, muted, strong};
 use crate::focus;
 use crate::motion;
 use crate::motion::Tween;
+use crate::tailwind::TailwindText;
 use crate::tailwind::{NEUTRAL_900, WHITE};
 use crate::text;
 use crate::theme::ActiveTheme;
@@ -600,7 +601,7 @@ impl RenderOnce for ActivityHeatmap {
                 .text_size(px(12.))
                 .text_color(muted())
                 .child(format!("Peak {} · ", best.title))
-                .child(tabular(div()).child(chart::full_format(best.v)))
+                .child(div().tw_tabular_nums().child(chart::full_format(best.v)))
                 .flex()
         });
         let header = div()
@@ -612,7 +613,8 @@ impl RenderOnce for ActivityHeatmap {
             .gap_x_4()
             .gap_y_1()
             .child(
-                tabular(div())
+                div()
+                    .tw_tabular_nums()
                     .mt(header_margins[0])
                     .text_size(px(13.))
                     .font_weight(FontWeight::MEDIUM)
@@ -727,7 +729,8 @@ impl RenderOnce for ActivityHeatmap {
         .children(cur.map(|cur| {
             div()
                 .child(
-                    tabular(div())
+                    div()
+                        .tw_tabular_nums()
                         .flex()
                         .gap_1()
                         .font_weight(FontWeight::MEDIUM)

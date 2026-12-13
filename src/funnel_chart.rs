@@ -17,13 +17,12 @@ use gpui::{
     SharedString, Styled, Window, canvas, div, linear_color_stop, linear_gradient, point, prelude::*, px, relative,
 };
 
-use crate::chart::{
-    self, Anchor, Baseline, TextStyle, Tooltip, card_ground, key, key_at, muted, pct_text, strong, tabular,
-};
+use crate::chart::{self, Anchor, Baseline, TextStyle, Tooltip, card_ground, key, key_at, muted, pct_text, strong};
 use crate::focus;
 use crate::motion::Spring;
 use crate::motion::Tween;
 use crate::motion::{self, Transition};
+use crate::tailwind::TailwindText;
 use crate::tailwind::{NEUTRAL_400, NEUTRAL_600, NEUTRAL_900, ROSE_400, ROSE_500, WHITE};
 use crate::text;
 use crate::theme::ActiveTheme;
@@ -329,7 +328,8 @@ impl RenderOnce for FunnelChart {
                         .text_size(px(13.))
                         .text_color(strong(&theme))
                         .child(
-                            tabular(div())
+                            div()
+                                .tw_tabular_nums()
                                 .mt(conversion_margins[0])
                                 .text_size(px(22.))
                                 .font_weight(FontWeight::SEMIBOLD)
@@ -356,7 +356,8 @@ impl RenderOnce for FunnelChart {
                             self.stages[worst + 1].label
                         ))
                         .child(
-                            tabular(div())
+                            div()
+                                .tw_tabular_nums()
                                 .text_color(chart::hex(ROSE_500))
                                 .child(format!("−{}", pct_text(drop_pct(&values, worst)))),
                         ),
@@ -541,7 +542,7 @@ impl RenderOnce for FunnelChart {
                     .justify_between()
                     .gap_4()
                     .child(div().text_color(muted()).child(label))
-                    .child(tabular(div()).text_color(color).child(value))
+                    .child(div().tw_tabular_nums().text_color(color).child(value))
             };
             div()
                 .child(

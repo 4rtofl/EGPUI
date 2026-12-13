@@ -15,7 +15,7 @@
 //! - Text of different sizes on one baseline (`items-baseline`) is aligned at the top with the margins
 //!   [`crate::text::baseline_margins`] gives: GPUI's text gives taffy no baseline.
 
-use std::{rc::Rc, sync::Arc, time::Instant};
+use std::{rc::Rc, time::Instant};
 
 use gpui::{
     AnyElement, App, BorderStyle, Bounds, BoxShadow, Corners, DispatchPhase, Div, ElementId, Entity, FillOptions,
@@ -26,7 +26,9 @@ use gpui::{
 
 use crate::focus;
 use crate::motion::{self, Easing, Spring, Tween};
-use crate::tailwind::{BLACK, NEUTRAL_100, NEUTRAL_400, NEUTRAL_500, NEUTRAL_700, NEUTRAL_800, NEUTRAL_900, WHITE};
+use crate::tailwind::{
+    self, BLACK, NEUTRAL_100, NEUTRAL_400, NEUTRAL_500, NEUTRAL_700, NEUTRAL_800, NEUTRAL_900, WHITE,
+};
 use crate::theme::{ActiveTheme, Theme, shadow};
 
 /* ---------------------------------- colors --------------------------------- */
@@ -1025,16 +1027,16 @@ impl TextStyle {
     fn font(&self) -> Font {
         Font {
             family: self.family.clone(),
-            features: if self.tabular { tnum() } else { FontFeatures::default() },
+            features: if self.tabular {
+                tailwind::tabular_nums()
+            } else {
+                FontFeatures::default()
+            },
             fallbacks: None,
             weight: self.weight,
             style: FontStyle::Normal,
         }
     }
-}
-
-fn tnum() -> FontFeatures {
-    FontFeatures(Arc::new(vec![("tnum".into(), 1)]))
 }
 
 /// The width `text` takes in `style`.
@@ -1142,12 +1144,6 @@ pub(crate) fn on_pointer_down(
 }
 
 /* ---------------------------------- styling -------------------------------- */
-
-/// `tabular-nums`: figures of one width, so numbers do not shift as they change.
-pub(crate) fn tabular<E: Styled>(mut element: E) -> E {
-    element.text_style().get_or_insert_with(Default::default).font_features = Some(tnum());
-    element
-}
 
 /// Tailwind 4's `shadow-sm`.
 pub(crate) fn shadow_sm() -> Vec<BoxShadow> {

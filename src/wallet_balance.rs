@@ -30,10 +30,11 @@ use gpui::{
     prelude::*, px, relative,
 };
 
-use crate::chart::{self, EASE_OUT, P, key, tabular};
+use crate::chart::{self, EASE_OUT, P, key};
 use crate::focus;
 use crate::motion::Spring;
 use crate::motion::{self, Easing, Transition, Tween};
+use crate::tailwind::TailwindText;
 use crate::text::tracked;
 use crate::theme::{ActiveTheme, shadow};
 
@@ -431,7 +432,8 @@ impl RenderOnce for WalletBalance {
                     );
                     let f = s * k;
                     let amount_style = |text: &str| {
-                        tabular(tracked(text, 15. * f, 0.05))
+                        tracked(text, 15. * f, 0.05)
+                            .tw_tabular_nums()
                             .font_family(theme.font_mono.clone())
                             .font_weight(FontWeight::MEDIUM)
                     };
@@ -506,7 +508,8 @@ impl RenderOnce for WalletBalance {
                 &id,
                 "total",
                 visible,
-                tabular(tracked(&chart::format_number(total, 0, 0), 28. * s, 0.1))
+                tracked(&chart::format_number(total, 0, 0), 28. * s, 0.1)
+                    .tw_tabular_nums()
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(chart::hex(0xe0e6d8)),
                 tracked(MASK, 26. * s, 0.34)

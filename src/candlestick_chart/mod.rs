@@ -42,10 +42,11 @@ pub use data::{
 };
 use scale::{PriceScale, RIGHT_OFFSET, TIME_LABEL_WIDTH, TimeScale, weight};
 
-use crate::chart::{self, Anchor, Baseline, TextStyle, key, key_at, tabular};
+use crate::chart::{self, Anchor, Baseline, TextStyle, key, key_at};
 use crate::focus;
 use crate::motion::Tween;
 use crate::motion::{self, Easing};
+use crate::tailwind::TailwindText;
 use crate::text;
 use crate::theme::{ActiveTheme, shadow};
 
@@ -884,7 +885,8 @@ impl RenderOnce for CandlestickChart {
                 .read(cx)
                 .clone();
             let frame_visible = focus::is_focus_visible(&frame_focus, window, cx);
-            tabular(div())
+            div()
+                .tw_tabular_nums()
                 .id(key_at(&id, "frame-button", i))
                 .track_focus(&frame_focus)
                 .relative()
@@ -1105,7 +1107,8 @@ impl RenderOnce for CandlestickChart {
                             .gap_x_2()
                             .gap_y_1()
                             .child(
-                                tabular(div())
+                                div()
+                                    .tw_tabular_nums()
                                     .mt(price_margins[0])
                                     .text_size(px(28.))
                                     .font_weight(FontWeight::SEMIBOLD)
@@ -1118,7 +1121,8 @@ impl RenderOnce for CandlestickChart {
                                     )),
                             )
                             .child(
-                                tabular(div())
+                                div()
+                                    .tw_tabular_nums()
                                     .mt(price_margins[1])
                                     .text_size(px(11.5))
                                     .font_weight(FontWeight::MEDIUM)
@@ -1135,7 +1139,8 @@ impl RenderOnce for CandlestickChart {
                     .child(div().mt_1p5().text_size(px(10.5)).text_color(pal.muted).child(as_of)),
             )
             .child(
-                tabular(div())
+                div()
+                    .tw_tabular_nums()
                     .flex()
                     .flex_wrap()
                     .items_center()
@@ -1207,7 +1212,8 @@ impl RenderOnce for CandlestickChart {
                             )
                             .children(change.map(|change| {
                                 let color = if change >= 0. { pal.up } else { pal.down };
-                                tabular(div())
+                                div()
+                                    .tw_tabular_nums()
                                     .rounded(px(4.))
                                     .px_1()
                                     .py(px(1.))
@@ -1223,7 +1229,8 @@ impl RenderOnce for CandlestickChart {
                             })),
                     )
                     .child(
-                        tabular(div())
+                        div()
+                            .tw_tabular_nums()
                             .grid()
                             .grid_cols(2)
                             .gap_x_3()
@@ -1235,7 +1242,8 @@ impl RenderOnce for CandlestickChart {
                             .child(row("Close", price(bar.close))),
                     )
                     .child(
-                        tabular(div())
+                        div()
+                            .tw_tabular_nums()
                             .mt_1p5()
                             .flex()
                             .items_baseline()
@@ -1763,7 +1771,8 @@ impl RenderOnce for CandlestickChart {
             )
             .child(
                 // An `<a href>`: a tab stop, opened by Enter (Space does not follow a link).
-                tabular(div())
+                div()
+                    .tw_tabular_nums()
                     .id(key(&id, "attribution"))
                     .track_focus(&link_focus)
                     .relative()

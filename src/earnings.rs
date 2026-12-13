@@ -25,10 +25,11 @@ use gpui::{
 };
 
 use crate::chart::{
-    self, EASE_OUT, P, PillStyle, PillSwitch, card_ground, card_shadow, key, key_at, muted, pct_text, strong, tabular,
+    self, EASE_OUT, P, PillStyle, PillSwitch, card_ground, card_shadow, key, key_at, muted, pct_text, strong,
 };
 use crate::focus;
 use crate::motion::{self, Easing, Spring, Transition, Tween};
+use crate::tailwind::TailwindText;
 use crate::tailwind::{
     EMERALD_400, EMERALD_500, EMERALD_600, NEUTRAL_50, NEUTRAL_300, NEUTRAL_700, NEUTRAL_900, ROSE_400, ROSE_500,
     ROSE_600,
@@ -644,7 +645,8 @@ impl RenderOnce for Earnings {
                     chart::pick(&theme, ROSE_600, ROSE_400),
                 )
             };
-            tabular(div())
+            div()
+                .tw_tabular_nums()
                 .flex()
                 .items_center()
                 .gap_1()
@@ -681,7 +683,8 @@ impl RenderOnce for Earnings {
                     .child(label),
             )
             .child(
-                tabular(div())
+                div()
+                    .tw_tabular_nums()
                     .mt_1()
                     .text_size(px(44.))
                     .font_weight(FontWeight::SEMIBOLD)
@@ -991,7 +994,8 @@ impl RenderOnce for Earnings {
                                     .child(s.label.clone()),
                             )
                             .child(
-                                tabular(div())
+                                div()
+                                    .tw_tabular_nums()
                                     .flex_none()
                                     .text_size(px(13.5))
                                     .font_weight(FontWeight::MEDIUM)
@@ -1025,7 +1029,8 @@ impl RenderOnce for Earnings {
                                     ),
                             )
                             .child(
-                                tabular(div())
+                                div()
+                                    .tw_tabular_nums()
                                     .flex()
                                     .flex_none()
                                     .w(px(84.))
@@ -1075,7 +1080,8 @@ impl RenderOnce for Earnings {
                     },
                 )])))
                 .children(payout.amount.map(|amount| {
-                    tabular(div())
+                    div()
+                        .tw_tabular_nums()
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(strong_color)
                         .child(money_exact(amount))

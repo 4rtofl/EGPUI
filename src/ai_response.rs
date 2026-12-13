@@ -60,6 +60,7 @@ use gpui::{
 use crate::data::{self, ButtonLook, Ground, PathIcon, child_id, transition_color};
 use crate::motion::Spring;
 use crate::motion::{self, Easing, Tween};
+use crate::tailwind::TailwindText;
 use crate::tailwind::{
     AMBER_400, EMERALD_500, NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500, NEUTRAL_600, NEUTRAL_700,
     NEUTRAL_800, NEUTRAL_900, NEUTRAL_950, ROSE_500,
@@ -1094,7 +1095,7 @@ impl AIResponseHeader {
             .children(
                 self.timestamp
                     .filter(|_| ctx.sm)
-                    .map(|timestamp| data::tabular_nums(div().child(timestamp))),
+                    .map(|timestamp| div().child(timestamp).tw_tabular_nums()),
             );
         div()
             .flex()
@@ -1693,7 +1694,9 @@ fn content(ctx: &Ctx, key: ElementId, window: &mut Window, cx: &mut App) -> AnyE
                     .gap(px(6.))
                     .children(items.iter().enumerate().map(|(j, item)| {
                         let marker = if *ordered {
-                            data::tabular_nums(div().child(format!("{}.", j + 1)))
+                            div()
+                                .child(format!("{}.", j + 1))
+                                .tw_tabular_nums()
                                 // The marker's trailing space.
                                 .mr(px(14.5 * 0.25))
                         } else {
@@ -2173,12 +2176,13 @@ impl AIResponseSources {
             .text_color(color)
             .child(ico(CHEVRON, 14., 1.7, color).rotate(angle.to_radians()))
             .child(div().relative().child(self.title))
-            .child(data::tabular_nums(
+            .child(
                 div()
                     .relative()
                     .text_color(ink.faint())
-                    .child(sources.len().to_string()),
-            ))
+                    .child(sources.len().to_string())
+                    .tw_tabular_nums(),
+            )
             .on_click(move |_, _, cx| {
                 state.update(cx, |open, cx| {
                     *open = !*open;
@@ -2283,17 +2287,16 @@ fn source_row(
                 .text_color(ink.muted())
                 .child(snippet)
         }));
-    let number = data::tabular_nums(
-        div()
-            .mt(px(1.))
-            .w_4()
-            .flex_none()
-            .flex()
-            .justify_end()
-            .text_size(px(11.5))
-            .text_color(ink.faint())
-            .child((index + 1).to_string()),
-    );
+    let number = div()
+        .mt(px(1.))
+        .w_4()
+        .flex_none()
+        .flex()
+        .justify_end()
+        .text_size(px(11.5))
+        .text_color(ink.faint())
+        .child((index + 1).to_string())
+        .tw_tabular_nums();
     let arrow = external.then(|| div().mt(px(2.)).child(ico(EXTERNAL, 12., 1.7, ink.faint())));
     match href {
         Some(href) => {
@@ -2463,7 +2466,11 @@ impl AIResponseToolsSummary {
                             ),
                         )
                         .children(tool.duration.clone().map(|duration| {
-                            data::tabular_nums(div().flex_none().text_color(ink.faint()).child(duration))
+                            div()
+                                .flex_none()
+                                .text_color(ink.faint())
+                                .child(duration)
+                                .tw_tabular_nums()
                         }))
                         .into_any_element()
                 })
