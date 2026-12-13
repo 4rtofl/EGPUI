@@ -401,13 +401,14 @@ impl Rain {
                     window.paint_shadows(
                         Bounds::new(point(origin.x + px(x), origin.y + px(top)), size(px(w), px(h))),
                         Corners::all(px(2.)),
-                        // A canvas's `shadowBlur` blurs as CSS's `box-shadow` does: by half of it.
+                        // A canvas's `shadowBlur` blurs as CSS's `box-shadow` does: by half of it. The shadow is the
+                        // glyph's alpha times `shadowColor`'s (`opacity` multiplies the color's alpha by it).
                         &[theme::shadow(
                             0.,
                             0.,
                             8.,
                             0.,
-                            Hsla::from(glow).opacity(glow.a * layer.alpha * 0.35),
+                            Hsla::from(glow).opacity(layer.alpha * 0.35),
                         )],
                     );
                 }

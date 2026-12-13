@@ -282,7 +282,7 @@ impl Dissolve {
                         point(origin.x + px(q.x - s / 2.), origin.y + px(q.y - s / 2.)),
                         size(px(s), px(s)),
                     ),
-                    color.opacity(color.a * alpha),
+                    color.opacity(alpha),
                 ));
             }
         });
@@ -324,7 +324,7 @@ fn paint_mask(window: &mut Window, bounds: Bounds<Pixels>, eroded: f32, directio
             }
             // The mask goes from transparent at `pos - SOFT` to opaque at `pos`: the ground shows by the rest.
             let shown = 1. - (band as f32 + 0.5) / BANDS as f32;
-            window.paint_quad(fill(span(from, to), ground.opacity(ground.a * shown)));
+            window.paint_quad(fill(span(from, to), ground.opacity(shown)));
         }
     });
 }
