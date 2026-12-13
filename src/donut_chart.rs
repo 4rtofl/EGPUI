@@ -17,7 +17,7 @@ use gpui::{
 };
 
 use crate::chart::{
-    self, Dot, EASE_OUT, P, chart_color, css, key, key_at, muted, polar, round_arc, spring, strong, tabular,
+    self, Dot, EASE_OUT, P, chart_color, css, key, key_at, muted, polar, round_arc, spring, strong, tabular, tw,
 };
 use crate::motion::{self, Transition, Tween};
 use crate::tailwind::{NEUTRAL_50, NEUTRAL_900};
@@ -555,7 +555,7 @@ impl RenderOnce for DonutChart {
                         cx,
                         key_at(&id, "legend-o", i),
                         if seg.off { 0.45 } else { 1. },
-                        css(0.15),
+                        tw(0.15),
                     );
                     let hover_state = state.clone();
                     let click_state = state.clone();

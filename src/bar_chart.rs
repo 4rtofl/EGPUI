@@ -21,7 +21,7 @@ use gpui::{
 
 use crate::chart::{
     self, Anchor, Baseline, Dot, EASE_OUT, TextStyle, Tooltip, chart_color, chart_spring, css, ease_in_out, key,
-    key_at, muted, strong, tabular,
+    key_at, muted, strong, tabular, tw,
 };
 use crate::motion::{self, Transition, Tween};
 use crate::tailwind::NEUTRAL_400;
@@ -538,7 +538,7 @@ impl RenderOnce for BarChart {
                 .children(self.series.iter().enumerate().map(|(i, series)| {
                     let on = !hidden.contains(&series.key);
                     let opacity =
-                        motion::animate(window, cx, key_at(&id, "chip", i), if on { 1. } else { 0.6 }, css(0.15));
+                        motion::animate(window, cx, key_at(&id, "chip", i), if on { 1. } else { 0.6 }, tw(0.15));
                     let series_key = series.key.clone();
                     let state = state.clone();
                     let mut chip = div()

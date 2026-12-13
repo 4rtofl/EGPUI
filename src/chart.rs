@@ -192,6 +192,11 @@ pub(crate) fn css(duration: f32) -> Tween {
     Tween::new(duration, CSS_EASE)
 }
 
+/// Tailwind's `transition-*` classes of `duration` seconds: Tailwind 4's default curve, `cubic-bezier(0.4, 0, 0.2, 1)`.
+pub(crate) fn tw(duration: f32) -> Tween {
+    Tween::new(duration, Easing::CubicBezier(0.4, 0., 0.2, 1.))
+}
+
 /// An id of a part of the element `id`: the key of one of its states or of one of its animated values.
 pub(crate) fn key(id: &ElementId, name: impl Into<SharedString>) -> ElementId {
     ElementId::NamedChild(Box::new(id.clone()), name.into())
@@ -1411,7 +1416,7 @@ impl PillStyle {
             pill_shadow: shadow_sm(),
             track_border: None,
             spring: spring(0.3, 0.15),
-            color_transition: css(0.15),
+            color_transition: tw(0.15),
         }
     }
 }
