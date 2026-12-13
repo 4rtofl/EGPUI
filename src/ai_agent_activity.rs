@@ -27,6 +27,7 @@ use crate::icon::{Icon, IconName};
 use crate::motion::{self, Easing, Spring, Tween};
 use crate::tailwind::{EMERALD_400, EMERALD_500, EMERALD_600, ROSE_500, TailwindText};
 use crate::theme::{ActiveTheme, Theme};
+use crate::truncate::TruncatedText;
 
 /// What an agent's step does (`ActivityType`). EasyUI keeps it without drawing it, and so does this.
 #[non_exhaustive]
@@ -524,7 +525,9 @@ fn render_header(
             .font_weight(FontWeight::MEDIUM)
             .text_color(theme.text_primary)
             .truncate()
-            .child(activity.title.clone().unwrap_or_else(|| "Activity".into())),
+            .child(TruncatedText::new(
+                activity.title.clone().unwrap_or_else(|| "Activity".into()),
+            )),
     );
     if let Some(agent) = &activity.agent_name {
         name = name.child(
@@ -532,7 +535,7 @@ fn render_header(
                 .tw_text_xs()
                 .text_color(theme.text_secondary)
                 .truncate()
-                .child(format!("— {agent}")),
+                .child(TruncatedText::new(format!("— {agent}"))),
         );
     }
 
@@ -734,7 +737,7 @@ fn render_item(
                             })
                             .text_color(title_color)
                             .truncate()
-                            .child(activity.title.clone()),
+                            .child(TruncatedText::new(activity.title.clone())),
                     ),
                 )
                 .child(meta),

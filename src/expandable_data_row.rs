@@ -24,6 +24,7 @@ use crate::showcase::{child_id, pointer, pulse_opacity, tracked_mono};
 use crate::tailwind::TailwindText;
 use crate::tailwind::{AMBER_400, AMBER_500, EMERALD_400, EMERALD_500, NEUTRAL_500, ROSE_400, ROSE_500, WHITE};
 use crate::theme::{ActiveTheme, Theme};
+use crate::truncate::TruncatedText;
 
 /// The state of a [`DataRowItem`]'s account.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -596,7 +597,7 @@ fn wide_row(
                                 .font_weight(FontWeight::MEDIUM)
                                 .text_color(theme.text_primary)
                                 .truncate()
-                                .child(item.user.name.clone()),
+                                .child(TruncatedText::new(item.user.name.clone())),
                         )
                         .child(
                             div()
@@ -604,7 +605,7 @@ fn wide_row(
                                 .text_color(theme.text_subtle)
                                 .truncate()
                                 .font_family(theme.font_mono.clone())
-                                .child(item.user.email.clone()),
+                                .child(TruncatedText::new(item.user.email.clone())),
                         ),
                 ),
         )
@@ -657,7 +658,7 @@ fn narrow_row(item: &DataRowItem, rotation: f32, theme: &Theme) -> impl IntoElem
                                         .font_weight(FontWeight::MEDIUM)
                                         .text_color(theme.text_primary)
                                         .truncate()
-                                        .child(item.user.name.clone()),
+                                        .child(TruncatedText::new(item.user.name.clone())),
                                 )
                                 .child(status_badge(item.status, theme)),
                         )
@@ -677,7 +678,7 @@ fn narrow_row(item: &DataRowItem, rotation: f32, theme: &Theme) -> impl IntoElem
                                         .child(item.revenue.clone()),
                                 )
                                 .child("·")
-                                .child(div().truncate().child(item.user.email.clone())),
+                                .child(div().truncate().child(TruncatedText::new(item.user.email.clone()))),
                         ),
                 ),
         )

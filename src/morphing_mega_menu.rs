@@ -38,6 +38,7 @@ use crate::tailwind::{
     NEUTRAL_900, NEUTRAL_950,
 };
 use crate::theme::ActiveTheme;
+use crate::truncate::TruncatedText;
 
 const EASE_OUT: Easing = Easing::CubicBezier(0.23, 1., 0.32, 1.);
 const GAP: f32 = 12.;
@@ -230,7 +231,7 @@ impl RenderOnce for MenuLink {
                             .font_weight(FontWeight::MEDIUM)
                             .text_color(hsla(if dark { NEUTRAL_100 } else { NEUTRAL_900 }))
                             .truncate()
-                            .child(self.title),
+                            .child(TruncatedText::new(self.title)),
                     )
                     .child(
                         div()

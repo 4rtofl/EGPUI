@@ -66,6 +66,7 @@ use crate::pressable::{self};
 use crate::tailwind::TailwindText;
 use crate::tailwind::{EMERALD_400, EMERALD_500, ROSE_400, ROSE_500, WHITE};
 use crate::theme::ActiveTheme;
+use crate::truncate::TruncatedText;
 use crate::vector;
 
 /// Where a file's upload is.
@@ -923,12 +924,9 @@ impl AnimatedFileUpload {
                 .min_w_0()
                 .text_color(rgb(ROSE_400))
                 .child(Icon::new(IconName::CircleAlert).size(px(12.)).color(rgb(ROSE_400)))
-                .child(
-                    div()
-                        .min_w_0()
-                        .truncate()
-                        .child(file.error_message.clone().unwrap_or("Upload failed".into())),
-                )
+                .child(div().min_w_0().truncate().child(TruncatedText::new(
+                    file.error_message.clone().unwrap_or("Upload failed".into()),
+                )))
                 .into_any_element()
         } else if is_complete {
             div()
@@ -1042,7 +1040,7 @@ impl AnimatedFileUpload {
                                             .tw_text_xs()
                                             .font_weight(FontWeight::MEDIUM)
                                             .text_color(theme.text_primary)
-                                            .child(file.name.clone()),
+                                            .child(TruncatedText::new(file.name.clone())),
                                     )
                                     .child(
                                         div()

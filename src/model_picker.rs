@@ -73,6 +73,7 @@ use crate::tailwind::{
 };
 use crate::text_input::{TextInput, TextInputEvent};
 use crate::theme::{ActiveTheme, shadow};
+use crate::truncate::TruncatedText;
 
 /// `EASE_OUT`: `[0.23, 1, 0.32, 1]`.
 const EASE_OUT: Easing = Easing::CubicBezier(0.23, 1., 0.32, 1.);
@@ -1642,7 +1643,7 @@ impl ModelPicker {
                     .opacity(progress.clamp(0., 1.))
                     .truncate()
                     .text_color(color(filled))
-                    .child(name),
+                    .child(TruncatedText::new(name)),
             )
             .children(self.previous_name.clone().map(|(name, filled)| {
                 div()

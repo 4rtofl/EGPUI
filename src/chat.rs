@@ -82,6 +82,7 @@ use crate::tailwind::{
 };
 use crate::text_input::{TextInput, TextInputEvent};
 use crate::theme::{ActiveTheme, Theme, shadow};
+use crate::truncate::TruncatedText;
 
 /// `SPRING_PHYSICS`.
 const SPRING_PHYSICS: Spring = Spring::new(320., 34., 0.7);
@@ -933,7 +934,12 @@ impl Chat {
                                 }
                             })
                             .child(Icon::new(IconName::MessageSquare).size(px(14.)).color(ink.opacity(0.5)))
-                            .child(div().min_w_0().truncate().child(thread.title.clone()))
+                            .child(
+                                div()
+                                    .min_w_0()
+                                    .truncate()
+                                    .child(TruncatedText::new(thread.title.clone())),
+                            )
                             .children(self.ring(
                                 &name,
                                 theme.rounded_lg(),
@@ -1152,7 +1158,7 @@ impl Chat {
                                             .tw_text_xs()
                                             .font_weight(FontWeight::SEMIBOLD)
                                             .text_color(theme.text_primary)
-                                            .child(self.title.clone()),
+                                            .child(TruncatedText::new(self.title.clone())),
                                     )
                                     .children(self.model_badge.clone().map(|badge| {
                                         div()
@@ -1174,7 +1180,7 @@ impl Chat {
                                     .text_size(px(10.))
                                     .line_height(px(15.))
                                     .text_color(theme.text_muted)
-                                    .child(subtitle)
+                                    .child(TruncatedText::new(subtitle))
                             })),
                     ),
             )
@@ -1385,7 +1391,12 @@ impl Chat {
                         .line_height(px(16.25))
                         .text_color(theme.text_primary)
                         .child(Icon::new(icon).size(px(12.)).color(theme.text_muted))
-                        .child(div().max_w(px(120.)).truncate().child(attachment.name.clone()))
+                        .child(
+                            div()
+                                .max_w(px(120.))
+                                .truncate()
+                                .child(TruncatedText::new(attachment.name.clone())),
+                        )
                         .children(
                             attachment
                                 .size
@@ -1782,7 +1793,12 @@ impl Chat {
                         .line_height(px(15.))
                         .text_color(theme.text_primary)
                         .child(Icon::new(icon).size(px(12.)).color(theme.text_primary))
-                        .child(div().max_w(px(110.)).truncate().child(attachment.name.clone()))
+                        .child(
+                            div()
+                                .max_w(px(110.))
+                                .truncate()
+                                .child(TruncatedText::new(attachment.name.clone())),
+                        )
                         .child(remove)
                         .into_any_element()
                 })

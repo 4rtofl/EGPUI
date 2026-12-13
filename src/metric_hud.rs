@@ -26,6 +26,7 @@ use crate::motion::{self, Easing, Spring};
 use crate::tailwind::TailwindText;
 use crate::tailwind::{AMBER_400, EMERALD_400, EMERALD_500, ROSE_400, ROSE_500, WHITE};
 use crate::theme::{ActiveTheme, Theme, shadow};
+use crate::truncate::TruncatedText;
 
 /// Which way a [`MetricDelta`] went.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -597,7 +598,7 @@ impl RenderOnce for MetricHUD {
                                         .font_weight(FontWeight::MEDIUM)
                                         .text_color(theme.text_secondary)
                                         .cursor_pointer()
-                                        .child(m.label.clone())
+                                        .child(TruncatedText::new(m.label.clone()))
                                         .on_click(move |_, _, cx| {
                                             select_state.update(cx, |s, cx| {
                                                 s.metric = Some(select_id.clone());

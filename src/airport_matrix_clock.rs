@@ -33,6 +33,7 @@ use crate::showcase::{child_id, tracked_mono};
 use crate::tailwind::TailwindShadow;
 use crate::tailwind::TailwindText;
 use crate::theme::{ActiveTheme, Theme};
+use crate::truncate::TruncatedText;
 
 /// A country the clock has cities in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -1282,7 +1283,7 @@ fn select(
                     }
                     cx.stop_propagation();
                 })
-                .child(div().min_w_0().truncate().child(label))
+                .child(div().min_w_0().truncate().child(TruncatedText::new(label)))
                 .child(Icon::new(IconName::ChevronDown).size(px(10.)).color(palette.muted))
                 .child(
                     canvas(

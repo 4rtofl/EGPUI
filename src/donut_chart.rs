@@ -22,6 +22,7 @@ use crate::motion::Spring;
 use crate::motion::{self, Transition, Tween};
 use crate::tailwind::{NEUTRAL_50, NEUTRAL_900};
 use crate::theme::ActiveTheme;
+use crate::truncate::TruncatedText;
 
 /// A slice of a [`DonutChart`].
 #[derive(Clone, Debug)]
@@ -444,7 +445,9 @@ impl RenderOnce for DonutChart {
                             .truncate()
                             .text_size(px(12.))
                             .text_color(muted())
-                            .child(shown_seg.map_or(self.center_label.clone(), |seg| seg.label.clone())),
+                            .child(TruncatedText::new(
+                                shown_seg.map_or(self.center_label.clone(), |seg| seg.label.clone()),
+                            )),
                     )
                     .child(
                         tabular(div())
@@ -615,7 +618,7 @@ impl RenderOnce for DonutChart {
                         .opacity(opacity)
                         .hover(|s| s.bg(chart::hover_ground(&theme)))
                         .child(Dot::new(seg.color))
-                        .child(label.child(seg.label.clone()))
+                        .child(label.child(TruncatedText::new(seg.label.clone())))
                         .child(
                             tabular(div())
                                 .text_color(strong(&theme))

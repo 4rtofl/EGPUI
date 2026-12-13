@@ -64,6 +64,7 @@ use crate::tailwind::{BREAKPOINT_SM, TailwindText};
 use crate::tailwind::{EMERALD_400, EMERALD_500};
 use crate::text_input::{TextInput, TextInputEvent};
 use crate::theme::{ActiveTheme, shadow};
+use crate::truncate::TruncatedText;
 
 type Handler = Rc<dyn Fn(&mut Window, &mut App) + 'static>;
 type ElementBuilder = Rc<dyn Fn(&mut Window, &mut App) -> AnyElement + 'static>;
@@ -1010,7 +1011,7 @@ impl SmartComparison {
                     .truncate()
                     .tw_text_xs()
                     .text_color(theme.text_primary)
-                    .child(feature.name.clone()),
+                    .child(TruncatedText::new(feature.name.clone())),
             )
             .children(info);
 

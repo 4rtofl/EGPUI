@@ -14,6 +14,7 @@ use crate::icon::{Icon, IconName};
 use crate::tailwind::TailwindShadow;
 use crate::tailwind::TailwindText;
 use crate::theme::ActiveTheme;
+use crate::truncate::TruncatedText;
 
 type ChangeHandler = Rc<dyn Fn(&SharedString, &mut Window, &mut App) + 'static>;
 
@@ -357,7 +358,7 @@ impl RenderOnce for Select {
                             toggle(!open, cx);
                         }
                     })
-                    .child(div().flex_1().min_w_0().truncate().child(label))
+                    .child(div().flex_1().min_w_0().truncate().child(TruncatedText::new(label)))
                     .child({
                         let state = state.clone();
                         canvas(

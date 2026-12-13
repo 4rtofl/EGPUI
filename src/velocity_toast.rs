@@ -22,6 +22,7 @@ use crate::overlay::{Countdown, EdgeAlign, Ring, child_id, edge_layer, focus_rin
 use crate::tailwind::TailwindText;
 use crate::tailwind::{AMBER_400, EMERALD_400, ROSE_400, SKY_400};
 use crate::theme::{ActiveTheme, Theme};
+use crate::truncate::TruncatedText;
 
 /// The tone of a [`VelocityToast`]: the icon at its left.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -311,7 +312,7 @@ impl RenderOnce for VelocityToast {
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(theme.text_primary)
                     .truncate()
-                    .child(self.title),
+                    .child(TruncatedText::new(self.title)),
             )
             .children(self.description.map(|description| {
                 div()
@@ -320,7 +321,7 @@ impl RenderOnce for VelocityToast {
                     .line_height(relative(1.5))
                     .text_color(theme.text_secondary)
                     .truncate()
-                    .child(description)
+                    .child(TruncatedText::new(description))
             }));
 
         let row = div()

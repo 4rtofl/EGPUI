@@ -63,6 +63,7 @@ use crate::tailwind::{
     NEUTRAL_800, NEUTRAL_900, NEUTRAL_950, ROSE_500,
 };
 use crate::theme::{ActiveTheme, Theme};
+use crate::truncate::TruncatedText;
 
 // ---------------------------------------------------------------------------------------------------------------
 // Links
@@ -1060,9 +1061,15 @@ impl AIResponseHeader {
                     .text_size(px(13.))
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(ink.strong())
-                    .child(self.title),
+                    .child(TruncatedText::new(self.title)),
             )
-            .children(badge.map(|badge| div().truncate().text_size(px(12.)).text_color(ink.muted()).child(badge)));
+            .children(badge.map(|badge| {
+                div()
+                    .truncate()
+                    .text_size(px(12.))
+                    .text_color(ink.muted())
+                    .child(TruncatedText::new(badge))
+            }));
         let state: Option<AnyElement> = match ctx.status {
             AIResponseStatus::Streaming => Some(
                 div()
@@ -2027,7 +2034,7 @@ fn code_figure(
                         .font_family(theme.font_mono.clone())
                         .text_size(px(11.))
                         .text_color(ink.muted())
-                        .child(filename.unwrap_or(language)),
+                        .child(TruncatedText::new(filename.unwrap_or(language))),
                 )
                 .child(button),
         )
@@ -2254,7 +2261,7 @@ fn source_row(
                         .text_size(px(13.))
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(ink.strong())
-                        .child(source.title.clone()),
+                        .child(TruncatedText::new(source.title.clone())),
                 )
                 .when(!host.is_empty(), |row| {
                     row.child(
@@ -2272,7 +2279,7 @@ fn source_row(
                 .truncate()
                 .text_size(px(12.))
                 .text_color(ink.muted())
-                .child(snippet)
+                .child(TruncatedText::new(snippet))
         }));
     let number = data::tabular_nums(
         div()
@@ -2450,7 +2457,7 @@ impl AIResponseToolsSummary {
                                     .truncate()
                                     .font_family(theme.font_mono.clone())
                                     .text_color(ink.text())
-                                    .child(tool.name.clone()),
+                                    .child(TruncatedText::new(tool.name.clone())),
                             ),
                         )
                         .children(tool.duration.clone().map(|duration| {

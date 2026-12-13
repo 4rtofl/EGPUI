@@ -37,6 +37,7 @@ use crate::tailwind::{
     NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500, NEUTRAL_600, NEUTRAL_800, NEUTRAL_900, NEUTRAL_950,
 };
 use crate::theme::ActiveTheme;
+use crate::truncate::TruncatedText;
 
 const SPRING: Spring = Spring::new(420., 36., 0.8);
 const EXPANDED: f32 = 248.;
@@ -764,7 +765,7 @@ fn panel(id: &ElementId, content: &Content, props: PanelProps, window: &mut Wind
                     .pt_4()
                     .tw_text_xs()
                     .text_color(colors.title)
-                    .child(title.clone())
+                    .child(TruncatedText::new(title.clone()))
             });
         }
         for item in &section.items {
@@ -1068,7 +1069,7 @@ fn render_item(
                 .min_w_0()
                 .truncate()
                 .opacity(label.clamp(0., 1.))
-                .child(item.label.clone()),
+                .child(TruncatedText::new(item.label.clone())),
         )
         .children(badge)
         .children(chevron)
@@ -1178,7 +1179,13 @@ fn render_item(
                     .text_color(color)
                     .child(measure(measured, child_slot))
                     .children(dot)
-                    .child(div().flex_1().min_w_0().truncate().child(child.label.clone()))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .truncate()
+                            .child(TruncatedText::new(child.label.clone())),
+                    )
                     .children(
                         child
                             .badge

@@ -27,6 +27,7 @@ use crate::tailwind::TailwindShadow;
 use crate::tailwind::TailwindText;
 use crate::tailwind::{ROSE_400, ROSE_500, WHITE};
 use crate::theme::{ActiveTheme, Theme, shadow};
+use crate::truncate::TruncatedText;
 
 /// An item that can be picked.
 pub struct BatchItem {
@@ -418,7 +419,7 @@ fn item_row(
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(theme.text_primary)
                         .truncate()
-                        .child(item.title),
+                        .child(TruncatedText::new(item.title)),
                 )
                 .children(item.subtitle.map(|subtitle| {
                     div()
@@ -427,7 +428,7 @@ fn item_row(
                         .font_family(theme.font_mono.clone())
                         .text_color(theme.text_muted)
                         .truncate()
-                        .child(subtitle)
+                        .child(TruncatedText::new(subtitle))
                 })),
         );
 

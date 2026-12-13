@@ -25,6 +25,7 @@ use super::{
     tabular, tracked,
 };
 use crate::motion::Spring;
+use crate::truncate::TruncatedText;
 
 /// The state of `TransferSheet`.
 pub(super) struct Transfer {
@@ -332,7 +333,7 @@ impl MoneyCard {
                             .line_height(px(18. * scale))
                             .when(on, |name| name.font_weight(FontWeight::MEDIUM))
                             .text_color(hex(if on { NEUTRAL_900 } else { NEUTRAL_500 }))
-                            .child(person.name.clone()),
+                            .child(TruncatedText::new(person.name.clone())),
                     )
                     .when(focus_shown, |button| {
                         button.children(focus_marks(25.2, Some(blue_ring()), false, cx))
@@ -520,7 +521,7 @@ impl MoneyCard {
                     .line_height(px(25.5 * scale))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(text)
-                    .child(label),
+                    .child(TruncatedText::new(label)),
             )
             .when(submit_focus_shown, |submit| {
                 submit.children(focus_marks(FULL, Some(blue_ring()), true, cx))
@@ -743,7 +744,7 @@ impl MoneyCard {
                                     .text_size(px(15.))
                                     .line_height(px(22.5))
                                     .font_weight(FontWeight::MEDIUM)
-                                    .child(transaction.title.clone()),
+                                    .child(TruncatedText::new(transaction.title.clone())),
                             )
                             .child(
                                 div()

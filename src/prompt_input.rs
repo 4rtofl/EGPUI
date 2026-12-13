@@ -79,6 +79,7 @@ use crate::tailwind::{
 };
 use crate::text_input::{TextInput, TextInputEvent};
 use crate::theme::{ActiveTheme, gaussian_shadow, shadow};
+use crate::truncate::TruncatedText;
 
 /// `EASE_OUT`: `[0.23, 1, 0.32, 1]`.
 const EASE_OUT: Easing = Easing::CubicBezier(0.23, 1., 0.32, 1.);
@@ -1235,7 +1236,7 @@ impl PromptInput {
                             .text_size(px(12.5))
                             .font_weight(FontWeight::MEDIUM)
                             .text_color(tone(dark, rgb(NEUTRAL_800), rgb(NEUTRAL_200)))
-                            .child(chip.name.clone()),
+                            .child(TruncatedText::new(chip.name.clone())),
                     )
                     .child(
                         div()
@@ -1300,7 +1301,7 @@ impl PromptInput {
                 div()
                     .max_w(px(152.))
                     .truncate()
-                    .child(current.map(|model| model.name).unwrap_or_default()),
+                    .child(TruncatedText::new(current.map(|model| model.name).unwrap_or_default())),
             )
             .child(
                 Icon::new(IconName::ChevronDown)
@@ -1431,7 +1432,7 @@ impl PromptInput {
                                             .text_size(px(13.5))
                                             .font_weight(FontWeight::MEDIUM)
                                             .text_color(tone(dark, rgb(NEUTRAL_900), rgb(NEUTRAL_100)))
-                                            .child(model.name.clone()),
+                                            .child(TruncatedText::new(model.name.clone())),
                                     )
                                     .children(model.badge.clone().map(|badge| {
                                         div()
@@ -1996,7 +1997,7 @@ impl Render for PromptInput {
                     .min_w_0()
                     .truncate()
                     .when(self.error.is_some(), |error| error.text_color(hex(ROSE_500)))
-                    .children(self.error.clone()),
+                    .children(self.error.clone().map(TruncatedText::new)),
             )
             .when(wide, |footer| {
                 footer.children(hint.map(|hint| div().flex_none().child(hint)))

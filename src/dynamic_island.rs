@@ -40,6 +40,7 @@ use crate::tailwind::{
     NEUTRAL_600, NEUTRAL_700, NEUTRAL_800, NEUTRAL_900, NEUTRAL_950,
 };
 use crate::theme::ActiveTheme;
+use crate::truncate::TruncatedText;
 
 const SPRING: Spring = Spring::new(400., 30., 0.8);
 const CONTENT: Tween = Tween::new(0.2, Easing::CubicBezier(0.22, 1., 0.36, 1.));
@@ -773,7 +774,7 @@ impl DynamicIsland {
                                 .truncate()
                                 .max_w(px(if sm { 210. } else { 140. }))
                                 .text_color(colors.strong)
-                                .child(greeting),
+                                .child(TruncatedText::new(greeting)),
                         ),
                     )
                     .children(self.children.take())
@@ -879,7 +880,7 @@ impl DynamicIsland {
                 .border_1()
                 .border_color(hsla(EMERALD_500).alpha(0.2))
                 .child(status_dot())
-                .child(div().truncate().max_w(px(90.)).child(status))
+                .child(div().truncate().max_w(px(90.)).child(TruncatedText::new(status)))
         });
         let header = div()
             .flex()
@@ -903,7 +904,7 @@ impl DynamicIsland {
                                         .font_weight(FontWeight::SEMIBOLD)
                                         .text_color(colors.strong)
                                         .truncate()
-                                        .child(name)
+                                        .child(TruncatedText::new(name))
                                 }))
                                 .children(status),
                         )
@@ -913,7 +914,7 @@ impl DynamicIsland {
                                 .text_color(hsla(if dark { NEUTRAL_400 } else { NEUTRAL_500 }))
                                 .truncate()
                                 .mt_0p5()
-                                .child(role)
+                                .child(TruncatedText::new(role))
                         })),
                 ),
             )

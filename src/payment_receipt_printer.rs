@@ -30,6 +30,7 @@ use crate::tailwind::TailwindShadow;
 use crate::tailwind::TailwindText;
 use crate::tailwind::{AMBER_400, EMERALD_400, EMERALD_500, EMERALD_600};
 use crate::theme::{ActiveTheme, Theme, shadow};
+use crate::truncate::TruncatedText;
 
 /// Where the receipt is in its printing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -743,14 +744,14 @@ impl RenderOnce for PaymentReceiptPrinter {
                                         .font_weight(FontWeight::SEMIBOLD)
                                         .text_color(theme.text_primary)
                                         .truncate()
-                                        .child(self.status_title.clone()),
+                                        .child(TruncatedText::new(self.status_title.clone())),
                                 )
                                 .child(
                                     div()
                                         .text_size(px(10.))
                                         .text_color(theme.text_secondary)
                                         .truncate()
-                                        .child(self.status_subtitle.clone()),
+                                        .child(TruncatedText::new(self.status_subtitle.clone())),
                                 ),
                         ),
                 )
@@ -1355,7 +1356,7 @@ fn receipt(
                                         .min_w_0()
                                         .truncate()
                                         .font_weight(FontWeight::MEDIUM)
-                                        .child(format!("{quantity}{}", item.name)),
+                                        .child(TruncatedText::new(format!("{quantity}{}", item.name))),
                                 )
                                 .child(
                                     div()

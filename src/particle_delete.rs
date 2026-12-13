@@ -40,6 +40,7 @@ use crate::tailwind::{
     EMERALD_400, NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500, NEUTRAL_600, ROSE_300, ROSE_500,
 };
 use crate::theme::{self, ActiveTheme};
+use crate::truncate::TruncatedText;
 
 /// framer-motion's `{ type: "spring", duration: 0.45, bounce: 0 }`.
 fn spring() -> Spring {
@@ -1073,7 +1074,7 @@ fn row(
                         .line_height(px(16.25))
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(rgb(NEUTRAL_100))
-                        .child(item.title.clone()),
+                        .child(TruncatedText::new(item.title.clone())),
                 )
                 .child(
                     div()
@@ -1082,7 +1083,7 @@ fn row(
                         .text_size(px(12.))
                         .line_height(px(15.))
                         .text_color(rgb(NEUTRAL_500))
-                        .child(item.description.clone()),
+                        .child(TruncatedText::new(item.description.clone())),
                 ),
         )
         .child(

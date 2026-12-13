@@ -34,6 +34,7 @@ use crate::smooth_accordion::item_key;
 use crate::tailwind::TailwindText;
 use crate::tailwind::{ROSE_300, ROSE_400, ROSE_500, WHITE};
 use crate::theme::{ActiveTheme, Theme, shadow};
+use crate::truncate::TruncatedText;
 
 /// Where a step of an [`InteractiveTimeline`] stands.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -636,7 +637,7 @@ impl RenderOnce for InteractiveTimeline {
                                             .font_weight(FontWeight::MEDIUM)
                                             .text_color(theme.text_primary)
                                             .truncate()
-                                            .child(item.title.clone()),
+                                            .child(TruncatedText::new(item.title.clone())),
                                     )
                                     .children(item.tag.clone().map(|tag| {
                                         div()

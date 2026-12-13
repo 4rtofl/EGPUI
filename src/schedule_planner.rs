@@ -2196,12 +2196,7 @@ impl SchedulePlanner {
             .bg(gradient(look.from, look.to))
             .text_color(look.text)
             .when(task.done, |chip| chip.opacity(0.6).line_through())
-            .child(crate::truncate::truncated(
-                child_id(&id, "title"),
-                task.title.clone(),
-                window,
-                cx,
-            ))
+            .child(crate::truncate::truncated(task.title.clone()))
             .child(inset_ring(radius, look.ring))
             .when(focused, |chip| {
                 chip.child(crate::focus::focus_visible(radius, theme.indicator_active))
@@ -2423,16 +2418,11 @@ impl SchedulePlanner {
                     .justify_between()
                     .gap(px(6.))
                     .child(
-                        semibold(crate::truncate::truncated(
-                            child_id(&id, "title"),
-                            task.title.clone(),
-                            window,
-                            cx,
-                        ))
-                        .flex_1()
-                        .text_size(px(12.))
-                        .line_height(px(15.))
-                        .when(task.done, |title| title.line_through().opacity(0.75)),
+                        semibold(crate::truncate::truncated(task.title.clone()))
+                            .flex_1()
+                            .text_size(px(12.))
+                            .line_height(px(15.))
+                            .when(task.done, |title| title.line_through().opacity(0.75)),
                     )
                     .child(toggle),
             )
@@ -2988,11 +2978,7 @@ impl SchedulePlanner {
             .flex()
             .flex_col()
             .child(
-                medium(text(
-                    crate::truncate::truncated(child_id(&id, "title"), task.title.clone(), window, cx),
-                    13.,
-                ))
-                .when(task.done, |title| {
+                medium(text(crate::truncate::truncated(task.title.clone()), 13.)).when(task.done, |title| {
                     title.text_color(colors.hex(tw::NEUTRAL_400, 0x737373)).line_through()
                 }),
             )

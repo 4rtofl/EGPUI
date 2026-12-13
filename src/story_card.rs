@@ -29,6 +29,7 @@ use crate::tailwind::{
     TailwindText, ZINC_50, ZINC_200, ZINC_300, ZINC_400, ZINC_600, ZINC_700, ZINC_800, ZINC_900, ZINC_950,
 };
 use crate::theme::{ActiveTheme, shadow};
+use crate::truncate::TruncatedText;
 
 /// One story in [`StoryCards`] (`StoryCard`).
 #[derive(Clone, Debug)]
@@ -417,7 +418,7 @@ impl StoryCards {
                     .font_weight(FontWeight::BOLD)
                     .text_color(hex(if dark { 0xffffff } else { ZINC_950 }))
                     .truncate()
-                    .child(title.clone());
+                    .child(TruncatedText::new(title.clone()));
                 heading = heading.child(title.tw_text_at(screen.pick((20., 28.), (24., 32.), (30., 36.))));
             }
             if let Some(subtitle) = &self.subtitle {
@@ -425,7 +426,7 @@ impl StoryCards {
                     .mt_1()
                     .text_color(hex(if dark { ZINC_400 } else { ZINC_600 }))
                     .truncate()
-                    .child(subtitle.clone());
+                    .child(TruncatedText::new(subtitle.clone()));
                 heading = heading.child(if screen == Screen::Mobile {
                     subtitle.tw_text_xs()
                 } else {

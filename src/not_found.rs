@@ -39,6 +39,7 @@ use crate::tailwind::{
     NEUTRAL_100, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500, NEUTRAL_600, NEUTRAL_700, NEUTRAL_950, WHITE,
 };
 use crate::theme::{ActiveTheme, gaussian_shadow};
+use crate::truncate::TruncatedText;
 
 /// The illustration's stage, which is scaled to the illustration's width.
 const W: f32 = 460.;
@@ -1210,7 +1211,7 @@ impl RenderOnce for NotFound {
                         .font_family(theme.font_mono.clone())
                         .text_size(px(12.))
                         .text_color(neutral(NEUTRAL_400))
-                        .child(shown),
+                        .child(TruncatedText::new(shown)),
                 )
         });
 

@@ -81,6 +81,7 @@ use crate::overlay::child_id;
 use crate::pressable::{self};
 use crate::tailwind::{BLUE_500, EMERALD_600, NEUTRAL_400, NEUTRAL_800, NEUTRAL_900, WHITE};
 use crate::theme::{ActiveTheme, gaussian_shadow, shadow};
+use crate::truncate::TruncatedText;
 use crate::vector::{self, Affine, Radial};
 
 use art::{DOWN, SWAP, UP, face, hex_icon, ico_scaled, tx_icon};
@@ -860,7 +861,7 @@ impl MoneyCard {
                                     .line_height(px(size * 1.5))
                                     .font_weight(FontWeight::MEDIUM)
                                     .text_color(white.opacity(0.85))
-                                    .child(self.user.name.clone())
+                                    .child(TruncatedText::new(self.user.name.clone()))
                             }),
                     )
                     .child(
@@ -1059,7 +1060,7 @@ impl MoneyCard {
                             .line_height(px(title * 1.5))
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(hex(NEUTRAL_900))
-                            .child(transaction.title.clone()),
+                            .child(TruncatedText::new(transaction.title.clone())),
                     )
                     .child(
                         div()

@@ -34,6 +34,7 @@ use crate::tailwind::{
     ROSE_600,
 };
 use crate::theme::ActiveTheme;
+use crate::truncate::TruncatedText;
 
 /// `SOURCE_COLORS`: the colors of the sources that have none, in order.
 pub const SOURCE_COLORS: [u32; 6] = chart::CHART_COLORS;
@@ -677,7 +678,7 @@ impl RenderOnce for Earnings {
                     .truncate()
                     .text_size(px(12.5))
                     .text_color(muted())
-                    .child(label),
+                    .child(TruncatedText::new(label)),
             )
             .child(
                 tabular(div())
@@ -987,7 +988,7 @@ impl RenderOnce for Earnings {
                                     .text_size(px(13.5))
                                     .font_weight(FontWeight::MEDIUM)
                                     .text_color(strong_color)
-                                    .child(s.label.clone()),
+                                    .child(TruncatedText::new(s.label.clone())),
                             )
                             .child(
                                 tabular(div())

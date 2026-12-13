@@ -24,6 +24,7 @@ use crate::tailwind::{
     NEUTRAL_900, WHITE,
 };
 use crate::theme::ActiveTheme;
+use crate::truncate::TruncatedText;
 
 const SPRING: Spring = Spring::new(420., 34., 0.8);
 const EASE: Easing = Easing::CubicBezier(0.32, 0.72, 0., 1.);
@@ -299,14 +300,14 @@ impl RenderOnce for Stepper {
                             .when(state != StepState::Upcoming, |title| {
                                 title.font_weight(FontWeight::MEDIUM)
                             })
-                            .child(step.title.clone()),
+                            .child(TruncatedText::new(step.title.clone())),
                     )
                     .children(step.description.clone().map(|description| {
                         div()
                             .truncate()
                             .tw_text_xs()
                             .text_color(pick(NEUTRAL_400, NEUTRAL_500))
-                            .child(description)
+                            .child(TruncatedText::new(description))
                     }))
             });
 

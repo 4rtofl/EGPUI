@@ -26,6 +26,7 @@ use crate::focus;
 use crate::motion::{self, Easing, Spring, Tween};
 use crate::tailwind::{EMERALD_400, EMERALD_500, EMERALD_600, NEUTRAL_50, NEUTRAL_900, ROSE_400, ROSE_500, ROSE_600};
 use crate::theme::ActiveTheme;
+use crate::truncate::TruncatedText;
 
 /// Which way is good news for a [`StatCard`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -476,7 +477,7 @@ impl RenderOnce for StatCard {
                             .truncate()
                             .text_size(px(12.5))
                             .text_color(muted())
-                            .child(self.label.clone()),
+                            .child(TruncatedText::new(self.label.clone())),
                     )
                     .child(pill),
             )
@@ -498,7 +499,7 @@ impl RenderOnce for StatCard {
                     .truncate()
                     .text_size(px(12.))
                     .text_color(muted())
-                    .child(sub),
+                    .child(TruncatedText::new(sub)),
             )
             .child(
                 div()

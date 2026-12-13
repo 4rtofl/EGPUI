@@ -27,6 +27,7 @@ use crate::tailwind::{
     NEUTRAL_900, NEUTRAL_950, TailwindText,
 };
 use crate::theme::{ActiveTheme, shadow};
+use crate::truncate::TruncatedText;
 
 /// Which edge of the trigger the popover lines up with (`align`).
 #[non_exhaustive]
@@ -409,9 +410,9 @@ fn render_shell(
                         (false, true) => hex(NEUTRAL_500),
                         (false, false) => hex(NEUTRAL_400),
                     })
-                    .child(SharedString::from(
+                    .child(TruncatedText::new(SharedString::from(
                         text.unwrap_or_else(|| props.placeholder.to_string()),
-                    )),
+                    ))),
             );
         if props.disabled {
             trigger = trigger.opacity(0.5);

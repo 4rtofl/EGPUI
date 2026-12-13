@@ -23,6 +23,7 @@ use crate::overlay::{Countdown, EdgeAlign, Ring, child_id, edge_layer, focus_rin
 use crate::tailwind::TailwindText;
 use crate::tailwind::{AMBER_400, EMERALD_400, ROSE_400, SKY_400};
 use crate::theme::{ActiveTheme, Theme, shadow};
+use crate::truncate::TruncatedText;
 
 /// The tone of an [`UndoToast`]: the icon at its left.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -404,7 +405,11 @@ impl RenderOnce for UndoToast {
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(theme.text_primary)
                     .truncate()
-                    .child(if restored { self.restored_message } else { self.title }),
+                    .child(TruncatedText::new(if restored {
+                        self.restored_message
+                    } else {
+                        self.title
+                    })),
             )
             .children((!restored && !self.description.is_empty()).then(|| {
                 div()
@@ -413,7 +418,7 @@ impl RenderOnce for UndoToast {
                     .line_height(relative(1.5))
                     .text_color(theme.text_secondary)
                     .truncate()
-                    .child(self.description)
+                    .child(TruncatedText::new(self.description))
             }));
 
         let row = div()

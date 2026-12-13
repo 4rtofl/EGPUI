@@ -80,6 +80,7 @@ use crate::tailwind::ROSE_500;
 use crate::tailwind::TailwindText;
 use crate::text_input::{TextInput, TextInputEvent};
 use crate::theme::{ActiveTheme, Theme};
+use crate::truncate::TruncatedText;
 
 /// `SPRING_PHYSICS`.
 const SPRING: Spring = Spring::new(300., 32., 0.6);
@@ -755,7 +756,7 @@ impl<T: AdvancedDataTableRow> AdvancedDataTable<T> {
                     .tw_text_sm()
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(colors.fg)
-                    .child(title)
+                    .child(TruncatedText::new(title))
             }))
             .children(pill);
 
@@ -1046,7 +1047,12 @@ impl<T: AdvancedDataTableRow> AdvancedDataTable<T> {
                         window.prevent_default();
                     })
                     .child(check)
-                    .child(div().min_w_0().truncate().child(column.header.clone()))
+                    .child(
+                        div()
+                            .min_w_0()
+                            .truncate()
+                            .child(TruncatedText::new(column.header.clone())),
+                    )
                     .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                         if !this.hidden.remove(&key) {
                             this.hidden.insert(key.clone());
@@ -1928,7 +1934,12 @@ impl<T: AdvancedDataTableRow> AdvancedDataTable<T> {
                     };
                     div()
                         .min_w_0()
-                        .child(div().truncate().text_color(colors.muted).child(column.header.clone()))
+                        .child(
+                            div()
+                                .truncate()
+                                .text_color(colors.muted)
+                                .child(TruncatedText::new(column.header.clone())),
+                        )
                         .child(
                             div()
                                 .mt(px(2.))

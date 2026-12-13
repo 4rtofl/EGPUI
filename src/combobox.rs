@@ -71,6 +71,7 @@ use crate::tailwind::{
 };
 use crate::text_input::{TextInput, TextInputEvent};
 use crate::theme::{ActiveTheme, shadow};
+use crate::truncate::TruncatedText;
 
 /// The popover's way in.
 const POPOVER: Spring = Spring::new(520., 38., 0.7);
@@ -617,7 +618,9 @@ impl Render for Combobox {
                         Some(_) => pick(NEUTRAL_900, NEUTRAL_100),
                         None => pick(NEUTRAL_400, NEUTRAL_500),
                     })
-                    .child(current.map_or(self.placeholder.clone(), |option| option.label.clone())),
+                    .child(TruncatedText::new(
+                        current.map_or(self.placeholder.clone(), |option| option.label.clone()),
+                    )),
             )
             .child(
                 Icon::new(IconName::ChevronsUpDown)
@@ -753,7 +756,7 @@ impl Render for Combobox {
                                         .truncate()
                                         .tw_text_xs()
                                         .text_color(pick(NEUTRAL_400, NEUTRAL_500))
-                                        .child(description)
+                                        .child(TruncatedText::new(description))
                                 })),
                         )
                         .when(selected, |row| {

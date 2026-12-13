@@ -30,6 +30,7 @@ use crate::overlay::{Ring, child_id, focus_rings, pulse};
 use crate::tailwind::TailwindText;
 use crate::tailwind::{EMERALD_400, WHITE};
 use crate::theme::{ActiveTheme, Theme, shadow};
+use crate::truncate::TruncatedText;
 
 /// The customer of a [`PeekCardData`].
 #[derive(Clone, Debug, PartialEq)]
@@ -521,14 +522,14 @@ fn details(
                                     .font_weight(FontWeight::MEDIUM)
                                     .text_color(theme.text_primary)
                                     .truncate()
-                                    .child(customer.name.clone()),
+                                    .child(TruncatedText::new(customer.name.clone())),
                             )
                             .child(
                                 div()
                                     .text_size(px(10.))
                                     .text_color(theme.text_subtle)
                                     .truncate()
-                                    .child(customer.email.clone()),
+                                    .child(TruncatedText::new(customer.email.clone())),
                             ),
                     ),
             )

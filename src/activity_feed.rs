@@ -71,6 +71,7 @@ use crate::tailwind::TailwindText;
 use crate::tailwind::{AMBER_400, EMERALD_400, EMERALD_500, ROSE_400, SKY_400, WHITE};
 use crate::text_input::{TextInput, TextInputEvent};
 use crate::theme::ActiveTheme;
+use crate::truncate::TruncatedText;
 use crate::vector;
 
 /// What an event is about: its icon, and the filter it falls under.
@@ -1159,7 +1160,7 @@ impl ActivityFeed {
                                                     .tw_text_xs()
                                                     .font_weight(FontWeight::SEMIBOLD)
                                                     .text_color(rgb(WHITE))
-                                                    .child(event.title.clone()),
+                                                    .child(TruncatedText::new(event.title.clone())),
                                             )
                                             .child(
                                                 div()

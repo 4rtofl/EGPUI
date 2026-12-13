@@ -101,6 +101,7 @@ use crate::tailwind::{
 };
 use crate::text_input::{TextInput, TextInputEvent};
 use crate::theme::{ActiveTheme, Theme};
+use crate::truncate::TruncatedText;
 use crate::vector::{self, P, Paint};
 
 /// The height of the header row: `h-11` and its 1px bottom border.
@@ -1134,7 +1135,7 @@ impl<T: DataTableRow> DataTable<T> {
         }
         match column.read(row).display() {
             None => div().text_color(colors.faint).child("—").into_any_element(),
-            Some(text) => div().truncate().child(text).into_any_element(),
+            Some(text) => div().truncate().child(TruncatedText::new(text)).into_any_element(),
         }
     }
 
@@ -1463,7 +1464,12 @@ impl<T: DataTableRow> DataTable<T> {
                     .min_w_0()
                     .when(column.align == ColumnAlign::Right, |button| button.flex_row_reverse())
                     .text_color(color)
-                    .child(div().min_w_0().truncate().child(column.header.clone()))
+                    .child(
+                        div()
+                            .min_w_0()
+                            .truncate()
+                            .child(TruncatedText::new(column.header.clone())),
+                    )
                     .child(sort_icon(window, cx, child_id(&button_id, "icon"), state, color))
                     .on_click(
                         cx.listener(move |this, _: &ClickEvent, window, cx| this.click_header(key.clone(), window, cx)),
@@ -1474,7 +1480,7 @@ impl<T: DataTableRow> DataTable<T> {
                     .min_w_0()
                     .truncate()
                     .text_color(colors.muted)
-                    .child(column.header.clone())
+                    .child(TruncatedText::new(column.header.clone()))
                     .into_any_element()
             };
             let cell = div()

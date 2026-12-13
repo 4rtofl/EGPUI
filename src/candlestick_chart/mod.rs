@@ -47,6 +47,7 @@ use crate::focus::{self, keyed_focus};
 use crate::motion::Tween;
 use crate::motion::{self, Easing};
 use crate::theme::{ActiveTheme, shadow};
+use crate::truncate::TruncatedText;
 
 const TIME_AXIS_H: f32 = 26.;
 /// The letter spacing of easyui.site's page (`--tracking-body`: -0.011em of 16px), which its canvases take.
@@ -1011,7 +1012,7 @@ impl RenderOnce for CandlestickChart {
                                             .text_size(px(13.))
                                             .font_weight(FontWeight::SEMIBOLD)
                                             .line_height(relative(1.25))
-                                            .child(self.symbol.clone()),
+                                            .child(TruncatedText::new(self.symbol.clone())),
                                     )
                                     .children((!self.exchange.is_empty()).then(|| {
                                         div()
@@ -1034,7 +1035,7 @@ impl RenderOnce for CandlestickChart {
                                     .text_size(px(11.))
                                     .line_height(relative(1.25))
                                     .text_color(pal.muted)
-                                    .child(self.name.clone()),
+                                    .child(TruncatedText::new(self.name.clone())),
                             ),
                     ),
             )

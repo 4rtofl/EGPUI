@@ -67,6 +67,7 @@ use crate::scrollbar::{self, Scrollbar};
 use crate::tailwind::{BREAKPOINT_SM, TailwindText};
 use crate::text_input::{TextInput, TextInputEvent};
 use crate::theme::ActiveTheme;
+use crate::truncate::TruncatedText;
 
 type ActionHandler = Rc<dyn Fn(&mut Window, &mut App) + 'static>;
 type OpenChangeHandler = Rc<dyn Fn(&bool, &mut Window, &mut App) + 'static>;
@@ -630,7 +631,7 @@ impl Render for SpotlightSearch {
                             .min_w_0()
                             .truncate()
                             .font_weight(FontWeight::MEDIUM)
-                            .child(item.title.clone()),
+                            .child(TruncatedText::new(item.title.clone())),
                     )
             });
             div().flex().flex_col().gap_0p5().children(rows).into_any_element()
