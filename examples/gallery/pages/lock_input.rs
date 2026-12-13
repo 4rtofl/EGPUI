@@ -32,10 +32,12 @@ impl Render for LockInputPage {
         page()
             // easyui.site's demo (`lock-input.demo.tsx`).
             .child(
+                // `w-full max-w-sm` as a set width: taffy lays out the children of a `max_w` box at its width before
+                // `max_w` applies, and the field would reach the window's edge.
                 div().py_12().flex().flex_col().items_center().child(
                     div()
-                        .w_full()
-                        .max_w(px(384.))
+                        .w(px(384.))
+                        .max_w_full()
                         .child(LockInput::new(&self.email).label("Email")),
                 ),
             )
