@@ -1,6 +1,6 @@
 # 群 inputs の報告
 
-群 inputs の 7 部品と、文字入力の部品 `TextInput` を作りました。そのあと 2 回目の作業で、キーボードの操作と focus の枠を EasyUI と同じにしました。統合する側に直してほしい共通の部分は、「共通の部分への提案」の 7 点です。
+群 inputs の 7 部品と、文字入力の部品 `TextInput` を作りました。そのあと 2 回目の作業で、キーボードの操作と focus の枠を EasyUI と同じにしました。3 回目の作業で、見た目と動きを easyui.site の見本と数で比べ、5 部品を直しました（「見本との見た目の比較」）。統合する側に直してほしい共通の部分は、「共通の部分への提案」の 8 点です。
 
 - ブランチ: `feat/inputs`（push していません）
 - 確かめたこと: `AGENTS.md` の「確かめる」の 4 コマンドが通ること。gallery を部品ごとのページから開いて 5 秒落ちないこと。画面を撮れないので、gallery の上で押す・打つ・Tab で移るといった操作は試していません。
@@ -91,6 +91,60 @@ focus の枠と Tab は、共通の `src/focus.rs` を使います。Form の送
 - 全体の CSS の `:focus-visible` の outline（`indicator_active` 2px、2px 外）は、検索欄の周りに出し、上の辺はパネルの端で切れる（`overflow-hidden` が切るのと同じ）。ボタンには、Enter か Escape で一覧を閉じたときと Tab で来たときだけ、輪と outline を出す。項目をクリックして閉じたときは出ない（easyui.site で確かめた）。
 - パネルは `deferred` でページの上に描くので、GPUI の Tab の並びでは検索欄が最後になる。開いている間は、ボタンからの Tab で検索欄へ移り、検索欄からの Tab と Shift+Tab はボタンの前後へ移る（DOM の並びのとおり）。Combobox の次の要素からの Shift+Tab は、検索欄ではなくボタンへ移る。
 - `className`（`w-64`）は無い。幅は 256px。
+- 選択肢が `max-h-64` を超えると、ページの 6px のスクロールバー（`tokens.css` の `::-webkit-scrollbar`）を描く。つまみは一覧の位置に合わせて動くが、引っ張れず、hover で `--border-hover` に変わらない。
+
+## 見本との見た目の比較
+
+gallery の画像（2 倍）の画素と、easyui.site の見本の `getBoundingClientRect()`・`getComputedStyle()` を、暗い表示と明るい表示の両方で数で比べました。動きは、動きを止めない形で開いた見本で毎フレームの値を記録し、`Spring::at` と ease の式で出した同じ時刻の値と比べました。見本の動きは、gallery の式より 1 こま（8〜16ms）遅れて始まります（framer-motion が次のフレームで動き始めるため）。その分をずらして比べています。
+
+hover は、gallery の画像の上でマウスを動かせないので、元の class の色と時間を写していることをコードで確かめました。disabled の形が出ている見本は Combobox の Vite（薄さ 0.4）だけで、同じでした。
+
+すべての部品に共通して残る違いが 2 つあります。
+
+- easyui.site は body に `letter-spacing: -0.011em`（16px で −0.176px）を付けていて、GPUI には字間が無い。文字の幅が少し広くなる（iOS-style Search Bar のカードの幅 410.4px が 419px、DrawCheckbox の項目の間が 1〜2px）。
+- gallery の画像を書き出すときは窓が前に出ないので、GPUI の `cx.on_focus` が呼ばれない。Expandable Search は、focus の知らせで広がるので、画像の上では広がらない。広げた形は、一時的に最初から広げた build で写して比べた（commit していない）。
+
+### Expandable Search
+
+- 同じだったこと: 閉じた箱（160×36、地 `#0e0e0e`、枠 `#1f1f1f`、角丸 14、`shadow-xs`）、⌘K の kbd（31.8×21）、下の文の位置。広げた箱（280×36、地 `#141414`、枠 `#4a4a4a`）、placeholder、入力欄の 2px の輪、クリアボタン（18×18、2px 外に 2px の outline）。明るい表示でも箱は `#0e0e0e` のまま（見本も同じ）。幅の動き（`springSnappy`）は、同じ時刻で 0.5px 以内。
+- 直したこと: 枠と地の色の途中の値。見本（framer-motion 13）は 2 つの色を sRGB のまま直線で混ぜていて、`motion::mix` はそれより明るい色を出していた（34ms で枠の R が、見本 40、前の gallery 44）。`motion::mix_css` で混ぜるようにした。
+- 残る違い: 共通の 2 つだけ。
+
+### iOS-style Search Bar
+
+- 同じだったこと: カードの高さ 138、pill（220×40、focus すると 340×40、入力欄 284×24）、地と枠の色、入力欄の 2px の輪、クリアボタン（20×20、1px の白い輪）、明るい表示の色。幅の動き（`springSmooth`）と、クリアボタンの不透明さ（easeOut の 0.15 秒）。
+- 直したこと: クリアボタンの大きさ（0.8 → 1）を、easeInOut から easeOut にした。見本で測ると、不透明さより 1 こま遅れて easeOut で動いていた（54ms で進みが、見本 0.445、easeOut 0.454、easeInOut 0.196）。
+- 残る違い: カードの幅（字間）。pill の枠と地の色の `transition-all duration-200` は、この Mac の Chrome では CSS の transition が止まっていて測れないので、Tailwind の 0.2 秒で写していることをコードで確かめた。
+
+### LockInput
+
+- 同じだったこと: label（14px、行 20px、500）、欄（384×44、角丸 14、地と枠の色）、focus の輪（2px、暗い表示 `#f2f2f3` の 0.2、明るい表示 `#0a0a0a` の 0.15）、内側 1px の枠（暗い表示 `#343438`、明るい表示 `#d4d4d8`）、入力欄の outline（2px 外に 2px）。
+- 直したこと: (1) gallery のページで、欄が窓の右の端まで広がっていた。taffy が `max_w` の箱の中を `max_w` の前の幅で並べるため。幅 384px の箱に入れた。(2) focus の輪を GPUI の影で描いていて、欄の中も輪の色で塗られていた（GPUI の影は要素の内側も塗る）。`focus::outline` の線で描くようにした。
+- 残る違い: 共通の 2 つと、label の `tracking-tight`。
+
+### OTP Input
+
+- 同じだったこと: 箱（40×48、間 8px、角丸 11.2）、暗い表示の地 `#1c1c1f` と枠 `#29292c`、明るい表示の地 `#e5e7eb` と枠 `#fff` と focus の枠 `#7c3aed`、最初の箱の outline、数字（18px、500）。3 つ入れると 4 つめの箱に focus が移る。数字を入れても見本の箱の大きさが 1 のまま動かないことも、毎フレームの値で確かめた。
+- 直したこと: なし。
+- 残る違い: 共通の 2 つだけ。
+
+### DrawCheckbox
+
+- 同じだったこと: 箱 16×16、label が 10px 右、項目の間 20px、入れた箱と外した箱の色（暗い表示と明るい表示）、中間の棒（10×2）、Tab の輪（地の色 2px の外に青 2px）。動きは、箱の大きさ（`[0.9, 1.04, 1]`、0.32 秒）、印の大きさ（`[0.6, 1.18, 1]`、0.36 秒）、線の長さ（0.28 秒）、印の不透明さ（easeOut の 0.12 秒）が、どれも 0.01 以内で重なった。
+- 直したこと: 箱の地と枠の色の途中の値を、sRGB の直線で混ぜるようにした（19ms で地の R が、見本 169、前の gallery の式 198）。
+- 残る違い: 共通の 2 つだけ。
+
+### Form
+
+- 同じだったこと: カード（448×385、角丸 25.2、地と枠の色）、欄と select の位置と高さ 40、区切り線、checkbox 16×16、Switch 36×20 と丸の位置、送信ボタンの高さ 40 と色、暗い表示と明るい表示。focus の形（欄の枠 `#343438` と 2px の青い輪と 1px の outline、Switch と送信ボタンの 1px 外の 1px の outline）。動きは元と同じ `springSnappy` と Tailwind の時間。
+- 直したこと: なし。
+- 残る違い: 共通の 2 つと、select の一覧（ブラウザーでは OS が描くので比べていない）。
+
+### Combobox
+
+- 同じだったこと: ボタン（256×40、角丸 14、暗い表示と明るい表示の色）、focus の輪、開いたパネル（ボタンの 8px 下、高さ 299、角丸 19.6、枠）、検索の行の高さ 41、選んだ行（高さ 52）の地の色と印、Vite の薄さ。開く動き（spring 520/38/0.7）の不透明さは同じ時刻で 0.005 以内、閉じる動き（easeOut の 0.1 秒）も同じ。
+- 直したこと: 見本の一覧には 6px のスクロールバーが出ていて、行の幅が 240px だった。gallery はスクロールバーが無く、行の幅が 246px だった。溝（`--bg`）とつまみ（`--border`、丸）を描き、行の幅を 240px にした。つまみの高さ 244.5 も見本と同じ。
+- 残る違い: パネルの `scale`（0.96 → 1）と、つまみを引っ張れないこと（上の「EasyUI との違い」）。パネルが薄い間は、GPUI の影が要素の内側も塗るので、パネルの中に影の色が少し透ける。
 
 ## 決めたことと理由
 
@@ -99,8 +153,8 @@ focus の枠と Tab は、共通の `src/focus.rs` を使います。Form の送
 - **Checkbox と Radio の `<input>` を大きさ 0 の要素にした**: easyui.site では、DrawCheckbox の箱を押すと focus は body に移り、label を押すと checkbox に focus が来た（`:focus-visible` は偽）。箱に focus handle を付けると押したときに focus を取ってしまうので、見えない `<input>` と同じく、押せない大きさ 0 の要素に付けた。
 - **ボタンは押すと focus を取り、輪は Tab で来たときだけ**: 共通の `focus::is_focus_visible` の形に換えた（Expandable Search・iOS-style Search Bar のクリアボタン、Switch、Combobox のボタン）。前は押したときに focus を取らせない形だった。Form の Input のパスワード表示ボタンは `tabIndex={-1}` なので、Tab では止まらず、押すと focus を取る。
 - **Combobox の Tab と Escape**: 元の動きどおり、Tab では一覧を閉じない。一覧が開いている間は、どこに focus があっても Escape で閉じてボタンに戻す。元の `usePopover` が document の keydown を聞くのに合わせて、`observe_keystrokes` で受けた。
-- **framer-motion の、duration だけを書いた transition の ease**: easyui.site が読み込む framer-motion 13.1.0 のコードを読んだ。HTML と SVG の要素の `opacity`・`clipPath`・`filter`・`transform`・`backgroundColor` は WAAPI に渡し、ease が無ければ easeOut にする。`scale`・`x` などは JS で動かし、easeInOut にする。DrawCheckbox の印の opacity と iOS-style Search Bar のクリアボタンの opacity は easeOut、クリアボタンの `scale` は easeInOut にした。
-- **CSS の transition で動く色は `motion::mix_css`**: framer-motion の `animate` で動く色（DrawCheckbox の箱、Expandable Search の箱）は `motion::mix` のまま残した。
+- **framer-motion の、duration だけを書いた transition の ease**: easyui.site が読み込む framer-motion 13.1.0 のコードを読み、opacity などは easeOut、`scale`・`x` などは easeInOut と読んだ。3 回目の作業で見本の値を毎フレーム記録すると、iOS-style Search Bar のクリアボタンも Combobox のパネルも、`scale` は easeOut で動いていた。DrawCheckbox の印の opacity、iOS-style Search Bar のクリアボタンの opacity と `scale` を easeOut にした。
+- **色の途中の値は `motion::mix_css`**: CSS の transition で動く色に加えて、framer-motion の `animate` で動く色（DrawCheckbox の箱、Expandable Search の箱）も、見本で測ると sRGB のまま直線で混ざっていたので、`motion::mix_css` にした。
 - **全体の CSS の focus の outline を写した**: EasyUI の `index.css` は、focus された `a`・`button`・`input`・`textarea`・`select`・`[tabindex]` に、2px の `--indicator-active` の outline を 2px 外に描く。部品の `outline-none` はこの決まりより前に来るので消せない（`focus-visible:outline-none` は消せる）。iOS-style Search Bar の入力欄は `focus-visible:outline-none` で outline を消し、`focus-visible:ring-2` の 2px の輪を出す（`focus:ring-0` より後に来るので勝つ。easyui.site で確かめた）。
 - **easyui.site のおかしな所はそのまま写した**: DrawCheckbox は、暗い表示でも印が白く、`#f2f2f3` の箱の上でほぼ見えない。OTP Input は、暗い表示では focus しても枠が紫にならない（`dark:border-border` が `focus:border-[#7C3AED]` に勝つ）。どちらも easyui.site で同じ見た目であることを確かめた。
 
@@ -110,11 +164,12 @@ focus の枠と Tab は、共通の `src/focus.rs` を使います。Form の送
 
 1. **キーで focus した記録が、クリックのあとも残る**: `focus::tab`・`focus::focus_from_key` が記録した handle は、次にキーで focus を移すまで残る。Tab でボタンに来て、ほかを押し、またそのボタンを押すと、クリックで focus したのに輪が出る。窓の一番外の要素の mouse down で記録を消すとよい。
 2. **focus を持つ要素が消えたら、窓の一番外の要素に focus を戻す**: Expandable Search のクリアボタンは押すと消え、iOS-style Search Bar は Escape で `window.blur()` する（元の `blur()` のとおり）。どちらも focus を持つ要素が無くなり、crate の説明のとおり、窓の一番外の要素に Tab が届かなくなる。ブラウザーでは body が focus を持ち、Tab で続けられる。gallery の一番外の要素で `cx.on_focus_lost` を受け、自分の handle に focus するとよい。
-3. **`Tween::ease_in_out` の説明を直す**: 「framer-motion で duration だけの transition は easeInOut」は、JS で動く値（`scale`・`x` など）にだけ当たる。要素の `opacity`・`backgroundColor` などは easeOut になる（上の「決めたことと理由」）。opacity などに `Tween::ease_in_out` を使っている所が無いか、ほかの群も見てほしい。easeOut の版（例: `Tween::framer_native(duration)`）が `motion` にあるとよい。
+3. **`Tween::ease_in_out` の説明を直す**: 「framer-motion で duration だけの transition は easeInOut」は、easyui.site では当たらなかった。測った値では、`opacity` も `scale` も easeOut で動く（上の「決めたことと理由」）。`x`・`y` は測っていない。ほかの群も、duration だけの transition に `Tween::ease_in_out` を使っている所が無いか見てほしい。
 4. **`deferred` の要素は Tab の並びで最後になる**: GPUI の Tab の並びは描く順なので、`deferred` で上に描いたパネルの中の欄は、ページの最後の tab stop になる。Combobox は自分で並びを直したが、ほかの群の popover や menu でも同じことが起きる。
 5. **`expandable_search::SM` を `tailwind::BREAKPOINT_SM` に置き換える**: 群の中では使わなくなったが、ほかの群の部品（`activity_feed`・`faq` など）が使っている。値は同じなので、置き換えて消すとよい。
-6. **この Mac の Chrome は「視差効果を減らす」が有効**: easyui.site は `<MotionConfig reducedMotion="user">` なので、この Chrome では framer-motion の `scale`・`x`・`y` が動かず、CSS の transition も 0.01ms になる。ほかの群が Chrome で動きを確かめるときは、動かないのが元の動きなのかを、コードでも確かめてほしい。transition の途中の値を読まないよう、読む前に少し待つ必要もある。
-7. **GPUI で輪を描くときの 2 点**: GPUI の `box-shadow` は要素の内側も塗るので、背景の無い要素の周りの輪は border の div で描く必要がある。また absolute の子の位置は親の border の内側から測られるので、輪は border の無い外側の div に置く。
+6. **この Mac の Chrome は「視差効果を減らす」が有効**: easyui.site は `<MotionConfig reducedMotion="user">` なので、この Chrome では framer-motion の `scale`・`x`・`y` が動かず、CSS の transition も 0.01ms になる。ほかの群が Chrome で動きを確かめるときは、動かないのが元の動きなのかを、コードでも確かめてほしい。transition の途中の値を読まないよう、読む前に少し待つ必要もある。JS の `matchMedia` を差し替えて開いた見本でも、CSS の `@media (prefers-reduced-motion: reduce)` は効いたままなので、CSS の transition の途中の値は測れない。
+7. **GPUI で輪を描くときの 2 点**: GPUI の `box-shadow` は要素の内側も塗るので、背景の無い要素の周りの輪は border の div で描く必要がある。また absolute の子の位置は親の border の内側から測られるので、輪は border の無い外側の div に置く。（`focus::outline`・`focus::outline_with_border` が入ったので、群 inputs はそれを使った。）
+8. **`motion::mix` を framer-motion 13 の混ぜ方に直す**: easyui.site の framer-motion 13 は、`animate` で動かす色を sRGB のまま直線で混ぜていた（Expandable Search の hex の色も、DrawCheckbox の CSS 変数の色も）。`motion::mix` の説明は「framer-motion の混ぜ方」で、光の強さで混ぜるので、途中の色が見本より明るい側に寄る。ほかの群（`animated_file_upload`・`focus_mode`・`wallet_balance`・`text_scramble_decoder` など）も使っている。統合のセッションに送った。
 
 ## commit
 
@@ -135,3 +190,11 @@ focus の枠と Tab は、共通の `src/focus.rs` を使います。Form の送
 - Combobox のキーと focus の枠を、EasyUI と同じにする
 - Expandable Search のクリアボタンに Tab で届くようにする
 - iOS-style Search Bar の入力欄に輪を出し、クリアボタンに Tab で届くようにする
+
+3 回目の作業（見本との比較）は、次の commit です。
+
+- LockInput の focus の輪が欄の中を塗らないようにする
+- LockInput のページの欄の幅を見本と同じ 384px にする
+- Combobox の一覧にページと同じスクロールバーを描く
+- iOS-style Search Bar のクリアボタンの大きさを easeOut で動かす
+- Expandable Search と DrawCheckbox の色の変わり方を sRGB の直線にする
