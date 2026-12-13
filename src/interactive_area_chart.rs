@@ -49,7 +49,7 @@ const DAY_MS: f64 = 86_400_000.;
 
 /// `makeSeries`: `n` days up to 2026-10-13 of a seeded random walk.
 pub fn make_series(n: usize, seed: u32, start: f64, drift: f64, vol: f64) -> Vec<ChartPoint> {
-    let mut r = chart::rng(seed);
+    let mut r = crate::canvas_2d::mulberry32(seed);
     let end = chart::days_from_civil(2026, 10, 13) as f64 * DAY_MS;
     let mut v = start;
     (0..n)

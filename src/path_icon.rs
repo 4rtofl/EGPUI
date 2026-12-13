@@ -6,9 +6,10 @@
 
 use gpui::{
     App, FillOptions, Hsla, IntoElement, PathBuilder, PathStyle, Pixels, Point, RenderOnce, Styled, Window, canvas,
-    fill, point, px, size,
+    point, px,
 };
 
+use crate::canvas_2d;
 use crate::svg_path::{self, Flatness, P, Segment};
 
 /// How a [`PathIcon`] paints its paths.
@@ -101,7 +102,7 @@ impl RenderOnce for PathIcon {
                                     window.paint_path(path, color);
                                 }
                                 for vertex in vertices(&segments) {
-                                    round_dot(window, at(vertex), width, color);
+                                    canvas_2d::circle(window, at(vertex), width / 2., color);
                                 }
                             } else if length > 0. {
                                 for line in polylines(&segments) {
@@ -115,7 +116,7 @@ impl RenderOnce for PathIcon {
                                         }
                                     }
                                     for point in points {
-                                        round_dot(window, point, width, color);
+                                        canvas_2d::circle(window, point, width / 2., color);
                                     }
                                 }
                             }
@@ -127,21 +128,6 @@ impl RenderOnce for PathIcon {
         .flex_none()
         .size(side)
     }
-}
-
-/// A round dot as wide as a line: its round end, or a round join.
-pub(crate) fn round_dot(window: &mut Window, center: Point<Pixels>, width: f32, color: Hsla) {
-    let radius = px(width / 2.);
-    window.paint_quad(
-        fill(
-            gpui::bounds(
-                point(center.x - radius, center.y - radius),
-                size(radius * 2., radius * 2.),
-            ),
-            color,
-        )
-        .corner_radii(radius),
-    );
 }
 
 /// The points where the segments of `segments` start and end: where a round end or join is drawn.

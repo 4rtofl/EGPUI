@@ -3,7 +3,7 @@
 
 use gpui::SharedString;
 
-use crate::chart::{self, MONTHS, WEEKDAYS, civil_from_days, days_from_civil, js_round, weekday};
+use crate::chart::{MONTHS, WEEKDAYS, civil_from_days, days_from_civil, js_round, weekday};
 
 const DAY_MS: f64 = 86_400_000.;
 
@@ -132,7 +132,7 @@ pub fn sample_candlestick_data() -> Vec<CandlestickBar> {
     }
     days.reverse();
 
-    let mut random = chart::rng(0x51f2a9);
+    let mut random = crate::canvas_2d::mulberry32(0x51f2a9);
     let mut previous_close = 128.4;
     let mut raw: Vec<(i64, f64, f64, f64, f64, f64)> = days
         .iter()

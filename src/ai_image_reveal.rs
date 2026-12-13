@@ -46,19 +46,6 @@ const EASE_OUT: Easing = Easing::CubicBezier(0.22, 1., 0.36, 1.);
 const REFINE_AT: f32 = 0.9;
 const RADIUS: f32 = 20.;
 
-/// The JavaScript `mulberry32` generator, so that the cloud starts as EasyUI's does.
-pub(crate) struct Mulberry32(u32);
-
-impl Mulberry32 {
-    pub(crate) fn next(&mut self) -> f32 {
-        self.0 = self.0.wrapping_add(0x6d2b79f5);
-        let seed = self.0;
-        let mut t = (seed ^ (seed >> 15)).wrapping_mul(1 | seed);
-        t = t.wrapping_add((t ^ (t >> 7)).wrapping_mul(61 | t)) ^ t;
-        ((t ^ (t >> 14)) as f64 / 4294967296.) as f32
-    }
-}
-
 fn ease_in_out(u: f32) -> f32 {
     if u < 0.5 {
         4. * u * u * u
@@ -102,16 +89,16 @@ pub(crate) struct Block {
 
 impl Field {
     pub(crate) fn new(width: f32, height: f32, cell: f32, palette: Vec<[u8; 3]>) -> Self {
-        let mut rnd = Mulberry32(7);
+        let mut rnd = canvas_2d::mulberry32(7);
         let cols = (width / cell).ceil() as usize;
         let rows = (height / cell).ceil() as usize;
         let n = cols * rows;
         let palette = if palette.is_empty() { vec![[0x88; 3]] } else { palette };
         let (cx, cy) = (width / 2., height / 2.);
         let sigma = width.min(height) * 0.2;
-        let gauss = |rnd: &mut Mulberry32| {
-            let radius = (-2. * (1. - rnd.next()).ln()).sqrt();
-            radius * (TAU * rnd.next()).cos()
+        let gauss = |rnd: &mut dyn FnMut() -> f64| {
+            let radius = (-2. * (1. - (rnd() as f32)).ln()).sqrt();
+            radius * (TAU * (rnd() as f32)).cos()
         };
         let mut field = Self {
             width,
@@ -137,16 +124,16 @@ impl Field {
         for _ in 0..n {
             field.px.push(cx + gauss(&mut rnd) * sigma * 1.15);
             field.py.push(cy + gauss(&mut rnd) * sigma);
-            field.ph.push(rnd.next() * TAU);
-            field.size.push(1. + rnd.next() * 1.6);
-            field.delay.push(rnd.next());
-            field.arc.push(rnd.next() * 2. - 1.);
-            field.nz.push(rnd.next() * 2. - 1.);
-            let color = palette[((rnd.next() * palette.len() as f32) as usize).min(palette.len() - 1)];
+            field.ph.push((rnd() as f32) * TAU);
+            field.size.push(1. + (rnd() as f32) * 1.6);
+            field.delay.push(rnd() as f32);
+            field.arc.push((rnd() as f32) * 2. - 1.);
+            field.nz.push((rnd() as f32) * 2. - 1.);
+            let color = palette[(((rnd() as f32) * palette.len() as f32) as usize).min(palette.len() - 1)];
             field.from.push(color);
         }
         for i in (1..n).rev() {
-            let j = ((rnd.next() * (i + 1) as f32) as usize).min(i);
+            let j = (((rnd() as f32) * (i + 1) as f32) as usize).min(i);
             field.perm.swap(i, j);
         }
         field
@@ -997,15 +984,6 @@ impl RenderOnce for AIImageReveal {
 mod tests {
     use super::*;
     use crate::canvas_2d::BMP_HEADER;
-
-    #[test]
-    fn mulberry32_matches_javascript() {
-        // mulberry32(7) in JavaScript.
-        let mut rnd = Mulberry32(7);
-        for expected in [0.011_704_753, 0.061_958_257, 0.976_907_6] {
-            assert!((rnd.next() - expected).abs() < 1e-6);
-        }
-    }
 
     #[test]
     fn bitmap_covers_the_screen_pixels_of_each_block() {

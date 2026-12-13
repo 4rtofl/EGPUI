@@ -1,11 +1,13 @@
-//! What the effects' `<canvas>` code draws, for GPUI: random numbers as `Math.random()` gives them, a clock that
-//! steps a simulation at 60 frames a second, shapes made of triangles, gradients drawn as bands of solid color, and
-//! framer-motion's keyframes.
+//! What the effects' `<canvas>` code draws, for GPUI: random numbers as `Math.random()` and mulberry32 give them,
+//! colors from `0xRRGGBB`, a clock that steps a simulation at 60 frames a second, polygons (ellipses, rounded
+//! rectangles, convex clipping) and their fills, shapes made of triangles, gradients drawn as bands of solid color,
+//! and framer-motion's keyframes.
 //!
 //! GPUI draws a frame from scratch each time and fills a path with one color, so a canvas gradient becomes many
 //! thin bands, each a path of one color, and a round-capped line becomes a rectangle and two half discs.
 
 use std::{
+    cell::RefCell,
     f32::consts::PI,
     sync::Arc,
     sync::atomic::{AtomicU64, Ordering},
@@ -13,8 +15,8 @@ use std::{
 };
 
 use gpui::{
-    App, Background, Corners, Hsla, Image, ImageFormat, Path, Pixels, Point, RenderImage, Rgba, Window, fill, point,
-    px, size,
+    App, Background, Corners, Hsla, Image, ImageFormat, Path, PathBuilder, Pixels, Point, RenderImage, Rgba, Window,
+    fill, point, px, size,
 };
 
 use crate::motion::Easing;
@@ -53,6 +55,44 @@ impl Rng {
         let index = ((self.next() * items.len() as f32) as usize).min(items.len() - 1);
         &items[index]
     }
+}
+
+/// A random number in `[0, 1)`, as `Math.random()`: from one [`Rng`] for each thread, seeded from the clock.
+pub(crate) fn random() -> f32 {
+    thread_local! {
+        static RNG: RefCell<Rng> = RefCell::new(Rng::new());
+    }
+    RNG.with(|rng| rng.borrow_mut().next())
+}
+
+/// `n` characters of `Math.random().toString(36)`.
+pub(crate) fn random_base36(n: usize) -> String {
+    const DIGITS: &[u8] = b"0123456789abcdefghijklmnopqrstuvwxyz";
+    (0..n)
+        .map(|_| DIGITS[((random() * 36.) as usize).min(35)] as char)
+        .collect()
+}
+
+/// JavaScript's `mulberry32(seed)`: the seeded random numbers (from 0 to 1) EasyUI's sample data and particle clouds
+/// start from.
+pub(crate) fn mulberry32(seed: u32) -> impl FnMut() -> f64 {
+    let mut seed = seed;
+    move || {
+        seed = seed.wrapping_add(0x6d2b_79f5);
+        let mut t = (seed ^ (seed >> 15)).wrapping_mul(1 | seed);
+        t = t.wrapping_add((t ^ (t >> 7)).wrapping_mul(61 | t)) ^ t;
+        f64::from(t ^ (t >> 14)) / 4_294_967_296.
+    }
+}
+
+/// `#rrggbb`.
+pub(crate) fn hex(color: u32) -> Hsla {
+    gpui::rgb(color).into()
+}
+
+/// `#rrggbb` at `alpha`.
+pub(crate) fn hexa(color: u32, alpha: f32) -> Hsla {
+    hex(color).alpha(alpha)
 }
 
 /// `0xRRGGBB` as a color, with `alpha`.
@@ -259,6 +299,150 @@ pub(crate) fn circle(window: &mut Window, center: Point<Pixels>, radius: f32, co
     );
     quad.corner_radii = Corners::all(r);
     window.paint_quad(quad);
+}
+
+/* --------------------------------- Polygons --------------------------------- */
+
+/// A point of a polygon, in window pixels or in a shape's own units.
+pub(crate) type P = (f32, f32);
+
+/// A point in window pixels, as GPUI takes it.
+pub(crate) fn to_point((x, y): P) -> Point<Pixels> {
+    point(px(x), px(y))
+}
+
+/// The outline of an ellipse centered on `center`, turned `rotation` radians clockwise, as `segments` points clockwise
+/// on the screen.
+pub(crate) fn ellipse(center: P, rx: f32, ry: f32, rotation: f32, segments: usize) -> Vec<P> {
+    let (sin, cos) = rotation.sin_cos();
+    (0..segments)
+        .map(|i| {
+            let a = i as f32 / segments as f32 * std::f32::consts::TAU;
+            let (x, y) = (rx * a.cos(), ry * a.sin());
+            (center.0 + x * cos - y * sin, center.1 + x * sin + y * cos)
+        })
+        .collect()
+}
+
+/// The outline of a rectangle with rounded corners (`[top-left, top-right, bottom-right, bottom-left]`, each at most
+/// half the shorter side), clockwise on the screen: 9 points a corner, or its own point for a corner of no radius.
+pub(crate) fn rounded_rect(x: f32, y: f32, w: f32, h: f32, radii: [f32; 4]) -> Vec<P> {
+    let max = (w / 2.).min(h / 2.).max(0.);
+    let r = radii.map(|r| r.clamp(0., max));
+    let corners = [
+        (x + r[0], y + r[0], PI),
+        (x + w - r[1], y + r[1], 1.5 * PI),
+        (x + w - r[2], y + h - r[2], 0.),
+        (x + r[3], y + h - r[3], 0.5 * PI),
+    ];
+    let mut points = Vec::with_capacity(36);
+    for (i, (cx, cy, start)) in corners.into_iter().enumerate() {
+        let radius = r[i];
+        if radius <= 0.01 {
+            points.push(match i {
+                0 => (x, y),
+                1 => (x + w, y),
+                2 => (x + w, y + h),
+                _ => (x, y + h),
+            });
+            continue;
+        }
+        let steps = 8;
+        for s in 0..=steps {
+            let a = start + (s as f32 / steps as f32) * std::f32::consts::FRAC_PI_2;
+            points.push((cx + radius * a.cos(), cy + radius * a.sin()));
+        }
+    }
+    points
+}
+
+/// Twice the signed area of a polygon: positive when it runs clockwise on a y-down screen.
+pub(crate) fn signed_area(points: &[P]) -> f32 {
+    (0..points.len())
+        .map(|i| {
+            let (a, b) = (points[i], points[(i + 1) % points.len()]);
+            a.0 * b.1 - b.0 * a.1
+        })
+        .sum()
+}
+
+/// Whether the edge from `a` to `b` is too short to have a direction: where two arcs of a pill meet, rounding leaves such
+/// an edge, pointing either way, and cutting along it would keep one side of the whole plane.
+pub(crate) fn degenerate(a: P, b: P) -> bool {
+    (b.0 - a.0).abs() + (b.1 - a.1).abs() < 1e-3
+}
+
+/// `subject` cut to the inside of `clip`, a convex polygon running either way round (Sutherland–Hodgman). Edges of
+/// `clip` that are [`degenerate`] are passed over; a `clip` of fewer than three points has nothing inside.
+pub(crate) fn clip_convex(subject: &[P], clip: &[P]) -> Vec<P> {
+    if clip.len() < 3 {
+        return Vec::new();
+    }
+    let mut output = subject.to_vec();
+    // Clockwise on a y-down screen, the inside is to the right of each edge.
+    let sign = if signed_area(clip) >= 0. { 1. } else { -1. };
+    for i in 0..clip.len() {
+        if output.is_empty() {
+            break;
+        }
+        let a = clip[i];
+        let b = clip[(i + 1) % clip.len()];
+        if degenerate(a, b) {
+            continue;
+        }
+        let inside = |p: P| sign * ((b.0 - a.0) * (p.1 - a.1) - (b.1 - a.1) * (p.0 - a.0)) >= 0.;
+        let cross = |p: P, q: P| {
+            let (dx, dy) = (q.0 - p.0, q.1 - p.1);
+            let (ex, ey) = (b.0 - a.0, b.1 - a.1);
+            let denom = dx * ey - dy * ex;
+            if denom.abs() < 1e-9 {
+                return p;
+            }
+            let t = ((a.0 - p.0) * ey - (a.1 - p.1) * ex) / denom;
+            (p.0 + dx * t, p.1 + dy * t)
+        };
+        let input = std::mem::take(&mut output);
+        for j in 0..input.len() {
+            let current = input[j];
+            let previous = input[(j + input.len() - 1) % input.len()];
+            match (inside(previous), inside(current)) {
+                (true, true) => output.push(current),
+                (true, false) => output.push(cross(previous, current)),
+                (false, true) => {
+                    output.push(cross(previous, current));
+                    output.push(current);
+                }
+                (false, false) => {}
+            }
+        }
+    }
+    output
+}
+
+/// Fills a polygon (in window pixels).
+pub(crate) fn fill_polygon(window: &mut Window, points: &[P], background: impl Into<Background>) {
+    if points.len() < 3 {
+        return;
+    }
+    let points: Vec<Point<Pixels>> = points.iter().map(|&(x, y)| point(px(x), px(y))).collect();
+    let mut path = PathBuilder::fill();
+    path.add_polygon(&points, true);
+    if let Ok(path) = path.build() {
+        window.paint_path(path, background);
+    }
+}
+
+/// Fills a shape made of several outlines (in window pixels); where outlines overlap an odd number of times there is a
+/// hole (SVG's `fill-rule: evenodd`).
+pub(crate) fn fill_even_odd(window: &mut Window, outlines: &[Vec<P>], background: impl Into<Background>) {
+    let mut path = PathBuilder::fill();
+    for outline in outlines.iter().filter(|outline| outline.len() >= 3) {
+        let points: Vec<Point<Pixels>> = outline.iter().map(|&(x, y)| point(px(x), px(y))).collect();
+        path.add_polygon(&points, true);
+    }
+    if let Ok(path) = path.build() {
+        window.paint_path(path, background);
+    }
 }
 
 /// An ellipse a radial gradient spreads over: canvas's `createRadialGradient` with one center, or CSS's
@@ -471,6 +655,27 @@ pub(crate) fn svg_image(svg: &str, cx: &App, scratch: &mut Vec<u8>) -> Option<Ar
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn mulberry32_matches_javascript() {
+        // mulberry32(7) in JavaScript.
+        let mut next = mulberry32(7);
+        for expected in [0.011_704_753, 0.061_958_257, 0.976_907_6] {
+            assert!((next() as f32 - expected).abs() < 1e-6);
+        }
+    }
+
+    #[test]
+    fn clipping_keeps_the_overlap_either_way_round() {
+        let square = rounded_rect(0., 0., 10., 10., [0.; 4]);
+        let shifted = rounded_rect(5., 5., 10., 10., [0.; 4]);
+        let overlap = clip_convex(&shifted, &square);
+        assert!((signed_area(&overlap) / 2. - 25.).abs() < 1e-3);
+        let reversed: Vec<P> = square.iter().rev().copied().collect();
+        let overlap = clip_convex(&shifted, &reversed);
+        assert!((signed_area(&overlap) / 2. - 25.).abs() < 1e-3);
+        assert!(clip_convex(&shifted, &square[..2]).is_empty());
+    }
 
     #[test]
     fn keyframes_pass_through_each_value_at_its_time() {

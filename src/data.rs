@@ -885,10 +885,7 @@ impl ButtonLook {
     }
 }
 
-/// `0xRRGGBB` as a color.
-pub(crate) fn hex(color: u32) -> Hsla {
-    gpui::rgb(color).into()
-}
+pub(crate) use crate::canvas_2d::hex;
 
 // ---------------------------------------------------------------------------------------------------------------
 // A native <select>

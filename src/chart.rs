@@ -23,7 +23,7 @@ use gpui::{
     FillOptions, FillRule, FocusHandle, Font, FontFeatures, FontStyle, FontWeight, GlobalElementId, Hitbox, Hsla,
     InspectorElementId, IntoElement, KeyDownEvent, LayoutId, MouseDownEvent, MouseMoveEvent, ParentElement,
     PathBuilder, PathStyle, Pixels, Point, RenderOnce, Rgba, SharedString, Styled, TextRun, Window, canvas, div, point,
-    prelude::*, px, quad, relative, rgb, size,
+    prelude::*, px, quad, relative, size,
 };
 
 use crate::focus;
@@ -42,10 +42,7 @@ pub fn chart_color(index: usize) -> Hsla {
     hex(CHART_COLORS[index % CHART_COLORS.len()])
 }
 
-pub(crate) fn hex(color: u32) -> Hsla {
-    rgb(color).into()
-}
-
+pub(crate) use crate::canvas_2d::hex;
 /// `white/[alpha]` and `black/[alpha]`.
 pub(crate) fn white(alpha: f32) -> Hsla {
     hex(WHITE).alpha(alpha)
@@ -461,17 +458,6 @@ pub fn to_fixed(x: f64, digits: usize) -> String {
         format!("{sign}{int}")
     } else {
         format!("{sign}{int}.{frac}")
-    }
-}
-
-/// `rng`: mulberry32, the seeded random numbers of EasyUI's sample data (from 0 to 1).
-pub(crate) fn rng(seed: u32) -> impl FnMut() -> f64 {
-    let mut seed = seed;
-    move || {
-        seed = seed.wrapping_add(0x6d2b_79f5);
-        let mut t = (seed ^ (seed >> 15)).wrapping_mul(1 | seed);
-        t = t.wrapping_add((t ^ (t >> 7)).wrapping_mul(61 | t)) ^ t;
-        f64::from(t ^ (t >> 14)) / 4_294_967_296.
     }
 }
 

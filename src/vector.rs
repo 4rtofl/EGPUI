@@ -5,15 +5,12 @@
 //! Points are `(x, y)` pairs of `f32`. Shapes are flattened to polygons before they are transformed, so a transform
 //! may scale one axis more than the other (a folding wing) and the result is still exact.
 
-use std::cell::Cell;
-use std::time::{SystemTime, UNIX_EPOCH};
-
 use gpui::{
     Background, Corners, FillOptions, Font, FontId, GlyphId, Hsla, PathBuilder, PathStyle, Pixels, Point, Rgba,
-    SharedString, TextRun, Window, bounds, fill, linear_color_stop, linear_gradient, point, px, size,
+    SharedString, TextRun, Window, bounds, linear_color_stop, linear_gradient, point, px, size,
 };
 
-use crate::canvas_2d::{Mix, gradient_at};
+use crate::canvas_2d::{self, Mix, clip_convex, gradient_at, to_point};
 use crate::svg_path;
 
 /// A point.
@@ -128,38 +125,6 @@ pub(crate) fn catmull_rom_closed(points: &[P]) -> Vec<P> {
     out
 }
 
-/// An ellipse as a polygon of `segments` points, clockwise on the screen.
-pub(crate) fn ellipse(cx: f32, cy: f32, rx: f32, ry: f32, segments: usize) -> Vec<P> {
-    (0..segments)
-        .map(|i| {
-            let angle = i as f32 / segments as f32 * std::f32::consts::TAU;
-            (cx + rx * angle.cos(), cy + ry * angle.sin())
-        })
-        .collect()
-}
-
-/// A rectangle with corners of radius `r`, as a polygon.
-pub(crate) fn rounded_rect(x: f32, y: f32, w: f32, h: f32, r: f32) -> Vec<P> {
-    let r = r.min(w / 2.).min(h / 2.).max(0.);
-    if r == 0. {
-        return vec![(x, y), (x + w, y), (x + w, y + h), (x, y + h)];
-    }
-    let corners = [
-        (x + w - r, y + r, -90f32),
-        (x + w - r, y + h - r, 0.),
-        (x + r, y + h - r, 90.),
-        (x + r, y + r, 180.),
-    ];
-    let mut out = Vec::new();
-    for (cx, cy, start) in corners {
-        for step in 0..=6 {
-            let angle = (start + step as f32 * 15.).to_radians();
-            out.push((cx + r * angle.cos(), cy + r * angle.sin()));
-        }
-    }
-    out
-}
-
 /// One line of `text` with CSS's `letter-spacing`, which GPUI's text has no way to set: the line is shaped whole (so
 /// the font's kerning stays) and its glyphs are painted `spacing` apart more, with `spacing` after the last one too,
 /// as the browser does. The box is as wide as the spaced line and `line_height` high.
@@ -204,10 +169,6 @@ pub(crate) fn origin_of(bounds: gpui::Bounds<Pixels>) -> P {
 /// The width and the height of `bounds`.
 pub(crate) fn size_of(bounds: gpui::Bounds<Pixels>) -> P {
     (f32::from(bounds.size.width), f32::from(bounds.size.height))
-}
-
-fn to_point((x, y): P) -> Point<Pixels> {
-    point(px(x), px(y))
 }
 
 fn bounds_of(points: impl IntoIterator<Item = P>) -> Option<(P, P)> {
@@ -379,26 +340,9 @@ pub(crate) fn stroke_round(window: &mut Window, points: &[P], width: f32, paint:
                     color_at(stops, t)
                 }
             };
-            dot(window, end, width / 2., color.opacity(opacity));
+            canvas_2d::circle(window, to_point(end), width / 2., color.opacity(opacity));
         }
     }
-}
-
-/// A filled circle (a quad with round corners, which GPUI smooths at its edge).
-pub(crate) fn dot(window: &mut Window, (x, y): P, radius: f32, color: Hsla) {
-    if radius <= 0. || color.a <= 0. {
-        return;
-    }
-    window.paint_quad(
-        fill(
-            bounds(
-                point(px(x - radius), px(y - radius)),
-                size(px(radius * 2.), px(radius * 2.)),
-            ),
-            color,
-        )
-        .corner_radii(Corners::all(px(radius))),
-    );
 }
 
 /// A blurred circle: the canvas's `shadowBlur` around a dot, or CSS's `box-shadow` of a round element. `blur` is their
@@ -466,7 +410,7 @@ pub(crate) fn fill_radial(window: &mut Window, shape: &[P], gradient: Radial, tr
         if t <= 0. {
             Vec::new()
         } else {
-            clip_convex(&ellipse(cx, cy, rx * t, ry * t, 64), shape)
+            clip_convex(&canvas_2d::ellipse((cx, cy), rx * t, ry * t, 0., 64), shape)
         }
     };
     let to_window = |points: Vec<P>| transform.apply_all(&points);
@@ -651,56 +595,9 @@ pub(crate) fn stroke_outline(points: &[P], width: f32) -> Vec<Vec<P>> {
     let (start, end) = (points[0], points[last]);
     vec![
         body,
-        ellipse(start.0, start.1, half, half, 16),
-        ellipse(end.0, end.1, half, half, 16),
+        canvas_2d::ellipse((start.0, start.1), half, half, 0., 16),
+        canvas_2d::ellipse((end.0, end.1), half, half, 0., 16),
     ]
-}
-
-/// The part of convex polygon `subject` inside convex polygon `clip` (Sutherland–Hodgman).
-pub(crate) fn clip_convex(subject: &[P], clip: &[P]) -> Vec<P> {
-    if clip.len() < 3 {
-        return Vec::new();
-    }
-    let area: f32 = clip
-        .iter()
-        .zip(clip.iter().cycle().skip(1))
-        .map(|(a, b)| a.0 * b.1 - b.0 * a.1)
-        .sum();
-    let sign = if area >= 0. { 1. } else { -1. };
-    let mut output = subject.to_vec();
-    for i in 0..clip.len() {
-        if output.is_empty() {
-            break;
-        }
-        let a = clip[i];
-        let b = clip[(i + 1) % clip.len()];
-        let inside = |p: P| sign * ((b.0 - a.0) * (p.1 - a.1) - (b.1 - a.1) * (p.0 - a.0)) >= 0.;
-        let intersect = |p: P, q: P| {
-            let (ex, ey) = (b.0 - a.0, b.1 - a.1);
-            let (dx, dy) = (q.0 - p.0, q.1 - p.1);
-            let denominator = ex * dy - ey * dx;
-            if denominator.abs() < 1e-9 {
-                return p;
-            }
-            let t = (ex * (a.1 - p.1) - ey * (a.0 - p.0)) / denominator;
-            (p.0 + dx * t, p.1 + dy * t)
-        };
-        let input = std::mem::take(&mut output);
-        for j in 0..input.len() {
-            let current = input[j];
-            let previous = input[(j + input.len() - 1) % input.len()];
-            match (inside(previous), inside(current)) {
-                (true, true) => output.push(current),
-                (true, false) => output.push(intersect(previous, current)),
-                (false, true) => {
-                    output.push(intersect(previous, current));
-                    output.push(current);
-                }
-                (false, false) => {}
-            }
-        }
-    }
-    output
 }
 
 /// A glyph shaped once, to paint many times.
@@ -797,28 +694,6 @@ pub(crate) fn paint_glyph(window: &mut Window, glyph: Glyph, origin: P, font_siz
     let _ = window.paint_glyph(to_point(origin), glyph.font_id, glyph.id, font_size, color);
 }
 
-thread_local! {
-    static SEED: Cell<u64> = Cell::new(
-        SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map_or(0x2545_f491_4f6c_dd1d, |d| d.as_nanos() as u64)
-            | 1,
-    );
-}
-
-/// A random number from 0 (included) to 1 (excluded), as `Math.random()`.
-pub(crate) fn random() -> f32 {
-    SEED.with(|seed| {
-        // xorshift64*
-        let mut x = seed.get();
-        x ^= x >> 12;
-        x ^= x << 25;
-        x ^= x >> 27;
-        seed.set(x);
-        ((x.wrapping_mul(0x2545_f491_4f6c_dd1d) >> 40) as f32) / (1u64 << 24) as f32
-    })
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -848,19 +723,6 @@ mod tests {
         assert!((x - 70.).abs() < 1e-4 && (y - 7.).abs() < 1e-4);
         let (x, y) = Affine::rotate_about(90., 10., 10.).apply((20., 10.));
         assert!((x - 10.).abs() < 1e-4 && (y - 20.).abs() < 1e-4, "{x} {y}");
-    }
-
-    #[test]
-    fn clip_convex_keeps_the_overlap() {
-        let square = [(0., 0.), (10., 0.), (10., 10.), (0., 10.)];
-        let shifted = [(5., 5.), (15., 5.), (15., 15.), (5., 15.)];
-        let overlap = clip_convex(&shifted, &square);
-        let ((x0, y0), (x1, y1)) = bounds_of(overlap.iter().copied()).unwrap();
-        assert!((x0 - 5.).abs() < 1e-4 && (y0 - 5.).abs() < 1e-4);
-        assert!((x1 - 10.).abs() < 1e-4 && (y1 - 10.).abs() < 1e-4);
-        // The other way round the polygon is, the same overlap.
-        let reversed: Vec<P> = square.iter().rev().copied().collect();
-        assert_eq!(clip_convex(&shifted, &reversed).len(), overlap.len());
     }
 
     #[test]

@@ -8,6 +8,7 @@ use gpui::{
     Window, canvas, div, img, prelude::*, px, rgb,
 };
 
+use crate::canvas_2d;
 use crate::icon::Icon;
 use crate::vector::{self, Affine, Linear, P, Paint};
 
@@ -79,7 +80,7 @@ pub(crate) fn hex_icon(color: Hsla, scale: f32) -> impl IntoElement {
         move |bounds, _, window, _| {
             let transform = view_transform(bounds, 24., scale);
             stroke_path(window, &transform, HEX, 1.7, color, false);
-            let ring = transform.apply_all(&vector::ellipse(12., 12., 3.2, 3.2, 48));
+            let ring = transform.apply_all(&canvas_2d::ellipse((12., 12.), 3.2, 3.2, 0., 48));
             let width = 1.7 * transform.scale_factor();
             vector::stroke(window, &ring, true, width, Paint::Solid(color), 1.);
         },
@@ -107,7 +108,7 @@ pub(crate) fn ball_icon() -> impl IntoElement {
             };
             vector::fill_linear(
                 window,
-                &vector::ellipse(24., 24., 19., 19., 96),
+                &canvas_2d::ellipse((24., 24.), 19., 19., 0., 96),
                 gradient,
                 &transform,
                 1.,
@@ -133,7 +134,7 @@ pub(crate) fn spinner(id: impl Into<gpui::ElementId>, color: Hsla) -> impl IntoE
                     move |bounds, _, window, _| {
                         let transform = view_transform(bounds, 24., 1.);
                         let width = 3. * transform.scale_factor();
-                        let ring = transform.apply_all(&vector::ellipse(12., 12., 9., 9., 64));
+                        let ring = transform.apply_all(&canvas_2d::ellipse((12., 12.), 9., 9., 0., 64));
                         vector::stroke(window, &ring, true, width, Paint::Solid(color.opacity(0.3)), 1.);
                         // `M21 12a9 9 0 0 0-9-9`: from 3 o'clock back to 12, turned by the spin.
                         let turn = t * std::f32::consts::TAU;

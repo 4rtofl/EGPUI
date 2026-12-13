@@ -14,6 +14,10 @@ use gpui::{
 };
 
 use crate::canvas_2d::{Mix, gradient_at};
+pub(crate) use crate::canvas_2d::{
+    clip_convex, degenerate, ellipse, fill_even_odd, fill_polygon as fill, hex, hexa, rounded_rect, signed_area,
+};
+pub(crate) use crate::svg_path::{cubic, quadratic};
 
 /// A key for a piece of state of the component `id`.
 pub(crate) fn key(id: &ElementId, name: &'static str) -> ElementId {
@@ -75,65 +79,10 @@ pub(crate) fn measure(
 
 /* ---------------------------------- Colors ---------------------------------- */
 
-/// `#rrggbb`.
-pub(crate) fn hex(color: u32) -> Hsla {
-    gpui::rgb(color).into()
-}
-
-/// `#rrggbb` at `alpha`.
-pub(crate) fn hexa(color: u32, alpha: f32) -> Hsla {
-    hex(color).alpha(alpha)
-}
-
 /* --------------------------------- Polygons --------------------------------- */
 
 /// A point of a polygon, in window pixels.
-pub(crate) type P2 = (f32, f32);
-
-/// The outline of a rectangle with rounded corners (`[top-left, top-right, bottom-right, bottom-left]`), clockwise
-/// on the screen.
-pub(crate) fn rounded_rect(x: f32, y: f32, w: f32, h: f32, radii: [f32; 4]) -> Vec<P2> {
-    let max = (w / 2.).min(h / 2.).max(0.);
-    let r = radii.map(|r| r.clamp(0., max));
-    let corners = [
-        (x + r[0], y + r[0], std::f32::consts::PI),
-        (x + w - r[1], y + r[1], 1.5 * std::f32::consts::PI),
-        (x + w - r[2], y + h - r[2], 0.),
-        (x + r[3], y + h - r[3], 0.5 * std::f32::consts::PI),
-    ];
-    let mut points = Vec::with_capacity(36);
-    for (i, (cx, cy, start)) in corners.into_iter().enumerate() {
-        let radius = r[i];
-        if radius <= 0.01 {
-            let (px, py) = match i {
-                0 => (x, y),
-                1 => (x + w, y),
-                2 => (x + w, y + h),
-                _ => (x, y + h),
-            };
-            points.push((px, py));
-            continue;
-        }
-        let steps = 8;
-        for s in 0..=steps {
-            let a = start + (s as f32 / steps as f32) * std::f32::consts::FRAC_PI_2;
-            points.push((cx + radius * a.cos(), cy + radius * a.sin()));
-        }
-    }
-    points
-}
-
-/// The outline of an ellipse centered on `center`, turned `rotation` radians clockwise, clockwise on the screen.
-pub(crate) fn ellipse(center: P2, rx: f32, ry: f32, rotation: f32, segments: usize) -> Vec<P2> {
-    let (sin, cos) = rotation.sin_cos();
-    (0..segments)
-        .map(|i| {
-            let a = i as f32 / segments as f32 * std::f32::consts::TAU;
-            let (x, y) = (rx * a.cos(), ry * a.sin());
-            (center.0 + x * cos - y * sin, center.1 + x * sin + y * cos)
-        })
-        .collect()
-}
+pub(crate) type P2 = crate::canvas_2d::P;
 
 /// A rectangle `w` × `h` centered on `center`, turned `rotation` radians clockwise, with CSS's `border-radius`
 /// (each corner's radius is clamped so that two never overlap).
@@ -143,80 +92,6 @@ pub(crate) fn turned_rounded_rect(center: P2, w: f32, h: f32, radius: f32, rotat
         .into_iter()
         .map(|(x, y)| (center.0 + x * cos - y * sin, center.1 + x * sin + y * cos))
         .collect()
-}
-
-/// Whether the edge from `a` to `b` is too short to have a direction: where two arcs of a pill meet, rounding leaves
-/// such an edge, pointing either way, and cutting along it would keep one side of the whole plane.
-fn degenerate(a: P2, b: P2) -> bool {
-    (b.0 - a.0).abs() + (b.1 - a.1).abs() < 1e-3
-}
-
-/// `subject` cut to the inside of `clip`, a convex polygon clockwise on the screen (Sutherland–Hodgman).
-pub(crate) fn clip_convex(subject: &[P2], clip: &[P2]) -> Vec<P2> {
-    let mut output = subject.to_vec();
-    if clip.len() < 3 {
-        return output;
-    }
-    for i in 0..clip.len() {
-        if output.is_empty() {
-            break;
-        }
-        let a = clip[i];
-        let b = clip[(i + 1) % clip.len()];
-        if degenerate(a, b) {
-            continue;
-        }
-        // Clockwise on a y-down screen: inside is to the right of a→b.
-        let inside = |p: P2| (b.0 - a.0) * (p.1 - a.1) - (b.1 - a.1) * (p.0 - a.0) >= 0.;
-        let cross = |p: P2, q: P2| {
-            let (dx, dy) = (q.0 - p.0, q.1 - p.1);
-            let (ex, ey) = (b.0 - a.0, b.1 - a.1);
-            let denom = dx * ey - dy * ex;
-            if denom.abs() < 1e-9 {
-                return p;
-            }
-            let t = ((a.0 - p.0) * ey - (a.1 - p.1) * ex) / denom;
-            (p.0 + dx * t, p.1 + dy * t)
-        };
-        let input = std::mem::take(&mut output);
-        for j in 0..input.len() {
-            let current = input[j];
-            let previous = input[(j + input.len() - 1) % input.len()];
-            match (inside(previous), inside(current)) {
-                (true, true) => output.push(current),
-                (true, false) => output.push(cross(previous, current)),
-                (false, true) => {
-                    output.push(cross(previous, current));
-                    output.push(current);
-                }
-                (false, false) => {}
-            }
-        }
-    }
-    output
-}
-
-/// Twice the signed area of a polygon: positive when it runs clockwise on a y-down screen.
-pub(crate) fn signed_area(points: &[P2]) -> f32 {
-    (0..points.len())
-        .map(|i| {
-            let (a, b) = (points[i], points[(i + 1) % points.len()]);
-            a.0 * b.1 - b.0 * a.1
-        })
-        .sum()
-}
-
-/// Fills a polygon.
-pub(crate) fn fill(window: &mut Window, points: &[P2], background: impl Into<Background>) {
-    if points.len() < 3 {
-        return;
-    }
-    let points: Vec<Point<Pixels>> = points.iter().map(|&(x, y)| point(px(x), px(y))).collect();
-    let mut path = PathBuilder::fill();
-    path.add_polygon(&points, true);
-    if let Ok(path) = path.build() {
-        window.paint_path(path, background);
-    }
 }
 
 /// Fills a polygon cut to the inside of each convex polygon of `clips`.
@@ -241,19 +116,6 @@ pub(crate) fn stroke(window: &mut Window, points: &[P2], closed: bool, width: f3
     }
 }
 
-/// Fills shapes made of several outlines; where outlines overlap an odd number of times there is a hole (SVG's
-/// `fill-rule: evenodd`).
-pub(crate) fn fill_even_odd(window: &mut Window, outlines: &[Vec<P2>], background: impl Into<Background>) {
-    let mut path = PathBuilder::fill();
-    for outline in outlines.iter().filter(|outline| outline.len() >= 3) {
-        let points: Vec<Point<Pixels>> = outline.iter().map(|&(x, y)| point(px(x), px(y))).collect();
-        path.add_polygon(&points, true);
-    }
-    if let Ok(path) = path.build() {
-        window.paint_path(path, background);
-    }
-}
-
 /// Strokes a line with round caps and joins (SVG's `stroke-linecap: round` and `stroke-linejoin: round`), for
 /// opaque colors.
 pub(crate) fn stroke_round(window: &mut Window, points: &[P2], width: f32, color: Hsla) {
@@ -263,40 +125,11 @@ pub(crate) fn stroke_round(window: &mut Window, points: &[P2], width: f32, color
     }
 }
 
-/// The points along a cubic Bézier curve from `from` to `to` (SVG's `C`), `from` left out.
-pub(crate) fn cubic(from: P2, c1: P2, c2: P2, to: P2, steps: usize) -> Vec<P2> {
-    (1..=steps)
-        .map(|i| {
-            let t = i as f32 / steps as f32;
-            let u = 1. - t;
-            let (a, b, c, d) = (u * u * u, 3. * u * u * t, 3. * u * t * t, t * t * t);
-            (
-                a * from.0 + b * c1.0 + c * c2.0 + d * to.0,
-                a * from.1 + b * c1.1 + c * c2.1 + d * to.1,
-            )
-        })
-        .collect()
-}
-
 /// `points` (in an SVG's `viewBox` units) scaled by `scale` and moved to `origin`.
 pub(crate) fn place(points: &[P2], origin: P2, scale: f32) -> Vec<P2> {
     points
         .iter()
         .map(|&(x, y)| (origin.0 + x * scale, origin.1 + y * scale))
-        .collect()
-}
-
-/// Points along the quadratic Bézier curve from `from` to `to`, without `from`.
-pub(crate) fn quadratic(from: P2, control: P2, to: P2, steps: usize) -> Vec<P2> {
-    (1..=steps)
-        .map(|i| {
-            let t = i as f32 / steps as f32;
-            let (a, b, c) = ((1. - t) * (1. - t), 2. * (1. - t) * t, t * t);
-            (
-                a * from.0 + b * control.0 + c * to.0,
-                a * from.1 + b * control.1 + c * to.1,
-            )
-        })
         .collect()
 }
 
@@ -1702,14 +1535,6 @@ mod tests {
                 assert!((t - (s + 30.) / 80.).abs() < 2e-3, "{bounds:?} {d:?} {s}: {t}");
             }
         }
-    }
-
-    #[test]
-    fn clipping_keeps_the_overlap() {
-        let square = rounded_rect(0., 0., 10., 10., [0.; 4]);
-        let shifted = rounded_rect(5., 5., 10., 10., [0.; 4]);
-        let overlap = clip_convex(&shifted, &square);
-        assert!((signed_area(&overlap) / 2. - 25.).abs() < 1e-3);
     }
 
     #[test]

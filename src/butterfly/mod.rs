@@ -25,6 +25,7 @@ use gpui::{
     RenderOnce, StatefulInteractiveElement, Styled, Window, canvas, div, px,
 };
 
+use crate::canvas_2d;
 use crate::theme::ActiveTheme;
 use crate::vector::{self, Affine, Linear, P, Paint};
 
@@ -391,17 +392,17 @@ impl Flight {
             _ => {
                 self.mode_left -= dt * speed;
                 if self.mode_left <= 0. {
-                    let r = vector::random();
+                    let r = canvas_2d::random();
                     if self.mode == Mode::Flap {
                         self.mode = if r < 0.4 { Mode::Glide } else { Mode::Perch };
                         self.mode_left = if self.mode == Mode::Glide {
-                            1. + vector::random() * 0.8
+                            1. + canvas_2d::random() * 0.8
                         } else {
-                            2.4 + vector::random() * 1.4
+                            2.4 + canvas_2d::random() * 1.4
                         };
                     } else {
                         self.mode = Mode::Flap;
-                        self.mode_left = 3. + vector::random() * 2.4;
+                        self.mode_left = 3. + canvas_2d::random() * 2.4;
                     }
                 }
             }
@@ -773,7 +774,7 @@ fn solid(window: &mut Window, shape: &[P], opacity: f32, transform: &Affine, sto
 }
 
 fn circle(cx: f32, cy: f32, r: f32) -> Vec<P> {
-    vector::ellipse(cx, cy, r, r, 32)
+    canvas_2d::ellipse((cx, cy), r, r, 0., 32)
 }
 
 fn paint_wing(
@@ -816,7 +817,7 @@ fn paint_wing(
         line(window, &circle(cx, cy, r), true, 0.85, 0.62, transform, stroke);
     }
     for spot in detail.apical_spots {
-        let ellipse = vector::ellipse(spot.cx, spot.cy, spot.rx, spot.ry, 32);
+        let ellipse = canvas_2d::ellipse((spot.cx, spot.cy), spot.rx, spot.ry, 0., 32);
         let ellipse = Affine::rotate_about(spot.rot, spot.cx, spot.cy).apply_all(&ellipse);
         line(window, &ellipse, true, 0.95, 0.72, transform, stroke);
     }
@@ -852,7 +853,7 @@ fn paint_body(window: &mut Window, transform: &Affine, antennae: f32, moved: boo
     // The head, the compound eyes and the palps.
     line(window, &circle(100., 78., 3.8), true, 1.35, 1., transform, stroke);
     for cx in [96.2, 103.8] {
-        let eye = vector::ellipse(cx, 77.8, 1.2, 1.9, 16);
+        let eye = canvas_2d::ellipse((cx, 77.8), 1.2, 1.9, 0., 16);
         solid(window, &eye, 0.3, transform, stroke);
         line(window, &eye, true, 1.35, 1., transform, stroke);
     }
@@ -912,8 +913,13 @@ fn paint_body(window: &mut Window, transform: &Affine, antennae: f32, moved: boo
         };
         let transform = sway.then(*transform);
         path(window, stalk, 1.35, 1., &transform, stroke);
-        let club =
-            Affine::rotate_about(tilt, club.0, club.1).apply_all(&vector::ellipse(club.0, club.1, 2.3, 1.15, 16));
+        let club = Affine::rotate_about(tilt, club.0, club.1).apply_all(&canvas_2d::ellipse(
+            (club.0, club.1),
+            2.3,
+            1.15,
+            0.,
+            16,
+        ));
         solid(window, &club, 1., &transform, stroke);
         line(window, &club, true, 1.35, 1., &transform, stroke);
     }

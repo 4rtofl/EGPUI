@@ -91,6 +91,7 @@ use gpui::{
     relative, uniform_list,
 };
 
+use crate::canvas_2d;
 use crate::data::{self, EASE_OUT, NativeSelect, PathIcon, child_id, hex, transition_color};
 use crate::motion::{self, Spring, Tween};
 use crate::tailwind::{
@@ -2699,7 +2700,7 @@ impl RenderOnce for Sparkline {
                 let stroke: Vec<P> = crate::svg_path::partial(&line, drawn).into_iter().map(map).collect();
                 data::paint_round_stroke(window, &stroke, false, 1.6, color);
                 if !fill {
-                    vector::dot(window, map(end), 2.2, color);
+                    canvas_2d::circle(window, canvas_2d::to_point(map(end)), 2.2, color);
                 }
             },
         )

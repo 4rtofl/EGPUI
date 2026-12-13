@@ -16,6 +16,7 @@ use gpui::{
     SharedString, StyleRefinement, Styled, Window, div, percentage, prelude::*, px, rgb,
 };
 
+use crate::canvas_2d;
 use crate::focus;
 use crate::icon::{Icon, IconName};
 use crate::motion::{self, Tween};
@@ -138,7 +139,7 @@ impl Decoder {
                 if c.is_whitespace() {
                     0.
                 } else {
-                    0.15 + index as f32 / last * 0.7 + vector::random() * 0.08
+                    0.15 + index as f32 / last * 0.7 + canvas_2d::random() * 0.08
                 }
             })
             .collect();

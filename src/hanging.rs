@@ -188,8 +188,4 @@ pub(crate) fn bounding_radial(
 }
 
 /// An sRGB color `0xrrggbb` with `alpha`.
-pub(crate) fn hex(color: u32, alpha: f32) -> Hsla {
-    let mut color: Hsla = gpui::rgb(color).into();
-    color.a = alpha;
-    color
-}
+pub(crate) use crate::canvas_2d::hexa as hex;
