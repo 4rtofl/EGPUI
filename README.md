@@ -234,6 +234,14 @@ macOS では Xcode（Metal のシェーダーを build する）が要ります�
 
 `cargo update` のあとは、この 2 つが上がっていないかを確かめてください。EGPUI を使うアプリも、Linux で build するなら同じように留めます。
 
+### 版を出す
+
+1. `Cargo.toml` の `version` を上げる PR を、main に入れます
+2. main のその commit に、`v<版>` のタグを付けて push します（例: `git tag v0.2.0 origin/main && git push origin v0.2.0`）
+3. `.github/workflows/release.yml` が、タグと `Cargo.toml` の版が同じことと、その commit が main にあることを確かめてから、crates.io に上げます
+
+crates.io へは Trusted Publishing で上げるので、リポジトリに crates.io のトークンを置きません。crates.io の egpui の設定の Trusted Publishing に、owner `4rtofl`・repository `EGPUI`・workflow `release.yml` を登録しておきます。一度上げた版は消せません（yank すると、新しく選ばれなくなるだけです）。
+
 ## ライセンス
 
 [MPL-2.0](LICENSE) です。部品の形は EasyUI（MIT、© 2026 Suraj Maurya）から取っています。EasyUI のライセンス文は [LICENSE-EASYUI](LICENSE-EASYUI) にあります。

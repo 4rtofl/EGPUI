@@ -1,0 +1,47 @@
+# Publishes the crate to crates.io when a tag vX.Y.Z is pushed. It uses crates.io's Trusted Publishing: the job trades
+# GitHub's OIDC token for a crates.io token that lasts 30 minutes and is revoked when the job ends, so the repository
+# keeps no crates.io secret. crates.io takes the token only from this repository and this file name, as registered in
+# the crate's Trusted Publishing settings.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    name: publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The whole history, to tell whether the tagged commit is on main.
+          fetch-depth: 0
+      # A version is published for good: only a reviewed commit, under the version its tag names, goes out.
+      - name: tag matches Cargo.toml and main
+        run: |
+          version=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[0].version')
+          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error::the tag is $GITHUB_REF_NAME, but Cargo.toml says $version"
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::$GITHUB_REF_NAME is not on main"
+            exit 1
+          fi
+      - run: >-
+          sudo apt-get update && sudo apt-get install -y libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev
+          libx11-xcb-dev libfontconfig-dev libfreetype-dev
+      # The build that checks the package takes about 7 minutes: run it before taking the token, which lasts 30.
+      - run: cargo package --locked
+      - uses: rust-lang/crates-io-auth-action@v1
+        id: auth
+      - run: cargo publish --locked --no-verify
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
