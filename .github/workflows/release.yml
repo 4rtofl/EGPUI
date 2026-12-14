@@ -2,6 +2,10 @@
 # GitHub's OIDC token for a crates.io token that lasts 30 minutes and is revoked when the job ends, so the repository
 # keeps no crates.io secret. crates.io takes the token only from this repository and this file name, as registered in
 # the crate's Trusted Publishing settings.
+#
+# crates.io sets up Trusted Publishing only for a crate it already has, so the first version goes out with an API token
+# instead: the CRATES_IO_TOKEN secret, with the scopes publish-new and trusted-publishing. The same job then registers
+# this workflow as the crate's trusted publisher, and the secret can go.
 name: Release
 
 on:
@@ -25,8 +29,11 @@ jobs:
           fetch-depth: 0
       # A version is published for good: only a reviewed commit, under the version its tag names, goes out.
       - name: tag matches Cargo.toml and main
+        id: crate
         run: |
+          crate=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[0].name')
           version=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[0].version')
+          echo "name=$crate" >> "$GITHUB_OUTPUT"
           if [ "$GITHUB_REF_NAME" != "v$version" ]; then
             echo "::error::the tag is $GITHUB_REF_NAME, but Cargo.toml says $version"
             exit 1
@@ -35,13 +42,49 @@ jobs:
             echo "::error::$GITHUB_REF_NAME is not on main"
             exit 1
           fi
+      - name: first version?
+        id: first
+        env:
+          CRATE: ${{ steps.crate.outputs.name }}
+          HAS_TOKEN: ${{ secrets.CRATES_IO_TOKEN != '' }}
+        run: |
+          status=$(curl -s -o /dev/null -w '%{http_code}' -A "$GITHUB_REPOSITORY release workflow" \
+            "https://crates.io/api/v1/crates/$CRATE")
+          case $status in
+            200) echo "first=false" >> "$GITHUB_OUTPUT" ;;
+            404)
+              if [ "$HAS_TOKEN" != true ]; then
+                echo "::error::$CRATE is not on crates.io yet: its first version needs the CRATES_IO_TOKEN secret"
+                exit 1
+              fi
+              echo "first=true" >> "$GITHUB_OUTPUT" ;;
+            *) echo "::error::crates.io answered $status for $CRATE"; exit 1 ;;
+          esac
       - run: >-
           sudo apt-get update && sudo apt-get install -y libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev
           libx11-xcb-dev libfontconfig-dev libfreetype-dev
       # The build that checks the package takes about 7 minutes: run it before taking the token, which lasts 30.
       - run: cargo package --locked
       - uses: rust-lang/crates-io-auth-action@v1
+        if: steps.first.outputs.first == 'false'
         id: auth
       - run: cargo publish --locked --no-verify
         env:
-          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
+          CARGO_REGISTRY_TOKEN: >-
+            ${{ steps.first.outputs.first == 'true' && secrets.CRATES_IO_TOKEN || steps.auth.outputs.token }}
+      - name: register this workflow as the trusted publisher
+        if: steps.first.outputs.first == 'true'
+        env:
+          CRATE: ${{ steps.crate.outputs.name }}
+          TOKEN: ${{ secrets.CRATES_IO_TOKEN }}
+        run: |
+          jq -n --arg crate "$CRATE" --arg owner "$GITHUB_REPOSITORY_OWNER" --arg repo "${GITHUB_REPOSITORY#*/}" \
+            --arg workflow "$(basename "${GITHUB_WORKFLOW_REF%@*}")" \
+            '{github_config: {crate: $crate, repository_owner: $owner, repository_name: $repo,
+              workflow_filename: $workflow, environment: null}}' > config.json
+          if ! curl -sS --fail-with-body -X POST -A "$GITHUB_REPOSITORY release workflow" \
+              -H "Authorization: $TOKEN" -H 'Content-Type: application/json' --data @config.json \
+              https://crates.io/api/v1/trusted_publishing/github_configs; then
+            echo "::error::$CRATE is published, but registering the trusted publisher failed: register $(cat config.json) on crates.io"
+            exit 1
+          fi
