@@ -57,6 +57,7 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime};
 
 use gpui::{
@@ -601,8 +602,8 @@ impl PromptInput {
     }
 
     /// Focuses the text field.
-    pub fn focus(&self, window: &mut Window, cx: &App) {
-        self.input.read(cx).focus(window);
+    pub fn focus(&self, window: &mut Window, cx: &mut App) {
+        self.input.update(cx, |input, cx| input.focus(window, cx));
     }
 
     /// Empties the field and drops the attachments.
@@ -624,7 +625,7 @@ impl PromptInput {
     }
 
     fn key(&self, name: impl Into<SharedString>) -> ElementId {
-        ElementId::NamedChild(Box::new(ElementId::from(("prompt-input", self.entity))), name.into())
+        ElementId::NamedChild(Arc::new(ElementId::from(("prompt-input", self.entity))), name.into())
     }
 
     fn focus_handle(&mut self, name: &str, cx: &mut Context<Self>) -> FocusHandle {
@@ -733,7 +734,7 @@ impl PromptInput {
     }
 
     fn drop_attachments(&mut self) {
-        let gone: Vec<Attachment> = self.attachments.drain(..).collect();
+        let gone: Vec<Attachment> = std::mem::take(&mut self.attachments);
         self.leaving.extend(gone);
     }
 
@@ -883,7 +884,7 @@ impl PromptInput {
         self.built = self.field.clone();
         if focused {
             let input = self.input.clone();
-            window.on_next_frame(move |window, cx| input.read(cx).focus(window));
+            window.on_next_frame(move |window, cx| input.update(cx, |input, cx| input.focus(window, cx)));
         }
     }
 
@@ -937,7 +938,7 @@ impl PromptInput {
             if by_key {
                 focus::focus_from_key(&list, window, cx);
             } else {
-                list.focus(window);
+                list.focus(window, cx);
             }
         });
         cx.notify();
@@ -951,7 +952,7 @@ impl PromptInput {
             if by_key {
                 focus::focus_from_key(&button, window, cx);
             } else {
-                button.focus(window);
+                button.focus(window, cx);
             }
         }
         cx.notify();
@@ -1496,7 +1497,7 @@ impl PromptInput {
                     .id(self.key("picker-listbox"))
                     .track_focus(&list_handle.clone().tab_stop(false))
                     .min_h_0()
-                    .flex_shrink()
+                    .flex_shrink_1()
                     .overflow_y_scroll()
                     .track_scroll(&self.picker_scroll)
                     .rounded(theme.rounded_2xl())
@@ -1704,7 +1705,7 @@ impl Render for PromptInput {
         if self.auto_focus && !self.focused_once {
             self.focused_once = true;
             let input = self.input.clone();
-            window.on_next_frame(move |window, cx| input.read(cx).focus(window));
+            window.on_next_frame(move |window, cx| input.update(cx, |input, cx| input.focus(window, cx)));
         }
         if self.dragging && !cx.has_active_drag() {
             self.dragging = false;
@@ -1782,7 +1783,9 @@ impl Render for PromptInput {
             .overflow_hidden()
             .h(field_height)
             .cursor_text()
-            .on_mouse_down(MouseButton::Left, move |_, window, cx| input.read(cx).focus(window))
+            .on_mouse_down(MouseButton::Left, move |_, window, cx| {
+                input.update(cx, |input, cx| input.focus(window, cx))
+            })
             // The field moves its caret on ↑ and ↓ before it tells its owner: the history sees the keys first.
             .capture_key_down(cx.listener(Self::on_history_key))
             .child(

@@ -1,17 +1,14 @@
-//! The demos' photos come from Unsplash's URLs, and GPUI 0.2.2 brings no HTTP client (its default fetches nothing).
+//! The demos' photos come from Unsplash's URLs, and GPUI brings no HTTP client (its default fetches nothing).
 //! The gallery fetches them with the system's `curl`, so that EGPUI itself depends on no HTTP client.
 
 use std::{future::Future, pin::Pin, process::Command};
 
-use gpui::http_client::{AsyncBody, HttpClient, Request, Response, Result, Url, anyhow, http::HeaderValue};
+use anyhow::{Result, anyhow};
+use gpui::http_client::{AsyncBody, HttpClient, Request, Response, Url, http::HeaderValue};
 
 pub struct Curl;
 
 impl HttpClient for Curl {
-    fn type_name(&self) -> &'static str {
-        "curl"
-    }
-
     fn user_agent(&self) -> Option<&HeaderValue> {
         None
     }

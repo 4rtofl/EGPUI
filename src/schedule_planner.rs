@@ -1239,7 +1239,7 @@ impl SchedulePlanner {
                 },
             ),
         ];
-        title_field.read(cx).focus(window);
+        title_field.update(cx, |input, cx| input.focus(window, cx));
         self.composer = Some(Composer {
             draft,
             title: title_field,
@@ -1666,7 +1666,7 @@ impl SchedulePlanner {
         // `mr-auto` as the room left on the line: taffy 0.9 drops the line's `gap` when an auto margin takes that
         // room, and packs the buttons together.
         let heading = div()
-            .flex_grow()
+            .flex_grow_1()
             .min_w_0()
             // `tracking-tight`
             .child(semibold(text(div(), 19.)).child(TrackedText::new(format_month_year(&self.cursor), -0.025)))
@@ -2327,7 +2327,7 @@ impl SchedulePlanner {
             })
             // `onPointerDown={stopPropagation}` keeps the block from starting a drag; the press still focuses the button.
             .on_mouse_down(MouseButton::Left, move |_, window, cx| {
-                window.focus(&toggle_focus);
+                window.focus(&toggle_focus, cx);
                 cx.stop_propagation();
             })
             .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
@@ -2453,10 +2453,10 @@ impl SchedulePlanner {
             .collect();
         div()
             .flex()
-            .flex_grow()
+            .flex_grow_1()
             .flex_col()
             .child(header)
-            .child(div().flex_grow().grid().grid_cols(7).children(cells))
+            .child(div().flex_grow_1().grid().grid_cols(7).children(cells))
             .into_any_element()
     }
 
@@ -3200,7 +3200,9 @@ impl SchedulePlanner {
                     _ => field_border,
                 })
                 .cursor_text()
-                .on_mouse_down(MouseButton::Left, move |_, window, cx| target.read(cx).focus(window))
+                .on_mouse_down(MouseButton::Left, move |_, window, cx| {
+                    target.update(cx, |input, cx| input.focus(window, cx))
+                })
                 .child(input.clone())
                 .when(focused, |field| {
                     field.child(crate::focus::outline_with_border(

@@ -15,14 +15,14 @@
 //! - There is no `locale`: prices, volumes and dates are written as `en-US` writes them.
 //! - A time that is a string is read when it is `YYYY-MM-DD` or an ISO 8601 date and time; `Date.parse` reads more.
 //! - The sizes are those from the `sm:` breakpoint up (`px-5`, the 28px price, the volume in the readout).
-//! - The letter spacing of the price (`-0.03em`), the ticker mark (`0.04em`) and the exchange (`0.08em`): GPUI 0.2.2 has no letter spacing, so it is drawn by `text::TrackedText`, which paints each glyph after the spacing of the characters before it.
+//! - The letter spacing of the price (`-0.03em`), the ticker mark (`0.04em`) and the exchange (`0.08em`): GPUI has no letter spacing, so it is drawn by `text::TrackedText`, which paints each glyph after the spacing of the characters before it.
 //!   So is the symbol's `-0.01em`, cut with "…" at its box's width. The price and its change are put on one baseline with
 //!   top margins: GPUI's text gives taffy no baseline.
-//! - The glyphs (reset, chart, alert, refresh) are drawn on `canvas` with square line ends: GPUI 0.2.2 does not
-//!   expose the line caps. The range buttons' inset ring is a border drawn over the button.
+//! - The glyphs (reset, chart, alert, refresh) are drawn on `canvas` with square line ends.
+//!   The range buttons' inset ring is a border drawn over the button.
 //! - The row of range buttons does not scroll sideways.
 //! - `aria-*`, `role`, the help text, the live announcements, the table for screen readers, `ariaLabel` and
-//!   `className` are left out: GPUI 0.2.2 has no accessibility tree.
+//!   `className` are left out: EGPUI fills no accessibility tree.
 
 mod data;
 mod scale;
@@ -32,7 +32,7 @@ use std::rc::Rc;
 use gpui::{
     App, BorderStyle, BoxShadow, ContentMask, Corners, CursorStyle, DispatchPhase, ElementId, FocusHandle, FontWeight,
     Hitbox, HitboxBehavior, Hsla, IntoElement, KeyDownEvent, KeyboardButton, MouseButton, MouseDownEvent,
-    MouseMoveEvent, MouseUpEvent, ParentElement, PathBuilder, Pixels, Point, RenderOnce, Rgba, ScrollWheelEvent,
+    MouseMoveEvent, MouseUpEvent, ParentElement, PathBuilder, Pixels, Point, RenderOnce, Rgba, ScrollEvent,
     SharedString, Styled, Window, canvas, div, point, prelude::*, px, quad, relative, size,
 };
 
@@ -1514,7 +1514,7 @@ impl RenderOnce for CandlestickChart {
                         }
                     });
                     let wheel_hit = hit.clone();
-                    window.on_mouse_event(move |event: &ScrollWheelEvent, phase, window, cx| {
+                    window.on_mouse_event(move |event: &ScrollEvent, phase, window, cx| {
                         if phase != DispatchPhase::Bubble
                             || !(wheel_hit.pane.is_hovered(window)
                                 || wheel_hit.price.is_hovered(window)

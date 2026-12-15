@@ -23,12 +23,12 @@ use crate::text::TrackedLine;
 
 /// A key for a piece of state of the component `id`.
 pub(crate) fn key(id: &ElementId, name: &'static str) -> ElementId {
-    ElementId::NamedChild(Box::new(id.clone()), name.into())
+    ElementId::NamedChild(Arc::new(id.clone()), name.into())
 }
 
 /// A key for a piece of state of the component `id` that there is one of per `index`.
 pub(crate) fn indexed_key(id: &ElementId, name: &'static str, index: usize) -> ElementId {
-    ElementId::NamedChild(Box::new(id.clone()), format!("{name}-{index}").into())
+    ElementId::NamedChild(Arc::new(id.clone()), format!("{name}-{index}").into())
 }
 
 /// A flag of the component kept between frames (hovered, pressed), and the setter to call from its listeners.
@@ -416,6 +416,8 @@ pub(crate) fn paint_text(window: &mut Window, cx: &mut App, text: &Text, origin:
     let _ = line.paint(
         point(px(x), px(origin.1 - line_height / 2.)),
         px(line_height),
+        gpui::TextAlign::Left,
+        None,
         window,
         cx,
     );
@@ -527,7 +529,14 @@ fn paint_cover(window: &mut Window, picture: &Arc<RenderImage>, bounds: Bounds<P
         );
         window.with_content_mask(Some(ContentMask { bounds: band }), |window| {
             window
-                .paint_image(cover_bounds, Corners::default(), picture.clone(), 0, false)
+                .paint_image(
+                    cover_bounds,
+                    cover_bounds,
+                    Corners::default(),
+                    picture.clone(),
+                    0,
+                    false,
+                )
                 .ok();
         });
     }
@@ -574,7 +583,7 @@ fn paint_cover(window: &mut Window, picture: &Arc<RenderImage>, bounds: Bounds<P
         ][corner] = px(r);
         let painted = Bounds::new(point(px(painted.0), px(painted.1)), size(px(painted.2), px(painted.3)));
         window.with_content_mask(Some(ContentMask { bounds: place }), |window| {
-            window.paint_image(painted, corners, cut, 0, false).ok();
+            window.paint_image(painted, painted, corners, cut, 0, false).ok();
         });
     }
 }
@@ -681,7 +690,7 @@ pub(crate) fn text_picture(
         if pictures.len() > 512 {
             pictures.clear();
         }
-        let picture = crate::canvas_2d::svg_image(&svg, cx, &mut Vec::new())?;
+        let picture = crate::canvas_2d::svg_image(&svg, cx)?;
         pictures.insert(svg, picture.clone());
         Some((picture, (w, h)))
     })
@@ -746,7 +755,7 @@ pub(crate) fn paint_turned(window: &mut Window, cx: &App, text: &Text, lettering
             point(px(center.0 - w / 2.), px(center.1 - h / 2.)),
             gpui::size(px(w), px(h)),
         );
-        let _ = window.paint_image(bounds, Corners::default(), picture, 0, false);
+        let _ = window.paint_image(bounds, bounds, Corners::default(), picture, 0, false);
     }
 }
 
@@ -807,9 +816,9 @@ pub(crate) fn paint_icon(
     let transformation = gpui::TransformationMatrix::unit()
         .translate(middle)
         .rotate(gpui::Radians(rotation))
-        .translate(gpui::Negate::negate(middle));
+        .translate(-middle);
     let path: SharedString = format!("{}icons/{}.svg", crate::assets::PREFIX, name.file_name()).into();
-    let _ = window.paint_svg(bounds, path, transformation, color, cx);
+    let _ = window.paint_svg(bounds, path, None, transformation, color, cx);
 }
 
 /* ------------------------------------- 3D ------------------------------------- */
@@ -1197,7 +1206,7 @@ fn paint_shapes(window: &mut Window, cx: &mut App, shapes: Vec<Shape>) {
             Shape::Picture(picture, corners) => {
                 if let Some([l, t, r, b]) = bounds_of(corners.iter()) {
                     let bounds = Bounds::from_corners(point(px(l), px(t)), point(px(r), px(b)));
-                    let _ = window.paint_image(bounds, Corners::default(), picture, 0, false);
+                    let _ = window.paint_image(bounds, bounds, Corners::default(), picture, 0, false);
                 }
             }
         }

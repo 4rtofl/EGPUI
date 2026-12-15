@@ -468,7 +468,7 @@ impl Field {
             let center = point(bounds.origin.x + px(p.x), bounds.origin.y + px(p.y));
             if blur > 0. {
                 let r = px(p.current_size);
-                window.paint_shadows(
+                window.paint_drop_shadows(
                     Bounds::new(point(center.x - r, center.y - r), size(r * 2., r * 2.)),
                     Corners::all(r),
                     // `filter: blur(blur)` blurs with a Gaussian of standard deviation `blur`.

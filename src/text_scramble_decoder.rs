@@ -256,7 +256,7 @@ impl RenderOnce for TextScrambleDecoder {
         let enabled = !decoding;
         if !enabled && focus.is_focused(window) {
             let row_focus = row_focus.clone();
-            window.defer(cx, move |window, _| window.focus(&row_focus));
+            window.defer(cx, move |window, cx| window.focus(&row_focus, cx));
         }
         let focus_visible = enabled && focus::is_focus_visible(&focus, window, cx);
         let pointer = Pointer::of(window, cx, &replay_id);

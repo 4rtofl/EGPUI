@@ -1,3 +1,4 @@
+use std::sync::Arc;
 use std::time::Duration;
 
 use egpui::TailwindText;
@@ -17,7 +18,7 @@ fn demo_button(
     let id = id.into();
     let focus = window
         .use_keyed_state(
-            ElementId::NamedChild(Box::new(id.clone()), "focus".into()),
+            ElementId::NamedChild(Arc::new(id.clone()), "focus".into()),
             cx,
             |_, cx| cx.focus_handle().tab_stop(true),
         )

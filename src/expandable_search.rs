@@ -137,11 +137,7 @@ impl ExpandableSearch {
                 cx.notify();
             }
             TextInputEvent::Focus => self.set_expanded(true, cx),
-            TextInputEvent::Blur => {
-                if input.read(cx).value().is_empty() {
-                    self.set_expanded(false, cx);
-                }
-            }
+            TextInputEvent::Blur if input.read(cx).value().is_empty() => self.set_expanded(false, cx),
             _ => {}
         }
     }
@@ -151,7 +147,8 @@ impl ExpandableSearch {
         let input = self.input.clone();
         cx.spawn_in(window, async move |_, cx| {
             cx.background_executor().timer(Duration::from_millis(100)).await;
-            cx.update(|window, cx| input.read(cx).focus(window)).ok();
+            cx.update(|window, cx| input.update(cx, |input, cx| input.focus(window, cx)))
+                .ok();
         })
         .detach();
     }

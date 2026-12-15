@@ -5,8 +5,8 @@
 //! joins (`stroke-linecap="round"`, `stroke-linejoin="round"`), or filled (nonzero, SVG's default).
 
 use gpui::{
-    App, FillOptions, Hsla, IntoElement, PathBuilder, PathStyle, Pixels, Point, RenderOnce, Styled, Window, canvas,
-    point, px,
+    App, FillOptions, FillRule, Hsla, IntoElement, PathBuilder, PathStyle, Pixels, Point, RenderOnce, Styled, Window,
+    canvas, point, px,
 };
 
 use crate::canvas_2d;
@@ -87,7 +87,9 @@ impl RenderOnce for PathIcon {
                     let segments = svg_path::parse(data);
                     match paint {
                         Paint::Fill => {
-                            let mut builder = PathBuilder::fill().with_style(PathStyle::Fill(FillOptions::non_zero()));
+                            let mut builder = PathBuilder::fill().with_style(PathStyle::Fill(FillOptions {
+                                fill_rule: FillRule::NonZero,
+                            }));
                             svg_path::trace(&mut builder, &segments, &at);
                             if let Ok(path) = builder.build() {
                                 window.paint_path(path, color);

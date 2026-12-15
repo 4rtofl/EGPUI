@@ -220,7 +220,7 @@ fn fit_radii(w: f32, h: f32, radii: [(f32, f32); 4]) -> [(f32, f32); 4] {
 }
 
 impl Shape {
-    fn path(&self, origin: Point<Pixels>) -> Option<Path<Pixels>> {
+    fn path(&self, origin: Point<Pixels>) -> Option<Path> {
         if self.w <= 0. || self.h <= 0. {
             return None;
         }
@@ -295,7 +295,7 @@ fn neck(pill: &Shape, panel: &Shape, sigma: f32) -> Option<Neck> {
 }
 
 impl Neck {
-    fn path(&self, origin: Point<Pixels>) -> Option<Path<Pixels>> {
+    fn path(&self, origin: Point<Pixels>) -> Option<Path> {
         let p = |(x, y): (f32, f32)| point(origin.x + px(x), origin.y + px(y));
         let ((y0, t0, t1), (y1, b0, b1)) = (self.top, self.bottom);
         let mut builder = PathBuilder::fill();
@@ -398,7 +398,7 @@ impl RenderOnce for GooeyMenu {
                 if from_key {
                     focus::focus_from_key(&trigger_focus, window, cx);
                 } else {
-                    window.focus(&trigger_focus);
+                    window.focus(&trigger_focus, cx);
                 }
             })
         };
@@ -685,7 +685,7 @@ impl RenderOnce for GooeyMenu {
                         });
                         if !inside {
                             if list_focus.is_focused(window) {
-                                trigger_focus.focus(window);
+                                trigger_focus.focus(window, cx);
                             }
                             set_open(false, window, cx);
                         }

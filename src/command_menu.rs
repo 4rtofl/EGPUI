@@ -45,7 +45,7 @@
 //! - The search field takes the focus the frame after the menu opens (`autoFocus`), once the [`Dialog`] has moved
 //!   the focus to its panel. Tab from it goes to the [`Dialog`], which keeps the focus inside the panel.
 //! - `GithubIcon` is drawn from its SVG path in a `canvas` (GPUI's `svg` draws only files of the asset source).
-//! - The `role`, `aria-*` and `id` attributes are left out: GPUI has no accessibility tree. The dialog's differences
+//! - The `role`, `aria-*` and `id` attributes are left out: EGPUI fills no accessibility tree. The dialog's differences
 //!   are [`Dialog`]'s (no backdrop blur).
 //! - As in EasyUI, the query and the selection stay when the menu closes and opens again, and the list does not
 //!   scroll to the selected row as ↑ and ↓ move it.
@@ -341,7 +341,7 @@ impl CommandMenu {
     /// ↓ and Enter while the focus is elsewhere in the panel. Escape is the dialog's.
     fn on_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let keystroke = &event.keystroke;
-        if keystroke.modifiers.secondary() && keystroke.key == "k" {
+        if keystroke.modifiers.secondary(cx) && keystroke.key == "k" {
             self.close(window, cx);
             cx.stop_propagation();
             return;
@@ -383,7 +383,7 @@ impl Render for CommandMenu {
         if self.open && self.focus_query {
             self.focus_query = false;
             let query = self.query.clone();
-            window.on_next_frame(move |window, cx| query.read(cx).focus(window));
+            window.on_next_frame(move |window, cx| query.update(cx, |input, cx| input.focus(window, cx)));
             window.request_animation_frame();
         }
         self.query

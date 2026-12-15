@@ -51,7 +51,7 @@
 //!   must keep to one height too.
 //! - `toolbar`, `emptyState` and `bulkActions` are functions that build the element each frame (an element is drawn
 //!   once in GPUI, and the table draws every frame).
-//! - `getRowLabel`, `ariaLabel` and the screen reader's announcements are left out: GPUI has no accessibility tree.
+//! - `getRowLabel`, `ariaLabel` and the screen reader's announcements are left out: EGPUI fills no accessibility tree.
 //!   `className` is left out too: put the table in an element of your own to size or space it.
 //! - A row with `onRowClick` takes no click that a checkbox or another of the table's buttons took. EasyUI also skips
 //!   clicks on any `<button>`, `<a>`, `<input>`, `<select>` or `<label>` in a cell; in a cell of your own, stop the
@@ -1885,7 +1885,9 @@ impl<T: DataTableRow> DataTable<T> {
                         .text_size(px(if sm { 13.5 } else { 16. }))
                         .text_color(colors.strong)
                         .cursor_text()
-                        .on_mouse_down(MouseButton::Left, move |_, window, cx| input.read(cx).focus(window))
+                        .on_mouse_down(MouseButton::Left, move |_, window, cx| {
+                            input.update(cx, |input, cx| input.focus(window, cx))
+                        })
                         .child(div().flex_1().min_w_0().child(self.search.clone())),
                 )
                 .child(
@@ -2135,14 +2137,14 @@ impl<T: DataTableRow> Render for DataTable<T> {
                 self.visible.len(),
                 cx.processor(|this, range: Range<usize>, window, cx| this.render_rows(range, window, cx)),
             )
-            .track_scroll(self.scroll.clone())
+            .track_scroll(&self.scroll)
             .with_sizing_behavior(ListSizingBehavior::Infer)
             .w_full()
             .max_h(px((self.max_height - HEADER_HEIGHT).max(0.)))
             .with_decoration(Floating {
                 table: cx.entity().downgrade(),
             })
-            .on_scroll_wheel(cx.listener(|_, _, _, cx| cx.notify()));
+            .on_scroll(cx.listener(|_, _, _, cx| cx.notify()));
             // With no row left, the rows that left fade over the empty state.
             let scroll_top = -f32::from(self.scroll.0.borrow().base_handle.offset().y);
             let fading: Vec<AnyElement> = if self.visible.is_empty() {
@@ -2385,8 +2387,8 @@ fn checkbox(
                 .bottom(px(-12.))
                 .cursor_pointer()
                 // `before:-inset-3` is part of the button: a press on it focuses the button.
-                .on_mouse_down(MouseButton::Left, move |_, window, _| {
-                    window.focus(&press);
+                .on_mouse_down(MouseButton::Left, move |_, window, cx| {
+                    window.focus(&press, cx);
                     window.prevent_default();
                 })
                 .on_click(move |event, window, cx| {

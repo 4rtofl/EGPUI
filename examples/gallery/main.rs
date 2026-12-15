@@ -10,8 +10,8 @@ mod shot;
 use egpui::TailwindText;
 use egpui::{ActiveTheme, Appearance, Button, ButtonSize, ButtonVariant, Theme};
 use gpui::{
-    AnyView, App, Application, Bounds, Context, FocusHandle, FontWeight, SharedString, Window, WindowBounds,
-    WindowOptions, div, prelude::*, px, relative, size,
+    AnyView, App, Bounds, Context, FocusHandle, FontWeight, SharedString, Window, WindowBounds, WindowOptions, div,
+    prelude::*, px, relative, size,
 };
 
 struct Gallery {
@@ -23,11 +23,13 @@ struct Gallery {
 impl Gallery {
     fn new(selected: usize, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let focus = cx.focus_handle();
-        window.focus(&focus);
+        window.focus(&focus, cx);
         // A browser's page keeps the focus on its body when the focused element goes away (a button that hides
         // itself, a `blur()` on Escape), so that Tab goes on from there.
-        cx.on_focus_lost(window, |gallery: &mut Self, window, _| window.focus(&gallery.focus))
-            .detach();
+        cx.on_focus_lost(window, |gallery: &mut Self, window, cx| {
+            window.focus(&gallery.focus, cx)
+        })
+        .detach();
         Self {
             selected,
             views: vec![None; pages::PAGES.len()],
@@ -173,7 +175,7 @@ fn main() {
     let selected = wanted
         .and_then(|slug| pages::PAGES.iter().position(|page| page.slug == slug))
         .unwrap_or(0);
-    Application::new()
+    gpui_platform::application()
         .with_assets(egpui::Assets)
         .with_http_client(std::sync::Arc::new(http::Curl))
         .run(move |cx: &mut App| {
@@ -183,21 +185,28 @@ fn main() {
                 Some("dark") => cx.set_global(Theme::dark()),
                 _ => {}
             }
-            let bounds = Bounds::centered(None, size(px(1200.), px(800.)), cx);
-            let window = cx
-                .open_window(
-                    WindowOptions {
-                        window_bounds: Some(WindowBounds::Windowed(bounds)),
-                        ..Default::default()
-                    },
-                    move |window, cx| cx.new(|cx| Gallery::new(selected, window, cx)),
-                )
-                .expect("open the window");
-            if let Ok(steps) = std::env::var("EGPUI_SCRIPT") {
-                shot::script(window.into(), &steps, cx);
-            } else if let Some(path) = shot.clone() {
-                shot::after_delay(window.into(), path, cx);
-            }
-            cx.activate(true);
+            let mut bounds = Bounds::centered(None, size(px(1200.), px(800.)), cx);
+            // GPUI centres in the screen's visible part, which can put the origin on half a point, and AppKit then
+            // makes the window 801 high.
+            bounds.origin = bounds.origin.map(|at| at.floor());
+            let opening = cx.open_window(
+                WindowOptions {
+                    window_bounds: Some(WindowBounds::Windowed(bounds)),
+                    ..Default::default()
+                },
+                move |window, cx| cx.new(|cx| Gallery::new(selected, window, cx)),
+            );
+            cx.spawn(async move |cx| {
+                let window = opening.await.expect("open the window");
+                cx.update(|cx| {
+                    if let Ok(steps) = std::env::var("EGPUI_SCRIPT") {
+                        shot::script(window.into(), &steps, cx);
+                    } else if let Some(path) = shot.clone() {
+                        shot::after_delay(window.into(), path, cx);
+                    }
+                    cx.activate(true);
+                });
+            })
+            .detach();
         });
 }

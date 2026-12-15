@@ -1,11 +1,12 @@
 //! What the navigation components share: `AnimatePresence mode="wait"`,
 //! smooth scrolling, `position: sticky` and `fixed`, and keys on the browser's `window`. framer-motion's `layoutId`
-//! (an element that glides from where it was drawn to where it is drawn now) is in [`crate::layout`]: GPUI 0.2.2 has
+//! (an element that glides from where it was drawn to where it is drawn now) is in [`crate::layout`]: GPUI has
 //! none, and an element's bounds are only known once it is laid out, so they are measured each frame and used the
 //! next.
 
 use std::cell::RefCell;
 use std::rc::Rc;
+use std::sync::Arc;
 use std::time::Instant;
 
 use std::f32::consts::PI;
@@ -19,12 +20,12 @@ use crate::motion::{self, Easing, Transition, Tween};
 
 /// A key for a value of the component `id`, named `name`.
 pub(crate) fn key(id: &ElementId, name: &str) -> ElementId {
-    ElementId::NamedChild(Box::new(id.clone()), name.to_owned().into())
+    ElementId::NamedChild(Arc::new(id.clone()), name.to_owned().into())
 }
 
 /// A key for the `n`th value of the component `id` named `name`.
 pub(crate) fn key_n(id: &ElementId, name: &str, n: usize) -> ElementId {
-    ElementId::NamedChild(Box::new(id.clone()), format!("{name}-{n}").into())
+    ElementId::NamedChild(Arc::new(id.clone()), format!("{name}-{n}").into())
 }
 
 /// Focuses `handle` from the handler of `click`: `:focus-visible` when a key made the click, not a mouse.
@@ -32,7 +33,7 @@ pub(crate) fn focus_after_click(handle: &FocusHandle, click: &ClickEvent, window
     if click.is_keyboard() {
         crate::focus::focus_from_key(handle, window, cx);
     } else {
-        window.focus(handle);
+        window.focus(handle, cx);
     }
 }
 
@@ -44,7 +45,7 @@ pub(crate) fn ring(radius: Pixels, width: f32, color: Hsla) -> Div {
 
 /// A capsule (an element with `rounded-full`) `length` long and `thickness` thick, centered on `center` and turned
 /// by `angle` radians: for an element that CSS rotates, which a GPUI div cannot be.
-pub(crate) fn capsule(center: Point<Pixels>, length: f32, thickness: f32, angle: f32) -> Option<Path<Pixels>> {
+pub(crate) fn capsule(center: Point<Pixels>, length: f32, thickness: f32, angle: f32) -> Option<Path> {
     let radius = thickness / 2.;
     let half = (length / 2. - radius).max(0.);
     let (sin, cos) = angle.sin_cos();
@@ -128,7 +129,7 @@ pub(crate) fn use_smooth_scroll(window: &mut Window, cx: &mut App, key: ElementI
 
 /// How far `scroll` is scrolled down, and how far it can be.
 pub(crate) fn scroll_top(scroll: &ScrollHandle) -> (f32, f32) {
-    (-f32::from(scroll.offset().y), f32::from(scroll.max_offset().height))
+    (-f32::from(scroll.offset().y), f32::from(scroll.max_offset().y))
 }
 
 // Browsers do not specify a smooth scroll's timing; Chrome's takes about this long for a short distance.
@@ -197,14 +198,6 @@ pub(crate) fn on_top(mask: Bounds<Pixels>, child: impl IntoElement) -> impl Into
 struct Clip {
     mask: Bounds<Pixels>,
     child: gpui::AnyElement,
-}
-
-impl IntoElement for Clip {
-    type Element = Self;
-
-    fn into_element(self) -> Self {
-        self
-    }
 }
 
 impl gpui::Element for Clip {

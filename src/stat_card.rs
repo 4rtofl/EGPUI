@@ -3,13 +3,13 @@
 //! # EasyUI との違い
 //!
 //! - The sparkline is drawn on GPUI's `canvas`; its `pathLength` entrance draws the first part of the line by length.
-//! - The number's `tracking-[-0.035em]`: GPUI 0.2.2 has no letter spacing, so it is drawn by `text::TrackedText`, which paints each glyph after the spacing of the characters before it.
+//! - The number's `tracking-[-0.035em]`: GPUI has no letter spacing, so it is drawn by `text::TrackedText`, which paints each glyph after the spacing of the characters before it.
 //! - The card's `overflow-hidden` clips the sparkline to the card's round corners. GPUI clips to a square, so the area
 //!   and the line are cut along the corners' curves (`chart::area_in_rounded_bottom`), and the dots that cross them
 //!   are drawn as polygons cut the same way (`chart::circle_in_rounded_box`).
 //! - [`StatGrid`] measures its width and picks the number of columns that `repeat(auto-fit, minmax(min(100%, 210px),
 //!   1fr))` gives (GPUI's grid has no `auto-fit`).
-//! - `role="group"`, the `aria-label`s, the live region and `className` are left out: GPUI 0.2.2 has no accessibility
+//! - `role="group"`, the `aria-label`s, the live region and `className` are left out: EGPUI fills no accessibility
 //!   tree.
 //! - `prefers-reduced-motion` is not read: turn the motion off with [`StatCard::animated`].
 

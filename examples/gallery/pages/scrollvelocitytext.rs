@@ -47,7 +47,7 @@ impl ScrollVelocityTextPage {
     /// Scrolls smoothly to `to` pixels down (`None` for `by` pixels from where it is).
     fn glide(&mut self, to: Option<f32>, by: f32, cx: &mut Context<Self>) {
         let now = -f32::from(self.scroll.offset().y);
-        let max = f32::from(self.scroll.max_offset().height);
+        let max = f32::from(self.scroll.max_offset().y);
         let to = to.unwrap_or(now + by).clamp(0., max);
         self.glide = Some(Glide {
             from: now,

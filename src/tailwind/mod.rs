@@ -111,7 +111,7 @@ pub trait TailwindText: Styled + Sized {
     /// `tabular-nums`: the font's figures of one width ([`tabular_nums`]). GPUI keeps one list of font features in
     /// a text style, so this list takes the place of the one the element would inherit.
     fn tw_tabular_nums(mut self) -> Self {
-        self.text_style().get_or_insert_with(Default::default).font_features = Some(tabular_nums());
+        self.text_style().font_features = Some(tabular_nums());
         self
     }
 }

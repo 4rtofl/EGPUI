@@ -47,6 +47,7 @@
 
 use std::collections::HashMap;
 use std::rc::Rc;
+use std::sync::Arc;
 
 use gpui::{
     AnyElement, App, ClickEvent, Context, ElementId, Entity, FocusHandle, FontWeight, Hsla, IntoElement, ParentElement,
@@ -396,7 +397,7 @@ impl Render for FAQ {
         let entity = cx.entity_id().as_u64() as usize;
         let wide = window.viewport_size().width >= BREAKPOINT_SM;
         let key = |name: &'static str, id: &SharedString| {
-            ElementId::NamedChild(Box::new(ElementId::from((name, entity))), id.clone())
+            ElementId::NamedChild(Arc::new(ElementId::from((name, entity))), id.clone())
         };
 
         let mut root = div()
@@ -444,7 +445,7 @@ impl Render for FAQ {
                     .text_color(theme.text_primary)
                     .cursor_text()
                     .on_mouse_down(gpui::MouseButton::Left, move |_, window, cx| {
-                        search.read(cx).focus(window)
+                        search.update(cx, |input, cx| input.focus(window, cx))
                     })
                     .child(
                         div()

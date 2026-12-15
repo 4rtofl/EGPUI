@@ -43,6 +43,7 @@
 //! - `className` is left out.
 
 use std::rc::Rc;
+use std::sync::Arc;
 
 use gpui::{
     AnyElement, App, Context, ElementId, Entity, IntoElement, MouseButton, ParentElement, Render, SharedString, Styled,
@@ -345,7 +346,7 @@ fn strength_meter(window: &mut Window, cx: &mut App, id: &ElementId, strength: u
             let fill = motion::animate(
                 window,
                 cx,
-                ElementId::NamedChild(Box::new(id.clone()), format!("bar-{step}").into()),
+                ElementId::NamedChild(Arc::new(id.clone()), format!("bar-{step}").into()),
                 if strength >= step { 1. } else { 0. },
                 Tween::tailwind(0.2),
             );
@@ -402,7 +403,7 @@ fn default_terms(window: &mut Window, cx: &mut App, id: &ElementId) -> AnyElemen
             .on_mouse_down(MouseButton::Left, {
                 let focus = focus.clone();
                 move |_, window, cx| {
-                    window.focus(&focus);
+                    window.focus(&focus, cx);
                     cx.stop_propagation();
                 }
             })

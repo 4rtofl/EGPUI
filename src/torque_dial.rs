@@ -14,7 +14,7 @@ use std::rc::Rc;
 
 use gpui::{
     App, Bounds, Context, ElementId, FocusHandle, Focusable, FontWeight, Hsla, IntoElement, KeyDownEvent, MouseButton,
-    MouseDownEvent, ParentElement, PathBuilder, Pixels, Point, Render, ScrollWheelEvent, SharedString, Styled, Window,
+    MouseDownEvent, ParentElement, PathBuilder, Pixels, Point, Render, ScrollEvent, SharedString, Styled, Window,
     canvas, div, point, prelude::*, px, rgb,
 };
 
@@ -275,7 +275,7 @@ impl TorqueDial {
         self.report(value, window, cx);
     }
 
-    fn scroll(&mut self, event: &ScrollWheelEvent, window: &mut Window, cx: &mut Context<Self>) {
+    fn scroll(&mut self, event: &ScrollEvent, window: &mut Window, cx: &mut Context<Self>) {
         if self.disabled {
             return;
         }
@@ -483,7 +483,7 @@ impl Render for TorqueDial {
             // `tabIndex={disabled ? -1 : 0}`: a disabled dial still takes the focus from a click.
             .track_focus(&self.focus_handle.clone().tab_stop(!self.disabled))
             .on_key_down(cx.listener(Self::key_down))
-            .on_scroll_wheel(cx.listener(Self::scroll))
+            .on_scroll(cx.listener(Self::scroll))
             .map(|dial| {
                 if self.disabled {
                     dial.opacity(0.4)

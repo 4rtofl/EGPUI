@@ -273,9 +273,11 @@ fn stroke(
     width: Pixels,
     color: impl Into<Background>,
 ) {
-    let options = StrokeOptions::default()
-        .with_line_width(f32::from(width))
-        .with_miter_limit(1.);
+    let options = StrokeOptions {
+        line_width: f32::from(width),
+        miter_limit: 1.,
+        ..Default::default()
+    };
     let mut path = PathBuilder::stroke(width).with_style(PathStyle::Stroke(options));
     for polygon in polygons {
         path.add_polygon(polygon, closed);
@@ -374,7 +376,7 @@ fn paint_illustration(window: &mut Window, stage: &Stage, pose: &Pose) {
     // `left: 14, right: 14, bottom: -10, height: 40` in the glass's box.
     let glow_center = stage.at(pose.glass((GLASS_W / 2., GLASS_H + 10. - 20.)));
     let glow_size = size(px((GLASS_W - 28.) * scale), px(40. * scale));
-    window.paint_shadows(
+    window.paint_drop_shadows(
         Bounds::new(
             glow_center - point(glow_size.width / 2., glow_size.height / 2.),
             glow_size,
@@ -1031,7 +1033,7 @@ impl RenderOnce for NotFound {
             // `headingRef.current?.focus()` on mount, so that Tab goes on from the heading.
             let heading = cx.focus_handle();
             let focus = heading.clone();
-            window.defer(cx, move |window, _| window.focus(&focus));
+            window.defer(cx, move |window, cx| window.focus(&focus, cx));
             PageState {
                 window_title: None,
                 heading,

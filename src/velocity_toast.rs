@@ -5,7 +5,7 @@
 //!
 //! - The toast's `scale` (0.94 when it enters, 0.96 when it leaves) is not drawn: GPUI cannot scale a `div` and its
 //!   text. It still fades and moves 22px in and 12px out on `springSnappy`.
-//! - `role="status"` and `aria-live` are not set: GPUI has no accessibility tree.
+//! - `role="status"` and `aria-live` are not set: EGPUI fills no accessibility tree.
 
 use std::rc::Rc;
 use std::time::Duration;

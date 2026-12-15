@@ -15,11 +15,12 @@
 //! - `useReducedMotion` is not followed. A story's title past its second line is hidden without the "…" that
 //!   `line-clamp-2` puts at the cut.
 
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use gpui::{
     AnyElement, App, ElementId, FontWeight, Hsla, IntoElement, KeyDownEvent, KeyUpEvent, KeyboardButton, MouseButton,
-    ParentElement, RenderOnce, ScrollWheelEvent, SharedString, Styled, Subscription, Task, Window, canvas, div,
+    ParentElement, RenderOnce, ScrollEvent, SharedString, Styled, Subscription, Task, Window, canvas, div,
     linear_color_stop, linear_gradient, prelude::*, px, relative,
 };
 
@@ -360,9 +361,7 @@ impl RenderOnce for StoryCards {
                 loop {
                     cx.background_executor().timer(Duration::from_millis(interval)).await;
                     let Some(state) = weak.upgrade() else { return };
-                    if cx.update(|cx| update(&state, cx, StoryState::next)).is_err() {
-                        return;
-                    }
+                    cx.update(|cx| update(&state, cx, StoryState::next));
                 }
             });
             listeners.update(cx, |listeners, _| listeners.timer = Some((interval, task)));
@@ -489,7 +488,7 @@ impl StoryCards {
             let width = if exiting { 0. } else { screen.widths()[offset as usize] };
             let margin = if exiting { -gap } else { 0. };
 
-            let slot_key = |name: &str| ElementId::NamedChild(Box::new(id.clone()), format!("{name}-{slot}").into());
+            let slot_key = |name: &str| ElementId::NamedChild(Arc::new(id.clone()), format!("{name}-{slot}").into());
             let width = motion::animate(window, cx, slot_key("width"), width, SPRING);
             let margin = motion::animate(window, cx, slot_key("margin"), margin, SPRING);
             let opacity = motion::animate(window, cx, slot_key("opacity"), if hidden { 0. } else { 1. }, SPRING);
@@ -503,7 +502,7 @@ impl StoryCards {
                 if hovered { 1. } else { 0. },
                 Tween::TAILWIND,
             );
-            let content_key = ElementId::NamedChild(Box::new(id.clone()), format!("content-{}-{slot}", card.id).into());
+            let content_key = ElementId::NamedChild(Arc::new(id.clone()), format!("content-{}-{slot}", card.id).into());
             let content = motion::animate_from(
                 window,
                 cx,
@@ -662,7 +661,7 @@ impl StoryCards {
             .gap(px(gap))
             .overflow_hidden()
             .child(probe)
-            .on_scroll_wheel(move |event: &ScrollWheelEvent, _, cx| {
+            .on_scroll(move |event: &ScrollEvent, _, cx| {
                 if !enabled {
                     return;
                 }

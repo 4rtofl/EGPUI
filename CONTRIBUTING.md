@@ -15,16 +15,7 @@ Linux では GPUI の build に次のライブラリーが要ります（Debian�
 sudo apt-get install libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libx11-xcb-dev libfontconfig-dev libfreetype-dev
 ```
 
-macOS では Xcode（Metal のシェーダーを build する）が要ります。Xcode が無いときは、`--features gpui/runtime_shaders` を付けると、シェーダーを起動時にコンパイルします。
-
-## libc と mio を留めている理由
-
-`Cargo.lock` では、libc を 0.2.189 に、mio を 1.2.4 に留めています。
-
-- `gpui` が使う xattr 0.2 は libc の `ENOATTR` を使います。`ENOATTR` は libc 0.2.190 で消えたので、libc が 0.2.190 以上になると、Linux で build できなくなります
-- mio 1.2.5 は libc 0.2.190 以上を求めます。mio を上げると、libc も一緒に上がります
-
-`cargo update` のあとは、この 2 つが上がっていないかを確かめてください。EGPUI を使うアプリも、Linux で build するなら同じように留めます。
+macOS では Xcode（Metal のシェーダーを build する）が要ります。Xcode が無いときは、`--features gpui_platform/runtime_shaders` を付けると、シェーダーを起動時にコンパイルします（`cargo package` は窓を開く crate を build しないので、付けません）。
 
 ## 版を出す
 

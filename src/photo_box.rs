@@ -658,7 +658,7 @@ impl RenderOnce for PhotoBox {
             }
         })
         // A press focuses what is under it, as a browser focuses a clicked `<button>` or `tabIndex` element.
-        .on_mouse_down(MouseButton::Left, move |event, window, _| {
+        .on_mouse_down(MouseButton::Left, move |event, window, cx| {
             let (x, y) = stage_point(event.position);
             let target = if expanded {
                 Some(&down_layer)
@@ -668,7 +668,7 @@ impl RenderOnce for PhotoBox {
                 in_cover((x, y + oy), oy).then_some(&down_cover)
             };
             if let Some(target) = target {
-                window.focus(target);
+                window.focus(target, cx);
                 window.prevent_default();
             }
         })
@@ -685,7 +685,7 @@ impl RenderOnce for PhotoBox {
                     s.selected.take()
                 });
                 if let Some(focus) = back.and_then(|i| click_focus.get(i)) {
-                    window.focus(focus);
+                    window.focus(focus, cx);
                 }
                 return;
             }
@@ -700,7 +700,7 @@ impl RenderOnce for PhotoBox {
                     s.caption = Some(i);
                     s.over_print = false;
                 });
-                window.focus(&click_layer);
+                window.focus(&click_layer, cx);
             }
         })
         // The root's `onKeyDown`: Escape puts an opened print back, or unpins the box.

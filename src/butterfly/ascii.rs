@@ -71,7 +71,7 @@ fn build_mask(outline: &[P], root: P, veins: &[P], spots: &[Spot]) -> WingMask {
             }
         }
         xs.sort_by(f32::total_cmp);
-        for pair in xs.chunks_exact(2) {
+        for pair in xs.as_chunks::<2>().0 {
             let x0 = (pair[0] * RES as f32 - 0.5).ceil().max(0.) as usize;
             let x1 = (pair[1] * RES as f32 - 0.5).floor().min((MW - 1) as f32);
             if x1 < 0. {

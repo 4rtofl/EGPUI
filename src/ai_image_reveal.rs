@@ -246,7 +246,7 @@ pub(crate) fn bitmap(blocks: &[Block], size: (usize, usize), scale: usize, out: 
         let y1 = ((block.y + block.h) as usize * scale).min(height);
         for y in y0..y1 {
             let row = &mut pixels[(y * width + x0) * 4..(y * width + x1) * 4];
-            for pixel in row.chunks_exact_mut(4) {
+            for pixel in row.as_chunks_mut::<4>().0 {
                 pixel.copy_from_slice(&[b, g, r, a]);
             }
         }
@@ -822,7 +822,7 @@ impl RenderOnce for AIImageReveal {
                     }
                     if let Some(picture) = picture {
                         window
-                            .paint_image(bounds, Corners::all(px(RADIUS)), picture, 0, false)
+                            .paint_image(bounds, bounds, Corners::all(px(RADIUS)), picture, 0, false)
                             .ok();
                     }
                 },

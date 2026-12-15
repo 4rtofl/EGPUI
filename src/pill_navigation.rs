@@ -238,7 +238,7 @@ const MAIN: usize = usize::MAX;
 fn sub_slot(item: usize, entry: Option<usize>) -> usize {
     const SUB: usize = 1 << 16;
     const ENTRIES: usize = 1 << 8;
-    SUB + item * ENTRIES + entry.map_or(ENTRIES - 1, |entry| entry)
+    SUB + item * ENTRIES + entry.unwrap_or(ENTRIES - 1)
 }
 
 impl RenderOnce for PillNavigation {

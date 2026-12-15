@@ -5,12 +5,13 @@
 
 use std::f32::consts::TAU;
 use std::rc::Rc;
+use std::sync::Arc;
 
 use gpui::{
-    AnyElement, App, Bounds, ClickEvent, Div, ElementId, FillOptions, FocusHandle, Hsla, IntoElement, KeyDownEvent,
-    KeyUpEvent, KeyboardButton, KeyboardClickEvent, ParentElement, PathBuilder, PathStyle, Pixels, Refineable,
-    RenderOnce, Rgba, SharedString, Stateful, StyleRefinement, Styled, Window, canvas, deferred, div, point,
-    prelude::*, px, relative,
+    AnyElement, App, Bounds, ClickEvent, Div, ElementId, FillOptions, FillRule, FocusHandle, Hsla, IntoElement,
+    KeyDownEvent, KeyUpEvent, KeyboardButton, KeyboardClickEvent, ParentElement, PathBuilder, PathStyle, Pixels,
+    Refineable, RenderOnce, Rgba, SharedString, Stateful, StyleRefinement, Styled, Window, canvas, deferred, div,
+    point, prelude::*, px, relative,
 };
 
 use crate::focus::keyed_focus;
@@ -27,7 +28,7 @@ pub(crate) const EASE_OUT: Easing = Easing::CubicBezier(0.23, 1., 0.32, 1.);
 
 /// The id `name` under `id`: the key of one of the values a component keeps.
 pub(crate) fn child_id(id: &ElementId, name: impl Into<SharedString>) -> ElementId {
-    ElementId::NamedChild(Box::new(id.clone()), name.into())
+    ElementId::NamedChild(Arc::new(id.clone()), name.into())
 }
 
 /// `color` laid over `ground`, as the browser composites a translucent background over what is under it.
@@ -62,7 +63,9 @@ pub(crate) fn paint_round_stroke(window: &mut Window, points: &[P], closed: bool
         return;
     }
     let half = width / 2.;
-    let mut builder = PathBuilder::fill().with_style(PathStyle::Fill(FillOptions::non_zero()));
+    let mut builder = PathBuilder::fill().with_style(PathStyle::Fill(FillOptions {
+        fill_rule: FillRule::NonZero,
+    }));
     let mut add = |polygon: Vec<P>| {
         // Every piece wound the same way, so the nonzero rule fills their union once.
         let area: f32 = polygon
@@ -115,7 +118,9 @@ pub(crate) fn paint_fill(window: &mut Window, contours: &[Vec<P>], color: Hsla) 
     if color.a <= 0. {
         return;
     }
-    let mut builder = PathBuilder::fill().with_style(PathStyle::Fill(FillOptions::non_zero()));
+    let mut builder = PathBuilder::fill().with_style(PathStyle::Fill(FillOptions {
+        fill_rule: FillRule::NonZero,
+    }));
     for contour in contours.iter().filter(|contour| contour.len() >= 3) {
         let points: Vec<_> = contour.iter().map(|&(x, y)| point(px(x), px(y))).collect();
         builder.add_polygon(&points, true);
@@ -710,7 +715,7 @@ impl RenderOnce for NativeSelect {
 
         let label = selected.map(|index| options[index].1.clone()).unwrap_or_default();
         // Chrome makes a select as wide as its longest option.
-        let text = self.style.text.clone().unwrap_or_default();
+        let text = self.style.text.clone();
         let font_size = text
             .font_size
             .map(|size| size.to_pixels(window.rem_size()))

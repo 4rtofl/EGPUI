@@ -6,7 +6,7 @@
 //! - The toast's `scale` (0.96 when it enters, 0.94 when it leaves) is not drawn: GPUI cannot scale a `div` and its
 //!   text. It still fades and moves 16px in and 10px out on `springSnappy`.
 //! - When the text changes after Undo, the toast takes its new size at once: GPUI has no `layout` animation.
-//! - `role="status"` and `aria-live` are not set: GPUI has no accessibility tree.
+//! - `role="status"` and `aria-live` are not set: EGPUI fills no accessibility tree.
 
 use std::rc::Rc;
 use std::time::{Duration, Instant};

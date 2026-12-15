@@ -49,6 +49,7 @@
 
 use std::collections::HashSet;
 use std::rc::Rc;
+use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use gpui::{
@@ -725,7 +726,9 @@ impl ActivityFeed {
                     .tw_text_xs()
                     .text_color(theme.text_primary)
                     .cursor_text()
-                    .on_mouse_down(MouseButton::Left, move |_, window, cx| input.read(cx).focus(window))
+                    .on_mouse_down(MouseButton::Left, move |_, window, cx| {
+                        input.update(cx, |input, cx| input.focus(window, cx))
+                    })
                     .child(div().flex_1().min_w_0().child(self.search.clone())),
             )
             .child(
@@ -837,7 +840,7 @@ impl ActivityFeed {
             .enumerate()
             .map(|(index, (category, label))| {
                 let id = ElementId::NamedChild(
-                    Box::new(("activity-feed-filter", entity).into()),
+                    Arc::new(("activity-feed-filter", entity).into()),
                     format!("{index}").into(),
                 );
                 let selected = self.selected == category;

@@ -207,6 +207,7 @@ pub fn shadow(x: f32, y: f32, blur: f32, spread: f32, color: Hsla) -> BoxShadow 
 /// blurred shape drawn as a shadow (`blur-xl` is 24px).
 pub fn gaussian_shadow(x: f32, y: f32, sigma: f32, spread: f32, color: Hsla) -> BoxShadow {
     BoxShadow {
+        inset: false,
         color,
         offset: point(px(x), px(y)),
         blur_radius: px(sigma),

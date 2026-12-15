@@ -420,7 +420,7 @@ impl RenderOnce for ProductTour {
                     if visible {
                         focus::focus_from_key(&prev, window, cx);
                     } else {
-                        window.focus(&prev);
+                        window.focus(&prev, cx);
                     }
                 });
             }
@@ -881,7 +881,7 @@ impl RenderOnce for ProductTour {
                 if visible {
                     focus::focus_from_key(&next_focus, window, cx);
                 } else {
-                    window.focus(&next_focus);
+                    window.focus(&next_focus, cx);
                 }
             });
         }

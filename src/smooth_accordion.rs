@@ -12,6 +12,7 @@ use gpui::{
     AnyElement, App, ElementId, FontWeight, IntoElement, Refineable, RenderOnce, SharedString, StyleRefinement, Styled,
     Window, div, prelude::*, px, relative, rgb,
 };
+use std::sync::Arc;
 
 use crate::focus::{is_focus_visible, keyed_focus};
 use crate::icon::{Icon, IconName};
@@ -114,7 +115,7 @@ pub(crate) fn toggle(open: &mut Vec<SharedString>, id: &SharedString, allow_mult
 }
 
 pub(crate) fn item_key(id: &ElementId, name: &'static str, item: &SharedString) -> ElementId {
-    ElementId::NamedChild(Box::new(child_id(id, name)), item.clone())
+    ElementId::NamedChild(Arc::new(child_id(id, name)), item.clone())
 }
 
 impl RenderOnce for SmoothAccordion {

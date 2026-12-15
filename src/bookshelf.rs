@@ -531,7 +531,7 @@ impl RenderOnce for Bookshelf {
                                 let Some(slot) = *bounds.read(cx) else { return };
                                 let view = scroll.bounds();
                                 let delta = f32::from(slot.center().x - view.center().x);
-                                let max = f32::from(scroll.max_offset().width);
+                                let max = f32::from(scroll.max_offset().x);
                                 let offset = scroll.offset();
                                 let x = (f32::from(offset.x) - delta).clamp(-max, 0.);
                                 scroll.set_offset(point(px(x), offset.y));
@@ -724,7 +724,7 @@ impl RenderOnce for Bookshelf {
                 })
                 .on_mouse_down(MouseButton::Left, move |_, window, cx| {
                     down_state.update(cx, |s, _| s.by_mouse = true);
-                    window.focus(&handle);
+                    window.focus(&handle, cx);
                 })
                 // Enter and Space act on key down (`onKey`), so the click GPUI sends on their key up is left alone.
                 .on_click(move |event, window, cx| {

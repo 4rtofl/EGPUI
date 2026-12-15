@@ -5,9 +5,9 @@
 //! - The SVG is drawn on GPUI's `canvas`; the left-to-right reveal is a clip of the same width.
 //! - When the range changes twice within 0.2s, only the last two axes cross-fade (`AnimatePresence` can fade out
 //!   more than one).
-//! - The value's `tracking-tight`: GPUI 0.2.2 has no letter spacing, so it is drawn by `text::TrackedText`, which paints each glyph after the spacing of the characters before it.
-//! - The range buttons' `active:scale-[0.97]` is left out: GPUI 0.2.2 has no transform.
-//! - `role="img"`, `aria-label`s and `className` are left out: GPUI 0.2.2 has no accessibility tree.
+//! - The value's `tracking-tight`: GPUI has no letter spacing, so it is drawn by `text::TrackedText`, which paints each glyph after the spacing of the characters before it.
+//! - The range buttons' `active:scale-[0.97]` is left out: GPUI has no transform.
+//! - `role="img"`, `aria-label`s and `className` are left out: EGPUI fills no accessibility tree.
 //! - `prefers-reduced-motion` is not read.
 
 use std::{rc::Rc, time::Instant};

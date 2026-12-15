@@ -1,4 +1,5 @@
 use std::rc::Rc;
+use std::sync::Arc;
 
 use egpui::TailwindShadow;
 use egpui::TailwindText;
@@ -55,7 +56,7 @@ fn hex(color: u32) -> Hsla {
 }
 
 fn key(id: &ElementId, name: &'static str) -> ElementId {
-    ElementId::NamedChild(Box::new(id.clone()), name.into())
+    ElementId::NamedChild(Arc::new(id.clone()), name.into())
 }
 
 /// A demo `<button>` named `id` with corners of `radius`: a tab stop that Enter and Space click (GPUI clicks the

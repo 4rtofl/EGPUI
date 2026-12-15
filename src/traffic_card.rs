@@ -4,10 +4,10 @@
 //!
 //! - The SVG capsules are drawn on GPUI's `canvas`. Their entrance (`scaleY` from 0.9 at the bottom, and a fade) is
 //!   computed from the time the range was first shown, as React mounts the columns again for each range.
-//! - The number's `tracking-[-0.04em]`: GPUI 0.2.2 has no letter spacing, so it is drawn by `text::TrackedText`, which paints each glyph after the spacing of the characters before it. The unit is put on the number's
+//! - The number's `tracking-[-0.04em]`: GPUI has no letter spacing, so it is drawn by `text::TrackedText`, which paints each glyph after the spacing of the characters before it. The unit is put on the number's
 //!   baseline with a top margin: GPUI's text gives taffy no baseline. The title's `tracking-[-0.01em]` is drawn by `text::TrackedText` too,
 //!   cut with "…" at its box's width. The tooltip's `backdrop-blur` is left out.
-//! - `aria-label`, the live region, the table for screen readers and `className` are left out: GPUI 0.2.2 has no
+//! - `aria-label`, the live region, the table for screen readers and `className` are left out: EGPUI fills no
 //!   accessibility tree.
 //! - The card is drawn from its second frame, once the chart's width is known: React measures it before the first
 //!   paint.

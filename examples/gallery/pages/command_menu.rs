@@ -25,7 +25,7 @@ impl Render for CommandMenuPage {
         window.use_keyed_state("command-menu-shortcut", cx, move |_, cx| {
             Shortcut(cx.intercept_keystrokes(move |event, window, cx| {
                 let keystroke = &event.keystroke;
-                if keystroke.modifiers.secondary() && keystroke.key == "k" {
+                if keystroke.modifiers.secondary(cx) && keystroke.key == "k" {
                     menu.update(cx, |menu, cx| {
                         if !menu.is_open() {
                             menu.set_open(true, window, cx);

@@ -13,6 +13,7 @@ use gpui::{
     AnimationExt, AnyElement, App, ClickEvent, ElementId, FontWeight, Hsla, IntoElement, ParentElement, RenderOnce,
     SharedString, Styled, Window, div, prelude::*, px, radians, rgb,
 };
+use std::sync::Arc;
 
 use crate::focus::{self, keyed_focus};
 use crate::icon::{Icon, IconName};
@@ -281,7 +282,7 @@ impl RenderOnce for MorphingButton {
         // The status on screen leaves before the new one enters; each status has its own presence, so the new one
         // starts from 0 and the old one carries on from where it was.
         let presence_key = |status: MorphingButtonStatus| {
-            gpui::ElementId::NamedChild(Box::new(child_id(&id, "presence")), status.index().to_string().into())
+            gpui::ElementId::NamedChild(Arc::new(child_id(&id, "presence")), status.index().to_string().into())
         };
         let (mut drawn, first) = {
             let shown = shown.read(cx);

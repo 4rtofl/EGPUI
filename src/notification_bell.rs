@@ -16,10 +16,11 @@
 //!   element too, where CSS draws it only outside.
 
 use std::rc::Rc;
+use std::sync::Arc;
 use std::time::Instant;
 
 use gpui::{
-    Animation, AnimationExt, App, Bounds, Corner, ElementId, FocusHandle, FontWeight, Hsla, IntoElement, ParentElement,
+    Anchor, Animation, AnimationExt, App, Bounds, ElementId, FocusHandle, FontWeight, Hsla, IntoElement, ParentElement,
     Pixels, Radians, Refineable, RenderOnce, SharedString, StyleRefinement, Styled, Window, div, point, prelude::*, px,
     relative, rgb, rgba,
 };
@@ -334,7 +335,7 @@ impl RenderOnce for NotificationBell {
             if narrow {
                 // `left-1/2 -translate-x-1/2`: centered under the bell.
                 div().absolute().top_full().left(relative(0.5)).child(popover(
-                    Corner::TopLeft,
+                    Anchor::TopLeft,
                     point(-width / 2., px(y)),
                     content,
                 ))
@@ -343,7 +344,7 @@ impl RenderOnce for NotificationBell {
                     .absolute()
                     .top_full()
                     .right_0()
-                    .child(popover(Corner::TopRight, point(px(0.), px(y)), content))
+                    .child(popover(Anchor::TopRight, point(px(0.), px(y)), content))
             }
         });
 
@@ -482,7 +483,7 @@ impl NotificationBell {
             .iter()
             .enumerate()
             .map(|(index, item)| {
-                let key = ElementId::NamedChild(Box::new(child_id(id, "item")), item.id.clone());
+                let key = ElementId::NamedChild(Arc::new(child_id(id, "item")), item.id.clone());
                 let opacity = motion::animate_from(window, cx, key.clone(), 0., 1., Tween::FRAMER_DEFAULT);
                 let dot = div()
                     .size_2()
@@ -494,7 +495,7 @@ impl NotificationBell {
                     dot.into_any_element()
                 } else {
                     dot.with_animation(
-                        ElementId::NamedChild(Box::new(key.clone()), "pulse".into()),
+                        ElementId::NamedChild(Arc::new(key.clone()), "pulse".into()),
                         Animation::new(std::time::Duration::from_secs(2)).repeat(),
                         |dot, t| dot.opacity(pulse(t)),
                     )
@@ -507,12 +508,12 @@ impl NotificationBell {
                     let focus = keyed_focus(
                         window,
                         cx,
-                        ElementId::NamedChild(Box::new(key.clone()), "mark-focus".into()),
+                        ElementId::NamedChild(Arc::new(key.clone()), "mark-focus".into()),
                         true,
                     );
                     stops.push(focus.clone());
                     div()
-                        .id(ElementId::NamedChild(Box::new(key.clone()), "mark".into()))
+                        .id(ElementId::NamedChild(Arc::new(key.clone()), "mark".into()))
                         .track_focus(&focus)
                         .group(group.clone())
                         .flex_none()

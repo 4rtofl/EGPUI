@@ -194,7 +194,7 @@ impl IOSSearchBar {
                     on_submit(&value, window, cx);
                 }
             }
-            TextInputEvent::Escape => window.blur(),
+            TextInputEvent::Escape => window.blur(cx),
             _ => {}
         }
         cx.notify();
@@ -209,7 +209,7 @@ impl IOSSearchBar {
         if let Some(on_clear) = self.on_clear.clone() {
             on_clear(window, cx);
         }
-        self.input.read(cx).focus(window);
+        self.input.update(cx, |input, cx| input.focus(window, cx));
         cx.notify();
     }
 }
@@ -261,7 +261,9 @@ impl Render for IOSSearchBar {
         });
         if std::mem::take(&mut self.auto_focus) {
             let input = self.input.clone();
-            cx.defer_in(window, move |_, window, cx| input.read(cx).focus(window));
+            cx.defer_in(window, move |_, window, cx| {
+                input.update(cx, |input, cx| input.focus(window, cx))
+            });
         }
         let theme = cx.theme().clone();
         let id = cx.entity_id().as_u64() as usize;

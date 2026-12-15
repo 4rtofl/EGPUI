@@ -22,7 +22,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use gpui::{AnyWindowHandle, App, Keystroke, Point, point, px};
+use gpui::{AnyWindowHandle, App, Keystroke, OperatingSystem, Point, point, px};
 
 pub fn after_delay(window: AnyWindowHandle, path: PathBuf, cx: &mut App) {
     let delay = std::env::var("EGPUI_SHOT_DELAY_MS")
@@ -78,7 +78,10 @@ fn parse(script: &str) -> Result<Vec<Step>, String> {
                 ["down", args @ ..] => at(args).map(Step::Down),
                 ["up", args @ ..] => at(args).map(Step::Up),
                 ["click", args @ ..] => at(args).map(Step::Click),
-                ["key", key] => Keystroke::parse(key).map(Step::Key).map_err(|error| error.to_string()),
+                // `shot.rs` sends input on macOS only.
+                ["key", key] => Keystroke::parse_with_os(key, OperatingSystem::Mac)
+                    .map(Step::Key)
+                    .map_err(|error| error.to_string()),
                 ["shot", path] => Ok(Step::Shot(PathBuf::from(path))),
                 _ => Err(format!("unknown step: {step}")),
             }
@@ -206,7 +209,7 @@ fn run(window: AnyWindowHandle, steps: Vec<Step>, cx: &mut App) {
                 Err(_) => fail("writing a picture panicked".into()),
             }
         }
-        let _ = cx.update(|cx| cx.quit());
+        cx.update(|cx| cx.quit());
     })
     .detach();
 }

@@ -398,7 +398,7 @@ impl Rain {
                     let (w, h) = (font_size * 0.6, font_size * 0.72);
                     let x = column as f32 * font_size + font_size * 0.3 - w / 2.;
                     let top = row as f32 * font_size + self.em_ascent_or(font_size) - h;
-                    window.paint_shadows(
+                    window.paint_drop_shadows(
                         Bounds::new(point(origin.x + px(x), origin.y + px(top)), size(px(w), px(h))),
                         Corners::all(px(2.)),
                         // A canvas's `shadowBlur` blurs as CSS's `box-shadow` does: by half of it. The shadow is the

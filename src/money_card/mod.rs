@@ -65,6 +65,7 @@ mod sheet;
 mod transfer;
 
 use std::rc::Rc;
+use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use gpui::{
@@ -616,7 +617,7 @@ fn light_surface(element: gpui::Div) -> gpui::Div {
 impl MoneyCard {
     fn key(&self, cx: &Context<Self>, name: &'static str) -> ElementId {
         ElementId::NamedChild(
-            Box::new(("money-card", cx.entity_id().as_u64() as usize).into()),
+            Arc::new(("money-card", cx.entity_id().as_u64() as usize).into()),
             name.into(),
         )
     }
@@ -632,7 +633,7 @@ impl MoneyCard {
             };
         }
         let key = ElementId::NamedChild(
-            Box::new(self.key(cx, "amount")),
+            Arc::new(self.key(cx, "amount")),
             self.amount.generation.to_string().into(),
         );
         let t = motion::animate_from(window, cx, key, 0., 1., Tween::new(0.9, EASE_OUT));
@@ -897,7 +898,7 @@ impl MoneyCard {
         let people: Vec<Contact> = self.contacts.iter().take(MAX_VISIBLE_CONTACTS).cloned().collect();
         let mut buttons = Vec::new();
         for contact in people {
-            let id = ElementId::NamedChild(Box::new(self.key(cx, "contact")), contact.id.clone());
+            let id = ElementId::NamedChild(Arc::new(self.key(cx, "contact")), contact.id.clone());
             let (pointer, scale, hovered) = pressed_scale(window, cx, &id, 0.93, tap);
             let lift = motion::animate(
                 window,
@@ -928,6 +929,7 @@ impl MoneyCard {
                             .bg(contact.tint)
                             .shadow(vec![
                                 BoxShadow {
+                                    inset: false,
                                     color: ring,
                                     offset: point(px(0.), px(0.)),
                                     blur_radius: px(0.),
@@ -1043,7 +1045,7 @@ impl MoneyCard {
         let base = self.key(cx, "last");
         let row_key = |id: &SharedString, generation: u64| {
             ElementId::NamedChild(
-                Box::new(ElementId::NamedChild(Box::new(base.clone()), id.clone())),
+                Arc::new(ElementId::NamedChild(Arc::new(base.clone()), id.clone())),
                 generation.to_string().into(),
             )
         };
@@ -1188,8 +1190,8 @@ impl MoneyCard {
             .track_focus(&focus)
             .relative()
             .min_w_0()
-            .flex_grow()
-            .flex_shrink()
+            .flex_grow_1()
+            .flex_shrink_1()
             .flex_basis(gpui::relative(0.))
             .h(px(height))
             .flex()

@@ -16,6 +16,7 @@ use gpui::{
     App, ElementId, FontWeight, Hsla, IntoElement, ObjectFit, ParentElement, PathBuilder, RenderOnce, SharedString,
     Styled, StyledImage, Window, canvas, div, img, point, prelude::*, px, rgb,
 };
+use std::sync::Arc;
 
 use crate::focus;
 use crate::motion::{self, Spring};
@@ -229,7 +230,7 @@ impl RenderOnce for AvatarStack {
 
         let mut avatars: Vec<(usize, gpui::AnyElement)> = Vec::new();
         for (index, avatar) in visible.into_iter().enumerate() {
-            let key = ElementId::NamedChild(Box::new(child_id(&id, "avatar")), avatar.id.clone());
+            let key = ElementId::NamedChild(Arc::new(child_id(&id, "avatar")), avatar.id.clone());
             let lifted = hovered_index == Some(index);
             let lift_spring = Spring::new(400., 25., 1.);
             let scale = motion::animate(

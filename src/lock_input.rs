@@ -32,8 +32,7 @@
 //!
 //! - The ring's `scale` (0.94 to 1) moves its four edges in toward its center by a share of its size, and scales
 //!   its radius and spread with it (GPUI has no `transform`).
-//! - The inset 1px `box-shadow` of the border lock is a 1px border on a layer over the field (GPUI's shadows are
-//!   outside the box only).
+//! - The inset 1px `box-shadow` of the border lock is a 1px border on a layer over the field.
 //! - `leftIcon` and `rightIcon` take an [`Icon`], which LockInput colors (`text-primary` while focused,
 //!   `text-subtle` otherwise): GPUI's `svg` does not take its parent's text color, as `currentColor` does.
 //! - The label's `tracking-tight` is drawn with [`TrackedText`](crate::text::TrackedText), which also breaks it into
@@ -165,7 +164,7 @@ impl RenderOnce for LockInput {
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(theme.text_primary)
                     .when(!disabled, |label| {
-                        label.on_click(move |_, window, cx| input.read(cx).focus(window))
+                        label.on_click(move |_, window, cx| input.update(cx, |input, cx| input.focus(window, cx)))
                     })
                     // `block … tracking-tight`: spaced, and broken into lines at the label's width.
                     .child(TrackedText::new(label, -0.025).wrap())
@@ -194,7 +193,7 @@ impl RenderOnce for LockInput {
                             .when(disabled, |field| field.opacity(0.3).cursor_not_allowed())
                             .when(!disabled, |field| field.cursor_text())
                             .on_mouse_down(gpui::MouseButton::Left, move |_, window, cx| {
-                                input.read(cx).focus(window);
+                                input.update(cx, |input, cx| input.focus(window, cx));
                             })
                             .child(div().flex_1().min_w_0().child(self.input.clone())),
                     )

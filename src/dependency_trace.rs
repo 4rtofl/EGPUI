@@ -5,7 +5,7 @@
 //! - The graph is drawn on a `canvas` in the same 400 × 280 units as EasyUI's `<svg viewBox>`, fitted and centered
 //!   as `preserveAspectRatio="xMidYMid meet"` does.
 //! - A dashed line's dashes have square ends 1 unit longer than EasyUI's 4-unit round-ended dashes, which they look
-//!   alike: GPUI's paths take no line caps.
+//!   alike.
 //! - A label's weight changes from medium to bold at once, where framer-motion moves `fontWeight` through the
 //!   weights between.
 //! - `backdrop-blur` of the status bar is drawn as its 90% opaque ground.
@@ -617,7 +617,15 @@ fn paint_node(
     // `textAnchor="middle"` and `dy="3.5"`: centered on the node, its baseline 3.5 units below the center.
     let baseline = center.y + px(3.5 * scale);
     let origin = point(center.x - line.width / 2., baseline - line.ascent);
-    line.paint(origin, line.ascent + line.descent, window, cx).ok();
+    line.paint(
+        origin,
+        line.ascent + line.descent,
+        gpui::TextAlign::Left,
+        None,
+        window,
+        cx,
+    )
+    .ok();
 }
 
 #[cfg(test)]

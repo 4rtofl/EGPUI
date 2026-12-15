@@ -430,7 +430,6 @@ struct Run {
     last_wheel: Option<(f32, f32)>,
     /// The car's picture and its shadow's, and where in the window (CSS px) they go.
     pictures: Vec<(Arc<RenderImage>, Bounds<f32>)>,
-    scratch: Vec<u8>,
     shadow_scratch: Vec<u8>,
 }
 
@@ -922,7 +921,7 @@ pub(crate) fn shadow_bmp(
         box_blur(&mut alpha, &mut scratch, (cols, rows), radius, false);
     }
     let pixels = canvas_2d::bmp(out, cols, rows);
-    for (pixel, a) in pixels.chunks_exact_mut(4).zip(alpha) {
+    for (pixel, a) in pixels.as_chunks_mut::<4>().0.iter_mut().zip(alpha) {
         pixel[3] = (a * opacity * 255.).round().clamp(0., 255.) as u8;
     }
     pad
@@ -997,7 +996,6 @@ impl RenderOnce for CarSmokePageTransition {
                         lines: Vec::new(),
                         last_wheel: None,
                         pictures: Vec::new(),
-                        scratch: Vec::new(),
                         shadow_scratch: Vec::new(),
                     });
                     cx.notify();
@@ -1122,12 +1120,14 @@ impl RenderOnce for CarSmokePageTransition {
                                     (snap(x0, false), snap(y0, false), snap(x1, true), snap(y1, true));
                                 let area = Bounds::new(point(x0, y0), size(x1 - x0, y1 - y0));
                                 let svg = car_svg(pose, &car, area, device);
-                                if let Some(picture) = canvas_2d::svg_image(&svg, cx, &mut run.scratch) {
+                                if let Some(picture) = canvas_2d::svg_image(&svg, cx)
+                                    && let Some(pixels) = picture.as_bytes(0)
+                                {
                                     let picture_size = picture.size(0);
                                     let (width, height) =
                                         (picture_size.width.0 as usize, picture_size.height.0 as usize);
                                     let pad = shadow_bmp(
-                                        &run.scratch[canvas_2d::BMP_HEADER..],
+                                        pixels,
                                         (width, height),
                                         blur * device,
                                         opacity,
@@ -1161,7 +1161,9 @@ impl RenderOnce for CarSmokePageTransition {
                                 point(px(area.origin.x), px(area.origin.y)),
                                 size(px(area.size.width), px(area.size.height)),
                             );
-                            window.paint_image(bounds, Corners::default(), picture, 0, false).ok();
+                            window
+                                .paint_image(bounds, bounds, Corners::default(), picture, 0, false)
+                                .ok();
                         }
                         if !finished {
                             let t = state

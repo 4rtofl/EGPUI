@@ -1,4 +1,4 @@
-//! Text set as CSS sets it where GPUI 0.2.2's own text cannot: letter spacing (`letter-spacing`, Tailwind's
+//! Text set as CSS sets it where GPUI's own text cannot: letter spacing (`letter-spacing`, Tailwind's
 //! `tracking-*`), and rows of text of different sizes on one baseline (`items-baseline`).
 //!
 //! # Letter spacing
@@ -38,12 +38,13 @@
 //!     .child(div().mt(words).text_size(px(13.)).line_height(px(19.5)).child("overall conversion"));
 //! ```
 
+use std::cell::Cell;
 use std::sync::Arc;
 
 use gpui::{
     App, AvailableSpace, Bounds, Div, Element, ElementId, FontFeatures, FontId, GlobalElementId, GlyphId, Hsla,
-    InspectorElementId, IntoElement, LayoutId, ParentElement, Pixels, Point, SharedString, Size, Styled, TextAlign,
-    TextRun, Window, div, point, px, size,
+    InspectorElementId, LayoutId, ParentElement, Pixels, Point, SharedString, Size, Styled, TextAlign, TextRun, Window,
+    div, point, px, size,
 };
 
 /* ------------------------------ letter spacing ------------------------------ */
@@ -56,7 +57,7 @@ use gpui::{
 /// [`wrap`]: TrackedText::wrap
 /// [`truncate`]: TrackedText::truncate
 ///
-/// GPUI 0.2.2's text has no letter spacing. The line is shaped whole, so the font's kerning stays, and each glyph
+/// GPUI's text has no letter spacing. The line is shaped whole, so the font's kerning stays, and each glyph
 /// is painted after the spacing of the characters before it. The common ligatures (`liga`, `clig`) are turned off
 /// while the spacing is not 0, as Chrome turns them off. A `div` per character would not do: GPUI rounds the width
 /// of a text up to a whole pixel, which adds up along the characters (about 3.7px over 7 characters).
@@ -133,14 +134,6 @@ pub(crate) fn tracked(text: &str, size: f32, em: f32) -> Div {
         .flex_none()
         .text_size(px(size))
         .child(TrackedText::new(text.to_string(), em))
-}
-
-impl IntoElement for TrackedText {
-    type Element = Self;
-
-    fn into_element(self) -> Self::Element {
-        self
-    }
 }
 
 /// A paragraph of a [`TrackedText`]: its line and which of its characters are spaces, where it may break.
@@ -226,7 +219,7 @@ impl Element for TrackedText {
             }
             Fit::Wrap => {
                 let paragraphs = paragraphs.clone();
-                let mut last: Option<(Option<Pixels>, Size<Pixels>)> = None;
+                let last: Cell<Option<(Option<Pixels>, Size<Pixels>)>> = Cell::new(None);
                 window.request_measured_layout(gpui::Style::default(), move |known, available, window, _| {
                     // As GPUI's own text measures itself (`elements/text.rs`), so that it takes the same width in any
                     // layout: broken at the width the layout gives or offers, and where the layout asks for the
@@ -236,7 +229,7 @@ impl Element for TrackedText {
                         AvailableSpace::Definite(width) => Some(width),
                         AvailableSpace::MinContent | AvailableSpace::MaxContent => None,
                     });
-                    let measured = match last {
+                    let measured = match last.get() {
                         Some((at, measured)) if width.is_none() || width == at => measured,
                         _ => {
                             let (mut widest, mut lines) = (px(0.), 0);
@@ -247,7 +240,7 @@ impl Element for TrackedText {
                                 }
                             }
                             let measured = size(ceil_to_device_pixel(widest, window), line_height * lines as f32);
-                            last = Some((width, measured));
+                            last.set(Some((width, measured)));
                             measured
                         }
                     };

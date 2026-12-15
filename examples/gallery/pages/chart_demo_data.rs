@@ -131,9 +131,7 @@ pub fn dashboard_live_source(
                 .duration_since(std::time::UNIX_EPOCH)
                 .map_or(0., |d| d.as_secs_f64() * 1000.);
             v = (v + (r() - 0.5) * 110. + (now / 6000.).sin() * 22.).clamp(700., 1900.);
-            if cx.update(|cx| push.push(js_round(v), None, cx)).is_err() {
-                break;
-            }
+            cx.update(|cx| push.push(js_round(v), None, cx));
         }
     }))
 }

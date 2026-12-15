@@ -6,13 +6,13 @@
 //!   each of its 32 points, and its `pathLength` entrance draws the first part of the line by length.
 //! - The split bar's `scaleY` grows the segment's height around its middle, and the source bars' `scaleX` sets their
 //!   width, so their round ends keep their shape.
-//! - The total's `tracking-[-0.04em]`: GPUI 0.2.2 has no letter spacing, so it is drawn by `text::TrackedText`, which paints each glyph after the spacing of the characters before it.
+//! - The total's `tracking-[-0.04em]`: GPUI has no letter spacing, so it is drawn by `text::TrackedText`, which paints each glyph after the spacing of the characters before it.
 //! - The rows' ▲ and ▼ are drawn in the system UI font: Geist has neither, and the browser takes them from the system
 //!   font.
 //! - The sizes are those from the `sm:` breakpoint up (`p-6`, the 44px total, the 32px period buttons).
 //! - There is no `locale`: amounts are written as `en-US` writes them, with the symbol `en-US` gives the currency.
 //! - The trend is drawn from the second frame: its width is measured first.
-//! - `aria-*`, `role`, the live region, the table for screen readers and `className` are left out: GPUI 0.2.2 has no
+//! - `aria-*`, `role`, the live region, the table for screen readers and `className` are left out: EGPUI fills no
 //!   accessibility tree.
 //! - `prefers-reduced-motion` is not read: turn the entrance off with [`Earnings::animated`].
 

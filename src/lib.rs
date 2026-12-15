@@ -3,10 +3,11 @@
 //! Each EasyUI component is a module named after it (`button` for Button, `smooth_accordion` for Smooth
 //! Accordion), and its main type is also at the crate's root.
 //!
-//! Before opening a window, call [`init`] (EasyUI's fonts), and give GPUI [`Assets`] (Lucide's icons):
+//! Before opening a window, call [`init`] (EasyUI's fonts), and give GPUI [`Assets`] (Lucide's icons). The app comes
+//! from GPUI's `gpui_platform` crate, with its `font-kit` feature for macOS to draw text:
 //!
 //! ```no_run
-//! gpui::Application::new().with_assets(egpui::Assets).run(|cx: &mut gpui::App| {
+//! gpui_platform::application().with_assets(egpui::Assets).run(|cx: &mut gpui::App| {
 //!     egpui::init(cx);
 //!     // open the window
 //! });

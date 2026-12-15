@@ -372,13 +372,11 @@ impl RenderOnce for RocketPartyPopper {
                 let popper = popper.clone();
                 cx.spawn(async move |cx| {
                     cx.background_executor().timer(Duration::from_millis(600)).await;
-                    popper
-                        .update(cx, |popper, cx| {
-                            popper.burst(count);
-                            popper.status = Status::Celebrating;
-                            cx.notify();
-                        })
-                        .ok();
+                    popper.update(cx, |popper, cx| {
+                        popper.burst(count);
+                        popper.status = Status::Celebrating;
+                        cx.notify();
+                    });
                 })
                 .detach();
             })

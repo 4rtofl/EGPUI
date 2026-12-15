@@ -1,6 +1,7 @@
 //! The contents of Money Card's sheets: `TransferSheet` (send and receive, with its keypad and its success screen),
 //! `ActivityList`, and the settings with their `Switch` and `CopyLink`.
 
+use std::sync::Arc;
 use std::time::Duration;
 
 use gpui::{
@@ -268,7 +269,7 @@ impl MoneyCard {
             .cloned()
             .collect();
         for person in contacts {
-            let id = ElementId::NamedChild(Box::new(child_id(&base, "contact")), person.id.clone());
+            let id = ElementId::NamedChild(Arc::new(child_id(&base, "contact")), person.id.clone());
             let on = contact_id.as_ref() == Some(&person.id);
             let opacity = motion::animate(
                 window,
@@ -383,7 +384,9 @@ impl MoneyCard {
                 .line_height(px(24.))
                 .text_color(hex(NEUTRAL_900))
                 .cursor_text()
-                .on_mouse_down(MouseButton::Left, move |_, window, cx| focus.read(cx).focus(window))
+                .on_mouse_down(MouseButton::Left, move |_, window, cx| {
+                    focus.update(cx, |input, cx| input.focus(window, cx))
+                })
                 .child(div().flex_1().min_w_0().child(note.clone()))
                 // `focus:ring-2 focus:ring-blue-500/50` (`transition-shadow`), and the page's outline, which a field
                 // shows whenever it has the focus.
@@ -406,7 +409,7 @@ impl MoneyCard {
         for row in keys.chunks(3) {
             let mut buttons = Vec::new();
             for &key in row {
-                let id = ElementId::NamedChild(Box::new(child_id(&base, "key")), key.into());
+                let id = ElementId::NamedChild(Arc::new(child_id(&base, "key")), key.into());
                 let pointer = Pointer::of(window, cx, &id);
                 let pressed = pointer.pressed;
                 let (button, scale, focus_shown) = self.pill(window, cx, id, 0.95, 0.1, false);
@@ -872,7 +875,7 @@ impl MoneyCard {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let id = ElementId::NamedChild(Box::new(self.key(cx, "copy-link")), which.into());
+        let id = ElementId::NamedChild(Arc::new(self.key(cx, "copy-link")), which.into());
         let (pointer, scale, hovered) = pressed_scale(window, cx, &id, 0.97, Tween::tailwind(0.15));
         let (focus, focus_shown) = button_focus(window, cx, &id);
         let hover = motion::animate(

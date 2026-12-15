@@ -282,8 +282,8 @@ impl RenderOnce for DepthCorridor {
             let size = scale * projection;
             let select = select(index);
             let card = layer_card(&theme, key, layer, index, size, focused, hovered, opacity)
-                .on_mouse_down(MouseButton::Left, move |_, window, _| {
-                    window.focus(&card_focus);
+                .on_mouse_down(MouseButton::Left, move |_, window, cx| {
+                    window.focus(&card_focus, cx);
                     window.prevent_default();
                 })
                 .on_click(move |_, window, cx| select(window, cx))

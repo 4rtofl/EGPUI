@@ -52,6 +52,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
+use std::sync::Arc;
 
 use gpui::{
     AnyElement, App, Context, ElementId, Entity, FocusHandle, FontWeight, Hsla, IntoElement, KeyDownEvent, MouseButton,
@@ -404,7 +405,7 @@ impl SmartComparison {
         motion::animate(
             window,
             cx,
-            ElementId::NamedChild(Box::new(ElementId::from(("smart-comparison", entity))), key.into()),
+            ElementId::NamedChild(Arc::new(ElementId::from(("smart-comparison", entity))), key.into()),
             if on { 1. } else { 0. },
             Tween::TAILWIND,
         )
@@ -445,7 +446,9 @@ impl SmartComparison {
                 .tw_text_xs()
                 .text_color(theme.text_primary)
                 .cursor_text()
-                .on_mouse_down(MouseButton::Left, move |_, window, cx| field.read(cx).focus(window))
+                .on_mouse_down(MouseButton::Left, move |_, window, cx| {
+                    field.update(cx, |input, cx| input.focus(window, cx))
+                })
                 .child(
                     div()
                         .absolute()
@@ -603,7 +606,7 @@ impl SmartComparison {
             window,
             cx,
             ElementId::NamedChild(
-                Box::new(ElementId::from(("smart-comparison", entity))),
+                Arc::new(ElementId::from(("smart-comparison", entity))),
                 key.to_owned().into(),
             ),
             if on { 1. } else { 0. },
@@ -827,7 +830,7 @@ impl SmartComparison {
         let collapsed = self.collapsed.contains(&category.id);
         let key = |name: &str| {
             ElementId::NamedChild(
-                Box::new(ElementId::from(("smart-comparison", entity))),
+                Arc::new(ElementId::from(("smart-comparison", entity))),
                 format!("{name}-{}", category.id).into(),
             )
         };

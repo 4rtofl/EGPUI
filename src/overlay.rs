@@ -1,10 +1,11 @@
 //! What the overlays share: drawing over the whole window, moving focus into a modal surface and back, the tab stops
 //! and the focus outlines of their buttons, and framer-motion's transitions for when a component names none.
 
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use gpui::{
-    App, Corner, Deferred, Div, ElementId, FocusHandle, Hsla, IntoElement, KeyDownEvent, Keystroke, Modifiers,
+    Anchor, App, Deferred, Div, ElementId, FocusHandle, Hsla, IntoElement, KeyDownEvent, Keystroke, Modifiers,
     ParentElement, Pixels, Point, Styled, Window, anchored, deferred, div, point, prelude::*, px,
 };
 
@@ -14,7 +15,7 @@ use crate::theme::Theme;
 
 /// `id` with `name` after it: the key of one of the values a component keeps.
 pub(crate) fn child_id(id: &ElementId, name: &'static str) -> ElementId {
-    ElementId::NamedChild(Box::new(id.clone()), name.into())
+    ElementId::NamedChild(Arc::new(id.clone()), name.into())
 }
 
 /// Draws `content` over everything else in the window, in a layer as large as the window (a portal to
@@ -34,7 +35,7 @@ pub(crate) fn overlay(window: &Window, content: impl IntoElement) -> Deferred {
 
 /// Draws `content` over everything else, its `anchor` corner at where this is laid out (a popover's `absolute`
 /// position) moved by `offset`. It moves to stay in the window, which a browser's popover does not.
-pub(crate) fn popover(anchor: Corner, offset: Point<Pixels>, content: impl IntoElement) -> Deferred {
+pub(crate) fn popover(anchor: Anchor, offset: Point<Pixels>, content: impl IntoElement) -> Deferred {
     deferred(anchored().anchor(anchor).offset(offset).child(content)).with_priority(1)
 }
 
@@ -94,7 +95,7 @@ pub(crate) fn move_focus(handle: &FocusHandle, from_key: bool, window: &mut Wind
         // make it remember a handle no element has, so that `handle` shows no outline.
         let none = cx.focus_handle();
         focus::focus_from_key(&none, window, cx);
-        handle.focus(window);
+        handle.focus(window, cx);
     }
 }
 
@@ -106,7 +107,7 @@ pub(crate) fn focus_first_inside(scope: &FocusHandle, from_key: bool, window: &m
     }
     let mut seen = None;
     for _ in 0..256 {
-        window.focus_next();
+        window.focus_next(cx);
         let Some(focused) = window.focused(cx) else { break };
         if scope.contains_focused(window, cx) && focused != *scope {
             move_focus(&focused, from_key, window, cx);
@@ -118,7 +119,7 @@ pub(crate) fn focus_first_inside(scope: &FocusHandle, from_key: bool, window: &m
         }
         seen.get_or_insert(focused);
     }
-    scope.focus(window);
+    scope.focus(window, cx);
 }
 
 /// Moves focus to the next (or, `backwards`, the previous) tab stop inside `scope`, coming round to the first after the
@@ -136,6 +137,7 @@ pub(crate) fn trap_tab(scope: &FocusHandle, backwards: bool, window: &mut Window
             key_char: None,
         },
         is_held: false,
+        prefer_character_input: false,
     };
     // GPUI's tab order is the whole window's: step through it until a stop inside `scope` comes.
     for _ in 0..256 {
@@ -147,7 +149,7 @@ pub(crate) fn trap_tab(scope: &FocusHandle, backwards: bool, window: &mut Window
             break;
         }
     }
-    scope.focus(window);
+    scope.focus(window, cx);
 }
 
 /// The keys of a modal surface: Escape runs `on_escape`, and Tab stays inside `scope`.

@@ -369,7 +369,7 @@ fn phone_icon(scale: f32, zoom: f32, degrees: f32) -> impl IntoElement {
                 if let Ok(path) = path.build() {
                     window.paint_path(path, hsla(INK));
                 }
-                // lyon ends a stroke flat; the SVG's `stroke-linecap="round"` ends it with half a dot.
+                // The path ends a stroke flat; the SVG's `stroke-linecap="round"` ends it with half a dot.
                 if !closed && let (Some(first), Some(last)) = (ends.first(), ends.last()) {
                     for end in [*first, *last] {
                         let half = stroke / 2.;

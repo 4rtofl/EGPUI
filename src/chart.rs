@@ -11,10 +11,11 @@
 //! - `sm:` sizes are always used, as on a window wider than 640px.
 //! - `ring-1` is a 1px border on a box laid over the element (`ring`): GPUI paints a box shadow under the element
 //!   too, so a spread shadow would fill it.
-//! - Letter spacing (`tracking-*`) is drawn by [`crate::text::TrackedText`]: GPUI 0.2.2 has no letter spacing.
+//! - Letter spacing (`tracking-*`) is drawn by [`crate::text::TrackedText`]: GPUI has no letter spacing.
 //! - Text of different sizes on one baseline (`items-baseline`) is aligned at the top with the margins
 //!   [`crate::text::baseline_margins`] gives: GPUI's text gives taffy no baseline.
 
+use std::sync::Arc;
 use std::{rc::Rc, time::Instant};
 
 use gpui::{
@@ -136,7 +137,7 @@ pub fn chart_spring() -> Spring {
 
 /// An id of a part of the element `id`: the key of one of its states or of one of its animated values.
 pub(crate) fn key(id: &ElementId, name: impl Into<SharedString>) -> ElementId {
-    ElementId::NamedChild(Box::new(id.clone()), name.into())
+    ElementId::NamedChild(Arc::new(id.clone()), name.into())
 }
 
 /// An id of the `index`th of a part of the element `id`.
@@ -583,7 +584,7 @@ pub(crate) fn dist(a: P, b: P) -> f32 {
 }
 
 /// The lowest `y` that a box `width` × `height` with bottom corners of `radius` shows at `x`. CSS clips a box's
-/// content to its rounded corners (`overflow-hidden rounded-*`); GPUI 0.2.2 clips to the square box, so a chart
+/// content to its rounded corners (`overflow-hidden rounded-*`); GPUI clips to the square box, so a chart
 /// drawn into those corners clips itself with this.
 pub(crate) fn rounded_bottom(x: f32, width: f32, height: f32, radius: f32) -> f32 {
     let into = if x < radius {
@@ -699,7 +700,7 @@ pub(crate) fn stroke_line(window: &mut Window, origin: Point<Pixels>, points: &[
     if let Ok(path) = builder.build() {
         window.paint_path(path, color);
     }
-    // lyon's line caps cannot be chosen without depending on lyon: a half disc past each end makes them round.
+    // A half disc past each end makes the ends round.
     let n = points.len();
     round_cap(window, origin, points[0], points[1], width / 2., color);
     round_cap(window, origin, points[n - 1], points[n - 2], width / 2., color);
@@ -753,9 +754,9 @@ pub(crate) fn round_arc(
     let (outer, inner) = (r + h, (r - h).max(0.));
     let large = a1 - a0 > std::f32::consts::PI;
     let radii = |r: f32| point(px(r), px(r));
-    let mut builder = PathBuilder::fill().with_style(PathStyle::Fill(
-        FillOptions::default().with_fill_rule(FillRule::NonZero),
-    ));
+    let mut builder = PathBuilder::fill().with_style(PathStyle::Fill(FillOptions {
+        fill_rule: FillRule::NonZero,
+    }));
     builder.move_to(at(origin, polar(c, outer, a0)));
     builder.arc_to(radii(outer), px(0.), large, true, at(origin, polar(c, outer, a1)));
     builder.arc_to(radii(h), px(0.), false, true, at(origin, polar(c, inner, a1)));
@@ -1038,7 +1039,14 @@ pub(crate) fn text(
         }
         Baseline::Central => y + (ascent - descent) / 2.,
     };
-    let _ = line.paint(at(origin, (left, base - ascent)), px(ascent + descent), window, cx);
+    let _ = line.paint(
+        at(origin, (left, base - ascent)),
+        px(ascent + descent),
+        gpui::TextAlign::Left,
+        None,
+        window,
+        cx,
+    );
 }
 
 /// Calls `handler` on every mouse move over `hitbox` with the pointer's place in `bounds` (`onPointerMove`), and

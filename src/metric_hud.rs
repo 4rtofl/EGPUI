@@ -10,7 +10,7 @@
 //! - The time range switch draws no pill under the chosen range. EasyUI's pill has `-z-10` and is painted under the
 //!   switch's background, which is opaque, so easyui.site shows only the chosen range's text color.
 //! - `role="region"`, `aria-label`, `aria-pressed`, `title` and the HTML attributes passed through (`...props`) are
-//!   left out: GPUI 0.2.2 has no accessibility tree. `className` is left out too.
+//!   left out: EGPUI fills no accessibility tree. `className` is left out too.
 
 use std::{f32::consts::PI, time::Duration};
 
@@ -297,9 +297,9 @@ fn fill_view(
         return;
     }
     let at = |p: &P| point(origin.x + px(p.0 * scale.0), origin.y + px(p.1 * scale.1));
-    let mut builder = PathBuilder::fill().with_style(PathStyle::Fill(
-        FillOptions::default().with_fill_rule(FillRule::NonZero),
-    ));
+    let mut builder = PathBuilder::fill().with_style(PathStyle::Fill(FillOptions {
+        fill_rule: FillRule::NonZero,
+    }));
     builder.move_to(at(&points[0]));
     for p in &points[1..] {
         builder.line_to(at(p));
