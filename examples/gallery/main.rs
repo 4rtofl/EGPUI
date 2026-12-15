@@ -171,6 +171,9 @@ fn stage(slug: &str, demo: AnyView, window: &Window) -> gpui::Div {
 fn main() {
     let wanted = std::env::args().nth(1);
     let shot = std::env::var_os("EGPUI_SHOT").map(std::path::PathBuf::from);
+    // A picture or a script that sends input without taking pictures runs behind the other windows, so that the
+    // person using the Mac is not interrupted.
+    let background = shot::behind();
     let theme = std::env::var("EGPUI_THEME").ok();
     let selected = wanted
         .and_then(|slug| pages::PAGES.iter().position(|page| page.slug == slug))
@@ -192,6 +195,13 @@ fn main() {
             let opening = cx.open_window(
                 WindowOptions {
                     window_bounds: Some(WindowBounds::Windowed(bounds)),
+                    focus: !background,
+                    // A window that is not in front is drawn at about 30 fps unless this is lifted.
+                    inactive_frame_interval: if background {
+                        None
+                    } else {
+                        WindowOptions::default().inactive_frame_interval
+                    },
                     ..Default::default()
                 },
                 move |window, cx| cx.new(|cx| Gallery::new(selected, window, cx)),
@@ -204,7 +214,9 @@ fn main() {
                     } else if let Some(path) = shot.clone() {
                         shot::after_delay(window.into(), path, cx);
                     }
-                    cx.activate(true);
+                    if !background {
+                        cx.activate(true);
+                    }
                 });
             })
             .detach();

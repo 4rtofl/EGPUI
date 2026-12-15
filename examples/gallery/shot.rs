@@ -24,6 +24,17 @@ use std::{
 
 use gpui::{AnyWindowHandle, App, Keystroke, OperatingSystem, Point, point, px};
 
+/// Whether the window opens behind the other windows, without the keyboard: when `EGPUI_SHOT` or `EGPUI_SCRIPT` is
+/// set, but not both. A window behind the others gets no new picture from macOS after an input, so a script that takes
+/// pictures (`EGPUI_SCRIPT` with `shot`, or both variables) runs in front.
+pub fn behind() -> bool {
+    let shot = std::env::var_os("EGPUI_SHOT").is_some();
+    match std::env::var("EGPUI_SCRIPT") {
+        Ok(steps) => !shot && !steps.split(';').any(|step| step.trim().starts_with("shot")),
+        Err(_) => shot,
+    }
+}
+
 pub fn after_delay(window: AnyWindowHandle, path: PathBuf, cx: &mut App) {
     let delay = std::env::var("EGPUI_SHOT_DELAY_MS")
         .ok()
@@ -102,13 +113,10 @@ fn run(window: AnyWindowHandle, steps: Vec<Step>, cx: &mut App) {
             eprintln!("EGPUI_SCRIPT: the window has no AppKit view");
             std::process::exit(1);
         };
+        if behind() {
+            target.send_to_back();
+        }
         let mut seen = frames.get();
-        let mut draw_if_none = || {
-            if frames.get() == seen {
-                target.draw();
-            }
-            seen = frames.get();
-        };
         // AppKit's events and frames go through GPUI's own update of the app, so they are sent between updates.
         let fail = |error: Box<dyn std::error::Error>| -> ! {
             eprintln!("EGPUI_SCRIPT: {error}");
@@ -120,7 +128,13 @@ fn run(window: AnyWindowHandle, steps: Vec<Step>, cx: &mut App) {
                 let end = Instant::now() + Duration::from_millis($ms);
                 while Instant::now() < end {
                     cx.background_executor().timer(target.frame).await;
-                    draw_if_none();
+                    // A window behind the others has no display link to start a frame, so what asks for the next frame
+                    // (a color that fades) is never drawn: refresh the page, as the display link's frame would.
+                    if frames.get() == seen {
+                        let _ = window.update(cx, |_, window, _| window.refresh());
+                        target.draw();
+                    }
+                    seen = frames.get();
                 }
             }};
         }
@@ -293,6 +307,13 @@ mod input {
             })
         }
 
+        /// Moves the window behind every other window, as `EGPUI_SHOT` and `EGPUI_SCRIPT` run without being in front.
+        pub fn send_to_back(&self) {
+            unsafe {
+                let _: () = msg_send![self.window, orderBack: std::ptr::null_mut::<Object>()];
+            }
+        }
+
         /// Draws a frame now, as AppKit does when it resizes the window: the layer asks the view, which runs GPUI's
         /// frame.
         pub fn draw(&self) {
@@ -396,6 +417,8 @@ mod input {
                 frame: Duration::from_millis(16),
             })
         }
+
+        pub fn send_to_back(&self) {}
 
         pub fn draw(&self) {}
 
