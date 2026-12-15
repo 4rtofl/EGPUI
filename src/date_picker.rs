@@ -87,7 +87,6 @@ macro_rules! shell_methods {
         }
     };
 }
-use shell_methods;
 
 /// A button showing a date, which opens a [`Calendar`](crate::Calendar) to pick it.
 ///
@@ -487,7 +486,7 @@ fn render_shell(
                             if from_key {
                                 focus_from_key(&trigger_focus, window, cx);
                             } else {
-                                window.focus(&trigger_focus);
+                                window.focus(&trigger_focus, cx);
                             }
                         }
                     });

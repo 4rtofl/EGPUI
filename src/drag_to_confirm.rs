@@ -8,12 +8,13 @@
 //! - 確定したときの振動（`haptic`、`navigator.vibrate`）は、GPUI に無いので、ありません
 //! - つまみの `whileDrag` の 1.04 倍と `whileTap` の 0.96 倍、確定の文字の 0.94 倍からの出方は、つまみの地と枠、
 //!   文字の opacity で表し、アイコンと文字の大きさは変えていません（確定のアイコンは `Icon::scale` で 0 倍から出ます）
-//! - 溝の内側の影（`shadow-[inset_…]`）は、GPUI に内側の影が無いので、描いていません
+//! - 溝の内側の影（`shadow-[inset_…]`）は、描いていません
 //! - 画面の読み上げ用の隠れたボタン（`sr-only`）は、1px の見えない要素で、つまみの次に Tab で止まり、Enter と Space で
 //!   確定します。フォーカスのある隠れたボタンが確定で disabled になると、ブラウザーはフォーカスを外します。ここでは
 //!   フォーカスを持ったままキーを受けなくなり、次の Tab はブラウザーと同じくその次へ移ります
 
 use std::rc::Rc;
+use std::sync::Arc;
 use std::time::Duration;
 
 use gpui::{
@@ -499,7 +500,7 @@ impl Render for DragToConfirm {
                 let progress = motion::animate_from(
                     window,
                     cx,
-                    ElementId::NamedChild(Box::new(child_id(&id, "handle")), rest.motion.to_string().into()),
+                    ElementId::NamedChild(Arc::new(child_id(&id, "handle")), rest.motion.to_string().into()),
                     0.,
                     1.,
                     rest.transition,
@@ -567,7 +568,7 @@ impl Render for DragToConfirm {
         let enter = motion::animate_from(
             window,
             cx,
-            ElementId::NamedChild(Box::new(child_id(&id, "enter")), self.confirmations.to_string().into()),
+            ElementId::NamedChild(Arc::new(child_id(&id, "enter")), self.confirmations.to_string().into()),
             0.,
             1.,
             Spring::SNAPPY,

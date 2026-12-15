@@ -13,6 +13,7 @@ use gpui::{
     ParentElement, RenderOnce, StyleRefinement, Styled, Window, canvas, div, fill, linear_color_stop, linear_gradient,
     point, prelude::*, px, relative, rgb,
 };
+use std::sync::Arc;
 
 use crate::motion::{self, Easing, Tween};
 use crate::pressable::child_id;
@@ -200,7 +201,7 @@ impl RenderOnce for SkeletonText {
         let lines = self.lines;
         div().flex().flex_col().gap_2p5().children((0..lines).map(|line| {
             Skeleton::new(ElementId::NamedChild(
-                Box::new(self.id.clone()),
+                Arc::new(self.id.clone()),
                 line.to_string().into(),
             ))
             .h_3p5()
@@ -301,7 +302,7 @@ impl RenderOnce for SkeletonReveal {
         let state = window.use_keyed_state(child_id(&id, "shown"), cx, |_, _| Shown { loading, switches: 0 });
         let fade = Tween::ease_in_out(0.12);
         let rise = Tween::new(0.3, Easing::CubicBezier(0.32, 0.72, 0., 1.));
-        let key = |switches: usize| ElementId::NamedChild(Box::new(child_id(&id, "swap")), switches.to_string().into());
+        let key = |switches: usize| ElementId::NamedChild(Arc::new(child_id(&id, "swap")), switches.to_string().into());
 
         // `AnimatePresence mode="wait"`: the skeleton fades out before the content enters; the content has no exit, so
         // it goes at once.

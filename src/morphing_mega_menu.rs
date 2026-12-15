@@ -163,7 +163,7 @@ impl RenderOnce for MenuLink {
         let hover = Hover::colors(
             window,
             cx,
-            ElementId::NamedChild(Box::new(self.id.clone()), "hover".into()),
+            ElementId::NamedChild(Arc::new(self.id.clone()), "hover".into()),
         );
         let hover_bg = hsla(if dark { NEUTRAL_900 } else { NEUTRAL_100 });
         let icon_color = hsla(if dark { NEUTRAL_300 } else { NEUTRAL_700 });
@@ -174,14 +174,14 @@ impl RenderOnce for MenuLink {
         let focus = keyed_focus(
             window,
             cx,
-            ElementId::NamedChild(Box::new(self.id.clone()), "focus".into()),
+            ElementId::NamedChild(Arc::new(self.id.clone()), "focus".into()),
             true,
         );
         let focus_visible = focus::is_focus_visible(&focus, window, cx);
         let focus_bg = motion::animate(
             window,
             cx,
-            ElementId::NamedChild(Box::new(self.id.clone()), "focus-bg".into()),
+            ElementId::NamedChild(Arc::new(self.id.clone()), "focus-bg".into()),
             if focus_visible { 1. } else { 0. },
             Tween::TAILWIND,
         );
@@ -514,16 +514,16 @@ fn focus_first_in(content: FocusHandle, window: &mut Window) {
     window.on_next_frame(move |window, _| {
         window.on_next_frame(move |window, cx| {
             let before = window.focused(cx);
-            window.focus(&content);
-            window.focus_next();
+            window.focus(&content, cx);
+            window.focus_next(cx);
             let focused = window.focused(cx);
             match focused {
                 Some(focused) if focused != content && content.contains_focused(window, cx) => {
                     focus::focus_from_key(&focused, window, cx);
                 }
                 _ => match before {
-                    Some(before) => window.focus(&before),
-                    None => window.blur(),
+                    Some(before) => window.focus(&before, cx),
+                    None => window.blur(cx),
                 },
             }
         });
@@ -549,8 +549,7 @@ fn schedule_close(state: &Entity<State>, cx: &mut App) {
             if state.read(cx).close_epoch == epoch {
                 close(&state, cx);
             }
-        })
-        .ok();
+        });
     })
     .detach();
 }

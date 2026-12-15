@@ -9,10 +9,10 @@
 //!   stop it.
 //! - Nothing is drawn where the line's head would be until two readings have arrived (EasyUI leaves the dot at the
 //!   top left corner).
-//! - The readout's `tracking-[-0.035em]`: GPUI 0.2.2 has no letter spacing, so it is drawn by `text::TrackedText`, which paints each glyph after the spacing of the characters before it. The unit is put on the value's
+//! - The readout's `tracking-[-0.035em]`: GPUI has no letter spacing, so it is drawn by `text::TrackedText`, which paints each glyph after the spacing of the characters before it. The unit is put on the value's
 //!   baseline with a top margin: GPUI's text gives taffy no baseline.
-//! - The pause button's `active:scale-[0.97]` is left out: GPUI 0.2.2 has no transform.
-//! - `role="img"`, `ariaLabel`, `aria-pressed`, the live region and `className` are left out: GPUI 0.2.2 has no
+//! - The pause button's `active:scale-[0.97]` is left out: GPUI has no transform.
+//! - `role="img"`, `ariaLabel`, `aria-pressed`, the live region and `className` are left out: EGPUI fills no
 //!   accessibility tree.
 //! - `prefers-reduced-motion` is not read.
 
@@ -335,8 +335,8 @@ impl RenderOnce for LiveLineChart {
                 .is_none_or(|t| now.saturating_duration_since(t).as_millis() > 200);
             if refresh || s.dirty {
                 s.last_labels = Some(now);
-                for i in 0..3 {
-                    s.labels[i] = chart::compact_format(domain.1 - (domain.1 - domain.0) * i as f64 / 2.);
+                for (i, label) in s.labels.iter_mut().enumerate() {
+                    *label = chart::compact_format(domain.1 - (domain.1 - domain.0) * i as f64 / 2.);
                 }
             }
             s.dirty = false;

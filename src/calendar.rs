@@ -11,6 +11,7 @@
 //!   move it from day to day. Enter and Space pick the focused day on key down.
 
 use std::rc::Rc;
+use std::sync::Arc;
 
 use gpui::{
     AnyElement, App, ElementId, Entity, FontWeight, Hsla, IntoElement, KeyDownEvent, MouseButton, ParentElement,
@@ -535,7 +536,7 @@ fn update(state: &Entity<CalendarState>, cx: &mut App, change: impl FnOnce(&mut 
 
 fn day_key(id: &ElementId, name: &str, date: CalendarDate) -> ElementId {
     ElementId::NamedChild(
-        Box::new(id.clone()),
+        Arc::new(id.clone()),
         format!("{name}-{}-{}-{}", date.year, date.month, date.day).into(),
     )
 }
@@ -875,7 +876,7 @@ impl MonthLook<'_> {
         for day in days.iter() {
             let Some(name) = day.picked else { continue };
             let (x, y) = place(day);
-            let pill_key = ElementId::NamedChild(Box::new(month_id.clone()), name.into());
+            let pill_key = ElementId::NamedChild(Arc::new(month_id.clone()), name.into());
             let target = gpui::Bounds::new(gpui::point(px(x), px(y)), gpui::size(px(CELL), px(CELL)));
             let pill = layout::animate_bounds(window, cx, &pill_key, target, SPRING);
             pills.push(
@@ -947,7 +948,7 @@ impl MonthLook<'_> {
                     })
                 })
                 .on_mouse_down(MouseButton::Left, move |_, window, cx| {
-                    window.focus(&focus_handle);
+                    window.focus(&focus_handle, cx);
                     update(&press_state, cx, |s| {
                         s.pressed = Some(date);
                         s.keyboard = false;

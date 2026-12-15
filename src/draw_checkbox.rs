@@ -364,7 +364,7 @@ impl RenderOnce for DrawCheckbox {
                         // `<label htmlFor>`: it focuses the checkbox (without the ring) and clicks it.
                         .on_click(move |_, window, cx| {
                             if !disabled {
-                                window.focus(&label_focus);
+                                window.focus(&label_focus, cx);
                             }
                             label_toggle(window, cx);
                         })

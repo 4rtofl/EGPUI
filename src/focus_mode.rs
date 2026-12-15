@@ -22,6 +22,7 @@
 //!   CSS draws it only outside.
 
 use std::rc::Rc;
+use std::sync::Arc;
 use std::time::Duration;
 
 use gpui::{
@@ -299,7 +300,7 @@ fn set_focus(state: &Entity<FocusState>, id: Option<SharedString>, window: &mut 
 }
 
 fn card_key(id: &ElementId, name: &'static str, item: &SharedString) -> ElementId {
-    ElementId::NamedChild(Box::new(child_id(id, name)), item.clone())
+    ElementId::NamedChild(Arc::new(child_id(id, name)), item.clone())
 }
 
 impl RenderOnce for FocusMode {

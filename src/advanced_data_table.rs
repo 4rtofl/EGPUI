@@ -67,7 +67,7 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use gpui::{
-    Animation, AnimationExt, AnyElement, App, ClickEvent, Context, Corner, Div, ElementId, Entity, FocusHandle,
+    Anchor, Animation, AnimationExt, AnyElement, App, ClickEvent, Context, Div, ElementId, Entity, FocusHandle,
     FontWeight, Hsla, IntoElement, KeyDownEvent, KeyboardButton, MouseButton, ParentElement, Pixels, Render,
     SharedString, Stateful, Styled, Subscription, Window, div, point, prelude::*, px, relative,
 };
@@ -938,7 +938,9 @@ impl<T: AdvancedDataTableRow> AdvancedDataTable<T> {
                     .tw_text_xs()
                     .text_color(colors.fg)
                     .cursor_text()
-                    .on_mouse_down(MouseButton::Left, move |_, window, cx| input.read(cx).focus(window))
+                    .on_mouse_down(MouseButton::Left, move |_, window, cx| {
+                        input.update(cx, |input, cx| input.focus(window, cx))
+                    })
                     .child(div().flex_1().min_w_0().child(self.search.clone())),
             )
             .child(
@@ -1041,8 +1043,8 @@ impl<T: AdvancedDataTableRow> AdvancedDataTable<T> {
                     .tw_text_xs()
                     .text_color(if hovered { colors.fg } else { colors.fg.opacity(0.8) })
                     .cursor_pointer()
-                    .on_mouse_down(MouseButton::Left, move |_, window, _| {
-                        window.focus(&check_focus);
+                    .on_mouse_down(MouseButton::Left, move |_, window, cx| {
+                        window.focus(&check_focus, cx);
                         window.prevent_default();
                     })
                     .child(check)
@@ -1084,7 +1086,7 @@ impl<T: AdvancedDataTableRow> AdvancedDataTable<T> {
             )
             .children(rows);
         div().absolute().top_full().right_0().child(crate::overlay::popover(
-            Corner::TopRight,
+            Anchor::TopRight,
             point(px(0.), px(8.)),
             panel,
         ))
@@ -1278,7 +1280,7 @@ impl<T: AdvancedDataTableRow> AdvancedDataTable<T> {
             // `ml-auto` as a box that takes the room left on its line: taffy 0.9 drops the line's `gap` when an auto
             // margin takes that room, and packs the chips together.
             row = row.child(
-                div().flex_grow().flex().justify_end().child(
+                div().flex_grow_1().flex().justify_end().child(
                     button
                         .text_color(text)
                         .child(format!("Reset ({active})"))

@@ -13,9 +13,10 @@
 //! ```
 
 use gpui::{
-    App, Bounds, ElementId, FillOptions, HitboxBehavior, Hsla, MouseButton, MouseDownEvent, MouseMoveEvent,
+    App, Bounds, ElementId, FillOptions, FillRule, HitboxBehavior, Hsla, MouseButton, MouseDownEvent, MouseMoveEvent,
     MouseUpEvent, PathBuilder, PathStyle, Pixels, Point, ScrollHandle, Window, canvas, div, point, prelude::*, px,
 };
+use std::sync::Arc;
 
 use crate::layout;
 use crate::theme::ActiveTheme;
@@ -72,7 +73,7 @@ impl Scrollbar {
     /// Whether the box behind `scroll` overflows (as its last layout found), so that Chrome gives it a scrollbar.
     pub fn shown(scroll: &ScrollHandle, vertical: bool) -> bool {
         let max = scroll.max_offset();
-        (if vertical { max.height } else { max.width }) > px(0.5)
+        (if vertical { max.y } else { max.x }) > px(0.5)
     }
 }
 
@@ -88,7 +89,7 @@ pub fn watch_overflow(
     window: &mut Window,
     cx: &mut App,
 ) -> impl IntoElement {
-    let redraw = window.use_keyed_state(ElementId::NamedChild(Box::new(id), "overflow".into()), cx, |_, _| ());
+    let redraw = window.use_keyed_state(ElementId::NamedChild(Arc::new(id), "overflow".into()), cx, |_, _| ());
     let scroll = scroll.clone();
     layout::write_bounds(&redraw, move |_, _| Scrollbar::shown(&scroll, vertical) != drawn)
 }
@@ -140,7 +141,7 @@ impl RenderOnce for Scrollbar {
         let theme = cx.theme();
         let (track_color, thumb_color, thumb_hover) = (theme.bg, theme.border, theme.border_hover);
         let drag = window.use_keyed_state(
-            ElementId::NamedChild(Box::new(self.id.clone()), "drag".into()),
+            ElementId::NamedChild(Arc::new(self.id.clone()), "drag".into()),
             cx,
             |_, _| Drag::default(),
         );
@@ -156,9 +157,9 @@ impl RenderOnce for Scrollbar {
             move |bounds, hitbox, window, cx| {
                 let along = move |p: Point<Pixels>| f32::from(if vertical { p.y } else { p.x });
                 let max = f32::from(if vertical {
-                    scroll.max_offset().height
+                    scroll.max_offset().y
                 } else {
-                    scroll.max_offset().width
+                    scroll.max_offset().x
                 });
                 if max <= 0. {
                     return;
@@ -211,7 +212,7 @@ impl RenderOnce for Scrollbar {
                         return;
                     }
                     if let Some(focused) = focused.as_ref().filter(|focused| !focused.is_focused(window)) {
-                        window.focus(focused);
+                        window.focus(focused, cx);
                     }
                     let pointer = along(event.position);
                     if thumb.contains(&event.position) {
@@ -257,7 +258,9 @@ fn fill(window: &mut Window, points: &[(f32, f32)], color: Hsla) {
     if color.a <= 0. || points.len() < 3 {
         return;
     }
-    let mut builder = PathBuilder::fill().with_style(PathStyle::Fill(FillOptions::non_zero()));
+    let mut builder = PathBuilder::fill().with_style(PathStyle::Fill(FillOptions {
+        fill_rule: FillRule::NonZero,
+    }));
     let points: Vec<_> = points.iter().map(|&(x, y)| point(px(x), px(y))).collect();
     builder.add_polygon(&points, true);
     if let Ok(path) = builder.build() {

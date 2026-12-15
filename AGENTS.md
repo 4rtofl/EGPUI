@@ -4,7 +4,7 @@ EGPUI で作業するエージェント（Claude Code・Codex など）が守る
 
 ## 何を作るか
 
-[EasyUI](https://easyui.site) の部品を、GPUI 0.2.2（crates.io の `gpui`）で作り直します。元のソースは、EasyUI の commit `bffca39` を clone した `/Users/totosuki/Project/EGPUI-easyui-source` にあります。そこは読むだけにし、コマンドを実行しません。
+[EasyUI](https://easyui.site) の部品を、GPUI 0.3.0（crates.io の `gpui`。gallery の窓は `gpui_platform` で開きます）で作り直します。元のソースは、EasyUI の commit `bffca39` を clone した `/Users/totosuki/Project/EGPUI-easyui-source` にあります。そこは読むだけにし、コマンドを実行しません。
 
 | 読むもの | 場所 |
 |---|---|
@@ -43,28 +43,31 @@ EGPUI で作業するエージェント（Claude Code・Codex など）が守る
   - `motion-tokens.ts` の名前は `Spring::GENTLE`・`Tween::EASE_SOFT` などです。transition の値（stiffness・damping・mass・duration・ease・delay）は元のままにします
   - 値の補間は `motion::lerp`、色は `motion::mix` です
 
-## GPUI 0.2.2 に無いものと、代わりのやり方
+## GPUI 0.3.0 に無いものと、代わりのやり方
 
 | CSS・ブラウザの機能 | 代わり |
 |---|---|
 | div の `transform`（translate・scale・rotate） | translate は `relative()`・`absolute()` の `left`・`top` か margin を動かす。scale は中心を保って幅・高さ（と文字の大きさ）を動かすか、opacity にする。rotate は `Icon::rotate`（svg だけ）か、`canvas` で回した点を描く |
 | `filter: blur`・`backdrop-filter` | 光りは `theme::gaussian_shadow`（`filter: blur(r)` の r をそのまま渡す）。すりガラスは半透明の背景 |
-| `box-shadow`・`shadow-*` | `theme::shadow(x, y, blur, spread, color)` に CSS の数をそのまま渡す（GPUI の `blur_radius` は標準偏差で、CSS は blur の半分を標準偏差にするので、半分にして渡している）。Tailwind の `shadow-*` は `.tw_shadow_*()`。GPUI の `.shadow_*()` と、CSS の数を入れた `BoxShadow { .. }` は 2 倍ぼけるので使わない。GPUI の影は要素の内側も塗るので、`ring-*` は `focus::outline` で描く |
+| `box-shadow`・`shadow-*` | `theme::shadow(x, y, blur, spread, color)` に CSS の数をそのまま渡す（GPUI の `blur_radius` は標準偏差で、CSS は blur の半分を標準偏差にするので、半分にして渡している）。Tailwind の `shadow-*` は `.tw_shadow_*()`。GPUI の `.shadow_*()` と、CSS の数を入れた `BoxShadow { .. }` は 2 倍ぼけるので使わない。GPUI の影は要素の内側も塗るので、`ring-*` は `focus::outline` で描く。`inset` の影は `BoxShadow` の `inset: true` で描ける |
 | `outline`・`ring-*`・`focus-visible:*` | `focus::outline`・`focus_visible`・`focus_ring`。GPUI は absolute の子を枠の内側から置くので、枠（border）のある箱では `focus::outline_with_border` |
 | `position: absolute`（`top`・`left` 無し） | GPUI の div は、`.flex()` が無いと子を block で縦に並べ、`top`・`left` の無い absolute の子は前の子の後ろに置く。また、inset の無い absolute の子は親の padding の内側に置かれる（`.absolute().size_full()` は padding の分ずれてはみ出す）。`top_0()`・`left_0()`・`inset_0()` などを付ける |
 | flex の行の中の文（`min-w-0` の無いもの） | GPUI の文は、min-content の幅を測られると折り返さない 1 行の幅を返すので、縮まずにはみ出し、隣の要素が押しつぶされる。文の要素に `min_w_0()`、隣の点や icon に `flex_none()` を付ける |
 | 枠（border）に重なる子（数の印など） | GPUI は枠を子の後に描くので、子が枠の線に横切られる。枠の外の兄弟にして重ねる |
 | `overflow-hidden` と `rounded-*` で角を切る | GPUI の `overflow_hidden()` は四角に切り、角の丸みでは切らない。はみ出す子の角も同じ丸みにするか、子を内側に収める |
 | `opacity` を掛けた色 | `Hsla::opacity(f)` は今の alpha に `f` を掛ける。`c.opacity(c.a * t)` と書くと alpha が 2 回掛かるので、`c.opacity(t)` と書く |
-| `mr-auto`・`ml-auto` で余りの幅を取る | taffy 0.9 は、auto の margin が行の余りの幅を取ると、その行の `gap` を置かずに並べる。余りの幅は `flex_grow()` の箱で取る |
 | 高さの決まらない grid の `grid-rows-*`（`minmax(0, 1fr)`） | GPUI の `grid_rows(n)` の行は、grid の高さが決まらないと 0 になり、中身が重なる。行を flex の列にするか、grid に高さを決める |
 | `grid-cols-*`（`minmax(0, 1fr)`）の列の比 | basis 0 の flex で写すと、各列の左右の余白が basis に足されて比がずれる。セルを余白の無い列の箱に入れ、余白はその中に付ける |
-| framer-motion の spring で動かす値 | GPUI の `with_animation` は、debug build で easing の値が 0〜1 を出ると panic する（`animation.rs` の `debug_assert`）。ばねは `motion::WithMotion::with_motion(id, spring, animator)` で動かし、ばねの値は animator の中で受け取る |
-| 半透明のパスを重ねて描く光やグラデーション | GPUI はパスを 8 bit の中間の texture に描くので、重ねるたびに色が丸められ、薄い色の色相がずれる。各画素を 1 回だけ塗る形（内の円を抜いた輪を並べる）にする |
+| framer-motion の spring で動かす値 | `motion::WithMotion::with_motion(id, spring, animator)` で動かし、ばねの値は animator の中で受け取る（GPUI 0.3.0 の `with_animation` は、easing の値が 0〜1 を出ても動く） |
+| 半透明のパスを重ねて描く光やグラデーション | GPUI 0.2.2 はパスを 8 bit の中間の texture に描いたので、重ねると色相がずれ、今の部品は各画素を 1 回だけ塗っている（内の円を抜いた輪を並べる）。0.3.0 はパスを直接描く。元と同じように重ねて描くときは、色を画像で確かめる |
 | `max-w-*` の中で折り返す行や文 | taffy 0.9 は、幅の決まっていない flex の要素の子を `max_w` で狭める前の幅で並べ、その高さを使い続ける。外側の要素に幅を決めるか、`max_w` を block の div に付けて中の flex を `w_full` にする |
 | 3 色以上のグラデーション・radial | `gpui::linear_gradient` は 2 色なので、重ねた div か `canvas` で描く |
 | `<canvas>` の 2D・WebGL | `gpui::canvas` の paint で `window.paint_quad`・`window.paint_path`（`gpui::PathBuilder`）を使い、`window.request_animation_frame()` で毎フレーム描く |
 | `letter-spacing`・`mix-blend-mode`・`clip-path`・`mask` | 無い。近い見た目にする |
+| パスの線の端と角（`stroke-linecap`・`stroke-linejoin`） | `PathBuilder` の `PathStyle::Stroke(StrokeOptions { line_cap, line_join, .. })`。`LineCap`・`LineJoin` は `gpui` にある |
+| `role`・`aria-*`・読み上げ | `div` の `role()`・`aria_label()` など（`accesskit`）。今の部品は付けていない |
+| `-webkit-font-smoothing: antialiased`（文字を太らせない） | 無い。GPUI 0.3.0 は macOS で、文字の色が明るいほど線を太く描く。部品ごとには切れず、アプリ全体の `AppleFontSmoothing` を 0 にすると切れる。そのままだと、EasyUI の `antialiased` より太くなる |
+| 字の縦の位置（1px より細かい指定） | GPUI 0.3.0 は、字の縦の位置を 1px 単位に丸めて描く（0.2.2 は macOS で 1/4px 単位）。字が最大 1px（0.5pt）下がることがある |
 | スクロール量・クリップボード | `ScrollHandle`・`cx.write_to_clipboard` |
 
 代えたところは、部品のモジュールの doc の最後に「EasyUI との違い」の節を作り、何を何で代えたかを箇条書きにします。
@@ -75,13 +78,13 @@ EGPUI で作業するエージェント（Claude Code・Codex など）が守る
 
 ## 確かめる
 
-この Mac には Xcode が無いので、`--features gpui/runtime_shaders` を付けます（CI の macOS では付けずに通ります）。
+この Mac には Xcode が無いので、`--features gpui_platform/runtime_shaders` を付けます（CI の macOS では付けずに通ります）。
 
 ```sh
 cargo fmt --all
-cargo clippy --all-targets --locked --features gpui/runtime_shaders -- -D warnings
-cargo test --locked --features gpui/runtime_shaders
-cargo build --example gallery --features gpui/runtime_shaders
+cargo clippy --all-targets --locked --features gpui_platform/runtime_shaders -- -D warnings
+cargo test --locked --features gpui_platform/runtime_shaders
+cargo build --example gallery --features gpui_platform/runtime_shaders
 ```
 
 - 作った部品ごとに、`./target/debug/examples/gallery <slug>` を裏で 5 秒動かし、落ちずに動き続けることと、ログに panic が無いことを確かめます

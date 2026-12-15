@@ -14,6 +14,7 @@ use gpui::{
     AnyElement, App, ElementId, FontWeight, Hsla, IntoElement, KeyDownEvent, MouseButton, ParentElement, RenderOnce,
     SharedString, Styled, Window, canvas, div, point, prelude::*, px, relative,
 };
+use std::sync::Arc;
 
 use crate::card_canvas::{
     self, Align, Camera, Face, P2, Scene3, Text, Transform3, fill, fill_even_odd, flag, hex, key, paint_icon,
@@ -537,7 +538,7 @@ fn grid_card(
         .unwrap_or_else(|| Icon::new(IconName::Layers).color(hex(0xffffff)).into_any_element());
 
     div()
-        .id(ElementId::NamedChild(Box::new(id.clone()), item.id.clone()))
+        .id(ElementId::NamedChild(Arc::new(id.clone()), item.id.clone()))
         .relative()
         .top(px(enter_y + lift))
         .opacity(opacity)
@@ -619,7 +620,7 @@ fn paint_folder(
     // Back body: white, a 1px #E0E0E0 border, its shadow, and the tab.
     let body = map_all(rounded_rect(0., 0., FOLDER_W, FOLDER_H, [22.; 4]));
     let (bx, by) = map((0., 0.));
-    window.paint_shadows(
+    window.paint_drop_shadows(
         gpui::Bounds::new(point(px(bx), px(by)), gpui::size(px(FOLDER_W * s), px(FOLDER_H * s))),
         gpui::Corners::all(px(22. * s)),
         &[shadow(0., 12. * s, 32. * s, 0., gpui::hsla(0., 0., 0., 0.4))],
@@ -671,7 +672,7 @@ fn paint_folder(
         } else {
             vec![shadow(0., 1. * s, 3. * s, 0., gpui::hsla(0., 0., 0., 0.1 * opacity))]
         };
-        window.paint_shadows(
+        window.paint_drop_shadows(
             gpui::Bounds::new(point(px(sx), px(sy)), gpui::size(px(w * s * scale), px(h * s * scale))),
             gpui::Corners::all(px(19.6 * s * scale)),
             &shadow,

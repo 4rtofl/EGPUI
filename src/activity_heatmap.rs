@@ -7,7 +7,7 @@
 //!   without it.
 //! - Dates are `YYYY-MM-DD` strings (a JavaScript `Date` has no counterpart). Without `end_date` and data, the last
 //!   day is today in UTC, where EasyUI takes the local date.
-//! - `role="img"`, `ariaLabel`, the live region for screen readers and `className` are left out: GPUI 0.2.2 has no
+//! - `role="img"`, `ariaLabel`, the live region for screen readers and `className` are left out: EGPUI fills no
 //!   accessibility tree.
 //! - `prefers-reduced-motion` is not read: turn the motion off with [`ActivityHeatmap::animated`].
 

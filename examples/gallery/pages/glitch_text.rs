@@ -192,7 +192,7 @@ impl Render for GlitchTextPage {
             .cursor_text()
             .on_mouse_down(MouseButton::Left, {
                 let input = self.input.clone();
-                move |_, window, cx| input.read(cx).focus(window)
+                move |_, window, cx| input.update(cx, |input, cx| input.focus(window, cx))
             })
             .child(self.input.clone())
             .when(focused, |field| {

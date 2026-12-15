@@ -7,7 +7,7 @@
 //!   tracks (dashed outside, solid inside) are drawn with `canvas`.
 //! - The core's `scale` (0.96 to 1.04) is drawn by changing its size around its middle.
 //! - It keeps moving when the system asks for reduced motion: GPUI does not read `prefers-reduced-motion`.
-//! - `label` is kept for screen readers in EasyUI (`sr-only`, `role="status"`); GPUI has no accessibility tree, so it
+//! - `label` is kept for screen readers in EasyUI (`sr-only`, `role="status"`); EGPUI fills no accessibility tree, so it
 //!   is not drawn.
 
 use std::f32::consts::{FRAC_PI_2, TAU};

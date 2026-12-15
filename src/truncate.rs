@@ -1,14 +1,15 @@
 //! CSS's `truncate` (`overflow: hidden; text-overflow: ellipsis; white-space: nowrap`) for a text whose box takes its
 //! width from the layout.
 //!
-//! GPUI 0.2.2 measures a `nowrap` text once, at the width the first layout pass offers it (the whole line, while the
-//! layout asks for the content's width), and keeps that line (`elements/text.rs`): a text whose box takes its width from
-//! flex (a `min_w_0` item that shrinks, `flex_1`, a `w_full` box in one) is cut by the box without "…". [`TruncatedText`]
-//! lays its line out after the layout, at the width it got.
+//! GPUI 0.2.2 measured a `nowrap` text once, at the width the first layout pass offered it (the whole line, while the
+//! layout asked for the content's width), and kept that line (`elements/text.rs`): a text whose box takes its width from
+//! flex (a `min_w_0` item that shrinks, `flex_1`, a `w_full` box in one) was cut by the box without "…".
+//! [`TruncatedText`] lays its line out after the layout, at the width it got. GPUI 0.3.0 measures such a text again at
+//! another width, so its own `truncate()` may do; `TruncatedText` is kept as it was.
 
 use gpui::{
-    App, AvailableSpace, Bounds, Div, Element, ElementId, GlobalElementId, InspectorElementId, IntoElement, LayoutId,
-    Pixels, SharedString, Style, Styled, Window, WrappedLine, div, prelude::*, size,
+    App, AvailableSpace, Bounds, Div, Element, ElementId, GlobalElementId, InspectorElementId, LayoutId, Pixels,
+    SharedString, Style, Styled, TruncateFrom, Window, WrappedLine, div, prelude::*, size,
 };
 
 /// `text` in one line, cut with "…" at the width its box gets, as CSS's `truncate` does: a `min_w_0` box that hides
@@ -31,14 +32,6 @@ pub(crate) struct TruncatedText {
 impl TruncatedText {
     pub(crate) fn new(text: impl Into<SharedString>) -> Self {
         Self { text: text.into() }
-    }
-}
-
-impl IntoElement for TruncatedText {
-    type Element = Self;
-
-    fn into_element(self) -> Self {
-        self
     }
 }
 
@@ -113,12 +106,15 @@ impl Element for TruncatedText {
         let text = if *whole <= bounds.size.width {
             self.text.clone()
         } else {
-            cx.text_system().line_wrapper(style.font(), font_size).truncate_line(
+            let (text, cut) = cx.text_system().line_wrapper(style.font(), font_size).truncate_line(
                 self.text.clone(),
                 bounds.size.width,
                 "…",
-                &mut runs,
-            )
+                &runs,
+                TruncateFrom::End,
+            );
+            runs = cut.into_owned();
+            text
         };
         let line = window
             .text_system()

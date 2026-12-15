@@ -12,7 +12,7 @@
 //!   input. A sheet from the top or the bottom is dragged by its grab handle with the mouse, as in EasyUI.
 //! - The backdrop is not blurred (`backdrop-blur-[2px]`): GPUI has no `backdrop-filter`.
 //! - The close button does not shrink while pressed (`active:scale-95`).
-//! - `role="dialog"`, `aria-labelledby` and `aria-describedby` are not set: GPUI has no accessibility tree.
+//! - `role="dialog"`, `aria-labelledby` and `aria-describedby` are not set: EGPUI fills no accessibility tree.
 //! - Tab moves among GPUI's tab stops (`FocusHandle::tab_stop(true)`) on the panel, as in [`crate::dialog`].
 
 use std::collections::VecDeque;

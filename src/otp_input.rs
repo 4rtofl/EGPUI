@@ -187,9 +187,9 @@ impl OTPInput {
         }
     }
 
-    fn focus_box(&self, index: usize, window: &mut Window, cx: &App) {
+    fn focus_box(&self, index: usize, window: &mut Window, cx: &mut App) {
         if let Some(input) = self.boxes.get(index) {
-            input.read(cx).focus(window);
+            input.update(cx, |input, cx| input.focus(window, cx));
         }
     }
 
@@ -286,7 +286,7 @@ impl Render for OTPInput {
             let first = self.boxes.first().cloned();
             cx.defer_in(window, move |_, window, cx| {
                 if let Some(first) = first {
-                    first.read(cx).focus(window);
+                    first.update(cx, |input, cx| input.focus(window, cx));
                 }
             });
         }
@@ -329,7 +329,9 @@ impl Render for OTPInput {
                     .text_color(text)
                     .when(disabled, |digit| digit.opacity(0.5).cursor_not_allowed())
                     .when(!disabled, |digit| digit.cursor_text())
-                    .on_mouse_down(MouseButton::Left, move |_, window, cx| target.read(cx).focus(window))
+                    .on_mouse_down(MouseButton::Left, move |_, window, cx| {
+                        target.update(cx, |input, cx| input.focus(window, cx))
+                    })
                     .child(input.clone());
                 // The page's `:focus-visible` outline, which the box's `outline-none` does not take away.
                 div().relative().child(digit).when(focused, |digit| {

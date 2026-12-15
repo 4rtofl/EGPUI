@@ -17,7 +17,7 @@
 //! - 行の上に重ねたポインターの横に出る説明（HTML の `title`）は、GPUI の tooltip で出す
 //! - 見出しの `tracking-[0.01em]` と、行の題の `truncate tracking-[-0.01em]` は、`text::TrackedText` で付ける（題は
 //!   `TrackedText::truncate` で「…」を付けて切る）
-//! - カードの内側の影（`inset 0 1px 0`）は、GPUI に内側の影が無いので、カードの上の縁に沿った 1px の線にする
+//! - カードの内側の影（`inset 0 1px 0`）は、カードの上の縁に沿った 1px の線にする
 //! - 行とアイコンの箱の `ring-1` は、要素の外に 1px の枠を重ねて描く。GPUI の影は要素の下にも描かれ、半透明の地を
 //!   明るくするため
 //! - 読み上げ用の文（`sr-only`・`aria-live`）、押している間の `active:scale-[0.92]`、hover の色の変化の時間
@@ -646,7 +646,7 @@ impl RenderOnce for ParticleDelete {
                     if from_key {
                         focus::focus_from_key(&target, window, cx);
                     } else {
-                        window.focus(&target);
+                        window.focus(&target, cx);
                     }
                 });
             }

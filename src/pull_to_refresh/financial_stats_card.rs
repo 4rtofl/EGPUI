@@ -771,7 +771,7 @@ impl RenderOnce for FinancialStatsCard {
                     .on_mouse_down(MouseButton::Left, {
                         let focus = focus.clone();
                         move |_, window, cx| {
-                            window.focus(&focus);
+                            window.focus(&focus, cx);
                             cx.stop_propagation();
                         }
                     })
@@ -1010,7 +1010,7 @@ fn action_button(
         .on_mouse_down(MouseButton::Left, {
             let focus = focus.clone();
             move |_, window, cx| {
-                window.focus(&focus);
+                window.focus(&focus, cx);
                 cx.stop_propagation();
             }
         })

@@ -1,8 +1,8 @@
 [package]
 name = "egpui"
-version = "0.1.1"
+version = "0.2.0"
 edition = "2024"
-rust-version = "1.91"
+rust-version = "1.100"
 description = "EasyUI's components, rebuilt for GPUI"
 license = "MPL-2.0"
 repository = "https://github.com/4rtofl/EGPUI"
@@ -13,11 +13,18 @@ include = ["src/**", "assets/**", "examples/**", "README.md", "LICENSE", "LICENS
 
 [dependencies]
 # crates.io accepts only dependencies that are on crates.io, so gpui is its release there, not Zed's git.
-gpui = "0.2.2"
+gpui = "0.3.0"
 # The pictures made from pixels (`photo`); gpui already depends on this version.
 image = "0.25"
 
-# The gallery's EGPUI_SHOT (examples/gallery/shot.rs); gpui already depends on these versions.
+# The gallery and the doc examples open a window: gpui's platform is a crate of its own, which an app picks, so the
+# library does not depend on it. It takes no text system (`font-kit`) or Linux window system by default.
+[dev-dependencies]
+# The gallery's HTTP client (examples/gallery/http.rs) returns its errors; gpui already depends on this version.
+anyhow = "1"
+gpui_platform = { version = "0.3.0", features = ["font-kit", "wayland", "x11"] }
+
+# The gallery's EGPUI_SHOT (examples/gallery/shot.rs).
 [target.'cfg(target_os = "macos")'.dev-dependencies]
 core-graphics = "0.24"
 objc = "0.2"

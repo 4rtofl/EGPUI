@@ -20,6 +20,7 @@ use gpui::{
     KeyboardButton, KeyboardClickEvent, ParentElement, Pixels, Render, SharedString, Styled, Window, div, prelude::*,
     px, rgb, rgba,
 };
+use std::sync::Arc;
 
 use crate::focus;
 use crate::icon::{Icon, IconName};
@@ -282,7 +283,7 @@ impl Render for BranchingSubmenu {
         // `AnimatePresence mode="wait"`: the submenu on screen leaves before the next one enters.
         let wanted = (self.open && !self.items.is_empty()).then_some(active);
         let presence_key =
-            |entered: usize| ElementId::NamedChild(Box::new(child_id(&id, "submenu")), entered.to_string().into());
+            |entered: usize| ElementId::NamedChild(Arc::new(child_id(&id, "submenu")), entered.to_string().into());
         let mut progress = match self.shown {
             Some(_) if self.shown == wanted => {
                 if self.entered == 0 {
@@ -311,7 +312,7 @@ impl Render for BranchingSubmenu {
             .flat_map(|(_, handles)| handles)
             .any(|handle| handle.is_focused(window));
         if child_lost {
-            window.focus(&self.lost_focus);
+            window.focus(&self.lost_focus, cx);
         }
 
         // The pill under the chosen entry follows it from entry to entry.
@@ -348,7 +349,7 @@ impl Render for BranchingSubmenu {
 
         let entries = self.items.iter().enumerate().map(|(index, item)| {
             let selected = index == active;
-            let key = ElementId::NamedChild(Box::new(child_id(&id, "entry")), item.id.clone());
+            let key = ElementId::NamedChild(Arc::new(child_id(&id, "entry")), item.id.clone());
             let shade = motion::animate(
                 window,
                 cx,
@@ -461,8 +462,8 @@ impl Render for BranchingSubmenu {
             let staggered = self.entered > 0;
             let children = item.children.iter().enumerate().map(|(index, child)| {
                 let key = ElementId::NamedChild(
-                    Box::new(ElementId::NamedChild(
-                        Box::new(child_id(&id, "child")),
+                    Arc::new(ElementId::NamedChild(
+                        Arc::new(child_id(&id, "child")),
                         self.entered.to_string().into(),
                     )),
                     child.id.clone(),

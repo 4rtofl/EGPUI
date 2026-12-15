@@ -230,6 +230,17 @@ fn gradient_opacity(scale: f32) -> f32 {
     1. - 0.25 * (scale * 0.7 / 0.85).min(1.)
 }
 
+/// The opacity to paint the `layer`th copy at over the larger ones, so that the stack reaches the gradient's opacity
+/// there: a copy of opacity `own` over a stack of opacity `below` makes `1 - (1 - own) (1 - below)`.
+fn copy_opacity(layer: usize) -> f32 {
+    let below = if layer == 0 {
+        0.
+    } else {
+        gradient_opacity(layer_scale(layer - 1))
+    };
+    1. - (1. - gradient_opacity(layer_scale(layer))) / (1. - below)
+}
+
 fn paint_blob(window: &mut Window, bounds: Bounds<Pixels>, points: &[Point<f32>; BLOB_POINTS], color: Hsla) {
     let origin = point(f32::from(bounds.origin.x), f32::from(bounds.origin.y));
     let (mut min, mut max) = (points[0], points[0]);
@@ -251,25 +262,14 @@ fn paint_blob(window: &mut Window, bounds: Bounds<Pixels>, points: &[Point<f32>;
         }
         path.close();
     };
-    // Each ring is the copy with the next smaller one left out (the even-odd rule), so that each pixel is painted
-    // once: translucent copies stacked on each other would each be rounded to GPUI's 8-bit path texture. GPUI leaves
-    // pixels on the edge of the smallest copy's hole unpainted, so the two smallest copies are whole and stacked, the
-    // last at the opacity that brings the stack to the gradient's (both are nearly opaque).
+    // Each copy is the whole blob shrunk, painted over the larger ones at the opacity that brings the stack there up
+    // to the gradient's: no edge of one lies next to the edge of another, where the two would each cover part of a
+    // pixel and let what is under them show between.
     for layer in 0..=LAYERS {
-        let scale = layer_scale(layer);
         let mut path = PathBuilder::fill();
-        outline(&mut path, scale);
-        if layer + 1 < LAYERS {
-            outline(&mut path, layer_scale(layer + 1));
-        }
-        let opacity = if layer == LAYERS {
-            let below = gradient_opacity(layer_scale(LAYERS - 1));
-            1. - (1. - gradient_opacity(scale)) / (1. - below)
-        } else {
-            gradient_opacity(scale)
-        };
+        outline(&mut path, layer_scale(layer));
         if let Ok(path) = path.build() {
-            window.paint_path(path, color.opacity(opacity));
+            window.paint_path(path, color.opacity(copy_opacity(layer)));
         }
     }
 }
@@ -394,7 +394,7 @@ impl Render for LiquidToggle {
 
 #[cfg(test)]
 mod tests {
-    use super::{LAYERS, blob_points, gradient_opacity, layer_scale};
+    use super::{LAYERS, blob_points, copy_opacity, gradient_opacity, layer_scale};
 
     #[test]
     fn a_resting_blob_is_a_circle_at_its_side() {
@@ -414,5 +414,14 @@ mod tests {
         assert!((gradient_opacity(layer_scale(0)) - (1. - 0.25 * 0.7 / 0.85)).abs() < 1e-4);
         // Inside the smallest copy, a seventh of the way out.
         assert!((gradient_opacity(layer_scale(LAYERS)) - (1. - 0.25 * 0.1 / 0.85)).abs() < 1e-4);
+    }
+
+    #[test]
+    fn the_stacked_copies_reach_the_gradient() {
+        let mut stack = 0f32;
+        for layer in 0..=LAYERS {
+            stack = 1. - (1. - copy_opacity(layer)) * (1. - stack);
+            assert!((stack - gradient_opacity(layer_scale(layer))).abs() < 1e-5);
+        }
     }
 }

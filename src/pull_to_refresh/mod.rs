@@ -17,7 +17,7 @@
 //! - The selected range's pill shows behind its label. On easyui.site its `-z-10` puts it under the card's own ground
 //!   (the nearest stacking context is outside the card), which hides it; the pill is kept as the source means it.
 //! - The screen-reader button (`sr-only`) is an empty tab stop after the content, refreshing on Enter and Space; its
-//!   text is not read out, as GPUI has no accessibility tree. `className` and `prefers-reduced-motion` are not
+//!   text is not read out, as EGPUI fills no accessibility tree. `className` and `prefers-reduced-motion` are not
 //!   taken.
 //! - The card's value, its whole part and its cents, sit on one baseline (`items-baseline`) by the top margins
 //!   `text::baseline_margins` gives: GPUI's text gives taffy no baseline, and `items_baseline()` lines the bottoms up.

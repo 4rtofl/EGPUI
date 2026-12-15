@@ -32,9 +32,9 @@ pub fn root(element: Div, focus: &FocusHandle, cx: &mut App) -> Div {
         .on_key_down(|event, window, cx| {
             tab(event, window, cx);
         })
-        .on_mouse_down(MouseButton::Left, move |_, window, _| {
+        .on_mouse_down(MouseButton::Left, move |_, window, cx| {
             if !window.default_prevented() {
-                window.focus(&root);
+                window.focus(&root, cx);
             }
         })
 }
@@ -50,8 +50,8 @@ impl Global for RootFocus {}
 pub fn leave(window: &mut Window, cx: &mut App) {
     window.defer(cx, |window, cx| {
         match cx.try_global::<RootFocus>().and_then(|root| root.0.upgrade()) {
-            Some(root) => window.focus(&root),
-            None => window.blur(),
+            Some(root) => window.focus(&root, cx),
+            None => window.blur(cx),
         }
     });
 }
@@ -94,7 +94,7 @@ impl Global for KeyboardFocus {}
 /// Moves the focus to `handle` from a key handler (an arrow key to the next item, Escape back to the trigger), so that
 /// it matches `:focus-visible` as it does in a browser.
 pub fn focus_from_key(handle: &FocusHandle, window: &mut Window, cx: &mut App) {
-    window.focus(handle);
+    window.focus(handle, cx);
     cx.set_global(KeyboardFocus(Some(handle.downgrade())));
 }
 
@@ -133,9 +133,9 @@ pub fn tab(event: &KeyDownEvent, window: &mut Window, cx: &mut App) -> bool {
         return false;
     }
     if shift {
-        window.focus_prev();
+        window.focus_prev(cx);
     } else {
-        window.focus_next();
+        window.focus_next(cx);
     }
     let focused = window.focused(cx).map(|focus| focus.downgrade());
     cx.set_global(KeyboardFocus(focused));
@@ -186,9 +186,9 @@ pub fn scroll_by_key(scroll: &ScrollHandle, event: &KeyDownEvent, own: bool, ver
     let offset = scroll.offset();
     let max = scroll.max_offset();
     let (now, most) = if vertical {
-        (-f32::from(offset.y), f32::from(max.height))
+        (-f32::from(offset.y), f32::from(max.y))
     } else {
-        (-f32::from(offset.x), f32::from(max.width))
+        (-f32::from(offset.x), f32::from(max.x))
     };
     let next = (now + step).clamp(0., most.max(0.));
     if (next - now).abs() < 0.5 {
@@ -228,7 +228,7 @@ pub(crate) fn popover_tab(
         focus_from_key(trigger, window, cx);
     } else if !backwards && last.is_focused(window) {
         // On to what follows the trigger, past the popover's stops at the end of the order.
-        trigger.focus(window);
+        trigger.focus(window, cx);
         for _ in 0..=stops.len() {
             tab(event, window, cx);
             if !stops.iter().any(|stop| stop.is_focused(window)) {

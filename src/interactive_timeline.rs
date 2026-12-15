@@ -466,12 +466,10 @@ fn details(
                 let target = state.clone();
                 let task = window.spawn(cx, async move |cx| {
                     cx.background_executor().timer(Duration::from_secs(2)).await;
-                    target
-                        .update(cx, |state, cx| {
-                            state.copied = None;
-                            cx.notify();
-                        })
-                        .ok();
+                    target.update(cx, |state, cx| {
+                        state.copied = None;
+                        cx.notify();
+                    });
                 });
                 let hash = hash.clone();
                 state.update(cx, |state, cx| {

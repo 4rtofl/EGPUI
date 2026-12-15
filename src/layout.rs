@@ -10,6 +10,7 @@
 //!   where it is drawn now.
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use gpui::{
     App, Bounds, Div, ElementId, Entity, IntoElement, ParentElement, Pixels, Point, ScrollHandle, Styled, Window,
@@ -192,7 +193,7 @@ pub(crate) fn slot_probe_in(slots: &Entity<Slots>, slot: usize, scroll: &ScrollH
 
 /// A key for the value `name` of the motion of `key`.
 fn part(key: &ElementId, name: &str) -> ElementId {
-    ElementId::NamedChild(Box::new(key.clone()), name.to_owned().into())
+    ElementId::NamedChild(Arc::new(key.clone()), name.to_owned().into())
 }
 
 /// framer-motion's `layoutId`: bounds that move to `target` with `transition` when it changes. The first frame they

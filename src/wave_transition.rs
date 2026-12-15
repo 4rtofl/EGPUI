@@ -359,9 +359,9 @@ fn leave_inert(inert: &FocusHandle, root: &FocusHandle, passing: bool, window: &
         let start = window.focused(cx);
         for _ in 0..512 {
             if back {
-                window.focus_prev();
+                window.focus_prev(cx);
             } else {
-                window.focus_next();
+                window.focus_next(cx);
             }
             let Some(focused) = window.focused(cx) else { break };
             if Some(&focused) == start.as_ref() {
@@ -373,7 +373,7 @@ fn leave_inert(inert: &FocusHandle, root: &FocusHandle, passing: bool, window: &
             }
         }
     }
-    window.focus(root);
+    window.focus(root, cx);
 }
 
 impl RenderOnce for WaveTransition {
@@ -547,7 +547,7 @@ impl RenderOnce for WaveTransition {
         root.child(
             div()
                 .id("base")
-                .flex_grow()
+                .flex_grow_1()
                 .w_full()
                 .track_focus(&panels.base)
                 .children(self.children),

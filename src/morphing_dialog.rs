@@ -6,10 +6,11 @@
 //! - The panel has no shared-layout (`layoutId`) motion. On easyui.site it has none either: no element of the trigger
 //!   shares the panel's `layoutId`, so the panel appears where it opens.
 //! - The panel disappears at once when closed, as on easyui.site.
-//! - The trigger gets no `aria-expanded`, `aria-controls` and `aria-haspopup`: GPUI has no accessibility tree.
+//! - The trigger gets no `aria-expanded`, `aria-controls` and `aria-haspopup`: EGPUI fills no accessibility tree.
 //! - The backdrop is not blurred, and the rest of [`crate::dialog`]'s differences apply.
 
 use std::rc::Rc;
+use std::sync::Arc;
 
 use gpui::{
     AnyElement, App, ElementId, FontWeight, IntoElement, ParentElement, Refineable, RenderOnce, SharedString,
@@ -150,7 +151,7 @@ impl RenderOnce for MorphingDialog {
                 let offset = motion::animate_from(
                     window,
                     cx,
-                    ElementId::NamedChild(Box::new(child_id(&id, name)), "y".into()),
+                    ElementId::NamedChild(Arc::new(child_id(&id, name)), "y".into()),
                     y,
                     0.,
                     Transition::from(Spring::FRAMER_TRANSFORM).delay(delay),

@@ -2,22 +2,22 @@
 //!
 //! # EasyUI との違い
 //!
-//! - EasyUI draws a 340×400 stage and scales it to the width with `transform: scale`. GPUI 0.2.2 has no transform, so
+//! - EasyUI draws a 340×400 stage and scales it to the width with `transform: scale`. GPUI has no transform, so
 //!   every length (positions, sizes, text, corners, shadows) is multiplied by the scale. The cards' own `scale` (0.89
 //!   when hidden, around their top middle) multiplies their lengths the same way.
 //! - A card's logo is a function of the scale it is drawn at ([`WalletAccount::logo`]), so that it shrinks with its
 //!   card. EasyUI requires a logo; here a card without one shows the account's name (EasyUI uses the name only for
 //!   `aria-label`).
 //! - The pouch and the eye are drawn on GPUI's `canvas`. The pouch's `drop-shadow` is the shadow of a box with its
-//!   corners under it. The stitches' round ends are 1px longer square ends: GPUI 0.2.2 does not expose the line caps.
+//!   corners under it. The stitches' round ends are 1px longer square ends.
 //! - Letter spacing (`tracking-*`) is drawn by `text::TrackedText`, which paints each glyph after the spacing of the characters before it. The
 //!   label, a `<p>` that wraps, is drawn by its `wrap()`.
-//! - The cross-fade between a value and its mask fades the opacity only: GPUI 0.2.2 has no `filter: blur`.
+//! - The cross-fade between a value and its mask fades the opacity only: GPUI has no `filter: blur`.
 //! - A card's `inset` top highlight is a 1px top border on the card's corners.
 //! - A card's `overflow-hidden` clips its content to its round corners. GPUI clips to a square, so the layer of the
 //!   white gradient over the card's color is rounded to the card's corners too.
 //! - The WISE and PayPal logos are upright: their text is italic, and there is no italic Geist in the assets.
-//! - `role`, `aria-*`, the live region and `className`/`style` are left out: GPUI 0.2.2 has no accessibility tree.
+//! - `role`, `aria-*`, the live region and `className`/`style` are left out: EGPUI fills no accessibility tree.
 //! - The eye button shrinks (`active:scale-[0.92]`) while the mouse presses it; Space held on it does not shrink it.
 //! - There is no `locale`: amounts are written as `en-US` writes them.
 //! - `prefers-reduced-motion` is not read.
@@ -297,7 +297,7 @@ const STITCH: [Seg; 8] = [
 ];
 
 /// Builds `segs` (in stage units) into `builder`, `scale` times their size from `origin`, and closes them.
-fn outline(mut builder: PathBuilder, origin: Point<Pixels>, scale: f32, segs: &[Seg]) -> Option<gpui::Path<Pixels>> {
+fn outline(mut builder: PathBuilder, origin: Point<Pixels>, scale: f32, segs: &[Seg]) -> Option<gpui::Path> {
     let at = |p: P| point(origin.x + px(p.0 * scale), origin.y + px(p.1 * scale));
     for seg in segs {
         match *seg {

@@ -248,7 +248,7 @@ impl RenderOnce for FormLabel {
             .font_weight(FontWeight::MEDIUM)
             .text_color(theme.text_primary)
             .when_some(self.html_for, |label, handle| {
-                label.on_mouse_down(MouseButton::Left, move |_, window, _| window.focus(&handle))
+                label.on_mouse_down(MouseButton::Left, move |_, window, cx| window.focus(&handle, cx))
             })
             // `block … tracking-tight`, which the `*` takes too. The text breaks into lines at the label's width.
             .child(div().min_w_0().child(TrackedText::new(self.label, TIGHT).wrap()))

@@ -15,7 +15,7 @@
 //!   `focus-visible:border-accent-blue` colors nothing on easyui.site.
 //! - Letter-spacing (`tracking-[0.18em]`, `tracking-[0.12em]`) is drawn by `text::TrackedText`, which paints each
 //!   glyph of the labels after the spacing of the characters before it: GPUI has no letter-spacing.
-//! - `prefers-reduced-motion` is not read: GPUI has no such setting. The aria labels are not set: GPUI has no
+//! - `prefers-reduced-motion` is not read: GPUI has no such setting. The aria labels are not set: EGPUI fills no
 //!   accessibility tree.
 
 use std::rc::Rc;

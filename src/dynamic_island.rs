@@ -437,14 +437,14 @@ fn round_control(
     icon: impl FnOnce(Hsla, f32) -> AnyElement,
     on_click: impl Fn(&mut Window, &mut App) + 'static,
 ) -> gpui::Stateful<gpui::Div> {
-    let hover = Hover::colors(window, cx, ElementId::NamedChild(Box::new(id.clone()), "hover".into()));
+    let hover = Hover::colors(window, cx, ElementId::NamedChild(Arc::new(id.clone()), "hover".into()));
     let color = hover.mix(rest, colors.button_hover);
     let progress = hover.progress;
     // `focus-ring`: a 1px `--accent-ring` outline, 1px out.
     let focus = keyed_focus(
         window,
         cx,
-        ElementId::NamedChild(Box::new(id.clone()), "focus".into()),
+        ElementId::NamedChild(Arc::new(id.clone()), "focus".into()),
         true,
     );
     let focus_visible = focus::is_focus_visible(&focus, window, cx);

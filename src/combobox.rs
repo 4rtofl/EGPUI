@@ -344,7 +344,7 @@ impl Combobox {
                 .position(|option| Some(&option.value) == self.selected.as_ref())
                 .or_else(|| self.options.iter().position(|option| !option.disabled));
             self.scroll.set_offset(point(px(0.), px(0.)));
-            self.search.read(cx).focus(window);
+            self.search.update(cx, |input, cx| input.focus(window, cx));
         }
         cx.notify();
     }
@@ -355,7 +355,7 @@ impl Combobox {
         if by_key {
             focus::focus_from_key(&self.trigger, window, cx);
         } else {
-            window.focus(&self.trigger);
+            window.focus(&self.trigger, cx);
         }
     }
 
@@ -480,7 +480,7 @@ impl Combobox {
             cx.stop_propagation();
             return;
         }
-        window.focus(&self.trigger);
+        window.focus(&self.trigger, cx);
         focus::tab(event, window, cx);
         // Drawn last, the field is the next tab stop when nothing focusable follows the combobox.
         if self.search.read(cx).is_focused(window) {

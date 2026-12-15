@@ -11,15 +11,17 @@ cargo run --example gallery -- smooth-accordion # 1 つの部品から開く
 
 ```toml
 [dependencies]
-egpui = "0.1"
-gpui = "0.2.2" # EGPUI と同じ版にする
+egpui = "0.2"
+gpui = "0.3.0" # EGPUI と同じ版にする
+# アプリを起動する crate。font-kit は macOS で文字を描き、wayland と x11 は Linux の窓を開きます
+gpui_platform = { version = "0.3.0", features = ["font-kit", "wayland", "x11"] }
 ```
 
 ## 使う
 
 ```rust
 use egpui::{ActiveTheme, Button, ButtonVariant};
-use gpui::{App, Application, Context, FocusHandle, Window, WindowOptions, div, prelude::*, relative};
+use gpui::{App, Context, FocusHandle, Window, WindowOptions, div, prelude::*, relative};
 
 struct Hello {
     focus: FocusHandle,
@@ -46,23 +48,22 @@ impl Render for Hello {
 
 fn main() {
     // Lucide のアイコンを GPUI に渡す
-    Application::new().with_assets(egpui::Assets).run(|cx: &mut App| {
+    gpui_platform::application().with_assets(egpui::Assets).run(|cx: &mut App| {
         egpui::init(cx); // Geist と JetBrains Mono を入れる
         cx.open_window(WindowOptions::default(), |window, cx| {
             cx.new(|cx| {
                 let focus = cx.focus_handle();
-                window.focus(&focus);
+                window.focus(&focus, cx);
                 Hello { focus }
             })
         })
-        .unwrap();
+        .detach_and_log_err(cx);
     });
 }
 ```
 
 - 色は既定で EasyUI の暗い表示です。明るい表示にするときは `cx.set_global(egpui::Theme::light())` を呼びます
 - 部品を入れる要素には幅を決めます（`.w_full()` など）。幅が決まっていないと、`max_w` の付いた部品の文が切れたり重なったりします
-- Linux で build するアプリは、`Cargo.lock` の libc を 0.2.189 に留めます（[理由](CONTRIBUTING.md#libc-と-mio-を留めている理由)）
 - EasyUI と違うところは、各モジュールの doc の「EasyUI との違い」にあります
 
 ## 部品

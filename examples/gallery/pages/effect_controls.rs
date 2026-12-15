@@ -3,6 +3,7 @@
 //! box that GPUI does not clip.
 
 use std::rc::Rc;
+use std::sync::Arc;
 
 pub use egpui::focus::outline;
 use egpui::focus::{focus_from_key, is_focus_visible, outline_with_border};
@@ -11,13 +12,13 @@ use egpui::{ActiveTheme, TailwindText};
 use egpui::{Icon, IconName};
 use gpui::{
     App, DispatchPhase, Div, ElementId, FocusHandle, Hsla, IntoElement, KeyDownEvent, MouseButton, MouseDownEvent,
-    MouseMoveEvent, MouseUpEvent, ParentElement, Path, Pixels, RenderOnce, SharedString, Stateful, Styled, Window,
-    canvas, div, point, prelude::*, px, rgb,
+    MouseMoveEvent, MouseUpEvent, ParentElement, PathBuilder, Pixels, RenderOnce, SharedString, Stateful, Styled,
+    Window, canvas, div, point, prelude::*, px, rgb,
 };
 
 /// The focus of the control `key` names: a tab stop, kept from frame to frame.
 pub fn focus_handle(key: impl Into<ElementId>, window: &mut Window, cx: &mut App) -> FocusHandle {
-    let key = ElementId::NamedChild(Box::new(key.into()), "focus".into());
+    let key = ElementId::NamedChild(Arc::new(key.into()), "focus".into());
     window
         .use_keyed_state(key, cx, |_, cx| cx.focus_handle().tab_stop(true))
         .read(cx)
@@ -72,7 +73,6 @@ pub fn round_corners(radius: Pixels, ground: Hsla, border: Hsla) -> impl IntoEle
         |_, _, _| {},
         move |bounds, _, window, _| {
             let r = f32::from(radius);
-            let solid = point(0., 1.);
             let corners = [
                 (bounds.origin, 1., 1.),
                 (bounds.top_right(), -1., 1.),
@@ -88,16 +88,28 @@ pub fn round_corners(radius: Pixels, ground: Hsla, border: Hsla) -> impl IntoEle
                         center.y - px(radius * angle.sin() * sy),
                     )
                 };
-                let mut outside = Path::new(corner);
-                let mut line = Path::new(corner);
-                for i in 0..12 {
-                    outside.push_triangle((corner, arc(r, i), arc(r, i + 1)), (solid, solid, solid));
-                    let (a, b, c, d) = (arc(r, i), arc(r, i + 1), arc(r - 1., i + 1), arc(r - 1., i));
-                    line.push_triangle((a, b, c), (solid, solid, solid));
-                    line.push_triangle((a, c, d), (solid, solid, solid));
+                // The part of the corner outside the arc, and the line along the arc inside it.
+                let mut outside = PathBuilder::fill();
+                outside.move_to(corner);
+                for i in 0..=12 {
+                    outside.line_to(arc(r, i));
                 }
-                window.paint_path(outside, ground);
-                window.paint_path(line, border);
+                outside.close();
+                let mut line = PathBuilder::fill();
+                line.move_to(arc(r, 0));
+                for i in 1..=12 {
+                    line.line_to(arc(r, i));
+                }
+                for i in (0..=12).rev() {
+                    line.line_to(arc(r - 1., i));
+                }
+                line.close();
+                if let Ok(outside) = outside.build() {
+                    window.paint_path(outside, ground);
+                }
+                if let Ok(line) = line.build() {
+                    window.paint_path(line, border);
+                }
             }
         },
     )

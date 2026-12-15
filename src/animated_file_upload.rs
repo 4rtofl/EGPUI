@@ -48,6 +48,7 @@
 
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use gpui::{
@@ -1145,7 +1146,7 @@ impl AnimatedFileUpload {
 
         let mut rows = Vec::new();
         for file in files {
-            let row_key = ElementId::NamedChild(Box::new(key.clone()), file.id.clone());
+            let row_key = ElementId::NamedChild(Arc::new(key.clone()), file.id.clone());
             // `initial={{ opacity: 0, y: 10 }}`: each file comes in, those there at first too.
             let shown = motion::animate_from(window, cx, child_id(&row_key, "in"), 0., 1., Spring::GENTLE);
             let row = self

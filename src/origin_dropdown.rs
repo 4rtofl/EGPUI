@@ -15,6 +15,7 @@
 //!   大きくなります。ここでも左右は中心からにしています
 
 use std::rc::Rc;
+use std::sync::Arc;
 
 use gpui::{
     AnyElement, App, Bounds, DispatchPhase, ElementId, FocusHandle, FontWeight, Hsla, IntoElement, KeyDownEvent,
@@ -243,7 +244,7 @@ fn tab_in_order(event: &KeyDownEvent, at: usize, stops: &[FocusHandle], window: 
         focus::focus_from_key(&stops[at + 1], window, cx);
         cx.stop_propagation();
     } else if at > 0 {
-        window.focus(&stops[0]);
+        window.focus(&stops[0], cx);
         focus::tab(event, window, cx);
     }
 }
@@ -304,7 +305,7 @@ impl RenderOnce for OriginDropdown {
         );
         let presence = motion::presence(window, cx, child_id(&id, "menu"), open, Spring::SNAPPY);
         if presence.is_none() && item_handles.iter().any(|handle| handle.is_focused(window)) {
-            window.focus(&lost_focus);
+            window.focus(&lost_focus, cx);
         }
         // The tab stops in the browser's order, while the menu is drawn.
         let stops: Rc<Vec<FocusHandle>> = Rc::new(
@@ -418,7 +419,7 @@ impl RenderOnce for OriginDropdown {
                     let disabled = item.disabled;
                     let on_select = item.on_select.clone();
                     let set_open = set_open.clone();
-                    let item_id = ElementId::NamedChild(Box::new(child_id(&id, "item")), item.id.clone());
+                    let item_id = ElementId::NamedChild(Arc::new(child_id(&id, "item")), item.id.clone());
                     // `.focus-ring`, its color moved by `transition-colors`.
                     let outline = pressable::css_outline(
                         window,

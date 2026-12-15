@@ -8,6 +8,7 @@ use gpui::{
     AnyView, App, BoxShadow, Context, Div, ElementId, Entity, Focusable, FontWeight, Hsla, Pixels, SharedString,
     Stateful, Window, div, point, prelude::*, px, rgb,
 };
+use std::sync::Arc;
 
 use super::{page, row, section};
 use egpui::TailwindText;
@@ -24,7 +25,7 @@ fn demo_button(
     let id = id.into();
     let focus = window
         .use_keyed_state(
-            ElementId::NamedChild(Box::new(id.clone()), "focus".into()),
+            ElementId::NamedChild(Arc::new(id.clone()), "focus".into()),
             cx,
             |_, cx| cx.focus_handle().tab_stop(true),
         )
@@ -118,9 +119,10 @@ fn field(label: &'static str, input: &Entity<TextInput>, lines: usize, window: &
                 .px_3()
                 .tw_text_sm()
                 .cursor_text()
-                .on_mouse_down(gpui::MouseButton::Left, move |_, window, _| window.focus(&focus))
+                .on_mouse_down(gpui::MouseButton::Left, move |_, window, cx| window.focus(&focus, cx))
                 .when(focused, |field| {
                     field.shadow(vec![BoxShadow {
+                        inset: false,
                         color: ring,
                         offset: point(px(0.), px(0.)),
                         blur_radius: px(0.),

@@ -7,6 +7,7 @@
 //! - 点の `animate-ping` の 2 倍は、点の中心を保って幅と高さを変えています
 
 use std::rc::Rc;
+use std::sync::Arc;
 
 use gpui::{
     AnimationExt, AnyElement, App, ClickEvent, ElementId, FontWeight, Hsla, IntoElement, ParentElement, RenderOnce,
@@ -273,7 +274,7 @@ impl RenderOnce for Badge {
                 (roll.current.clone(), roll.changes, roll.leaving.clone())
             };
             let key = |change: usize, side: &'static str| {
-                ElementId::NamedChild(Box::new(child_id(&id, side)), change.to_string().into())
+                ElementId::NamedChild(Arc::new(child_id(&id, side)), change.to_string().into())
             };
             // `initial={false}`: the first text is there from the start.
             let enter = if changes == 0 {

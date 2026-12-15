@@ -60,6 +60,7 @@
 use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 use std::rc::Rc;
+use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use gpui::{
@@ -642,12 +643,12 @@ impl Chat {
     }
 
     /// Focuses the composer.
-    pub fn focus(&self, window: &mut Window, cx: &App) {
-        self.input.read(cx).focus(window);
+    pub fn focus(&self, window: &mut Window, cx: &mut App) {
+        self.input.update(cx, |input, cx| input.focus(window, cx));
     }
 
     fn key(&self, name: impl Into<SharedString>) -> ElementId {
-        ElementId::NamedChild(Box::new(ElementId::from(("chat", self.entity))), name.into())
+        ElementId::NamedChild(Arc::new(ElementId::from(("chat", self.entity))), name.into())
     }
 
     fn scroll_to_end(&mut self) {
@@ -1247,7 +1248,7 @@ impl Chat {
         // `scrollIntoView({ behavior: 'smooth' })` on the end, after the messages or `isGenerating` changed.
         if let Some((from, since)) = self.scroll_from {
             let t = since.elapsed().as_secs_f32() / 0.3;
-            let bottom = -f32::from(self.scroll.max_offset().height);
+            let bottom = -f32::from(self.scroll.max_offset().y);
             let y = motion::lerp(from, bottom, Easing::EASE_IN_OUT.apply(t.min(1.)));
             self.scroll.set_offset(point(self.scroll.offset().x, px(y)));
             // One more frame after the end, so a message laid out in the last one is reached too.
@@ -1834,7 +1835,9 @@ impl Chat {
             .line_height(relative(1.625))
             .text_color(theme.text_primary)
             .cursor_text()
-            .on_mouse_down(MouseButton::Left, move |_, window, cx| input.read(cx).focus(window))
+            .on_mouse_down(MouseButton::Left, move |_, window, cx| {
+                input.update(cx, |input, cx| input.focus(window, cx))
+            })
             .child(self.input.clone())
             // `focus-visible:ring-2`: a text field shows it whenever it has the focus.
             .when(focused, |field| {

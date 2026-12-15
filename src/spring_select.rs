@@ -9,6 +9,7 @@
 //! - 選んでいる値を親が持つときは、[`SpringSelect::value`] で渡し、[`SpringSelect::set_value`] で書き換えます
 
 use std::rc::Rc;
+use std::sync::Arc;
 
 use gpui::{
     App, Bounds, ClickEvent, Context, ElementId, FocusHandle, Focusable, FontWeight, Hsla, IntoElement, KeyDownEvent,
@@ -211,7 +212,7 @@ impl SpringSelect {
         if from_key {
             focus::focus_from_key(&self.trigger_focus, window, cx);
         } else {
-            window.focus(&self.trigger_focus);
+            window.focus(&self.trigger_focus, cx);
         }
         cx.notify();
     }
@@ -474,7 +475,7 @@ impl Render for SpringSelect {
                 let active = self.active_index == Some(index) && !option.disabled;
                 div()
                     .id(ElementId::NamedChild(
-                        Box::new(child_id(&id, "option")),
+                        Arc::new(child_id(&id, "option")),
                         index.to_string().into(),
                     ))
                     .relative()
@@ -590,7 +591,7 @@ impl Render for SpringSelect {
                     .id(child_id(&id, "label"))
                     .when(enabled, |text| {
                         text.on_click(cx.listener(|this, _, window, cx| {
-                            window.focus(&this.trigger_focus);
+                            window.focus(&this.trigger_focus, cx);
                             this.toggle(cx);
                         }))
                     })

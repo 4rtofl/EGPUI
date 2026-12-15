@@ -4,8 +4,8 @@
 //!
 //! - The SVG is drawn on GPUI's `canvas`: the bars are paths of the same shape (a rounded top made of two quadratic
 //!   curves), and the axis labels are text painted at the same places.
-//! - The table for screen readers, `role="img"`, `ariaLabel` and the legend's `aria-pressed` are left out: GPUI 0.2.2
-//!   has no accessibility tree. `className` is left out too.
+//! - The table for screen readers, `role="img"`, `ariaLabel` and the legend's `aria-pressed` are left out: EGPUI
+//!   fills no accessibility tree. `className` is left out too.
 //! - The bars change from their entrance tween to springs at 1.2s, or when the last bar has grown in if that is
 //!   later.
 //! - `prefers-reduced-motion` is not read: turn the motion off with [`BarChart::animated`].

@@ -47,6 +47,7 @@
 
 use std::collections::HashMap;
 use std::rc::Rc;
+use std::sync::Arc;
 use std::time::Duration;
 
 use gpui::{
@@ -652,7 +653,9 @@ impl CodeSnippetDeck {
                             .bg(theme.surface_raised)
                             .text_color(gpui::white())
                             .cursor_text()
-                            .on_mouse_down(MouseButton::Left, move |_, window, cx| focus.read(cx).focus(window))
+                            .on_mouse_down(MouseButton::Left, move |_, window, cx| {
+                                focus.update(cx, |input, cx| input.focus(window, cx))
+                            })
                             .child(field),
                     )
                     .into_any_element()
@@ -705,7 +708,7 @@ impl Render for CodeSnippetDeck {
         let active_language = snippet.as_ref().map(|snippet| snippet.language.clone());
         // `transition-colors` (150ms) of each button, keyed by what it moves.
         let lit = |name: String, window: &mut Window, cx: &mut Context<Self>, on: bool| {
-            let key = ElementId::NamedChild(Box::new(ElementId::from(("snippet-deck", entity))), name.into());
+            let key = ElementId::NamedChild(Arc::new(ElementId::from(("snippet-deck", entity))), name.into());
             motion::animate(window, cx, key, if on { 1. } else { 0. }, Tween::TAILWIND)
         };
 

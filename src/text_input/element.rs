@@ -267,14 +267,6 @@ impl TextInput {
     }
 }
 
-impl gpui::IntoElement for TextElement {
-    type Element = Self;
-
-    fn into_element(self) -> Self::Element {
-        self
-    }
-}
-
 impl Element for TextElement {
     type RequestLayoutState = ();
     type PrepaintState = Prepaint;
@@ -472,7 +464,7 @@ impl TextInput {
         } else if at.y < view.top() {
             offset.y += view.top() - at.y;
         }
-        offset.y = offset.y.max(-self.scroll.max_offset().height).min(px(0.));
+        offset.y = offset.y.max(-self.scroll.max_offset().y).min(px(0.));
         if offset != before {
             self.scroll.set_offset(offset);
             window.on_next_frame(|window, _| window.refresh());

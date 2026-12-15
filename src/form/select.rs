@@ -347,9 +347,9 @@ impl RenderOnce for Select {
                     // the list.
                     .on_mouse_down_out({
                         let focus = focus.clone();
-                        move |_, window, _| {
+                        move |_, window, cx| {
                             if !open && focus.is_focused(window) {
-                                window.blur();
+                                window.blur(cx);
                             }
                         }
                     })

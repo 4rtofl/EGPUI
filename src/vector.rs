@@ -6,9 +6,10 @@
 //! may scale one axis more than the other (a folding wing) and the result is still exact.
 
 use gpui::{
-    Background, Corners, FillOptions, Font, FontId, GlyphId, Hsla, PathBuilder, PathStyle, Pixels, Point, Rgba,
-    SharedString, TextRun, Window, bounds, linear_color_stop, linear_gradient, point, px, size,
+    Background, Corners, FillOptions, FillRule, Font, FontId, GlyphId, Hsla, PathBuilder, PathStyle, Pixels, Point,
+    Rgba, SharedString, TextRun, Window, bounds, linear_color_stop, linear_gradient, point, px, size,
 };
+use std::sync::Arc;
 
 use crate::canvas_2d::{self, Mix, clip_convex, gradient_at, to_point};
 use crate::svg_path;
@@ -127,7 +128,7 @@ pub(crate) fn catmull_rom_closed(points: &[P]) -> Vec<P> {
 
 /// The id of a part of the element `id` names.
 pub(crate) fn child_id(id: &gpui::ElementId, name: &'static str) -> gpui::ElementId {
-    gpui::ElementId::NamedChild(Box::new(id.clone()), name.into())
+    gpui::ElementId::NamedChild(Arc::new(id.clone()), name.into())
 }
 
 /// The top left corner of `bounds`, as a point.
@@ -246,7 +247,9 @@ fn paint_fill(window: &mut Window, contours: &[Vec<P>], paint: Paint, opacity: f
     };
     let mut builder = PathBuilder::fill();
     if even_odd {
-        builder = builder.with_style(PathStyle::Fill(FillOptions::even_odd()));
+        builder = builder.with_style(PathStyle::Fill(FillOptions {
+            fill_rule: FillRule::EvenOdd,
+        }));
     }
     for contour in contours {
         if contour.len() < 3 {
@@ -321,7 +324,7 @@ pub(crate) fn glow(window: &mut Window, (x, y): P, radius: f32, blur: f32, color
         return;
     }
     let radius = radius.max(0.5);
-    window.paint_shadows(
+    window.paint_drop_shadows(
         bounds(
             point(px(x - radius), px(y - radius)),
             size(px(radius * 2.), px(radius * 2.)),
@@ -351,11 +354,13 @@ fn ring_steps(a: Hsla, b: Hsla) -> usize {
 }
 
 /// Fills the convex polygon `shape` (in its own coordinates) with `gradient`, then maps it to the window with
-/// `transform`. The gradient is painted as rings of one color each, so a translucent gradient stays translucent.
+/// `transform`. An opaque gradient is painted as a disc of one color for each band, each over the last; a
+/// translucent one as rings of one color each, so that it stays translucent.
 pub(crate) fn fill_radial(window: &mut Window, shape: &[P], gradient: Radial, transform: &Affine, opacity: f32) {
     if gradient.stops.is_empty() || opacity <= 0. {
         return;
     }
+    let opaque = opacity >= 1. && gradient.stops.iter().all(|&(_, color)| color.a >= 1.);
     let (cx, cy) = gradient.center;
     let (rx, ry) = gradient.radius;
     // Ring edges: each interval between two stops in at least eight rings, so a stop near the edge still shows, and
@@ -383,10 +388,42 @@ pub(crate) fn fill_radial(window: &mut Window, shape: &[P], gradient: Radial, tr
         }
     };
     let to_window = |points: Vec<P>| transform.apply_all(&points);
+    let last = gradient.stops[gradient.stops.len() - 1].1;
+
+    if opaque {
+        // The shape in the last stop's color, and over it a disc for each band from the outermost in. Where the
+        // edges of two rings lie next to each other, each covers part of a pixel and lets what is under them show
+        // between, as a thin line; a disc over the last has no such edge. A disc that covers the whole shape hides
+        // all that was painted before it, which is not painted.
+        let area = |points: &[P]| {
+            let n = points.len();
+            (0..n)
+                .map(|i| points[i].0 * points[(i + 1) % n].1 - points[(i + 1) % n].0 * points[i].1)
+                .sum::<f32>()
+                .abs()
+                / 2.
+        };
+        let shape_area = area(shape);
+        let mut layers: Vec<(Vec<P>, Hsla)> = vec![(shape.to_vec(), last)];
+        for pair in edges.windows(2).rev() {
+            let (t0, t1) = (pair[0], pair[1]);
+            let disc = clip(t1);
+            if disc.len() < 3 {
+                continue;
+            }
+            if area(&disc) >= shape_area * 0.9999 {
+                layers.clear();
+            }
+            layers.push((disc, color_at(gradient.stops, (t0 + t1) / 2.)));
+        }
+        for (points, color) in layers {
+            fill_contours(window, &[to_window(points)], Paint::Solid(color), opacity);
+        }
+        return;
+    }
 
     // Past the last ring, the last stop's color.
     let outermost = clip(1.);
-    let last = gradient.stops[gradient.stops.len() - 1].1;
     let mut contours = vec![to_window(shape.to_vec())];
     if outermost.len() >= 3 {
         contours.push(to_window(outermost.clone()));

@@ -15,8 +15,8 @@ use std::{
 };
 
 use gpui::{
-    App, Background, Corners, Hsla, Image, ImageFormat, Path, PathBuilder, Pixels, Point, RenderImage, Rgba, Window,
-    fill, point, px, size,
+    App, Background, Corners, FillOptions, FillRule, Hsla, Image, ImageFormat, PathBuilder, PathStyle, Pixels, Point,
+    RenderImage, Rgba, SMOOTH_SVG_SCALE_FACTOR, SvgSize, Window, fill, point, px, size,
 };
 
 use crate::motion::Easing;
@@ -175,24 +175,31 @@ pub(crate) fn gradient_at<C: Copy + Into<Rgba>>(stops: &[(f32, C)], t: f32, mix:
     }
 }
 
-/// A shape made of triangles that do not overlap, filled with one color: overlapping triangles of one path would
-/// be blended twice where they meet.
+/// A shape made of triangles, filled with one color where any of them covers it: GPUI fills a path by the winding of
+/// its contours, so every triangle is wound the same way.
 pub(crate) struct Mesh {
-    path: Option<Path<Pixels>>,
+    builder: Option<PathBuilder>,
 }
 
 impl Mesh {
     /// An empty shape.
     pub(crate) fn new() -> Self {
-        Self { path: None }
+        Self { builder: None }
     }
 
     /// Adds a triangle.
     pub(crate) fn triangle(&mut self, a: Point<Pixels>, b: Point<Pixels>, c: Point<Pixels>) {
-        let solid = point(0., 1.);
-        self.path
-            .get_or_insert_with(|| Path::new(a))
-            .push_triangle((a, b, c), (solid, solid, solid));
+        let area = f32::from(b.x - a.x) * f32::from(c.y - a.y) - f32::from(c.x - a.x) * f32::from(b.y - a.y);
+        let (b, c) = if area < 0. { (c, b) } else { (b, c) };
+        let builder = self.builder.get_or_insert_with(|| {
+            PathBuilder::fill().with_style(PathStyle::Fill(FillOptions {
+                fill_rule: FillRule::NonZero,
+            }))
+        });
+        builder.move_to(a);
+        builder.line_to(b);
+        builder.line_to(c);
+        builder.close();
     }
 
     /// Adds a convex polygon (or one that every point of it sees `points[0]` from).
@@ -252,7 +259,7 @@ impl Mesh {
 
     /// Paints the shape, if any, in `color`.
     pub(crate) fn paint(self, window: &mut Window, color: impl Into<Background>) {
-        if let Some(path) = self.path {
+        if let Some(Ok(path)) = self.builder.map(PathBuilder::build) {
             window.paint_path(path, color);
         }
     }
@@ -743,25 +750,15 @@ pub(crate) fn bmp_image(bytes: Vec<u8>, cx: &App) -> Option<Arc<RenderImage>> {
         .ok()
 }
 
-/// The picture of an SVG document, at the size its `width` and `height` give in pixels. `scratch` keeps the memory
-/// for the next one.
-pub(crate) fn svg_image(svg: &str, cx: &App, scratch: &mut Vec<u8>) -> Option<Arc<RenderImage>> {
-    let rendered = Image::from_bytes(ImageFormat::Svg, svg.as_bytes().to_vec())
-        .to_image_data(cx.svg_renderer())
-        .ok()?;
-    let source = rendered.as_bytes(0)?;
-    let size = rendered.size(0);
-    // GPUI gives an SVG's pixels as resvg makes them, premultiplied RGBA, but draws an image's as straight BGRA: a
-    // BMP of straight colors comes out right.
-    let pixels = bmp(scratch, size.width.0 as usize, size.height.0 as usize);
-    for (pixel, rgba) in pixels.chunks_exact_mut(4).zip(source.chunks_exact(4)) {
-        let a = rgba[3];
-        if a > 0 {
-            let straight = |c: u8| ((c as u32 * 255 + a as u32 / 2) / a as u32).min(255) as u8;
-            pixel.copy_from_slice(&[straight(rgba[2]), straight(rgba[1]), straight(rgba[0]), a]);
-        }
-    }
-    bmp_image(scratch.clone(), cx)
+/// The picture of an SVG document, at the size its `width` and `height` give in pixels, in the straight BGRA that
+/// GPUI draws.
+pub(crate) fn svg_image(svg: &str, cx: &App) -> Option<Arc<RenderImage>> {
+    let renderer = cx.svg_renderer();
+    let parsed = renderer.parse_svg(svg.as_bytes()).ok()?;
+    // GPUI rasterizes an SVG at `SMOOTH_SVG_SCALE_FACTOR` times the scale asked for: ask for one pixel per unit.
+    renderer
+        .render_parsed(&parsed, SvgSize::ScaleFactor(1. / SMOOTH_SVG_SCALE_FACTOR))
+        .ok()
 }
 
 #[cfg(test)]

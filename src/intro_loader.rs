@@ -16,12 +16,13 @@
 //! - It runs its greetings when the system asks for reduced motion: GPUI does not read `prefers-reduced-motion`. (EasyUI
 //!   then ends at once.)
 //! - `show_lang_badge` is taken but not drawn, as in EasyUI. The greeting is not announced to screen readers
-//!   (`aria-live`): GPUI has no accessibility tree.
+//!   (`aria-live`): EGPUI fills no accessibility tree.
 //! - The timings come from the time it started, not from a repeating timer.
 //! - The Skip button's `shadow-sm` also darkens it a little through its 90% background: GPUI draws a `BoxShadow` under
 //!   the element too, where CSS draws it only outside.
 
 use std::rc::Rc;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use gpui::{
@@ -227,7 +228,7 @@ fn hex(color: u32) -> Hsla {
 }
 
 fn keyed(id: &ElementId, name: &'static str, cycle: usize) -> ElementId {
-    ElementId::NamedChild(Box::new(child_id(id, name)), cycle.to_string().into())
+    ElementId::NamedChild(Arc::new(child_id(id, name)), cycle.to_string().into())
 }
 
 fn complete(state: &gpui::Entity<IntroState>, window: &mut Window, cx: &mut App) {

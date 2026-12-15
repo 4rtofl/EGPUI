@@ -371,7 +371,7 @@ impl SpotlightSearch {
                 cx.background_executor().timer(Duration::from_millis(30)).await;
                 this.update_in(cx, |this, window, cx| {
                     if this.open {
-                        this.query.read(cx).focus(window);
+                        this.query.update(cx, |input, cx| input.focus(window, cx));
                     }
                 })
                 .ok();
@@ -474,7 +474,7 @@ impl SpotlightSearch {
         let this = cx.entity().downgrade();
         self.shortcut = Some(cx.intercept_keystrokes(move |event, window, cx| {
             let keystroke = &event.keystroke;
-            let toggle = keystroke.modifiers.secondary() && keystroke.key == "k";
+            let toggle = keystroke.modifiers.secondary(cx) && keystroke.key == "k";
             let escape = keystroke.key == "escape" && !keystroke.modifiers.modified();
             if !toggle && !escape {
                 return;

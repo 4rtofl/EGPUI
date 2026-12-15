@@ -210,7 +210,9 @@ impl RenderOnce for Input {
                     .when(disabled, |field| field.opacity(0.3).cursor_not_allowed())
                     .when(!disabled, |field| field.cursor_text())
                     .on_hover(move |over, _, cx| set_hovered(&hovered, *over, cx))
-                    .on_mouse_down(MouseButton::Left, move |_, window, cx| input.read(cx).focus(window))
+                    .on_mouse_down(MouseButton::Left, move |_, window, cx| {
+                        input.update(cx, |input, cx| input.focus(window, cx))
+                    })
                     .child(div().flex_1().min_w_0().child(self.input.clone())),
             )
             .children(self.left_icon.map(|icon| {
@@ -295,7 +297,9 @@ impl RenderOnce for Textarea {
                     .when(disabled, |field| field.opacity(0.3).cursor_not_allowed())
                     .when(!disabled, |field| field.cursor_text())
                     .on_hover(move |over, _, cx| set_hovered(&hovered, *over, cx))
-                    .on_mouse_down(MouseButton::Left, move |_, window, cx| input.read(cx).focus(window))
+                    .on_mouse_down(MouseButton::Left, move |_, window, cx| {
+                        input.update(cx, |input, cx| input.focus(window, cx))
+                    })
                     .child(div().size_full().child(self.input.clone())),
             )
             .children(rings(&look, radius, &theme))

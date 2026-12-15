@@ -86,7 +86,7 @@
 //!
 //! Pressing the mouse outside the field takes the focus from it, as in a browser, unless [`TextInput::keep_focus`].
 //! A component whose box is larger than the field focuses it from the box's `on_mouse_down`:
-//! `window.focus(&input.focus_handle(cx))`.
+//! `window.focus(&input.focus_handle(cx), cx)`.
 
 mod buffer;
 mod element;
@@ -483,9 +483,9 @@ impl TextInput {
     }
 
     /// Gives the field the focus (React's `ref.focus()`).
-    pub fn focus(&self, window: &mut Window) {
+    pub fn focus(&self, window: &mut Window, cx: &mut App) {
         if !self.disabled {
-            window.focus(&self.focus);
+            window.focus(&self.focus, cx);
         }
     }
 
@@ -663,7 +663,7 @@ impl TextInput {
         let key = keystroke.key.as_str();
         let modifiers = keystroke.modifiers;
         let shift = modifiers.shift;
-        let secondary = modifiers.secondary();
+        let secondary = modifiers.secondary(cx);
         let plain = !modifiers.modified();
         let plain_or_shift = !(Modifiers {
             shift: false,
@@ -868,7 +868,7 @@ impl TextInput {
         if self.disabled {
             return;
         }
-        window.focus(&self.focus);
+        window.focus(&self.focus, cx);
         self.ensure_layout(window);
         match event.click_count {
             2 => {
@@ -903,10 +903,10 @@ impl TextInput {
         }
     }
 
-    fn mouse_down_out(&mut self, _: &MouseDownEvent, window: &mut Window, _: &mut Context<Self>) {
+    fn mouse_down_out(&mut self, _: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         // Runs in the capture phase, before what was pressed takes the focus for itself.
         if !self.keep_focus && self.focus.is_focused(window) {
-            window.blur();
+            window.blur(cx);
         }
     }
 

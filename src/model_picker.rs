@@ -53,6 +53,7 @@
 
 use std::collections::HashMap;
 use std::rc::Rc;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use gpui::{
@@ -658,11 +659,11 @@ impl ModelPicker {
         let searchable = self.show_search();
         window.on_next_frame(move |window, cx| {
             if searchable {
-                search.read(cx).focus(window);
+                search.update(cx, |input, cx| input.focus(window, cx));
             } else if by_key {
                 focus::focus_from_key(&list, window, cx);
             } else {
-                list.focus(window);
+                list.focus(window, cx);
             }
         });
         cx.notify();
@@ -680,7 +681,7 @@ impl ModelPicker {
                 if by_key {
                     focus::focus_from_key(&trigger, window, cx);
                 } else {
-                    trigger.focus(window);
+                    trigger.focus(window, cx);
                 }
             });
         }
@@ -805,7 +806,7 @@ impl ModelPicker {
     }
 
     fn key(&self, name: impl Into<SharedString>) -> ElementId {
-        ElementId::NamedChild(Box::new(ElementId::from(("model-picker", self.entity))), name.into())
+        ElementId::NamedChild(Arc::new(ElementId::from(("model-picker", self.entity))), name.into())
     }
 }
 
@@ -932,7 +933,7 @@ impl ModelPicker {
                             return;
                         }
                         this.search.update(cx, |search, cx| search.clear(cx));
-                        this.search.read(cx).focus(window);
+                        this.search.update(cx, |input, cx| input.focus(window, cx));
                         this.on_query(cx);
                     }))
                     .child(Icon::new(IconName::X).size(px(14.)).stroke_width(2.).color(color))
@@ -967,7 +968,9 @@ impl ModelPicker {
                         .text_size(px(if wide { 14. } else { 16. }))
                         .text_color(tone(dark, rgb(NEUTRAL_900), rgb(NEUTRAL_100)))
                         .cursor_text()
-                        .on_mouse_down(MouseButton::Left, move |_, window, cx| field.read(cx).focus(window))
+                        .on_mouse_down(MouseButton::Left, move |_, window, cx| {
+                            field.update(cx, |input, cx| input.focus(window, cx))
+                        })
                         .child(
                             div()
                                 .absolute()
@@ -1090,7 +1093,7 @@ impl ModelPicker {
             .track_focus(&self.list.clone().tab_stop(!searchable))
             .relative()
             .min_h_0()
-            .flex_shrink()
+            .flex_shrink_1()
             .overflow_y_scroll()
             .track_scroll(&self.scroll)
             .px_1p5()
@@ -1110,7 +1113,7 @@ impl ModelPicker {
             .min_h_0()
             .flex()
             .flex_col()
-            .flex_shrink()
+            .flex_shrink_1()
             .child(list)
             .children(bar)
             .child(scrollbar::watch_overflow(bar_id, &self.scroll, true, shown, window, cx))
@@ -1133,7 +1136,7 @@ impl ModelPicker {
             .flex()
             .flex_col()
             .min_h_0()
-            .flex_shrink()
+            .flex_shrink_1()
             .on_key_down(cx.listener(Self::on_panel_key))
             .children(search)
             .child(list)

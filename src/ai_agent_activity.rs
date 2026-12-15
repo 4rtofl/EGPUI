@@ -14,6 +14,7 @@
 //! - The sizes are those of `sm:` and up (a window at least 640px wide), where the gallery runs.
 
 use std::collections::HashSet;
+use std::sync::Arc;
 
 use gpui::{
     Animation, AnimationExt as _, App, ElementId, FontWeight, Hsla, IntoElement, KeyDownEvent, ParentElement, Radians,
@@ -663,7 +664,7 @@ fn render_item(
     window: &mut Window,
     cx: &mut App,
 ) -> gpui::AnyElement {
-    let item_id = ElementId::NamedChild(Box::new(id.clone()), activity.id.clone());
+    let item_id = ElementId::NamedChild(Arc::new(id.clone()), activity.id.clone());
     let item_key = |name: &'static str| key(&item_id, name);
     let has_details = activity.has_details();
     let (hovered, hover) = flag(window, cx, item_key("hover"));

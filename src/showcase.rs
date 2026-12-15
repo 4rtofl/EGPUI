@@ -2,15 +2,16 @@
 //! `ease`. framer-motion's `whileHover` and `whileTap` scales are [`crate::pointer::Pointer::scale`].
 
 use gpui::{
-    AnyElement, App, Bounds, Element, ElementId, GlobalElementId, InspectorElementId, IntoElement, LayoutId, Pixels,
-    SharedString, Size, Styled, Window, px,
+    AnyElement, App, Bounds, Element, ElementId, GlobalElementId, InspectorElementId, LayoutId, Pixels, SharedString,
+    Size, Styled, Window, px,
 };
+use std::sync::Arc;
 
 use crate::motion::Easing;
 
 /// The id of a part of the element `id`.
 pub(crate) fn child_id(id: &ElementId, name: impl Into<SharedString>) -> ElementId {
-    ElementId::NamedChild(Box::new(id.clone()), name.into())
+    ElementId::NamedChild(Arc::new(id.clone()), name.into())
 }
 
 /// Draws `element` (of `size`, and `padding` inside its border) `scale` times as large about its center, as a CSS
@@ -30,14 +31,6 @@ pub(crate) fn scale_box<E: Styled>(element: E, scale: f32, size: Size<Pixels>, p
 pub(crate) struct RemScaled {
     pub rem: Pixels,
     pub child: AnyElement,
-}
-
-impl IntoElement for RemScaled {
-    type Element = Self;
-
-    fn into_element(self) -> Self::Element {
-        self
-    }
 }
 
 impl Element for RemScaled {

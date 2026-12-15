@@ -6,6 +6,7 @@ use gpui::{
     App, DispatchPhase, Div, ElementId, Entity, Hsla, InteractiveElement, IntoElement, MouseButton, MouseMoveEvent,
     MouseUpEvent, Stateful, StatefulInteractiveElement, Styled, Window, canvas,
 };
+use std::sync::Arc;
 
 use crate::motion::{self, Transition, Tween};
 
@@ -177,5 +178,5 @@ impl Hover {
 }
 
 fn part(key: &ElementId, name: &'static str) -> ElementId {
-    ElementId::NamedChild(Box::new(key.clone()), name.into())
+    ElementId::NamedChild(Arc::new(key.clone()), name.into())
 }

@@ -14,8 +14,8 @@
 use std::time::Instant;
 
 use gpui::{
-    App, DefiniteLength, ElementId, IntoElement, ParentElement, Refineable, RenderOnce, ScrollDelta, ScrollHandle,
-    ScrollWheelEvent, SharedString, StyleRefinement, Styled, Window, canvas, div, prelude::FluentBuilder, relative,
+    App, DefiniteLength, ElementId, IntoElement, ParentElement, Refineable, RenderOnce, ScrollDelta, ScrollEvent,
+    ScrollHandle, SharedString, StyleRefinement, Styled, Window, canvas, div, prelude::FluentBuilder, relative,
 };
 
 use crate::text::TrackedText;
@@ -216,9 +216,7 @@ impl RenderOnce for ScrollVelocityText {
         );
         let (origin_x, origin_y) = self.transform_origin;
         let mut text_style = window.text_style();
-        if let Some(text) = &self.style.text {
-            text_style.refine(text);
-        }
+        text_style.refine(&self.style.text);
         let font_size = text_style.font_size.to_pixels(window.rem_size());
         // A line height in pixels grows with the scale; a fraction of the font size follows the grown font.
         let line_height = match text_style.line_height {
@@ -233,7 +231,7 @@ impl RenderOnce for ScrollVelocityText {
                     return;
                 };
                 let state = state.clone();
-                window.on_mouse_event(move |event: &ScrollWheelEvent, phase, window, cx| {
+                window.on_mouse_event(move |event: &ScrollEvent, phase, window, cx| {
                     if !phase.bubble() {
                         return;
                     }

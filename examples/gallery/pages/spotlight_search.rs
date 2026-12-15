@@ -32,7 +32,7 @@ impl Render for SpotlightSearchPage {
         window.use_keyed_state("spotlight-search-shortcut", cx, move |_, cx| {
             Shortcut(cx.intercept_keystrokes(move |event, window, cx| {
                 let keystroke = &event.keystroke;
-                if keystroke.modifiers.secondary() && keystroke.key == "k" {
+                if keystroke.modifiers.secondary(cx) && keystroke.key == "k" {
                     search.update(cx, |search, cx| {
                         let open = !search.is_open();
                         search.set_open(open, window, cx);

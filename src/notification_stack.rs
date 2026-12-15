@@ -15,6 +15,7 @@
 //!   as wide as its header.
 
 use std::collections::HashMap;
+use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use gpui::{
@@ -312,7 +313,7 @@ impl RenderOnce for NotificationStack {
         let mut drawn = Vec::new();
         for (index, item) in shown.iter().enumerate() {
             let key =
-                |name: &'static str| ElementId::NamedChild(Box::new(child_id(&id, "card")), item.id.clone()).pipe(name);
+                |name: &'static str| ElementId::NamedChild(Arc::new(child_id(&id, "card")), item.id.clone()).pipe(name);
             let (target_y, target_scale) = target(index, &heights, expanded);
             let flow: f32 = if expanded { heights[..index].iter().sum() } else { 0. };
             let opacity = motion::presence(window, cx, key("presence"), true, SPRING).unwrap_or(0.);
@@ -332,7 +333,7 @@ impl RenderOnce for NotificationStack {
         for leaving_card in leaving {
             let item = &leaving_card.item;
             let key =
-                |name: &'static str| ElementId::NamedChild(Box::new(child_id(&id, "card")), item.id.clone()).pipe(name);
+                |name: &'static str| ElementId::NamedChild(Arc::new(child_id(&id, "card")), item.id.clone()).pipe(name);
             let Some(opacity) = motion::presence(window, cx, key("presence"), false, SPRING) else {
                 left.push(item.id.clone());
                 continue;
@@ -392,7 +393,7 @@ impl RenderOnce for NotificationStack {
                 let inset_y = (1. - scale) * natural / 2.;
                 let grabbed = dragging.as_ref() == Some(&item.id);
                 let item_id = item.id.clone();
-                let card_key = ElementId::NamedChild(Box::new(child_id(&id, "card")), item.id.clone());
+                let card_key = ElementId::NamedChild(Arc::new(child_id(&id, "card")), item.id.clone());
 
                 let measure = {
                     let item_id = item.id.clone();
@@ -593,7 +594,7 @@ impl RenderOnce for NotificationStack {
         let dismiss_stops: Vec<_> = shown
             .iter()
             .map(|item| {
-                let card_key = ElementId::NamedChild(Box::new(child_id(&id, "card")), item.id.clone());
+                let card_key = ElementId::NamedChild(Arc::new(child_id(&id, "card")), item.id.clone());
                 let focus = keyed_focus(window, cx, card_key.clone().pipe("dismiss-focus"), true);
                 let state = state.clone();
                 let item_id = item.id.clone();
@@ -720,7 +721,7 @@ trait Pipe {
 
 impl Pipe for ElementId {
     fn pipe(self, name: &'static str) -> ElementId {
-        ElementId::NamedChild(Box::new(self), name.into())
+        ElementId::NamedChild(Arc::new(self), name.into())
     }
 }
 

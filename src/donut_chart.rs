@@ -3,8 +3,8 @@
 //! # EasyUI との違い
 //!
 //! - The SVG arcs are drawn on GPUI's `canvas` as filled outlines of the same round-ended strokes.
-//! - The centre value's `tracking-[-0.03em]`: GPUI 0.2.2 has no letter spacing, so it is drawn by `text::TrackedText`, which paints each glyph after the spacing of the characters before it.
-//! - `role="img"`, `ariaLabel` and the legend's `aria-pressed` are left out: GPUI 0.2.2 has no accessibility tree.
+//! - The centre value's `tracking-[-0.03em]`: GPUI has no letter spacing, so it is drawn by `text::TrackedText`, which paints each glyph after the spacing of the characters before it.
+//! - `role="img"`, `ariaLabel` and the legend's `aria-pressed` are left out: EGPUI fills no accessibility tree.
 //!   `className` is left out too.
 //! - The chart is drawn from its second frame, once its width is known: React measures it before the first paint.
 //! - `prefers-reduced-motion` is not read: turn the motion off with [`DonutChart::animated`].

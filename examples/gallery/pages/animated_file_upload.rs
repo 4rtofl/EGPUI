@@ -80,7 +80,7 @@ impl AnimatedFileUploadPage {
                 .upload_handler(|_, progress, _, cx| {
                     cx.spawn(async move |cx| {
                         cx.background_executor().timer(Duration::from_millis(500)).await;
-                        cx.update(|cx| progress.report(50., cx)).ok();
+                        cx.update(|cx| progress.report(50., cx));
                         cx.background_executor().timer(Duration::from_millis(500)).await;
                         Err("Server rejected the file".into())
                     })

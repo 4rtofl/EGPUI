@@ -8,7 +8,7 @@
 //! - The dots' and the rings' `scale` is drawn by changing their size around their middle; the rings' border stays 1px.
 //! - Every dot and ring is in its cycle from the start: framer-motion shows a delayed one unanimated (full size, fully
 //!   opaque) until its delay first passes.
-//! - `label` is kept for screen readers in EasyUI (`sr-only`, `role="status"`); GPUI has no accessibility tree, so it
+//! - `label` is kept for screen readers in EasyUI (`sr-only`, `role="status"`); EGPUI fills no accessibility tree, so it
 //!   is not drawn.
 
 use std::f32::consts::TAU;

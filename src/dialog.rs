@@ -58,7 +58,7 @@
 //!
 //! - `backdrop-blur-sm` (blurring the page under the backdrop) is not drawn: GPUI has no `backdrop-filter`. The backdrop
 //!   is only the dimming color.
-//! - `label` and `popupId` (`aria-label`, `id`) are not taken: GPUI has no accessibility tree.
+//! - `label` and `popupId` (`aria-label`, `id`) are not taken: EGPUI fills no accessibility tree.
 //! - Tab moves among GPUI's tab stops (`FocusHandle::tab_stop(true)`); an element with no focus handle is not one, as
 //!   every `button` is in a browser.
 //! - An element inside the dialog cannot draw over it (a tooltip, a menu): GPUI draws deferred elements only once,

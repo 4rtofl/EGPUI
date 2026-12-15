@@ -11,7 +11,7 @@
 //! - It shows when the focus goes to an element inside the trigger and hides when the focus leaves it, as React's
 //!   `onFocus` and `onBlur` (which bubble) do: the element needs a focus handle of its own, as a
 //!   [`crate::Button`] has.
-//! - `role="tooltip"` and `aria-describedby` are not set: GPUI has no accessibility tree.
+//! - `role="tooltip"` and `aria-describedby` are not set: EGPUI fills no accessibility tree.
 //! - A tooltip inside an overlay (a [`crate::Sheet`], a [`crate::Dialog`]) is drawn under that overlay's later
 //!   elements: GPUI draws an overlay's elements in order, and another overlay cannot be drawn from inside one.
 //!
@@ -200,12 +200,10 @@ fn show_after(state: &Entity<TooltipState>, delay: Duration, window: &mut Window
     let target = state.clone();
     let task = window.spawn(cx, async move |cx| {
         cx.background_executor().timer(delay).await;
-        target
-            .update(cx, |state, cx| {
-                state.open = true;
-                cx.notify();
-            })
-            .ok();
+        target.update(cx, |state, cx| {
+            state.open = true;
+            cx.notify();
+        });
     });
     state.update(cx, |state, _| state.pending = Some(task));
 }

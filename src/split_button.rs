@@ -16,6 +16,7 @@
 //! - `prefers-reduced-motion` はありません
 
 use std::rc::Rc;
+use std::sync::Arc;
 
 use gpui::{
     AnyElement, App, Bounds, ClickEvent, Context, ElementId, FocusHandle, Focusable, FontWeight, Hsla, IntoElement,
@@ -218,7 +219,7 @@ impl SplitButton {
         if from_key {
             focus::focus_from_key(handle, window, cx);
         } else {
-            window.focus(handle);
+            window.focus(handle, cx);
         }
     }
 
@@ -270,7 +271,7 @@ impl SplitButton {
             focus::focus_from_key(&self.chevron_focus, window, cx);
             cx.stop_propagation();
         } else {
-            window.focus(&self.chevron_focus);
+            window.focus(&self.chevron_focus, cx);
             focus::tab(event, window, cx);
         }
         cx.notify();
@@ -583,7 +584,7 @@ impl Render for SplitButton {
                 };
                 div()
                     .id(ElementId::NamedChild(
-                        Box::new(child_id(&id, "option")),
+                        Arc::new(child_id(&id, "option")),
                         index.to_string().into(),
                     ))
                     .flex()

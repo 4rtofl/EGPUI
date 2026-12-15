@@ -13,7 +13,7 @@
 //!   shows the first shape still, at 85% opacity.)
 //! - The fill of `filled` goes from 95% to 55% opacity at 135° across the shape's box, as GPUI's 2-color gradient does
 //!   (EasyUI's runs along the box's diagonal).
-//! - `label` is kept for screen readers in EasyUI (`sr-only`, `role="status"`); GPUI has no accessibility tree, so it
+//! - `label` is kept for screen readers in EasyUI (`sr-only`, `role="status"`); EGPUI fills no accessibility tree, so it
 //!   is not drawn.
 
 use std::f32::consts::{FRAC_PI_2, FRAC_PI_4, TAU};

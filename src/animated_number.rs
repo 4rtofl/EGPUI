@@ -5,12 +5,13 @@
 //! - `tracking-tight` (letter-spacing) is drawn by `text::TrackedText`, which paints each glyph after the spacing of
 //!   the characters before it: GPUI has no letter-spacing. The `em` lengths are worked out from the size of the text
 //!   the number is drawn in.
-//! - `aria-label` is not set: GPUI has no accessibility tree.
+//! - `aria-label` is not set: EGPUI fills no accessibility tree.
 
 use gpui::{
     AnyElement, App, ElementId, IntoElement, ParentElement, Pixels, RenderOnce, SharedString, Styled, Window, div,
     prelude::*, px, relative,
 };
+use std::sync::Arc;
 
 use crate::motion::{self, Spring};
 use crate::text::TrackedText;
@@ -185,7 +186,7 @@ fn format_compact(value: f64, decimals: usize) -> String {
 }
 
 fn child_id(id: &ElementId, name: String) -> ElementId {
-    ElementId::NamedChild(Box::new(id.clone()), name.into())
+    ElementId::NamedChild(Arc::new(id.clone()), name.into())
 }
 
 impl RenderOnce for AnimatedNumber {

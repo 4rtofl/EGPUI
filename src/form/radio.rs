@@ -422,7 +422,7 @@ impl RenderOnce for RadioGroupItem {
                     // `<label htmlFor>`: it focuses the radio and clicks it.
                     .on_click(move |_, window, cx| {
                         if !disabled {
-                            window.focus(&label_focus);
+                            window.focus(&label_focus, cx);
                         }
                         label_pick(window, cx);
                     })

@@ -3,6 +3,7 @@ use egpui::TailwindText;
 use egpui::focus::is_focus_visible;
 use egpui::{ActiveTheme, Loader, LoaderVariant};
 use gpui::{AnyView, App, Context, Div, ElementId, FontWeight, Pixels, Stateful, Window, div, prelude::*, px, rgb};
+use std::sync::Arc;
 
 /// A `<button>` of the demo: a tab stop, with `index.css`'s `:focus-visible` outline (2px of `indicator_active`, 2px
 /// out). `border` is the button's own border, inside which GPUI places the outline.
@@ -16,7 +17,7 @@ fn demo_button(
     let id = id.into();
     let focus = window
         .use_keyed_state(
-            ElementId::NamedChild(Box::new(id.clone()), "focus".into()),
+            ElementId::NamedChild(Arc::new(id.clone()), "focus".into()),
             cx,
             |_, cx| cx.focus_handle().tab_stop(true),
         )

@@ -18,6 +18,7 @@ use gpui::{
     KeyboardButton, LayoutId, MouseButton, ParentElement, Pixels, Refineable, RenderOnce, SharedString, Style, Styled,
     Window, canvas, div, linear_color_stop, linear_gradient, point, prelude::*, px, relative,
 };
+use std::sync::Arc;
 
 use crate::card_canvas::{self, P2, flag, hex, hexa, key, place, stroke_round};
 use crate::focus::{is_focus_visible, keyed_focus, outline};
@@ -423,7 +424,7 @@ impl CardLook<'_> {
         window: &mut Window,
         cx: &mut App,
     ) -> impl IntoElement + use<> {
-        let link_key = ElementId::NamedChild(Box::new(self.id.clone()), format!("link-{}", self.card.id).into());
+        let link_key = ElementId::NamedChild(Arc::new(self.id.clone()), format!("link-{}", self.card.id).into());
         let (hovered, hover) = flag(window, cx, key(&link_key, "hover"));
         let (pressed, press) = flag(window, cx, key(&link_key, "press"));
         let light = motion::animate(
@@ -545,14 +546,6 @@ struct StickyColumn {
     gap: f32,
     padding_bottom: f32,
     progress: Entity<f32>,
-}
-
-impl IntoElement for StickyColumn {
-    type Element = Self;
-
-    fn into_element(self) -> Self::Element {
-        self
-    }
 }
 
 impl gpui::Element for StickyColumn {

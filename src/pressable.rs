@@ -4,6 +4,7 @@
 //! [`crate::pointer::Pointer`], and the bounds they were last drawn at are [`crate::layout::Measured`].
 
 use std::f32::consts::{FRAC_PI_2, PI};
+use std::sync::Arc;
 
 use gpui::{
     App, Bounds, Div, ElementId, Entity, FocusHandle, Hsla, PathBuilder, Pixels, Point, Stateful, Styled, Window, div,
@@ -15,7 +16,7 @@ use crate::motion::{self, Tween};
 
 /// The child of `id` named `name`: the key of one state or one motion of the component `id` names.
 pub(crate) fn child_id(id: &ElementId, name: &'static str) -> ElementId {
-    ElementId::NamedChild(Box::new(id.clone()), name.into())
+    ElementId::NamedChild(Arc::new(id.clone()), name.into())
 }
 
 /// An absolute layer that covers its parent scaled by `scale` about the parent's center: CSS's `transform: scale()`
