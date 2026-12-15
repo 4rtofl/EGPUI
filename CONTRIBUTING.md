@@ -17,6 +17,8 @@ sudo apt-get install libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libx11
 
 macOS では Xcode（Metal のシェーダーを build する）が要ります。Xcode が無いときは、`--features gpui_platform/runtime_shaders` を付けると、シェーダーを起動時にコンパイルします（`cargo package` は窓を開く crate を build しないので、付けません）。
 
+gallery の窓の画像は、`EGPUI_SHOT=<画像>.png`（書き出して終わる）か、`EGPUI_SCRIPT`（押す手順と `shot`）で書き出せます（詳しくは `AGENTS.md`）。画像を撮るだけの `EGPUI_SHOT`、または `shot` の無い `EGPUI_SCRIPT` は、窓を前に出さず、キーボードの入力も取らずに、ほかの窓の後ろに開きます。後ろの窓は macOS が描いた画像を更新しないことがあるので、押してから撮るときは前に出します。
+
 ## 版を出す
 
 1. `Cargo.toml` の `version` を上げる PR を、main に入れます
