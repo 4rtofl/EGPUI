@@ -12,14 +12,16 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use gpui::{
-    AnyElement, App, ElementId, FontWeight, Hsla, IntoElement, ParentElement, Refineable, RenderOnce, SharedString,
-    StyleRefinement, Styled, Window, div, prelude::*, px, relative, rgb, rgba,
+    AnyElement, App, Bounds, BoxShadow, ContentMask, ElementId, FontWeight, Hsla, IntoElement, ParentElement, Pixels,
+    Refineable, RenderOnce, SharedString, StyleRefinement, Styled, Window, canvas, div, fill, point, prelude::*, px,
+    relative, rgb, rgba,
 };
 
 use crate::focus::{is_focus_visible, keyed_focus};
 use crate::icon::{Icon, IconName};
-use crate::motion::{self, Spring};
-use crate::overlay::{Countdown, EdgeAlign, Ring, child_id, edge_layer, focus_rings};
+use crate::motion::{self, Spring, Tween};
+use crate::overlay::{Countdown, EdgeAlign, Ring, child_id, edge_layer_at, focus_rings};
+use crate::pointer::Pointer;
 use crate::tailwind::TailwindText;
 use crate::tailwind::{AMBER_400, BREAKPOINT_SM, EMERALD_400, ROSE_400, SKY_400};
 use crate::theme::{ActiveTheme, Theme, shadow};
@@ -79,6 +81,91 @@ impl UndoToastPosition {
 }
 
 type Handler = Rc<dyn Fn(&mut Window, &mut App) + 'static>;
+type MetricsEdit = Box<dyn Fn(&mut UndoToastMetrics)>;
+type ColorsEdit = Box<dyn Fn(&mut UndoToastColors)>;
+type MotionEdit = Box<dyn Fn(&mut UndoToastMotion)>;
+
+/// The sizes of an [`UndoToast`], in px, as [`UndoToast::metrics`] gets them.
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
+pub struct UndoToastMetrics {
+    /// The narrowest the toast gets. `None` is 340px, or 280px in a window narrower than 640px.
+    pub min_width: Option<f32>,
+    /// The widest the toast gets.
+    pub max_width: f32,
+    /// Whether the toast is as wide as the window and `max_width` let it be, rather than as its content.
+    pub fill_width: bool,
+    /// The room inside the toast's edge. `None` is 16px, or 14px in a window narrower than 640px.
+    pub padding: Option<f32>,
+    /// From the toast to the window's left and right edges.
+    pub side_margin: f32,
+    /// The size of the message's text.
+    pub title_size: f32,
+    /// The height of the message's line.
+    pub title_line_height: f32,
+    /// The weight of the message.
+    pub title_weight: FontWeight,
+    /// The room after the message.
+    pub text_padding_right: f32,
+    /// Whether the progress bar follows the toast's bottom corners rather than running into them.
+    pub rounded_progress: bool,
+    /// The scale the toast's ground, edge and shadow come in from; what is in it keeps its size.
+    pub enter_scale: f32,
+    /// The width of the focus ring of the toast's buttons.
+    pub focus_ring_width: f32,
+    /// How far out of a button its focus ring is.
+    pub focus_ring_offset: f32,
+}
+
+/// The colors of an [`UndoToast`], as [`UndoToast::colors`] gets them.
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
+pub struct UndoToastColors {
+    /// The toast's ground.
+    pub background: Hsla,
+    /// The toast's edge and the icon's.
+    pub border: Hsla,
+    /// The message and the undo button's label.
+    pub text: Hsla,
+    /// The toast's shadows.
+    pub shadow: Vec<BoxShadow>,
+    /// The square behind the icon.
+    pub icon_background: Hsla,
+    /// The check shown once the action is undone.
+    pub restored_icon: Hsla,
+    /// The undo button's ground.
+    pub undo_background: Hsla,
+    /// The undo button's ground under the pointer.
+    pub undo_background_hover: Hsla,
+    /// The undo button's edge.
+    pub undo_border: Hsla,
+    /// The undo button's edge under the pointer.
+    pub undo_border_hover: Hsla,
+    /// The undo button's arrow.
+    pub undo_icon: Hsla,
+    /// The × .
+    pub close_icon: Hsla,
+    /// The × under the pointer.
+    pub close_icon_hover: Hsla,
+    /// The ground of the × under the pointer.
+    pub close_background_hover: Hsla,
+    /// The progress bar's track.
+    pub progress_track: Hsla,
+    /// What is left of the time on the progress bar.
+    pub progress: Hsla,
+    /// The ring around a button that a key has the focus on.
+    pub focus_ring: Hsla,
+}
+
+/// How an [`UndoToast`] moves, as [`UndoToast::motion`] gets it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
+pub struct UndoToastMotion {
+    /// The buttons' colors coming in under the pointer. `None` changes them at once.
+    pub hover: Option<Tween>,
+    /// Whether the check grows in as the action is undone.
+    pub restored_pop: bool,
+}
 
 // After Undo, the restored message shows this long before the toast closes.
 const RESTORED_FOR: Duration = Duration::from_millis(1400);
@@ -110,6 +197,12 @@ pub struct UndoToast {
     on_dismiss: Option<Handler>,
     show_progress: bool,
     icon: Option<AnyElement>,
+    restored: bool,
+    pause_on_focus: bool,
+    priority: usize,
+    metrics: Option<MetricsEdit>,
+    colors: Option<ColorsEdit>,
+    motion: Option<MotionEdit>,
     style: StyleRefinement,
 }
 
@@ -130,6 +223,12 @@ impl UndoToast {
             on_dismiss: None,
             show_progress: true,
             icon: None,
+            restored: false,
+            pause_on_focus: false,
+            priority: 1,
+            metrics: None,
+            colors: None,
+            motion: None,
             style: StyleRefinement::default(),
         }
     }
@@ -205,6 +304,96 @@ impl UndoToast {
         self.icon = Some(icon.into_any_element());
         self
     }
+
+    /// Shows the toast as undone, for an action undone from elsewhere. [`UndoToast::on_undo`] does not run;
+    /// [`UndoToast::on_dismiss`] runs 1.4s later, as after its own undo.
+    pub fn restored(mut self, restored: bool) -> Self {
+        self.restored = restored;
+        self
+    }
+
+    /// Whether the time left also stops while the focus is on the toast or one of its buttons. It stops under the
+    /// pointer either way.
+    pub fn pause_on_focus(mut self, pause_on_focus: bool) -> Self {
+        self.pause_on_focus = pause_on_focus;
+        self
+    }
+
+    /// The order among what is drawn over the window (`gpui::deferred`'s priority): the higher, the later. 1 by
+    /// default, as the other overlays'.
+    pub fn priority(mut self, priority: usize) -> Self {
+        self.priority = priority;
+        self
+    }
+
+    /// Changes the toast's sizes.
+    pub fn metrics(mut self, edit: impl Fn(&mut UndoToastMetrics) + 'static) -> Self {
+        self.metrics = Some(Box::new(edit));
+        self
+    }
+
+    /// Changes the theme's colors of the toast.
+    pub fn colors(mut self, edit: impl Fn(&mut UndoToastColors) + 'static) -> Self {
+        self.colors = Some(Box::new(edit));
+        self
+    }
+
+    /// Changes how the toast's parts move.
+    pub fn motion(mut self, edit: impl Fn(&mut UndoToastMotion) + 'static) -> Self {
+        self.motion = Some(Box::new(edit));
+        self
+    }
+
+    fn resolved(&self, theme: &Theme) -> (UndoToastMetrics, UndoToastColors, UndoToastMotion) {
+        let mut metrics = UndoToastMetrics {
+            min_width: None,
+            max_width: 448.,
+            fill_width: false,
+            padding: None,
+            side_margin: 20.,
+            title_size: 12.,
+            title_line_height: 16.,
+            title_weight: FontWeight::SEMIBOLD,
+            text_padding_right: 4.,
+            rounded_progress: false,
+            enter_scale: 1.,
+            focus_ring_width: 1.,
+            focus_ring_offset: 1.,
+        };
+        if let Some(edit) = &self.metrics {
+            edit(&mut metrics);
+        }
+        let mut colors = UndoToastColors {
+            background: theme.surface,
+            border: theme.border,
+            text: theme.text_primary,
+            shadow: vec![shadow(0., 12., 32., 0., rgba(0x00000099).into())],
+            icon_background: theme.surface_raised,
+            restored_icon: hex(EMERALD_400),
+            undo_background: theme.surface_raised,
+            undo_background_hover: theme.surface,
+            undo_border: theme.border,
+            undo_border_hover: theme.border_hover,
+            undo_icon: theme.text_secondary,
+            close_icon: theme.text_subtle,
+            close_icon_hover: theme.text_primary,
+            close_background_hover: theme.surface_raised,
+            progress_track: theme.bg,
+            progress: hex(0xfafafa),
+            focus_ring: theme.accent_ring,
+        };
+        if let Some(edit) = &self.colors {
+            edit(&mut colors);
+        }
+        let mut motions = UndoToastMotion {
+            hover: None,
+            restored_pop: true,
+        };
+        if let Some(edit) = &self.motion {
+            edit(&mut motions);
+        }
+        (metrics, colors, motions)
+    }
 }
 
 impl Styled for UndoToast {
@@ -218,6 +407,25 @@ struct ToastState {
     visible: bool,
     countdown: Countdown,
     restored_at: Option<Instant>,
+    hovered: bool,
+    focused: bool,
+}
+
+impl ToastState {
+    /// Starts showing the toast as undone, and tells whether it was not yet.
+    fn restore(&mut self) -> bool {
+        if self.restored_at.is_some() {
+            return false;
+        }
+        self.restored_at = Some(Instant::now());
+        true
+    }
+
+    /// Stops the countdown while the pointer or the focus holds the toast.
+    fn hold(&mut self, hovered: bool, focused: bool) {
+        (self.hovered, self.focused) = (hovered, focused);
+        self.countdown.set_paused(hovered || focused);
+    }
 }
 
 fn hex(color: u32) -> Hsla {
@@ -244,7 +452,17 @@ impl RenderOnce for UndoToast {
             visible: self.open,
             countdown: Countdown::new(duration),
             restored_at: None,
+            hovered: false,
+            focused: false,
         });
+        let (metrics, colors, motions) = self.resolved(cx.theme());
+        // Holds the focus of the toast's buttons, to tell whether one has it.
+        let within = self
+            .pause_on_focus
+            .then(|| keyed_focus(window, cx, child_id(&id, "within"), false));
+        let focused = within
+            .as_ref()
+            .is_some_and(|handle| handle.contains_focused(window, cx));
 
         // `open` turning on shows the toast anew; turning off hides it.
         state.update(cx, |state, _| {
@@ -255,6 +473,12 @@ impl RenderOnce for UndoToast {
                     state.restored_at = None;
                     state.countdown = Countdown::new(duration);
                 }
+            }
+            if self.restored {
+                state.restore();
+            }
+            if state.focused != focused {
+                state.hold(state.hovered, focused);
             }
         });
 
@@ -299,6 +523,7 @@ impl RenderOnce for UndoToast {
             return div().absolute().into_any_element();
         };
         let travel = if visible { 16. } else { 10. };
+        let scale = motion::lerp(metrics.enter_scale, 1., presence);
         let y = (1. - presence) * if top { -travel } else { travel };
 
         let theme = cx.theme().clone();
@@ -310,10 +535,14 @@ impl RenderOnce for UndoToast {
         };
 
         let icon: AnyElement = if restored {
-            let scale = motion::animate_from(window, cx, child_id(&id, "restored"), 0., 1., Spring::SNAPPY);
+            let pop = if motions.restored_pop {
+                motion::animate_from(window, cx, child_id(&id, "restored"), 0., 1., Spring::SNAPPY)
+            } else {
+                1.
+            };
             Icon::new(IconName::Check)
-                .color(hex(EMERALD_400))
-                .scale(scale)
+                .color(colors.restored_icon)
+                .scale(pop)
                 .into_any_element()
         } else if let Some(icon) = self.icon {
             icon
@@ -321,12 +550,27 @@ impl RenderOnce for UndoToast {
             variant_icon(self.variant, &theme).into_any_element()
         };
 
+        let rings = [Ring::focus_ring(&theme).color(colors.focus_ring)];
+        let rings = rings.map(|ring| ring.sized(metrics.focus_ring_width, metrics.focus_ring_offset));
+        // How far a button's colors have come in under the pointer, when they move.
+        let hover_of = |name: &'static str, window: &mut Window, cx: &mut App| {
+            motions.hover.map(|tween| {
+                let key = child_id(&id, name);
+                let pointer = Pointer::of(window, cx, &key);
+                let target = if pointer.hovered { 1. } else { 0. };
+                let along = motion::animate(window, cx, child_id(&key, "along"), target, tween);
+                (pointer, along)
+            })
+        };
+        let undo_hover = hover_of("undo-hover", window, cx);
+        let close_hover = hover_of("close-hover", window, cx);
+
         let undo = (!restored).then(|| {
             let state = state.clone();
             let on_undo = self.on_undo.clone();
             let focus = keyed_focus(window, cx, child_id(&id, "undo-focus"), true);
             let focus_visible = is_focus_visible(&focus, window, cx);
-            div()
+            let button = div()
                 .id(child_id(&id, "undo"))
                 .track_focus(&focus)
                 .flex()
@@ -335,36 +579,42 @@ impl RenderOnce for UndoToast {
                 .px_2p5()
                 .py_1()
                 .rounded(theme.rounded_md())
-                .bg(theme.surface_raised)
                 .border_1()
-                .border_color(theme.border)
-                .hover(|style| style.bg(theme.surface).border_color(theme.border_hover))
                 .tw_text_xs()
                 .font_weight(FontWeight::MEDIUM)
-                .text_color(theme.text_primary)
+                .text_color(colors.text)
                 .cursor_pointer()
                 .on_click(move |_, window, cx| {
                     let first = state.update(cx, |state, cx| {
-                        if state.restored_at.is_some() {
-                            return false;
-                        }
-                        state.restored_at = Some(Instant::now());
                         cx.notify();
-                        true
+                        state.restore()
                     });
                     if first && let Some(on_undo) = &on_undo {
                         on_undo(window, cx);
                     }
                 })
-                .child(Icon::new(IconName::Undo2).size(px(12.)).color(theme.text_secondary))
+                .child(Icon::new(IconName::Undo2).size(px(12.)).color(colors.undo_icon))
                 .child(self.undo_label)
-                // `focus-ring`
-                .children(focus_rings(
-                    focus_visible,
-                    theme.rounded_md(),
-                    1.,
-                    &[Ring::focus_ring(&theme)],
-                ))
+                .children(focus_rings(focus_visible, theme.rounded_md(), 1., &rings));
+            match &undo_hover {
+                Some((pointer, along)) => pointer.track(
+                    button
+                        .bg(motion::mix_css(
+                            colors.undo_background,
+                            colors.undo_background_hover,
+                            *along,
+                        ))
+                        .border_color(motion::mix_css(colors.undo_border, colors.undo_border_hover, *along)),
+                ),
+                None => button
+                    .bg(colors.undo_background)
+                    .border_color(colors.undo_border)
+                    .hover(|style| {
+                        style
+                            .bg(colors.undo_background_hover)
+                            .border_color(colors.undo_border_hover)
+                    }),
+            }
         });
 
         let close_group = "undo-toast-close";
@@ -376,34 +626,43 @@ impl RenderOnce for UndoToast {
             .p_1()
             .rounded(theme.rounded_md())
             .cursor_pointer()
-            .hover(|style| style.bg(theme.surface_raised))
             .on_click({
                 let dismiss = dismiss.clone();
                 move |_, window, cx| dismiss(window, cx)
             })
-            .child(
-                Icon::new(IconName::X)
-                    .size(px(14.))
-                    .color(theme.text_subtle)
-                    .group_hover_color(close_group, theme.text_primary),
-            )
-            // `focus-ring`
             .children(focus_rings(
                 is_focus_visible(&close_focus, window, cx),
                 theme.rounded_md(),
                 0.,
-                &[Ring::focus_ring(&theme)],
+                &rings,
             ));
+        let cross = Icon::new(IconName::X).size(px(14.));
+        let close = match &close_hover {
+            Some((pointer, along)) => {
+                let clear = colors.close_background_hover.opacity(0.);
+                pointer.track(
+                    close
+                        .bg(motion::mix_css(clear, colors.close_background_hover, *along))
+                        .child(cross.color(motion::mix_css(colors.close_icon, colors.close_icon_hover, *along))),
+                )
+            }
+            None => close.hover(|style| style.bg(colors.close_background_hover)).child(
+                cross
+                    .color(colors.close_icon)
+                    .group_hover_color(close_group, colors.close_icon_hover),
+            ),
+        };
 
         let text = div()
             .flex_1()
             .min_w_0()
-            .pr_1()
+            .pr(px(metrics.text_padding_right))
             .child(
                 div()
-                    .tw_text_xs()
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(theme.text_primary)
+                    .text_size(px(metrics.title_size))
+                    .line_height(px(metrics.title_line_height))
+                    .font_weight(metrics.title_weight)
+                    .text_color(colors.text)
                     .truncate()
                     .child(TruncatedText::new(if restored {
                         self.restored_message
@@ -435,9 +694,9 @@ impl RenderOnce for UndoToast {
                     .items_center()
                     .justify_center()
                     .rounded(theme.rounded_lg())
-                    .bg(theme.surface_raised)
+                    .bg(colors.icon_background)
                     .border_1()
-                    .border_color(theme.border)
+                    .border_color(colors.border)
                     .child(icon),
             )
             .child(text)
@@ -452,14 +711,26 @@ impl RenderOnce for UndoToast {
             );
 
         let bar = (self.show_progress && !restored).then(|| {
-            div()
-                .absolute()
-                .bottom_0()
-                .left_0()
-                .right_0()
-                .h(px(2.))
-                .bg(theme.bg)
-                .child(div().h_full().w(relative(progress)).bg(hex(0xfafafa)))
+            let (track, left) = (colors.progress_track, colors.progress);
+            if !metrics.rounded_progress {
+                return div()
+                    .absolute()
+                    .bottom_0()
+                    .left_0()
+                    .right_0()
+                    .h(px(2.))
+                    .bg(track)
+                    .child(div().h_full().w(relative(progress)).bg(left))
+                    .into_any_element();
+            }
+            let radius = theme.rounded_xl() - px(1.);
+            canvas(
+                |_, _, _| {},
+                move |inside, _, window, _| paint_progress(window, inside, radius, progress, track, left),
+            )
+            .absolute()
+            .inset_0()
+            .into_any_element()
         });
 
         let mut toast = div()
@@ -470,32 +741,126 @@ impl RenderOnce for UndoToast {
             .overflow_hidden()
             .rounded(theme.rounded_xl())
             .border_1()
-            .border_color(theme.border)
-            .bg(theme.surface)
-            .text_color(theme.text_primary)
-            .shadow(vec![shadow(0., 12., 32., 0., rgba(0x00000099).into())])
-            .map(|toast| {
-                if sm {
-                    toast.p_4().min_w(px(340.))
-                } else {
-                    toast.p(px(14.)).min_w(px(280.))
-                }
-            })
-            .max_w(px(448.))
+            .text_color(colors.text)
+            .p(px(metrics.padding.unwrap_or(if sm { 16. } else { 14. })))
+            .min_w(px(metrics.min_width.unwrap_or(if sm { 340. } else { 280. })))
+            .max_w(px(metrics.max_width))
+            .when(metrics.fill_width, |toast| toast.w_full())
             .font_family(theme.font_sans.clone())
+            .when_some(within, |toast, handle| toast.track_focus(&handle))
             .on_hover(move |hovered, _, cx| {
                 state.update(cx, |state, cx| {
-                    state.countdown.set_paused(*hovered);
+                    state.hold(*hovered, state.focused);
                     cx.notify();
                 })
-            })
-            .child(row)
-            .children(bar);
+            });
+        toast = if metrics.enter_scale == 1. {
+            toast
+                .border_color(colors.border)
+                .bg(colors.background)
+                .shadow(colors.shadow.clone())
+                .child(row)
+        } else {
+            // The ground alone scales, about the toast's middle: GPUI cannot scale a `div` and its text.
+            toast
+                .border_color(gpui::transparent_black())
+                .child(
+                    div()
+                        .absolute()
+                        .inset(relative((1. - scale) / 2.))
+                        .rounded(theme.rounded_xl())
+                        .border_1()
+                        .border_color(colors.border)
+                        .bg(colors.background)
+                        .shadow(colors.shadow.clone()),
+                )
+                .child(row)
+        };
+        let mut toast = toast.children(bar);
         toast.style().refine(&self.style);
 
-        div()
-            .absolute()
-            .child(edge_layer(window, top, self.position.align(), toast))
-            .into_any_element()
+        let layer = edge_layer_at(
+            window,
+            self.priority,
+            px(metrics.side_margin),
+            top,
+            self.position.align(),
+            toast,
+        );
+        div().absolute().child(layer).into_any_element()
+    }
+}
+
+/// The progress bar along the bottom of `inside`, cut to its bottom corners.
+fn paint_progress(
+    window: &mut Window,
+    inside: Bounds<Pixels>,
+    radius: Pixels,
+    progress: f32,
+    track_color: Hsla,
+    color: Hsla,
+) {
+    let track = Bounds::from_corners(point(inside.left(), inside.bottom() - px(2.)), inside.bottom_right());
+    let left = Bounds::from_corners(
+        track.origin,
+        point(track.left() + track.size.width * progress, track.bottom()),
+    );
+    for (cut, color) in [(track, track_color), (left, color)] {
+        window.with_content_mask(Some(ContentMask { bounds: cut }), |window| {
+            window.paint_quad(fill(inside, color).corner_radii(radius));
+        });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use super::{Countdown, ToastState, UndoToast};
+    use crate::theme::Theme;
+
+    fn state() -> ToastState {
+        ToastState {
+            open: true,
+            visible: true,
+            countdown: Countdown::new(Duration::from_secs(5)),
+            restored_at: None,
+            hovered: false,
+            focused: false,
+        }
+    }
+
+    #[test]
+    fn the_time_stops_while_the_pointer_or_the_focus_holds_the_toast() {
+        let mut state = state();
+        state.hold(true, false);
+        state.hold(true, true);
+        state.hold(false, true);
+        assert!(state.countdown.paused());
+        state.hold(false, false);
+        assert!(!state.countdown.paused());
+    }
+
+    #[test]
+    fn it_is_undone_once() {
+        let mut state = state();
+        assert!(state.restore());
+        let at = state.restored_at;
+        assert!(!state.restore());
+        assert_eq!(state.restored_at, at);
+    }
+
+    #[test]
+    fn sizes_and_colors_take_the_callers() {
+        let theme = Theme::dark();
+        let (metrics, colors, motions) = UndoToast::new("t")
+            .metrics(|metrics| metrics.max_width = 384.)
+            .colors(|colors| colors.progress = colors.text)
+            .motion(|motion| motion.restored_pop = false)
+            .resolved(&theme);
+        assert_eq!((metrics.max_width, metrics.side_margin), (384., 20.));
+        assert_eq!(colors.progress, theme.text_primary);
+        assert_eq!(colors.background, theme.surface);
+        assert!(!motions.restored_pop && motions.hover.is_none());
     }
 }

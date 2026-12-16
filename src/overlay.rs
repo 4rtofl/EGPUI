@@ -207,6 +207,11 @@ impl Ring {
         }
     }
 
+    /// The ring `width` wide, `offset` out.
+    pub(crate) fn sized(self, width: f32, offset: f32) -> Self {
+        Self { width, offset, ..self }
+    }
+
     /// The ring in `color`.
     pub(crate) fn color(self, color: Hsla) -> Self {
         Self { color, ..self }
@@ -253,10 +258,23 @@ pub(crate) enum EdgeAlign {
 /// Draws `content` over the window, 20px from its top or bottom edge (`fixed top-5` or `bottom-5`) and placed along
 /// it by `align`. Only `content` takes mouse events (`pointer-events-none` around it).
 pub(crate) fn edge_layer(window: &Window, top: bool, align: EdgeAlign, content: impl IntoElement) -> Deferred {
+    edge_layer_at(window, 1, px(20.), top, align, content)
+}
+
+/// [`edge_layer`] `side` px from the window's left and right edges, drawn at `priority` among the deferred elements.
+pub(crate) fn edge_layer_at(
+    window: &Window,
+    priority: usize,
+    side: Pixels,
+    top: bool,
+    align: EdgeAlign,
+    content: impl IntoElement,
+) -> Deferred {
     let column = div()
         .absolute()
         .inset_0()
-        .p_5()
+        .py_5()
+        .px(side)
         .flex()
         .flex_col()
         .map(|column| {
@@ -272,7 +290,7 @@ pub(crate) fn edge_layer(window: &Window, top: bool, align: EdgeAlign, content: 
             EdgeAlign::End => column.items_end(),
         })
         .child(content);
-    overlay(window, column)
+    overlay_at(window, priority, column)
 }
 
 /// The time left before a toast closes by itself, which stops while the pointer is over it.

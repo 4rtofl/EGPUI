@@ -397,7 +397,9 @@ pub use thinking_orb::{ThinkingOrb, ThinkingOrbState};
 pub use torque_dial::TorqueDial;
 pub use traffic_card::{TrafficCard, TrafficChannel, TrafficPoint, TrafficRange};
 pub use typewriter_button::{TypewriterButton, TypewriterButtonVariant};
-pub use undo_toast::{UndoToast, UndoToastPosition, UndoToastVariant};
+pub use undo_toast::{
+    UndoToast, UndoToastColors, UndoToastMetrics, UndoToastMotion, UndoToastPosition, UndoToastVariant,
+};
 pub use unfold_accordion::UnfoldAccordion;
 pub use velocity_toast::{VelocityToast, VelocityToastPosition, VelocityToastVariant};
 pub use wallet_balance::{WalletAccount, WalletBalance};
