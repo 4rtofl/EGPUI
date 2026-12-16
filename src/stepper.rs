@@ -233,6 +233,7 @@ pub struct Stepper {
     orientation: StepperOrientation,
     on_toggle: Option<StepHandler>,
     animated: bool,
+    focusable: bool,
     metrics: Option<MetricsEdit>,
     colors: Option<ColorsEdit>,
 }
@@ -248,6 +249,7 @@ impl Stepper {
             orientation: StepperOrientation::default(),
             on_toggle: None,
             animated: true,
+            focusable: true,
             metrics: None,
             colors: None,
         }
@@ -286,6 +288,13 @@ impl Stepper {
     /// Whether the stepper moves from one look to the next (it does by default). Without it, every change is at once.
     pub fn animated(mut self, animated: bool) -> Self {
         self.animated = animated;
+        self
+    }
+
+    /// Whether the rows that are pressed, done steps and steps that open, take the focus: by Tab, and by a click
+    /// (`true` by default). Without it, the focus stays where it is.
+    pub fn focusable(mut self, focusable: bool) -> Self {
+        self.focusable = focusable;
         self
     }
 
@@ -562,7 +571,8 @@ impl RenderOnce for Stepper {
             // A done step is a `<button>`, a tab stop, with `outline-none focus-visible:ring-2
             // focus-visible:ring-neutral-400/50 dark:focus-visible:ring-neutral-600/60` and `index.css`'s outline.
             let focus = keyed_focus(window, cx, key_n(&id, "row-focus", index), true);
-            let focus_visible = pressed.is_some() && focus::is_focus_visible(&focus, window, cx);
+            let focusable = self.focusable;
+            let focus_visible = focusable && pressed.is_some() && focus::is_focus_visible(&focus, window, cx);
             let chevron = opens.as_ref().map(|(open, _)| {
                 let turn = moved(
                     animated,
@@ -598,7 +608,7 @@ impl RenderOnce for Stepper {
                 .children(label)
                 .children(chevron)
                 .when_some(pressed, |row, handler| {
-                    row.track_focus(&focus)
+                    row.when(focusable, |row| row.track_focus(&focus))
                         .cursor_pointer()
                         .on_click(move |_, window, cx| handler(&index, window, cx))
                 })
@@ -795,5 +805,33 @@ mod tests {
         assert_eq!(StepState::of(Some(Upcoming), 0, 0), Upcoming);
         assert_eq!(Step::new("a").state(Current).state, Some(Current));
         assert_eq!(Step::new("a").state, None);
+    }
+
+    #[gpui::test]
+    fn a_row_takes_the_focus_only_when_it_may(cx: &mut gpui::TestAppContext) {
+        use gpui::{IntoElement, Modifiers, point, px};
+
+        for focusable in [true, false] {
+            let toggled = std::rc::Rc::new(std::cell::Cell::new(0));
+            let (_, cx) = cx.add_window_view({
+                let toggled = toggled.clone();
+                move |_, _| crate::focus::Holder {
+                    draw: std::rc::Rc::new(move || {
+                        let toggled = toggled.clone();
+                        super::Stepper::new("s")
+                            .steps([super::Step::new("A").content(false, |_, _| gpui::div())])
+                            .orientation(super::StepperOrientation::Vertical)
+                            .focusable(focusable)
+                            .on_toggle(move |_, _, _| toggled.set(toggled.get() + 1))
+                            .into_any_element()
+                    }),
+                    keys: Default::default(),
+                }
+            });
+            cx.run_until_parked();
+            cx.simulate_click(point(px(10.), px(10.)), Modifiers::default());
+            assert_eq!(toggled.get(), 1);
+            assert_eq!(cx.update(|window, cx| window.focused(cx).is_some()), focusable);
+        }
     }
 }
