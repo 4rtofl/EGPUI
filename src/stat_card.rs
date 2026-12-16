@@ -160,6 +160,7 @@ pub struct StatCard {
     format: Format,
     color: Hsla,
     animated: bool,
+    keep_on_press_outside: bool,
     leading: Option<AnyElement>,
     footer: Option<AnyElement>,
     fill: bool,
@@ -189,6 +190,7 @@ impl StatCard {
             format: Rc::new(chart::full_format),
             color: chart_color(0),
             animated: true,
+            keep_on_press_outside: false,
             leading: None,
             footer: None,
             fill: false,
@@ -254,6 +256,13 @@ impl StatCard {
     /// Whether the number counts up and the line draws itself when first shown (by default they do).
     pub fn animated(mut self, animated: bool) -> Self {
         self.animated = animated;
+        self
+    }
+
+    /// Whether the point chosen on the line stays as the mouse is pressed outside the card (`false` by default). It
+    /// still goes as the card loses the focus, and as the pointer leaves it.
+    pub fn keep_on_press_outside(mut self, keep: bool) -> Self {
+        self.keep_on_press_outside = keep;
         self
     }
 
@@ -646,6 +655,7 @@ impl RenderOnce for StatCard {
             state.clone(),
         );
         let value_color = colors.value;
+        let keep_on_press_outside = self.keep_on_press_outside;
         let focus_visible = focus::is_focus_visible(&focus, window, cx);
         let key_focus = focus.clone();
         let card = div()
@@ -669,7 +679,9 @@ impl RenderOnce for StatCard {
                     set(&hover_state, None, cx);
                 }
             })
-            .on_mouse_down_out(move |_, _, cx| set(&out_state, None, cx))
+            .when(!keep_on_press_outside, |card| {
+                card.on_mouse_down_out(move |_, _, cx| set(&out_state, None, cx))
+            })
             .on_key_down(move |event: &KeyDownEvent, window, cx| {
                 chart::key_pressed(event, &key_focus, window, cx);
                 if focus::modified_move(&event.keystroke) {
@@ -888,5 +900,54 @@ mod tests {
         // Without one, the card moves along its line and keeps the key.
         cx.simulate_keystrokes("left");
         assert_eq!(keys.borrow().len(), 1);
+    }
+
+    #[gpui::test]
+    fn a_press_outside_drops_the_chosen_point_unless_told(cx: &mut gpui::TestAppContext) {
+        use gpui::{Modifiers, ParentElement, point};
+
+        for keep in [false, true] {
+            let shown = std::rc::Rc::new(std::cell::Cell::new(0.));
+            let (_, cx) = cx.add_window_view({
+                let shown = shown.clone();
+                move |_, _| crate::focus::Holder {
+                    draw: std::rc::Rc::new(move || {
+                        let shown = shown.clone();
+                        let card = StatCard::new("s", "Requests", 3.)
+                            .trend(vec![1., 2., 3.])
+                            .animated(false)
+                            .keep_on_press_outside(keep)
+                            .format(move |value| {
+                                shown.set(value);
+                                value.to_string()
+                            });
+                        div().w(px(300.)).child(card).into_any_element()
+                    }),
+                    keys: Default::default(),
+                }
+            });
+            let redraw = |cx: &mut gpui::VisualTestContext| {
+                for _ in 0..2 {
+                    // The number goes to its value by the clock of the machine, not the test's.
+                    std::thread::sleep(std::time::Duration::from_millis(250));
+                    cx.update(|window, _| window.refresh());
+                    cx.run_until_parked();
+                }
+            };
+            // Off the card: GPUI takes a key pressed with the pointer over it as the pointer leaving.
+            cx.simulate_mouse_move(point(px(600.), px(600.)), None, Modifiers::default());
+            redraw(cx);
+            cx.update(|window, cx| window.focus_next(cx));
+            redraw(cx);
+            // The first ← chooses the last point, the second the one before it.
+            for _ in 0..2 {
+                cx.simulate_keystrokes("left");
+                redraw(cx);
+            }
+            assert_eq!(shown.get(), 2., "{keep}");
+            cx.simulate_click(point(px(600.), px(600.)), Modifiers::default());
+            redraw(cx);
+            assert_eq!(shown.get(), if keep { 2. } else { 3. }, "{keep}");
+        }
     }
 }
