@@ -705,7 +705,8 @@ impl RenderOnce for AvatarStack {
                 .top_0()
                 .left(px(index as f32 * step))
                 .size(px(diameter))
-                .occlude()
+                // Only the circle on top is hovered and pressed, and the wheel still scrolls what the stack is in.
+                .block_mouse_except_scroll()
                 .on_hover(move |over, _, cx| {
                     hovered.update(cx, |hovered, cx| {
                         if *over {
@@ -858,6 +859,36 @@ mod tests {
         assert_eq!(faded(&layers, 0.5)[0].color.a, 0.2);
         assert_eq!(faded(&layers, 1.2)[0].color.a, 0.4);
         assert_eq!(faded(&layers, 0.)[0].color.a, 0.);
+    }
+
+    // What is under a circle does not show in a still picture: the wheel over one is to scroll what it is in.
+    #[gpui::test]
+    fn the_wheel_over_a_circle_scrolls_what_the_stack_is_in(cx: &mut gpui::TestAppContext) {
+        let scroll = gpui::ScrollHandle::new();
+        let (_, cx) = cx.add_window_view({
+            let scroll = scroll.clone();
+            move |_, _| crate::focus::Holder {
+                draw: Rc::new(move || {
+                    div()
+                        .id("list")
+                        .h(px(100.))
+                        .overflow_y_scroll()
+                        .track_scroll(&scroll)
+                        .child(AvatarStack::new("s", [AvatarStackItem::new("a")]))
+                        .child(div().h(px(300.)))
+                        .into_any_element()
+                }),
+                keys: Default::default(),
+            }
+        });
+        cx.run_until_parked();
+        let at = cx.debug_bounds("avatar-stack-item-a").expect("the circle").center();
+        cx.simulate_event(gpui::ScrollEvent {
+            position: at,
+            delta: gpui::ScrollDelta::Pixels(point(px(0.), px(-40.))),
+            ..Default::default()
+        });
+        assert_eq!(scroll.offset().y, px(-40.));
     }
 
     // A press runs the handler with the circle's id (the left one where two overlap), and the +N circle is where
