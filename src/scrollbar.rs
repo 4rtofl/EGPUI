@@ -41,6 +41,8 @@ pub struct Scrollbar {
     vertical: bool,
     start_corner: Pixels,
     end_corner: Pixels,
+    colors: Option<(Hsla, Hsla, Hsla)>,
+    min_thumb: f32,
 }
 
 impl Scrollbar {
@@ -53,6 +55,8 @@ impl Scrollbar {
             vertical,
             start_corner: px(0.),
             end_corner: px(0.),
+            colors: None,
+            min_thumb: WIDTH,
         }
     }
 
@@ -67,6 +71,19 @@ impl Scrollbar {
     /// The radius of the box's corner at the end of the track (its bottom right), as [`Scrollbar::corner`].
     pub fn end_corner(mut self, radius: Pixels) -> Self {
         self.end_corner = radius;
+        self
+    }
+
+    /// The colors of the track, of the thumb, and of the thumb under the pointer or while dragged, in place of
+    /// `--bg`, `--border` and `--border-hover`.
+    pub fn colors(mut self, track: Hsla, thumb: Hsla, thumb_hover: Hsla) -> Self {
+        self.colors = Some((track, thumb, thumb_hover));
+        self
+    }
+
+    /// The shortest the thumb gets, [`WIDTH`] by default.
+    pub fn min_thumb(mut self, length: f32) -> Self {
+        self.min_thumb = length;
         self
     }
 
@@ -96,12 +113,13 @@ pub fn watch_overflow(
 
 /// Where a scrollbar's thumb lies along a track `track` long, for content `max` longer than the track, scrolled `at`
 /// along it: its start and its length. Chrome makes the thumb the track's share that the box shows (the track's
-/// length squared over the content's), and no shorter than the bar is thick.
-pub(crate) fn thumb(track: f32, max: f32, at: f32) -> (f32, f32) {
+/// length squared over the content's), and no shorter than `shortest`, which is how thick the bar is
+/// in Chrome.
+pub(crate) fn thumb(shortest: f32, track: f32, max: f32, at: f32) -> (f32, f32) {
     if track <= 0. || max <= 0. {
         return (0., track.max(0.));
     }
-    let length = (track * track / (track + max)).clamp(WIDTH.min(track), track);
+    let length = (track * track / (track + max)).clamp(shortest.min(track), track);
     let start = (track - length) * (at / max).clamp(0., 1.);
     (start, length)
 }
@@ -139,7 +157,9 @@ fn set_along(scroll: &ScrollHandle, vertical: bool, at: f32) {
 impl RenderOnce for Scrollbar {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.theme();
-        let (track_color, thumb_color, thumb_hover) = (theme.bg, theme.border, theme.border_hover);
+        let (track_color, thumb_color, thumb_hover) =
+            self.colors.unwrap_or((theme.bg, theme.border, theme.border_hover));
+        let min_thumb = self.min_thumb;
         let drag = window.use_keyed_state(
             ElementId::NamedChild(Arc::new(self.id.clone()), "drag".into()),
             cx,
@@ -171,7 +191,7 @@ impl RenderOnce for Scrollbar {
                     bounds.size.width
                 });
                 let at = -along(scroll.offset());
-                let (start, length) = thumb(track, max, at);
+                let (start, length) = thumb(min_thumb, track, max, at);
                 let thumb = if vertical {
                     Bounds::new(
                         point(bounds.origin.x, bounds.origin.y + px(start)),
@@ -357,23 +377,23 @@ mod tests {
         // Data Table's demo on easyui.site: a 520px box over 12 rows of 62.9px under a 45px header; Chrome drew a
         // thumb 338px long.
         let content = 45. + 12. * 62.9;
-        let (start, length) = thumb(520., content - 520., 0.);
+        let (start, length) = thumb(WIDTH, 520., content - 520., 0.);
         assert_eq!(start, 0.);
         assert!((length - 338.).abs() < 1.);
         // Scrolled to the end, the thumb reaches the end of the track.
-        let (start, length) = thumb(520., content - 520., content - 520.);
+        let (start, length) = thumb(WIDTH, 520., content - 520., content - 520.);
         assert!((start + length - 520.).abs() < 0.01);
         // Nothing to scroll: the thumb fills the track.
-        assert_eq!(thumb(520., 0., 0.), (0., 520.));
+        assert_eq!(thumb(WIDTH, 520., 0., 0.), (0., 520.));
         // Never shorter than the bar is thick.
-        assert_eq!(thumb(100., 100_000., 0.).1, WIDTH);
+        assert_eq!(thumb(WIDTH, 100., 100_000., 0.).1, WIDTH);
     }
 
     // Dragging the thumb over its whole free room scrolls the whole content; a press pages toward itself.
     #[test]
     fn a_drag_and_a_press_on_the_track_scroll_as_in_chrome() {
         let (track, max) = (200., 600.);
-        let (_, length) = thumb(track, max, 0.);
+        let (_, length) = thumb(WIDTH, track, max, 0.);
         assert_eq!(dragged(10., 0., 10. + (track - length), track, length, max), max);
         assert_eq!(dragged(10., 300., 10., track, length, max), 300.);
         assert_eq!(dragged(10., 300., -500., track, length, max), 0.);
@@ -396,5 +416,12 @@ mod tests {
         assert!((reach_at(50.) - 100.).abs() < 1e-3);
         // 1px above the bottom, a corner of 10 reaches 10 - √(10² - 9²) ≈ 5.64 short of the edge.
         assert!((reach_at(99.) - (90. + (100f32 - 81.).sqrt())).abs() < 0.2);
+    }
+
+    #[test]
+    fn a_callers_shortest_thumb_holds() {
+        assert_eq!(thumb(17., 100., 10_000., 0.), (0., 17.));
+        // A track shorter than it is all thumb.
+        assert_eq!(thumb(17., 12., 100., 0.), (0., 12.));
     }
 }

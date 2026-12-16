@@ -118,6 +118,12 @@ pub struct ComboboxColors {
     pub match_underline: Hsla,
     /// A row's description.
     pub description: Hsla,
+    /// The list's scrollbar's track.
+    pub scrollbar_track: Hsla,
+    /// The scrollbar's thumb.
+    pub scrollbar_thumb: Hsla,
+    /// The thumb under the pointer, and while dragged.
+    pub scrollbar_thumb_hover: Hsla,
     /// The text at a row's end.
     pub aside: Hsla,
     /// The text of an empty list.
@@ -146,6 +152,9 @@ impl ComboboxColors {
             match_text: pick(NEUTRAL_950, WHITE),
             match_underline: pick(NEUTRAL_300, NEUTRAL_600),
             description: quiet,
+            scrollbar_track: theme.bg,
+            scrollbar_thumb: theme.border,
+            scrollbar_thumb_hover: theme.border_hover,
             aside: quiet,
             empty: quiet,
         }
@@ -293,6 +302,8 @@ pub struct Combobox {
     trigger_key_down: bool,
     inline: bool,
     inline_ready: bool,
+    keep_active_index: bool,
+    scrollbar_min_thumb: f32,
     check: bool,
     animated: bool,
     label_weight: Option<FontWeight>,
@@ -344,6 +355,8 @@ impl Combobox {
             trigger_key_down: false,
             inline: false,
             inline_ready: false,
+            keep_active_index: false,
+            scrollbar_min_thumb: scrollbar::WIDTH,
             check: true,
             animated: true,
             label_weight: None,
@@ -455,6 +468,19 @@ impl Combobox {
         self
     }
 
+    /// Whether replaced options leave the active row at its place in the list ([`Combobox::set_options`]): the row
+    /// of the same number, or the last. By default it follows the value it was on.
+    pub fn keep_active_index(mut self, keep: bool) -> Self {
+        self.keep_active_index = keep;
+        self
+    }
+
+    /// The shortest the thumb of the list's scrollbar gets ([`scrollbar::WIDTH`] by default).
+    pub fn scrollbar_min_thumb(mut self, length: f32) -> Self {
+        self.scrollbar_min_thumb = length;
+        self
+    }
+
     /// The search field, to focus it, read it or empty it.
     pub fn search_input(&self) -> &Entity<TextInput> {
         &self.search
@@ -468,13 +494,18 @@ impl Combobox {
         cx.notify();
     }
 
-    /// Replaces the options. The active row stays on the same value when it is still listed.
+    /// Replaces the options. The active row stays on the same value when it is still listed, or, with
+    /// [`Combobox::keep_active_index`], at the same place.
     pub fn set_options(&mut self, options: impl IntoIterator<Item = ComboboxOption>, cx: &mut Context<Self>) {
         let active = self
             .active
             .and_then(|index| self.items(cx).get(index).map(|option| option.value.clone()));
         self.options = options.into_iter().collect();
-        let next = same_or_first(&self.items(cx), active.as_ref());
+        let next = if self.keep_active_index {
+            kept_index(self.active, self.items(cx).len())
+        } else {
+            same_or_first(&self.items(cx), active.as_ref())
+        };
         self.active = next;
         cx.notify();
     }
@@ -705,6 +736,15 @@ fn same_or_first(items: &[&ComboboxOption], value: Option<&SharedString>) -> Opt
         .or_else(|| items.iter().position(|option| !option.disabled))
 }
 
+/// The place of the active row among `len` rows, when it keeps the one it had; with none to show, it waits.
+fn kept_index(active: Option<usize>, len: usize) -> Option<usize> {
+    if len == 0 {
+        active
+    } else {
+        Some(active.unwrap_or(0).min(len - 1))
+    }
+}
+
 /// How opaque a row is: a disabled one is faded, and so is every row but the busy one while the list is busy.
 fn row_opacity(disabled: bool, waiting: bool) -> f32 {
     let base = if disabled { 0.4 } else { 1. };
@@ -900,7 +940,14 @@ impl Render for Combobox {
             // The list is the popover's last box: its `overflow-hidden` cuts the bar by the corner inside its border.
             let scrollbar = (!items.is_empty() && content > LIST_HEIGHT).then(|| {
                 Scrollbar::new(ElementId::from(("combobox-scrollbar", id)), &self.scroll, true)
-                    .end_corner(theme.rounded_xl() - px(1.))
+                    .colors(
+                        colors.scrollbar_track,
+                        colors.scrollbar_thumb,
+                        colors.scrollbar_thumb_hover,
+                    )
+                    .min_thumb(self.scrollbar_min_thumb)
+                    // A list drawn in place has no corner to cut the bar by.
+                    .when(!inline, |bar| bar.end_corner(theme.rounded_xl() - px(1.)))
             });
             self.search.update(cx, |search, _| {
                 search.set_placeholder_color(colors.placeholder);
@@ -1275,5 +1322,13 @@ mod tests {
         assert_eq!(drawn.row_height(), plain.row_height() + 16.);
         assert!(!drawn.matches("project"));
         assert!(drawn.description("project").matches("project"));
+    }
+
+    #[test]
+    fn a_kept_row_stays_at_its_place() {
+        assert_eq!(super::kept_index(Some(2), 5), Some(2));
+        assert_eq!(super::kept_index(Some(4), 2), Some(1));
+        assert_eq!(super::kept_index(Some(4), 0), Some(4));
+        assert_eq!(super::kept_index(None, 3), Some(0));
     }
 }
