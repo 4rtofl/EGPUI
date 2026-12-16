@@ -343,7 +343,7 @@ pub use particle_delete::{
 };
 pub use payment_receipt_printer::{PaperTheme, PaymentReceiptPrinter, ReceiptAmount, ReceiptItem, ReceiptStatus};
 pub use payment_status::{PaymentLifecycleStatus, PaymentStatus};
-pub use peek_card::{PeekCard, PeekPlacement};
+pub use peek_card::{PeekAlign, PeekCard, PeekCardColors, PeekCardMetrics, PeekCardMotion, PeekPlacement};
 pub use photo_box::{PhotoArt, PhotoBox, PhotoPrint};
 pub use pill_navigation::{PillNavigation, PillNavigationChange, PillNavigationItem, PillSubItem};
 pub use press_button::{PressButton, PressButtonSize, PressButtonVariant};

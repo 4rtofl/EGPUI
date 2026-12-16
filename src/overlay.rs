@@ -207,6 +207,11 @@ impl Ring {
         }
     }
 
+    /// The ring in `color`.
+    pub(crate) fn color(self, color: Hsla) -> Self {
+        Self { color, ..self }
+    }
+
     /// Tailwind's `ring-{width}` in `color`: a line `width` wide just outside the border.
     pub(crate) fn tailwind(width: f32, color: impl Into<Hsla>) -> Self {
         Self {
