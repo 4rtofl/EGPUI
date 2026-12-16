@@ -24,13 +24,18 @@ pub(crate) fn child_id(id: &ElementId, name: &'static str) -> ElementId {
 ///
 /// An overlay cannot hold another overlay: GPUI draws deferred elements once, after the rest of the window.
 pub(crate) fn overlay(window: &Window, content: impl IntoElement) -> Deferred {
+    overlay_at(window, 1, content)
+}
+
+/// [`overlay`] drawn at `priority` among the other deferred elements: the higher, the later.
+pub(crate) fn overlay_at(window: &Window, priority: usize, content: impl IntoElement) -> Deferred {
     let size = window.viewport_size();
     deferred(
         anchored()
             .position(point(px(0.), px(0.)))
             .child(div().relative().w(size.width).h(size.height).child(content)),
     )
-    .with_priority(1)
+    .with_priority(priority)
 }
 
 /// Draws `content` over everything else, its `anchor` corner at where this is laid out (a popover's `absolute`

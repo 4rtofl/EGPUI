@@ -363,7 +363,7 @@ pub use scroll_progress_nav::{NavSectionItem, ScrollProgressNav, ScrollProgressN
 pub use scrollvelocitytext::ScrollVelocityText;
 pub use selection_basket::{SelectionAction, SelectionActionVariant, SelectionBasket, SelectionBasketMode};
 pub use settle_modal::{SettleModal, SettleModalSize};
-pub use sheet::{Sheet, SheetSide};
+pub use sheet::{Sheet, SheetColors, SheetMotion, SheetSide};
 pub use shooting_stars::{MeteorShower, ShootingStars, SpaceBackground};
 pub use sidebar::{Sidebar, SidebarChild, SidebarItem, SidebarSection, SidebarTrigger};
 pub use sign_up::{SignUp, SignUpFormData};
