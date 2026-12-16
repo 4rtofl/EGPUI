@@ -1381,6 +1381,7 @@ impl RenderOnce for Tooltip {
             .absolute()
             .left(px(x))
             .top(px(y))
+            .debug_selector(|| "chart-tooltip".into())
             .min_w(px(112.))
             .rounded(theme.rounded_xl())
             .bg(ground)
@@ -1388,6 +1389,10 @@ impl RenderOnce for Tooltip {
             .py_2()
             .text_size(px(12.))
             .line_height(relative(1.5))
+            // CSS moves the box with a transform, so that its width does not depend on where it is; `left` here
+            // would leave a box by the right edge less room, wrapping its lines, and its size is what it is placed
+            // by from then on.
+            .whitespace_nowrap()
             .map(|tip| match self.ring {
                 Some(color) => {
                     let mut shadows = ShadowSize::Lg.shadows();
@@ -1889,6 +1894,31 @@ pub(crate) fn build_frame(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[gpui::test]
+    fn a_tooltip_at_the_right_edge_keeps_its_line(cx: &mut gpui::TestAppContext) {
+        use gpui::{IntoElement, ParentElement, Styled, div, px};
+
+        let (_, cx) = cx.add_window_view(|_, _| crate::focus::Holder {
+            draw: std::rc::Rc::new(|| {
+                div()
+                    .relative()
+                    .w(px(300.))
+                    .h(px(200.))
+                    .child(super::Tooltip::new("t", Some((299., 150.)), 300.).child("2026 年 12 月 16 日 (水)"))
+                    .into_any_element()
+            }),
+            keys: Default::default(),
+        });
+        // Placed by a guess of its size first, then by what it measured.
+        for _ in 0..4 {
+            cx.update(|window, _| window.refresh());
+            cx.run_until_parked();
+        }
+        let tip = cx.debug_bounds("chart-tooltip").expect("drawn");
+        // One line of 18px and 8px over and under it.
+        assert_eq!(tip.size.height, px(34.), "{tip:?}");
+    }
 
     #[test]
     fn a_tooltip_leaves_the_window_only_when_it_may() {
