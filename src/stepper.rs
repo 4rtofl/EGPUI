@@ -16,7 +16,8 @@ use gpui::{
 };
 
 use crate::focus::{self, keyed_focus};
-use crate::layout::{animate_bounds, slot_probe, use_slots};
+use crate::icon::{Icon, IconName};
+use crate::layout::{animate_bounds, auto_height, slot_probe, use_slots};
 use crate::motion::{self, Easing, Spring, Tween};
 use crate::nav_layout::{capsule, key, key_n, presence_wait_from, ring};
 use crate::tailwind::TailwindText;
@@ -24,18 +25,135 @@ use crate::tailwind::{
     BREAKPOINT_SM, NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500, NEUTRAL_600, NEUTRAL_700,
     NEUTRAL_800, NEUTRAL_900, WHITE,
 };
-use crate::theme::ActiveTheme;
+use crate::theme::{ActiveTheme, Theme};
 use crate::truncate::TruncatedText;
 
 const SPRING: Spring = Spring::new(420., 34., 0.8);
 const EASE: Easing = Easing::CubicBezier(0.32, 0.72, 0., 1.);
 const FILL: Tween = Tween::new(0.35, EASE);
+/// The chevron of a step that opens turning over.
+const CHEVRON: Tween = Tween::new(0.2, Easing::EASE_IN_OUT);
+
+type Build = Rc<dyn Fn(&mut Window, &mut App) -> AnyElement + 'static>;
+type MetricsEdit = Box<dyn Fn(&mut StepperMetrics)>;
+type ColorsEdit = Box<dyn Fn(&mut StepperColors)>;
+
+/// The sizes of a [`Stepper`], in px, as [`Stepper::metrics`] gets them. Most are those of a vertical one.
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
+pub struct StepperMetrics {
+    /// Between a vertical step and the next.
+    pub step_gap: f32,
+    /// The size of a title.
+    pub title_size: f32,
+    /// The height of a title's line.
+    pub title_line_height: f32,
+    /// The room above a title.
+    pub title_padding_top: f32,
+    /// Whether a title too long for its line is cut with an ellipsis rather than wrapped.
+    pub truncate_title: bool,
+    /// The size of the number in a step's circle.
+    pub number_size: f32,
+    /// How far in the content of an open step is.
+    pub content_indent: f32,
+    /// The room above the content of an open step.
+    pub content_padding_top: f32,
+}
+
+impl Default for StepperMetrics {
+    fn default() -> Self {
+        Self {
+            step_gap: 28.,
+            title_size: 14.,
+            title_line_height: 20.,
+            title_padding_top: 0.,
+            truncate_title: true,
+            number_size: 12.,
+            content_indent: 40.,
+            content_padding_top: 8.,
+        }
+    }
+}
+
+/// The colors of a [`Stepper`], as [`Stepper::colors`] gets them.
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
+pub struct StepperColors {
+    /// The ring that travels to the current step.
+    pub ring: Hsla,
+    /// A completed step's circle: its edge.
+    pub complete_border: Hsla,
+    /// A completed step's circle: its ground.
+    pub complete_background: Hsla,
+    /// A completed step's check.
+    pub complete_text: Hsla,
+    /// The current step's circle: its edge.
+    pub current_border: Hsla,
+    /// The current step's circle: its ground.
+    pub current_background: Hsla,
+    /// The current step's number.
+    pub current_text: Hsla,
+    /// An upcoming step's circle: its edge.
+    pub upcoming_border: Hsla,
+    /// An upcoming step's circle: its ground.
+    pub upcoming_background: Hsla,
+    /// An upcoming step's number.
+    pub upcoming_text: Hsla,
+    /// The title of a step reached.
+    pub title: Hsla,
+    /// The title of an upcoming step.
+    pub title_upcoming: Hsla,
+    /// A step's description.
+    pub description: Hsla,
+    /// The line between two steps.
+    pub line: Hsla,
+    /// The part of the line that the completed steps fill.
+    pub line_fill: Hsla,
+    /// The ▾ of a step that opens.
+    pub chevron: Hsla,
+}
+
+impl StepperColors {
+    fn of(theme: &Theme) -> Self {
+        let dark = theme.is_dark();
+        let pick = |light: u32, night: u32| hsla(if dark { night } else { light });
+        Self {
+            ring: pick(NEUTRAL_300, NEUTRAL_700),
+            complete_border: pick(NEUTRAL_900, WHITE),
+            complete_background: pick(NEUTRAL_900, WHITE),
+            complete_text: pick(WHITE, NEUTRAL_900),
+            current_border: pick(NEUTRAL_900, WHITE),
+            current_background: pick(NEUTRAL_900, WHITE).alpha(0.),
+            current_text: pick(NEUTRAL_900, WHITE),
+            upcoming_border: pick(NEUTRAL_200, NEUTRAL_800),
+            upcoming_background: pick(NEUTRAL_200, NEUTRAL_800).alpha(0.),
+            upcoming_text: pick(NEUTRAL_400, NEUTRAL_500),
+            title: pick(NEUTRAL_900, NEUTRAL_100),
+            title_upcoming: pick(NEUTRAL_400, NEUTRAL_500),
+            description: pick(NEUTRAL_400, NEUTRAL_500),
+            line: pick(NEUTRAL_200, NEUTRAL_800),
+            line_fill: pick(NEUTRAL_900, WHITE),
+            chevron: pick(NEUTRAL_400, NEUTRAL_500),
+        }
+    }
+
+    /// The edge, ground and text of the circle of a step in `state`.
+    fn circle(&self, state: StepState) -> (Hsla, Hsla, Hsla) {
+        match state {
+            StepState::Complete => (self.complete_border, self.complete_background, self.complete_text),
+            StepState::Current => (self.current_border, self.current_background, self.current_text),
+            StepState::Upcoming => (self.upcoming_border, self.upcoming_background, self.upcoming_text),
+        }
+    }
+}
 
 /// A step of a [`Stepper`].
 #[derive(Clone)]
 pub struct Step {
     title: SharedString,
     description: Option<SharedString>,
+    element: Option<Build>,
+    content: Option<(bool, Build)>,
 }
 
 impl Step {
@@ -44,12 +162,27 @@ impl Step {
         Self {
             title: title.into(),
             description: None,
+            element: None,
+            content: None,
         }
     }
 
     /// A line under the title.
     pub fn description(mut self, description: impl Into<SharedString>) -> Self {
         self.description = Some(description.into());
+        self
+    }
+
+    /// An element of yours under the title, after the description. `build` runs each time the stepper is drawn.
+    pub fn description_element<E: IntoElement>(mut self, build: impl Fn(&mut Window, &mut App) -> E + 'static) -> Self {
+        self.element = Some(Rc::new(move |window, cx| build(window, cx).into_any_element()));
+        self
+    }
+
+    /// Makes a vertical step one that opens: a ▾ at its end, and under it what `build` draws while `open`. A click on
+    /// the step, or Enter or Space on it, runs [`Stepper::on_toggle`]; you keep whether it is open.
+    pub fn content<E: IntoElement>(mut self, open: bool, build: impl Fn(&mut Window, &mut App) -> E + 'static) -> Self {
+        self.content = Some((open, Rc::new(move |window, cx| build(window, cx).into_any_element())));
         self
     }
 }
@@ -85,6 +218,10 @@ pub struct Stepper {
     current: usize,
     on_step_change: Option<StepHandler>,
     orientation: StepperOrientation,
+    on_toggle: Option<StepHandler>,
+    animated: bool,
+    metrics: Option<MetricsEdit>,
+    colors: Option<ColorsEdit>,
 }
 
 impl Stepper {
@@ -96,6 +233,10 @@ impl Stepper {
             current: 0,
             on_step_change: None,
             orientation: StepperOrientation::default(),
+            on_toggle: None,
+            animated: true,
+            metrics: None,
+            colors: None,
         }
     }
 
@@ -121,6 +262,42 @@ impl Stepper {
     pub fn orientation(mut self, orientation: StepperOrientation) -> Self {
         self.orientation = orientation;
         self
+    }
+
+    /// Runs `handler` with the index of a step of [`Step::content`] as it is pressed.
+    pub fn on_toggle(mut self, handler: impl Fn(&usize, &mut Window, &mut App) + 'static) -> Self {
+        self.on_toggle = Some(Rc::new(handler));
+        self
+    }
+
+    /// Whether the stepper moves from one look to the next (it does by default). Without it, every change is at once.
+    pub fn animated(mut self, animated: bool) -> Self {
+        self.animated = animated;
+        self
+    }
+
+    /// Changes the stepper's sizes.
+    pub fn metrics(mut self, edit: impl Fn(&mut StepperMetrics) + 'static) -> Self {
+        self.metrics = Some(Box::new(edit));
+        self
+    }
+
+    /// Changes the theme's colors of the stepper.
+    pub fn colors(mut self, edit: impl Fn(&mut StepperColors) + 'static) -> Self {
+        self.colors = Some(Box::new(edit));
+        self
+    }
+
+    fn resolved(&self, theme: &Theme) -> (StepperMetrics, StepperColors) {
+        let mut metrics = StepperMetrics::default();
+        if let Some(edit) = &self.metrics {
+            edit(&mut metrics);
+        }
+        let mut colors = StepperColors::of(theme);
+        if let Some(edit) = &self.colors {
+            edit(&mut colors);
+        }
+        (metrics, colors)
     }
 }
 
@@ -167,9 +344,27 @@ fn paint_check(origin: Point<Pixels>, side: f32, progress: f32, color: Hsla, win
 // The slot the list is measured in; the steps' circles are measured in the slots of their indices.
 const LIST: usize = usize::MAX;
 
+/// `target` moved by `transition`, or `target` itself without `animated`.
+fn moved(
+    animated: bool,
+    window: &mut Window,
+    cx: &mut App,
+    key: ElementId,
+    target: f32,
+    transition: impl Into<motion::Transition>,
+) -> f32 {
+    if animated {
+        motion::animate(window, cx, key, target, transition)
+    } else {
+        target
+    }
+}
+
 impl RenderOnce for Stepper {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let dark = cx.theme().is_dark();
+        let (metrics, palette) = self.resolved(cx.theme());
+        let animated = self.animated;
         let radius_lg = cx.theme().rounded_lg();
         let indicator_active = cx.theme().indicator_active;
         let pick = |light: u32, dark_color: u32| hsla(if dark { dark_color } else { light });
@@ -197,7 +392,11 @@ impl RenderOnce for Stepper {
                 origin: target.origin - point(px(5.), px(5.)),
                 size: target.size + gpui::size(px(10.), px(10.)),
             };
-            let bounds = animate_bounds(window, cx, &key(&id, "ring"), ring, SPRING);
+            let bounds = if animated {
+                animate_bounds(window, cx, &key(&id, "ring"), ring, SPRING)
+            } else {
+                ring
+            };
             list = list.child(
                 div()
                     .absolute()
@@ -207,7 +406,7 @@ impl RenderOnce for Stepper {
                     .h(bounds.size.height)
                     .rounded_full()
                     .border_1()
-                    .border_color(pick(NEUTRAL_300, NEUTRAL_700)),
+                    .border_color(palette.ring),
             );
         }
 
@@ -220,40 +419,30 @@ impl RenderOnce for Stepper {
             let colors = Tween::tailwind(0.3);
             // `transition-colors duration-300`.
             let color = |name: &str, target: Hsla, window: &mut Window, cx: &mut App| {
+                if !animated {
+                    return target;
+                }
                 motion::transition_color(window, cx, key_n(&id, name, index), target, colors)
             };
-            let (border, bg, text) = match state {
-                StepState::Complete => (
-                    pick(NEUTRAL_900, WHITE),
-                    pick(NEUTRAL_900, WHITE),
-                    pick(WHITE, NEUTRAL_900),
-                ),
-                StepState::Current => (
-                    pick(NEUTRAL_900, WHITE),
-                    pick(NEUTRAL_900, WHITE).alpha(0.),
-                    pick(NEUTRAL_900, WHITE),
-                ),
-                StepState::Upcoming => (
-                    pick(NEUTRAL_200, NEUTRAL_800),
-                    pick(NEUTRAL_200, NEUTRAL_800).alpha(0.),
-                    pick(NEUTRAL_400, NEUTRAL_500),
-                ),
-            };
+            let (border, bg, text) = palette.circle(state);
             let border = color("border", border, window, cx);
             let bg = color("bg", bg, window, cx);
             let text = color("text", text, window, cx);
             let title_color = color(
                 "title",
                 if state == StepState::Upcoming {
-                    pick(NEUTRAL_400, NEUTRAL_500)
+                    palette.title_upcoming
                 } else {
-                    pick(NEUTRAL_900, NEUTRAL_100)
+                    palette.title
                 },
                 window,
                 cx,
             );
 
             let check = (state == StepState::Complete).then(|| {
+                if !animated {
+                    return 1.;
+                }
                 motion::animate_from(
                     window,
                     cx,
@@ -274,7 +463,8 @@ impl RenderOnce for Stepper {
                 .border_1()
                 .border_color(border)
                 .bg(bg)
-                .tw_text_xs()
+                .text_size(px(metrics.number_size))
+                .line_height(px(metrics.number_size * 4. / 3.))
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(text)
                 .child(slot_probe(&measured, index))
@@ -288,35 +478,72 @@ impl RenderOnce for Stepper {
                     None => (index + 1).to_string().into_any_element(),
                 });
 
+            let opens = step.content.filter(|_| vertical);
+            let group = SharedString::from(format!("stepper-{id}-row-{index}"));
+            let described = step.element.as_ref().map(|build| build(window, cx));
             let label = (vertical || state == StepState::Current || wide).then(|| {
+                let title = div()
+                    .text_size(px(metrics.title_size))
+                    .line_height(px(metrics.title_line_height))
+                    .text_color(title_color)
+                    .when(state != StepState::Upcoming, |title| {
+                        title.font_weight(FontWeight::MEDIUM)
+                    });
+                let words = if metrics.truncate_title {
+                    TruncatedText::new(step.title.clone()).into_any_element()
+                } else {
+                    step.title.clone().into_any_element()
+                };
+                // A step that opens underlines its title under the pointer.
+                let words = div()
+                    .when(metrics.truncate_title, |words| words.truncate())
+                    .when(opens.is_some(), |words| {
+                        words.group_hover(group.clone(), |style| style.underline())
+                    })
+                    .child(words);
                 div()
                     .flex()
                     .min_w_0()
                     .flex_col()
-                    .child(
-                        div()
-                            .truncate()
-                            .tw_text_sm()
-                            .text_color(title_color)
-                            .when(state != StepState::Upcoming, |title| {
-                                title.font_weight(FontWeight::MEDIUM)
-                            })
-                            .child(TruncatedText::new(step.title.clone())),
-                    )
+                    .pt(px(metrics.title_padding_top))
+                    .when(opens.is_some(), |label| label.flex_1())
+                    .child(title.child(words))
                     .children(step.description.clone().map(|description| {
                         div()
                             .truncate()
                             .tw_text_xs()
-                            .text_color(pick(NEUTRAL_400, NEUTRAL_500))
+                            .text_color(palette.description)
                             .child(TruncatedText::new(description))
                     }))
+                    .children(described)
             });
 
             let clickable = self.on_step_change.is_some() && state == StepState::Complete;
+            // A step that opens is pressed to open, whatever its state.
+            let pressed = match &opens {
+                Some(_) => self.on_toggle.clone(),
+                None => self.on_step_change.clone().filter(|_| clickable),
+            };
             // A done step is a `<button>`, a tab stop, with `outline-none focus-visible:ring-2
             // focus-visible:ring-neutral-400/50 dark:focus-visible:ring-neutral-600/60` and `index.css`'s outline.
             let focus = keyed_focus(window, cx, key_n(&id, "row-focus", index), true);
-            let focus_visible = clickable && focus::is_focus_visible(&focus, window, cx);
+            let focus_visible = pressed.is_some() && focus::is_focus_visible(&focus, window, cx);
+            let chevron = opens.as_ref().map(|(open, _)| {
+                let turn = moved(
+                    animated,
+                    window,
+                    cx,
+                    key_n(&id, "chevron", index),
+                    if *open { std::f32::consts::PI } else { 0. },
+                    CHEVRON,
+                );
+                div().mt_2().flex_none().child(
+                    Icon::new(IconName::ChevronDown)
+                        .size(px(14.))
+                        .color(palette.chevron)
+                        .rotate(gpui::radians(turn)),
+                )
+            });
             let row = div()
                 .id(key_n(&id, "row", index))
                 .relative()
@@ -330,12 +557,14 @@ impl RenderOnce for Stepper {
                         row.items_center()
                     }
                 })
+                .when(opens.is_some(), |row| row.w_full().group(group.clone()))
                 .child(indicator)
                 .children(label)
-                .when_some(self.on_step_change.clone().filter(|_| clickable), |row, on_change| {
+                .children(chevron)
+                .when_some(pressed, |row, handler| {
                     row.track_focus(&focus)
                         .cursor_pointer()
-                        .on_click(move |_, window, cx| on_change(&index, window, cx))
+                        .on_click(move |_, window, cx| handler(&index, window, cx))
                 })
                 .when(focus_visible, |row| {
                     row.child(ring(
@@ -346,16 +575,34 @@ impl RenderOnce for Stepper {
                     .child(focus::focus_visible(radius_lg, indicator_active))
                 });
 
-            let filled = motion::animate(
+            let filled = moved(
+                animated,
                 window,
                 cx,
                 key_n(&id, "fill", index),
                 if index < current { 1. } else { 0. },
                 FILL,
             );
+            let drawer = opens.and_then(|(open, build)| {
+                let part = moved(
+                    animated,
+                    window,
+                    cx,
+                    key_n(&id, "open", index),
+                    if open { 1. } else { 0. },
+                    SPRING,
+                );
+                (open || part > 0.001).then(|| {
+                    let body = div()
+                        .pl(px(metrics.content_indent))
+                        .pt(px(metrics.content_padding_top))
+                        .child(build(window, cx));
+                    auto_height(window, cx, key_n(&id, "height", index), part, body).opacity(part.clamp(0., 1.))
+                })
+            });
             let connector = (index + 1 < count).then(|| {
-                let fill = div().absolute().top_0().left_0().bg(pick(NEUTRAL_900, WHITE));
-                let line = div().overflow_hidden().bg(pick(NEUTRAL_200, NEUTRAL_800));
+                let fill = div().absolute().top_0().left_0().bg(palette.line_fill);
+                let line = div().overflow_hidden().bg(palette.line);
                 if vertical {
                     line.absolute()
                         .bottom_1()
@@ -375,12 +622,14 @@ impl RenderOnce for Stepper {
             let item = div()
                 .map(|item| {
                     if vertical {
-                        item.relative().when(index + 1 < count, |item| item.pb_7())
+                        item.relative()
+                            .when(index + 1 < count, |item| item.pb(px(metrics.step_gap)))
                     } else {
                         item.flex().items_center().when(index + 1 < count, |item| item.flex_1())
                     }
                 })
                 .child(row)
+                .children(drawer)
                 .children(connector);
             list = list.child(item);
         }
@@ -464,5 +713,38 @@ impl RenderOnce for StepPanels {
             );
         }
         panels
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use gpui::{div, red};
+
+    use super::{Step, StepState, Stepper, StepperMetrics, Theme};
+
+    #[test]
+    fn sizes_and_colors_take_the_callers() {
+        let theme = Theme::dark();
+        let (metrics, colors) = Stepper::new("s").resolved(&theme);
+        assert_eq!(metrics, StepperMetrics::default());
+        assert_eq!(colors.circle(StepState::Upcoming).0, colors.upcoming_border);
+        let (metrics, colors) = Stepper::new("s")
+            .metrics(|metrics| metrics.step_gap = 22.)
+            .colors(|colors| colors.line = red())
+            .resolved(&theme);
+        assert_eq!((metrics.step_gap, metrics.title_size), (22., 14.));
+        assert_eq!(colors.line, red());
+    }
+
+    #[test]
+    fn a_step_opens_as_its_caller_says() {
+        assert!(Step::new("plain").content.is_none());
+        let open = |open| {
+            Step::new("opens")
+                .content(open, |_, _| div())
+                .content
+                .map(|(open, _)| open)
+        };
+        assert_eq!((open(false), open(true)), (Some(false), Some(true)));
     }
 }
