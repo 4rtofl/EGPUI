@@ -1380,6 +1380,8 @@ pub struct SpotlightSearchBarMetrics {
     pub field_height: Option<Pixels>,
     /// Whether the close button is in the theme's monospace font.
     pub close_mono: bool,
+    /// Whether the pointer is a hand over the close button.
+    pub close_pointer: bool,
 }
 
 /// The row a search's field is in: a magnifier, the field, and the button that closes the search, with a line under
@@ -1459,6 +1461,7 @@ impl RenderOnce for SpotlightSearchBar {
             padding_y: px(12.),
             field_height: None,
             close_mono: true,
+            close_pointer: true,
         };
         if let Some(edit) = &self.metrics {
             edit(&mut metrics);
@@ -1493,7 +1496,7 @@ impl RenderOnce for SpotlightSearchBar {
             .text_size(px(10.))
             .line_height(px(15.))
             .text_color(motion::mix_css(colors.close_text, colors.close_text_hover, lit))
-            .cursor_pointer()
+            .when(metrics.close_pointer, |button| button.cursor_pointer())
             .on_hover(move |over, _, cx| {
                 hovered.update(cx, |hovered, cx| {
                     *hovered = *over;
