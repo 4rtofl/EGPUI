@@ -138,6 +138,7 @@ pub struct Sheet {
     side: SheetSide,
     show_close: bool,
     dismiss_on_press: bool,
+    drag_threshold: f32,
     priority: usize,
     colors: Option<ColorsEdit>,
     motion: Option<MotionEdit>,
@@ -155,6 +156,7 @@ impl Sheet {
             side: SheetSide::default(),
             show_close: true,
             dismiss_on_press: false,
+            drag_threshold: 0.,
             priority: 1,
             colors: None,
             motion: None,
@@ -191,6 +193,13 @@ impl Sheet {
     /// Whether the backdrop closes the sheet as the mouse button goes down on it, not as it is let go.
     pub fn dismiss_on_press(mut self, dismiss_on_press: bool) -> Self {
         self.dismiss_on_press = dismiss_on_press;
+        self
+    }
+
+    /// How far in px the pointer goes from where it pressed the grab handle before the panel follows it (0 by
+    /// default, so that it follows at once).
+    pub fn drag_threshold(mut self, pixels: f32) -> Self {
+        self.drag_threshold = pixels;
         self
     }
 
@@ -261,6 +270,8 @@ struct Drag {
     start: Option<Point<Pixels>>,
     /// How far the pointer has moved since, toward closing.
     offset: f32,
+    /// Whether the pointer has gone far enough to drag.
+    dragging: bool,
     /// The recent offsets, for the pointer's velocity.
     samples: VecDeque<(Instant, f32)>,
     /// The panel's displacement when the drag ended without closing, springing back from there.
@@ -270,6 +281,12 @@ struct Drag {
 }
 
 impl Drag {
+    /// Whether the pointer, `by` from where it was pressed, drags: from the first time it is `threshold` px away.
+    fn reaches(&mut self, by: Point<Pixels>, threshold: f32) -> bool {
+        self.dragging |= f32::from(by.x).hypot(f32::from(by.y)) >= threshold;
+        self.dragging
+    }
+
     /// The panel's displacement now, and whether it is still moving by itself.
     fn displacement(&mut self, now: Instant, back: Spring) -> (f32, bool) {
         if self.start.is_some() {
@@ -489,10 +506,14 @@ impl RenderOnce for Sheet {
                     SheetSide::Left => f32::from(start.x - position.x),
                 }
             };
+            let threshold = self.drag_threshold;
             let moved = drag.clone();
             let on_move = move |event: &MouseMoveEvent, _: &mut Window, cx: &mut App| {
                 moved.update(cx, |drag, cx| {
                     let Some(start) = drag.start else { return };
+                    if !drag.reaches(event.position - start, threshold) {
+                        return;
+                    }
                     let now = Instant::now();
                     drag.offset = toward_closing(event.position, start);
                     drag.samples.push_back((now, drag.offset));
@@ -509,6 +530,10 @@ impl RenderOnce for Sheet {
             let on_up = move |event: &MouseUpEvent, window: &mut Window, cx: &mut App| {
                 let dismissed = drag.update(cx, |drag, cx| {
                     let start = drag.start.take()?;
+                    if !drag.reaches(event.position - start, threshold) {
+                        cx.notify();
+                        return None;
+                    }
                     drag.offset = toward_closing(event.position, start);
                     let velocity = drag.velocity();
                     let displacement = elastic(drag.offset);
@@ -740,5 +765,17 @@ mod tests {
             drag.displacement(later, spring).0
         };
         assert_ne!(at(BOUNCE), at(Spring::new(200., 40., 1.)));
+    }
+
+    #[test]
+    fn a_drag_starts_once_the_pointer_is_far_enough() {
+        use gpui::{point, px};
+
+        let mut drag = Drag::default();
+        assert!(!drag.reaches(point(px(2.), px(0.)), 3.));
+        assert!(drag.reaches(point(px(0.), px(3.)), 3.));
+        // And goes on as it comes back.
+        assert!(drag.reaches(point(px(0.), px(0.)), 3.));
+        assert!(Drag::default().reaches(point(px(0.), px(0.)), 0.));
     }
 }
