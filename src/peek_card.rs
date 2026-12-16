@@ -501,6 +501,7 @@ impl RenderOnce for PeekCard {
             };
             let card = div()
                 .id(child_id(&id, "card"))
+                .debug_selector(|| "peek-card".into())
                 .occlude()
                 .relative()
                 .top(px(y))
@@ -525,16 +526,22 @@ impl RenderOnce for PeekCard {
             } else {
                 // The ground alone scales, about the card's middle: GPUI cannot scale a `div` and its text.
                 let scale = motion::lerp(metrics.scale, 1., shown);
+                // The card's box with its border, from whose edges the ground is inset; GPUI places an absolute child
+                // inside the border.
+                let edge = px(-1.);
                 card.border_color(gpui::transparent_black())
                     .child(
-                        div()
-                            .absolute()
-                            .inset(relative((1. - scale) / 2.))
-                            .rounded(metrics.radius)
-                            .border_1()
-                            .border_color(colors.border)
-                            .bg(colors.background)
-                            .shadow(colors.shadow.clone()),
+                        div().absolute().top(edge).left(edge).right(edge).bottom(edge).child(
+                            div()
+                                .debug_selector(|| "peek-card-ground".into())
+                                .absolute()
+                                .inset(relative((1. - scale) / 2.))
+                                .rounded(metrics.radius)
+                                .border_1()
+                                .border_color(colors.border)
+                                .bg(colors.background)
+                                .shadow(colors.shadow.clone()),
+                        ),
                     )
                     .child(div().relative().child(content))
             };
@@ -900,5 +907,37 @@ mod tests {
             settle(cx);
             assert_eq!(drawn.get().is_some(), hover_on_card);
         }
+    }
+
+    #[gpui::test]
+    fn a_scaled_ground_fills_the_open_card(cx: &mut gpui::TestAppContext) {
+        use std::{rc::Rc, time::Duration};
+
+        use gpui::{IntoElement, Modifiers, ParentElement, Styled, div, point, px};
+
+        let (_, cx) = cx.add_window_view(|_, _| crate::focus::Holder {
+            draw: Rc::new(|| {
+                let card = super::PeekCard::new("p")
+                    .metrics(|m| m.scale = 0.96)
+                    .render_content(|_, _| div().w_full().h(px(60.)))
+                    .child(div().w(px(100.)).h(px(20.)));
+                // Room above, and no stretching of the trigger to the window's width.
+                div().flex().pt(px(300.)).pl(px(300.)).child(card).into_any_element()
+            }),
+            keys: Default::default(),
+        });
+        cx.run_until_parked();
+        cx.simulate_mouse_move(point(px(320.), px(310.)), None, Modifiers::default());
+        cx.executor().advance_clock(Duration::from_millis(300));
+        // It comes in by the clock of the machine, not the test's.
+        for _ in 0..3 {
+            cx.update(|window, _| window.refresh());
+            cx.run_until_parked();
+            std::thread::sleep(Duration::from_millis(400));
+        }
+        cx.update(|window, _| window.refresh());
+        cx.run_until_parked();
+        let card = cx.debug_bounds("peek-card").expect("open");
+        assert_eq!(cx.debug_bounds("peek-card-ground"), Some(card));
     }
 }
