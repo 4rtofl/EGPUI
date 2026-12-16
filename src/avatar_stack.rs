@@ -743,6 +743,9 @@ impl RenderOnce for AvatarStack {
             let wrap = self.wrap_more;
             let more_open = self.more_open;
             let circle = div()
+                // GPUI keeps the hover of the text's color only for an element with an id. The stack's own id above
+                // keeps two stacks apart.
+                .id("avatar-stack-more")
                 .size_full()
                 .flex()
                 .items_center()
@@ -889,6 +892,35 @@ mod tests {
             ..Default::default()
         });
         assert_eq!(scroll.offset().y, px(-40.));
+    }
+
+    // A still picture has no pointer over the +N, and two stacks in one window keep their own hover. An underline takes
+    // the color of its text, which is how the color is read here.
+    #[gpui::test]
+    fn the_text_of_the_more_under_the_pointer_takes_the_hover_color(cx: &mut gpui::TestAppContext) {
+        let (_, cx) = cx.add_window_view(|_, _| crate::focus::Holder {
+            draw: Rc::new(|| {
+                let stack = |id: &'static str| {
+                    AvatarStack::new(id, ["a", "b"].map(AvatarStackItem::new))
+                        .max(1)
+                        .colors(|c| (c.text, c.more_hover_text) = (gpui::green(), gpui::red()))
+                        .wrap_more(|circle, _, _| div().size_full().underline().child(circle))
+                };
+                div().child(stack("s")).child(stack("t")).into_any_element()
+            }),
+            keys: Default::default(),
+        });
+        cx.run_until_parked();
+        // The selector names the one painted last, the lower of the two.
+        let lower = cx.debug_bounds("avatar-stack-more").expect("the +N circle");
+        cx.simulate_mouse_move(lower.center(), None, Modifiers::none());
+        cx.run_until_parked();
+        let mut lines = cx.update(|window, _| window.painted_underlines());
+        lines.sort_by(|a, b| a.bounds.origin.y.0.total_cmp(&b.bounds.origin.y.0));
+        assert_eq!(
+            lines.iter().map(|line| line.color).collect::<Vec<_>>(),
+            [gpui::green(), gpui::red()]
+        );
     }
 
     // A press runs the handler with the circle's id (the left one where two overlap), and the +N circle is where
