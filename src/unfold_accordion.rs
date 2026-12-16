@@ -9,9 +9,11 @@
 //! - The content's height is measured while drawing: the first frame of a section open at first is drawn closed.
 //! - No `aria-expanded`.
 
+use std::rc::Rc;
+
 use gpui::{
-    AnyElement, App, ElementId, FontWeight, IntoElement, Refineable, RenderOnce, SharedString, StyleRefinement, Styled,
-    Window, div, prelude::*, px, relative,
+    AnyElement, App, ElementId, FontWeight, Hsla, IntoElement, Pixels, Refineable, RenderOnce, SharedString,
+    StyleRefinement, Styled, Window, div, prelude::*, px, relative, transparent_black,
 };
 
 use crate::focus::{is_focus_visible, keyed_focus};
@@ -19,9 +21,67 @@ use crate::icon::{Icon, IconName};
 use crate::layout::auto_height;
 use crate::motion::{self, Easing, Spring, Tween};
 use crate::overlay::{Ring, child_id, focus_rings};
+use crate::pointer::Hover;
 use crate::smooth_accordion::{item_key, toggle};
 use crate::tailwind::{BREAKPOINT_SM, TailwindText};
-use crate::theme::ActiveTheme;
+use crate::theme::{ActiveTheme, Theme};
+
+type ToggleHandler = Rc<dyn Fn(&SharedString, &mut Window, &mut App) + 'static>;
+type MetricsEdit = Box<dyn Fn(&mut UnfoldAccordionMetrics)>;
+type ColorsEdit = Box<dyn Fn(&mut UnfoldAccordionColors)>;
+
+/// How an [`UnfoldAccordion`] looks.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum UnfoldAccordionVariant {
+    /// The items in one framed card, each with a ▾ at its end.
+    #[default]
+    Card,
+    /// No frame: each title with a ▸ before it, and its content as you draw it.
+    Section,
+}
+
+/// The sizes of an [`UnfoldAccordion`], in px, as [`UnfoldAccordion::metrics`] gets them: those of its variant.
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
+pub struct UnfoldAccordionMetrics {
+    /// The room inside a title's button.
+    pub trigger_padding: f32,
+    /// The room around a title's button. Negative, it lets the button's ground reach past the text's edge.
+    pub trigger_margin: f32,
+    /// The corners of a title's button and its focus ring.
+    pub trigger_radius: Pixels,
+    /// The size of the ▾ or ▸.
+    pub chevron_size: f32,
+    /// The room at either side of an open item's content.
+    pub content_padding_x: f32,
+    /// The room under an open item's content.
+    pub content_padding_bottom: f32,
+}
+
+/// The colors of an [`UnfoldAccordion`], as [`UnfoldAccordion::colors`] gets them.
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
+pub struct UnfoldAccordionColors {
+    /// The card's ground.
+    pub background: Hsla,
+    /// The card's edge and the lines between items.
+    pub border: Hsla,
+    /// A title.
+    pub title: Hsla,
+    /// A subtitle.
+    pub subtitle: Hsla,
+    /// The ▾ or ▸.
+    pub chevron: Hsla,
+    /// The ▾ or ▸ with the pointer on its title.
+    pub chevron_hover: Hsla,
+    /// A title's ground under the pointer.
+    pub trigger_hover_background: Hsla,
+    /// The content's text, in [`UnfoldAccordionVariant::Card`].
+    pub content_text: Hsla,
+    /// The ring around a title that a key has the focus on.
+    pub focus_ring: Hsla,
+}
 
 /// A section of an [`UnfoldAccordion`].
 pub struct UnfoldAccordionItem {
@@ -56,6 +116,12 @@ pub struct UnfoldAccordion {
     items: Vec<UnfoldAccordionItem>,
     allow_multiple: bool,
     default_open: Vec<SharedString>,
+    open: Option<Vec<SharedString>>,
+    on_toggle: Option<ToggleHandler>,
+    variant: UnfoldAccordionVariant,
+    animated: bool,
+    metrics: Option<MetricsEdit>,
+    colors: Option<ColorsEdit>,
     style: StyleRefinement,
 }
 
@@ -68,6 +134,12 @@ impl UnfoldAccordion {
             items: Vec::new(),
             allow_multiple: false,
             default_open: Vec::new(),
+            open: None,
+            on_toggle: None,
+            variant: UnfoldAccordionVariant::default(),
+            animated: true,
+            metrics: None,
+            colors: None,
             style: StyleRefinement::default(),
         }
     }
@@ -89,6 +161,89 @@ impl UnfoldAccordion {
         self.default_open = ids.into_iter().map(Into::into).collect();
         self
     }
+
+    /// The items open now, kept by you: a click only runs [`UnfoldAccordion::on_toggle`].
+    pub fn open<S: Into<SharedString>>(mut self, ids: impl IntoIterator<Item = S>) -> Self {
+        self.open = Some(ids.into_iter().map(Into::into).collect());
+        self
+    }
+
+    /// Runs `handler` with the id of an item as its title is pressed.
+    pub fn on_toggle(mut self, handler: impl Fn(&SharedString, &mut Window, &mut App) + 'static) -> Self {
+        self.on_toggle = Some(Rc::new(handler));
+        self
+    }
+
+    /// The look of the accordion.
+    pub fn variant(mut self, variant: UnfoldAccordionVariant) -> Self {
+        self.variant = variant;
+        self
+    }
+
+    /// Whether items open and close with motion (they do by default). Without it, at once.
+    pub fn animated(mut self, animated: bool) -> Self {
+        self.animated = animated;
+        self
+    }
+
+    /// Changes the sizes of the variant.
+    pub fn metrics(mut self, edit: impl Fn(&mut UnfoldAccordionMetrics) + 'static) -> Self {
+        self.metrics = Some(Box::new(edit));
+        self
+    }
+
+    /// Changes the theme's colors of the accordion.
+    pub fn colors(mut self, edit: impl Fn(&mut UnfoldAccordionColors) + 'static) -> Self {
+        self.colors = Some(Box::new(edit));
+        self
+    }
+
+    /// The items drawn open, when the accordion's own are `own`.
+    fn open_ids(&self, own: &[SharedString]) -> Vec<SharedString> {
+        self.open.clone().unwrap_or_else(|| own.to_vec())
+    }
+
+    fn resolved(&self, theme: &Theme) -> (UnfoldAccordionMetrics, UnfoldAccordionColors) {
+        let section = self.variant == UnfoldAccordionVariant::Section;
+        let mut metrics = UnfoldAccordionMetrics {
+            trigger_padding: if section { 6. } else { 16. },
+            trigger_margin: if section { -6. } else { 0. },
+            trigger_radius: if section { theme.rounded_lg() } else { px(0.) },
+            chevron_size: 16.,
+            content_padding_x: if section { 0. } else { 16. },
+            content_padding_bottom: if section { 0. } else { 16. },
+        };
+        if let Some(edit) = &self.metrics {
+            edit(&mut metrics);
+        }
+        let mut colors = UnfoldAccordionColors {
+            background: theme.surface,
+            border: theme.border,
+            title: theme.text_primary,
+            subtitle: if section {
+                theme.text_secondary
+            } else {
+                theme.text_muted
+            },
+            chevron: theme.text_secondary,
+            chevron_hover: if section {
+                theme.text_primary
+            } else {
+                theme.text_secondary
+            },
+            trigger_hover_background: if section {
+                transparent_black()
+            } else {
+                theme.surface_raised
+            },
+            content_text: theme.text_secondary,
+            focus_ring: theme.accent_ring,
+        };
+        if let Some(edit) = &self.colors {
+            edit(&mut colors);
+        }
+        (metrics, colors)
+    }
 }
 
 impl Styled for UnfoldAccordion {
@@ -99,13 +254,34 @@ impl Styled for UnfoldAccordion {
 
 const SLIDE: Tween = Tween::new(0.28, Easing::CubicBezier(0.16, 1., 0.3, 1.));
 
+/// `target` moved by `transition`, or `target` itself without `animated`.
+fn moved(
+    animated: bool,
+    window: &mut Window,
+    cx: &mut App,
+    key: ElementId,
+    target: f32,
+    transition: impl Into<motion::Transition>,
+) -> f32 {
+    if animated {
+        motion::animate(window, cx, key, target, transition)
+    } else {
+        target
+    }
+}
+
 impl RenderOnce for UnfoldAccordion {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.theme().clone();
+        let (metrics, colors) = self.resolved(&theme);
+        let section = self.variant == UnfoldAccordionVariant::Section;
+        let animated = self.animated;
         let id = self.id.clone();
         let default_open = self.default_open.clone();
         let state = window.use_keyed_state(child_id(&id, "open"), cx, move |_, _| default_open);
-        let open_ids = state.read(cx).clone();
+        let open_ids = self.open_ids(state.read(cx));
+        let controlled = self.open.is_some();
+        let on_toggle = self.on_toggle.clone();
         let wide = window.viewport_size().width >= BREAKPOINT_SM;
         let allow_multiple = self.allow_multiple;
 
@@ -116,91 +292,161 @@ impl RenderOnce for UnfoldAccordion {
             .map(|(index, item)| {
                 let open = open_ids.contains(&item.id);
                 let target = if open { 1. } else { 0. };
-                let turn = motion::animate(
+                let half_turn = std::f32::consts::PI;
+                let turn = moved(
+                    animated,
                     window,
                     cx,
                     item_key(&id, "chevron", &item.id),
-                    target * std::f32::consts::PI,
+                    target * if section { half_turn / 2. } else { half_turn },
                     Spring::SNAPPY,
                 );
-                // `AnimatePresence initial={false}`: a section open at first does not unfold.
-                let shown = motion::animate(window, cx, item_key(&id, "content", &item.id), target, Spring::GENTLE);
-                let slid = motion::animate(window, cx, item_key(&id, "slide", &item.id), target, SLIDE);
+                let shown = moved(
+                    animated,
+                    window,
+                    cx,
+                    item_key(&id, "content", &item.id),
+                    target,
+                    Spring::GENTLE,
+                );
+                let slid = moved(animated, window, cx, item_key(&id, "slide", &item.id), target, SLIDE);
                 let content = (open || shown > 0.001 || slid > 0.001).then(|| {
                     let body = div()
                         .relative()
                         .top(px(-4. * (1. - slid)))
                         .opacity(slid.clamp(0., 1.))
-                        .px_4()
-                        .pb_4()
-                        .map(|body| if wide { body.tw_text_sm() } else { body.tw_text_xs() })
-                        .text_color(theme.text_secondary)
-                        .line_height(relative(1.625))
+                        .px(px(metrics.content_padding_x))
+                        .pb(px(metrics.content_padding_bottom))
+                        // A section's content has its own look.
+                        .when(!section, |body| {
+                            body.map(|body| if wide { body.tw_text_sm() } else { body.tw_text_xs() })
+                                .text_color(colors.content_text)
+                                .line_height(relative(1.625))
+                        })
                         .child(item.content);
                     auto_height(window, cx, item_key(&id, "height", &item.id), shown, body).opacity(shown.clamp(0., 1.))
                 });
                 let toggle_open = {
                     let state = state.clone();
                     let item_id = item.id.clone();
-                    move |_: &gpui::ClickEvent, _: &mut Window, cx: &mut App| {
-                        state.update(cx, |open, cx| {
-                            toggle(open, &item_id, allow_multiple);
-                            cx.notify();
-                        });
+                    let on_toggle = on_toggle.clone();
+                    move |_: &gpui::ClickEvent, window: &mut Window, cx: &mut App| {
+                        if !controlled {
+                            state.update(cx, |open, cx| {
+                                toggle(open, &item_id, allow_multiple);
+                                cx.notify();
+                            });
+                        }
+                        if let Some(on_toggle) = &on_toggle {
+                            on_toggle(&item_id, window, cx);
+                        }
                     }
                 };
                 let focus = keyed_focus(window, cx, item_key(&id, "trigger-focus", &item.id), true);
                 let focus_visible = is_focus_visible(&focus, window, cx);
+                let hover = Hover::colors(window, cx, item_key(&id, "hover", &item.id));
+                let chevron = div().flex_none().child(
+                    Icon::new(if section {
+                        IconName::ChevronRight
+                    } else {
+                        IconName::ChevronDown
+                    })
+                    .size(px(metrics.chevron_size))
+                    .color(hover.mix(colors.chevron, colors.chevron_hover))
+                    .rotate(gpui::radians(turn)),
+                );
+                let (leading, trailing) = if section {
+                    (Some(chevron.mt_0p5()), None)
+                } else {
+                    (None, Some(chevron.ml_2()))
+                };
                 div()
-                    .when(index > 0, |section| section.border_t_1().border_color(theme.border))
+                    .flex()
+                    .flex_col()
+                    .when(index > 0 && !section, |item| {
+                        item.border_t_1().border_color(colors.border)
+                    })
                     .child(
                         div()
                             .id(item_key(&id, "trigger", &item.id))
                             .track_focus(&focus)
+                            .relative()
                             .flex()
-                            .w_full()
-                            .items_center()
-                            .justify_between()
-                            .p_4()
+                            .map(|trigger| {
+                                if section {
+                                    trigger.items_start().gap_2()
+                                } else {
+                                    trigger.w_full().items_center().justify_between()
+                                }
+                            })
+                            .m(px(metrics.trigger_margin))
+                            .p(px(metrics.trigger_padding))
+                            .rounded(metrics.trigger_radius)
                             .font_weight(FontWeight::MEDIUM)
-                            .text_color(theme.text_primary)
-                            .hover(|style| style.bg(theme.surface_raised))
+                            .text_color(colors.title)
+                            .hover(|style| style.bg(colors.trigger_hover_background))
                             .cursor_pointer()
+                            .on_hover(hover.listener())
                             .on_click(toggle_open)
-                            .child(
-                                div()
-                                    .child(div().tw_text_sm().child(item.title))
-                                    .children(item.subtitle.map(|subtitle| {
-                                        div().mt_0p5().tw_text_xs().text_color(theme.text_muted).child(subtitle)
-                                    })),
-                            )
-                            .child(
-                                div().ml_2().flex_none().child(
-                                    Icon::new(IconName::ChevronDown)
-                                        .size(px(16.))
-                                        .color(theme.text_secondary)
-                                        .rotate(gpui::radians(turn)),
-                                ),
-                            )
-                            // `focus-ring`
-                            .children(focus_rings(focus_visible, px(0.), 0., &[Ring::focus_ring(&theme)])),
+                            .children(leading)
+                            .child(div().min_w_0().child(div().tw_text_sm().child(item.title)).children(
+                                item.subtitle.map(|subtitle| {
+                                    div().mt_0p5().tw_text_xs().text_color(colors.subtitle).child(subtitle)
+                                }),
+                            ))
+                            .children(trailing)
+                            .children(focus_rings(
+                                focus_visible,
+                                metrics.trigger_radius,
+                                0.,
+                                &[Ring::focus_ring(&theme).color(colors.focus_ring)],
+                            )),
                     )
                     .children(content)
                     .into_any_element()
             })
             .collect();
 
-        let mut root = div()
-            .id(id)
-            .w_full()
-            .flex()
-            .flex_col()
-            .rounded(theme.rounded_xl())
-            .border_1()
-            .border_color(theme.border)
-            .bg(theme.surface)
-            .overflow_hidden();
+        let mut root = div().id(id).w_full().flex().flex_col().when(!section, |root| {
+            root.rounded(theme.rounded_xl())
+                .border_1()
+                .border_color(colors.border)
+                .bg(colors.background)
+                .overflow_hidden()
+        });
         root.style().refine(&self.style);
         root.children(sections)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Theme, UnfoldAccordion, UnfoldAccordionVariant};
+
+    #[test]
+    fn the_callers_open_items_win_over_the_accordions_own() {
+        let own = vec!["a".into()];
+        assert_eq!(UnfoldAccordion::new("u").open_ids(&own), own);
+        assert_eq!(UnfoldAccordion::new("u").open(["b"]).open_ids(&own), ["b"]);
+        assert!(
+            UnfoldAccordion::new("u")
+                .open(Vec::<&str>::new())
+                .open_ids(&own)
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn sizes_and_colors_start_from_the_variant_and_take_the_callers() {
+        let theme = Theme::dark();
+        let (card, colors) = UnfoldAccordion::new("u").resolved(&theme);
+        assert_eq!((card.trigger_padding, card.content_padding_x), (16., 16.));
+        assert_eq!(colors.subtitle, theme.text_muted);
+        let (section, _) = UnfoldAccordion::new("u")
+            .variant(UnfoldAccordionVariant::Section)
+            .metrics(|metrics| metrics.chevron_size = 14.)
+            .resolved(&theme);
+        assert_eq!((section.trigger_padding, section.trigger_margin), (6., -6.));
+        assert_eq!(section.chevron_size, 14.);
     }
 }

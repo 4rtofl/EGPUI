@@ -400,7 +400,9 @@ pub use typewriter_button::{TypewriterButton, TypewriterButtonVariant};
 pub use undo_toast::{
     UndoToast, UndoToastColors, UndoToastMetrics, UndoToastMotion, UndoToastPosition, UndoToastVariant,
 };
-pub use unfold_accordion::UnfoldAccordion;
+pub use unfold_accordion::{
+    UnfoldAccordion, UnfoldAccordionColors, UnfoldAccordionItem, UnfoldAccordionMetrics, UnfoldAccordionVariant,
+};
 pub use velocity_toast::{VelocityToast, VelocityToastPosition, VelocityToastVariant};
 pub use wallet_balance::{WalletAccount, WalletBalance};
 pub use wallet_card::WalletCard;
