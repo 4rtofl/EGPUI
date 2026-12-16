@@ -12,8 +12,9 @@
 use std::rc::Rc;
 
 use gpui::{
-    AlignSelf, AnyElement, App, BoxShadow, ElementId, FontWeight, Hsla, IntoElement, KeyDownEvent, ParentElement,
-    Pixels, Refineable, RenderOnce, SharedString, StyleRefinement, Styled, Window, black, div, prelude::*, px,
+    AlignSelf, AnyElement, App, BoxShadow, ElementId, FocusHandle, FontWeight, Hsla, IntoElement, KeyDownEvent,
+    ParentElement, Pixels, Refineable, RenderOnce, SharedString, StyleRefinement, Styled, Window, black, div,
+    prelude::*, px,
 };
 
 use crate::focus::{self, keyed_focus};
@@ -171,6 +172,8 @@ pub struct AnimatedTabs {
     render_content: bool,
     variant: AnimatedTabsVariant,
     wrap: bool,
+    focusable: bool,
+    focus_handle: Option<FocusHandle>,
     bar_style: Option<StyleEdit>,
     metrics: Option<MetricsEdit>,
     colors: Option<ColorsEdit>,
@@ -188,6 +191,8 @@ impl AnimatedTabs {
             render_content: true,
             variant: AnimatedTabsVariant::default(),
             wrap: false,
+            focusable: true,
+            focus_handle: None,
             bar_style: None,
             metrics: None,
             colors: None,
@@ -221,6 +226,20 @@ impl AnimatedTabs {
     /// Whether the active tab's content is shown under the tabs (true by default).
     pub fn render_content(mut self, render_content: bool) -> Self {
         self.render_content = render_content;
+        self
+    }
+
+    /// Gives the active tab your focus handle, to move the focus to it: it takes ← → Home End, and the handle goes
+    /// with the tab picked. The other tabs then take no focus. It does so with [`AnimatedTabs::focusable`] off too.
+    pub fn focus_handle(mut self, handle: &FocusHandle) -> Self {
+        self.focus_handle = Some(handle.clone());
+        self
+    }
+
+    /// Whether the tabs and the panel take the focus, from Tab or a click (they do by default). Without it, a click
+    /// does not move the focus to them, Tab does not stop at them, and so the arrow keys pick no tab.
+    pub fn focusable(mut self, focusable: bool) -> Self {
+        self.focusable = focusable;
         self
     }
 
@@ -410,12 +429,19 @@ impl RenderOnce for AnimatedTabs {
             );
             // `tabIndex={isActive ? 0 : -1}`: only the active tab is a tab stop; the others take the focus from a
             // click or an arrow key.
-            let tab_focus = focus[index].clone().tab_stop(is_active);
-            let focus_visible = focus::is_focus_visible(&tab_focus, window, cx);
+            let tab_focus = match tab_focus(self.focus_handle.is_some(), self.focusable, is_active) {
+                TabFocus::Yours => self.focus_handle.clone().map(|handle| handle.tab_stop(true)),
+                TabFocus::Own => Some(focus[index].clone().tab_stop(is_active)),
+                TabFocus::None => None,
+            };
+            let focus_visible = tab_focus
+                .as_ref()
+                .is_some_and(|handle| focus::is_focus_visible(handle, window, cx));
 
             let tab_id = tab.id.clone();
             let on_key = {
                 let (ids, focus, pick) = (ids.clone(), focus.clone(), pick.clone());
+                let yours = self.focus_handle.clone();
                 move |event: &KeyDownEvent, window: &mut Window, cx: &mut App| {
                     let count = ids.len();
                     let next = match event.keystroke.key.as_str() {
@@ -427,7 +453,7 @@ impl RenderOnce for AnimatedTabs {
                     };
                     cx.stop_propagation();
                     pick(&ids[next], window, cx);
-                    focus::focus_from_key(&focus[next], window, cx);
+                    focus::focus_from_key(yours.as_ref().unwrap_or(&focus[next]), window, cx);
                 }
             };
             let on_click = {
@@ -439,7 +465,7 @@ impl RenderOnce for AnimatedTabs {
             row = row.child(
                 div()
                     .id(key_n(&id, "tab-button", index))
-                    .track_focus(&tab_focus)
+                    .when_some(tab_focus, |tab, handle| tab.track_focus(&handle))
                     .relative()
                     .flex()
                     .items_center()
@@ -511,7 +537,7 @@ impl RenderOnce for AnimatedTabs {
         let panel_visible = focus::is_focus_visible(&panel_focus, window, cx);
         let mut panel = div()
             .id(key(&id, "panel"))
-            .track_focus(&panel_focus)
+            .when(self.focusable, |panel| panel.track_focus(&panel_focus))
             .relative()
             .min_h(px(60.));
         if self.render_content {
@@ -565,6 +591,25 @@ impl RenderOnce for AnimatedTabs {
     }
 }
 
+/// The focus handle a tab tracks.
+#[derive(Debug, PartialEq)]
+enum TabFocus {
+    /// The one [`AnimatedTabs::focus_handle`] got.
+    Yours,
+    /// One of its own.
+    Own,
+    None,
+}
+
+/// Yours goes to the active tab alone, and no other tab then takes the focus.
+fn tab_focus(has_yours: bool, focusable: bool, active: bool) -> TabFocus {
+    match (has_yours, focusable) {
+        (true, _) if active => TabFocus::Yours,
+        (false, true) => TabFocus::Own,
+        _ => TabFocus::None,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use gpui::{px, red};
@@ -585,5 +630,17 @@ mod tests {
         assert_eq!((metrics.tab_radius, metrics.tab_padding_x), (px(9999.), 16.));
         assert_eq!(metrics.tab_height, Some(30.));
         assert_eq!(colors.indicator, red());
+    }
+
+    #[test]
+    fn your_handle_goes_to_the_active_tab_alone() {
+        use super::{TabFocus, tab_focus};
+
+        for focusable in [true, false] {
+            assert_eq!(tab_focus(true, focusable, true), TabFocus::Yours);
+            assert_eq!(tab_focus(true, focusable, false), TabFocus::None);
+        }
+        assert_eq!(tab_focus(false, true, false), TabFocus::Own);
+        assert_eq!(tab_focus(false, false, true), TabFocus::None);
     }
 }
