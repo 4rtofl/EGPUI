@@ -434,7 +434,9 @@ impl AvatarStack {
         self
     }
 
-    /// Whether the circles and the tooltip move (they do by default): without it they are where they end at once.
+    /// Whether the circles and the tooltip move and grow (they do by default): without it they are where they end at
+    /// once, as for a person who asked for less motion. A tooltip that fades
+    /// ([`AvatarStackTooltipMotion::Fade`]) still fades.
     pub fn animated(mut self, animated: bool) -> Self {
         self.animated = animated;
         self
@@ -535,7 +537,7 @@ impl RenderOnce for AvatarStack {
                 _ => tooltip_shown.then_some((1., 0., 1.)),
             };
             let fade = match self.tooltip_motion {
-                AvatarStackTooltipMotion::Fade(tween) if self.animated => Some(tween),
+                AvatarStackTooltipMotion::Fade(tween) => Some(tween),
                 _ => None,
             };
             let tooltip = tooltip.zip(display).map(|((k, y, opacity), name)| {
