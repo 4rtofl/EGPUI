@@ -941,6 +941,9 @@ impl RenderOnce for ActivityHeatmap {
                     .track_focus(&focus)
                     .on_key_down(move |event: &KeyDownEvent, window, cx| {
                         chart::key_pressed(event, &key_focus, window, cx);
+                        if focus::modified_move(&event.keystroke) {
+                            return;
+                        }
                         let (dc, dr): (i64, i64) = match event.keystroke.key.as_str() {
                             "right" => (1, 0),
                             "left" => (-1, 0),

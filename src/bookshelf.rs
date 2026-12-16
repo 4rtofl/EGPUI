@@ -733,6 +733,9 @@ impl RenderOnce for Bookshelf {
                     }
                 })
                 .on_key_down(move |event: &KeyDownEvent, window, cx| {
+                    if crate::focus::modified_move(&event.keystroke) {
+                        return;
+                    }
                     let next = match event.keystroke.key.as_str() {
                         "right" => Some((i + 1).min(count - 1)),
                         "left" => Some(i.saturating_sub(1)),

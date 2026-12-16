@@ -1265,6 +1265,12 @@ fn select(
                     };
                     let last = count.saturating_sub(1);
                     let keystroke = &event.keystroke;
+                    // Alt+↓ opens the list, as a `<select>`'s; other moves with a modifier are left to what holds it.
+                    if crate::focus::modified_move(keystroke)
+                        && !(!open && keystroke.key == "down" && keystroke.modifiers.alt)
+                    {
+                        return;
+                    }
                     match (open, keystroke.key.as_str()) {
                         (false, "down") if keystroke.modifiers.alt => set_open(true, chosen, cx),
                         (false, "enter" | "space") => set_open(true, chosen, cx),

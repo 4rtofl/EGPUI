@@ -443,6 +443,9 @@ impl RenderOnce for AnimatedTabs {
                 let (ids, focus, pick) = (ids.clone(), focus.clone(), pick.clone());
                 let yours = self.focus_handle.clone();
                 move |event: &KeyDownEvent, window: &mut Window, cx: &mut App| {
+                    if focus::modified_move(&event.keystroke) {
+                        return;
+                    }
                     let count = ids.len();
                     let next = match event.keystroke.key.as_str() {
                         "right" => (index + 1) % count,
@@ -642,5 +645,42 @@ mod tests {
         }
         assert_eq!(tab_focus(false, true, false), TabFocus::Own);
         assert_eq!(tab_focus(false, false, true), TabFocus::None);
+    }
+
+    #[gpui::test]
+    fn an_arrow_with_a_modifier_goes_to_what_holds_the_tabs(cx: &mut gpui::TestAppContext) {
+        use gpui::{IntoElement, SharedString};
+
+        let tabs = cx.update(|cx| cx.focus_handle());
+        let keys = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let picked = std::rc::Rc::new(std::cell::RefCell::new(Vec::<SharedString>::new()));
+        let (_, cx) = cx.add_window_view({
+            let (tabs, keys, picked) = (tabs.clone(), keys.clone(), picked.clone());
+            move |_, _| crate::focus::Holder {
+                draw: std::rc::Rc::new(move || {
+                    let picked = picked.clone();
+                    AnimatedTabs::new("t")
+                        .tabs([super::TabItem::new("a", "A"), super::TabItem::new("b", "B")])
+                        .focus_handle(&tabs)
+                        .on_change(move |id, _, _| picked.borrow_mut().push(id.clone()))
+                        .into_any_element()
+                }),
+                keys,
+            }
+        });
+        cx.run_until_parked();
+        cx.update(|window, cx| window.focus(&tabs, cx));
+        cx.run_until_parked();
+
+        cx.simulate_keystrokes("alt-right");
+        assert_eq!(
+            (keys.borrow().clone(), picked.borrow().len()),
+            (vec!["alt-right".to_string()], 0)
+        );
+        cx.simulate_keystrokes("right");
+        assert_eq!(
+            (keys.borrow().len(), picked.borrow().clone()),
+            (1, vec![SharedString::from("b")])
+        );
     }
 }

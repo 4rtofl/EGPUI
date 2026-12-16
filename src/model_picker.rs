@@ -732,6 +732,9 @@ impl ModelPicker {
             return;
         }
         let keystroke = &event.keystroke;
+        if focus::modified_move(keystroke) {
+            return;
+        }
         let in_search = self.show_search() && self.search.read(cx).is_focused(window);
         match keystroke.key.as_str() {
             "down" => self.step(Step::By(1), cx),

@@ -1692,6 +1692,9 @@ impl<T: Clone + PartialEq + 'static> RenderOnce for PillSwitch<T> {
                     }
                 })
                 .on_key_down(move |event: &KeyDownEvent, window, cx| {
+                    if focus::modified_move(&event.keystroke) {
+                        return;
+                    }
                     let step = match event.keystroke.key.as_str() {
                         "right" | "down" if roving => 1,
                         "left" | "up" if roving => -1,

@@ -22,6 +22,8 @@ image = "0.25"
 [dev-dependencies]
 # The gallery's HTTP client (examples/gallery/http.rs) returns its errors; gpui already depends on this version.
 anyhow = "1"
+# The tests that press keys and run timers in a test window.
+gpui = { version = "0.3.0", features = ["test-support"] }
 gpui_platform = { version = "0.3.0", features = ["font-kit", "wayland", "x11"] }
 
 # The gallery's EGPUI_SHOT (examples/gallery/shot.rs).

@@ -672,6 +672,9 @@ impl RenderOnce for StatCard {
             .on_mouse_down_out(move |_, _, cx| set(&out_state, None, cx))
             .on_key_down(move |event: &KeyDownEvent, window, cx| {
                 chart::key_pressed(event, &key_focus, window, cx);
+                if focus::modified_move(&event.keystroke) {
+                    return;
+                }
                 if n == 0 {
                     return;
                 }
@@ -859,5 +862,31 @@ mod tests {
         assert_eq!((metrics.value_size, metrics.latest_radius), (28., 3.5));
         assert_eq!(colors.value, gpui::red());
         assert_eq!(motion.area_ease, Easing::EASE_OUT);
+    }
+
+    #[gpui::test]
+    fn an_arrow_with_a_modifier_goes_to_what_holds_the_card(cx: &mut gpui::TestAppContext) {
+        use gpui::ParentElement;
+
+        let keys = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let (_, cx) = cx.add_window_view({
+            let keys = keys.clone();
+            move |_, _| crate::focus::Holder {
+                draw: std::rc::Rc::new(|| {
+                    let card = StatCard::new("s", "Requests", 3.).trend(vec![1., 2., 3.]);
+                    div().w(px(300.)).child(card).into_any_element()
+                }),
+                keys,
+            }
+        });
+        cx.run_until_parked();
+        cx.update(|window, cx| window.focus_next(cx));
+        cx.run_until_parked();
+
+        cx.simulate_keystrokes("alt-left");
+        assert_eq!(keys.borrow().clone(), vec!["alt-left".to_string()]);
+        // Without one, the card moves along its line and keeps the key.
+        cx.simulate_keystrokes("left");
+        assert_eq!(keys.borrow().len(), 1);
     }
 }

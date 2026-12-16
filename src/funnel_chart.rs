@@ -594,6 +594,9 @@ impl RenderOnce for FunnelChart {
                     .track_focus(&focus)
                     .on_key_down(move |event: &KeyDownEvent, window, cx| {
                         chart::key_pressed(event, &key_focus, window, cx);
+                        if focus::modified_move(&event.keystroke) {
+                            return;
+                        }
                         let handled = key_state.update(cx, |s, cx| {
                             s.active = match event.keystroke.key.as_str() {
                                 "down" => Some(s.active.map_or(0, |a| (a + 1).min(n - 1))),

@@ -625,6 +625,9 @@ impl SplitButton {
         if !self.open || event.keystroke.modifiers.control || event.keystroke.modifiers.alt {
             return;
         }
+        if focus::modified_move(&event.keystroke) {
+            return;
+        }
         let enabled = self.enabled_indices();
         let key = event.keystroke.key.as_str();
         if enabled.is_empty() {

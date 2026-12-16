@@ -344,6 +344,7 @@ impl RenderOnce for DepthCorridor {
             })
             .on_key_down(
                 move |event: &KeyDownEvent, window, cx| match event.keystroke.key.as_str() {
+                    _ if crate::focus::modified_move(&event.keystroke) => {}
                     "right" | "down" => {
                         keys(active as isize + 1, window, cx);
                         cx.stop_propagation();

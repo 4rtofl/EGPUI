@@ -361,6 +361,9 @@ impl DragToConfirm {
 
     /// The handle's `onKeyDown`, which calls `handleKeyboardConfirm` (it does nothing once confirmed).
     fn key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if focus::modified_move(&event.keystroke) {
+            return;
+        }
         if matches!(event.keystroke.key.as_str(), "enter" | "space" | "right") {
             cx.stop_propagation();
             if !self.disabled && !self.confirmed() {

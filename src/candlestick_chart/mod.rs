@@ -1687,6 +1687,9 @@ impl RenderOnce for CandlestickChart {
             .children(empty)
             .on_key_down(move |event: &KeyDownEvent, window, cx| {
                 chart::key_pressed(event, &key_focus, window, cx);
+                if focus::modified_move(&event.keystroke) {
+                    return;
+                }
                 if !can_show {
                     return;
                 }

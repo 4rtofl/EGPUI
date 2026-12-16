@@ -505,6 +505,7 @@ impl RenderOnce for ProductTour {
                 cx,
                 key(&id, "keys"),
                 move |keystroke, window, cx| match keystroke.key.as_str() {
+                    _ if focus::modified_move(keystroke) => {}
                     "escape" => {
                         key_close(cx);
                         close(TourCloseReason::Dismiss, window, cx);

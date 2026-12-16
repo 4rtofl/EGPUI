@@ -832,7 +832,7 @@ impl PromptInput {
     /// going forward, as EasyUI's `setSelectionRange(0, 0)` and a new `value` do.
     fn on_history_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let input = self.input.read(cx);
-        if !input.is_focused(window) || input.is_composing() || event.keystroke.modifiers.shift {
+        if !input.is_focused(window) || input.is_composing() || focus::modified_move(&event.keystroke) {
             return;
         }
         match event.keystroke.key.as_str() {
@@ -976,6 +976,9 @@ impl PromptInput {
             return;
         }
         let keystroke = &event.keystroke;
+        if focus::modified_move(keystroke) {
+            return;
+        }
         match keystroke.key.as_str() {
             "down" => self.picker_active = (self.picker_active + 1) % count,
             "up" => self.picker_active = (self.picker_active + count - 1) % count,

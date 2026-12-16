@@ -264,6 +264,9 @@ impl TorqueDial {
         if self.disabled {
             return;
         }
+        if focus::modified_move(&event.keystroke) {
+            return;
+        }
         let value = match event.keystroke.key.as_str() {
             "right" | "up" => self.clamp(self.value + self.step),
             "left" | "down" => self.clamp(self.value - self.step),
