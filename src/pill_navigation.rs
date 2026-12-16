@@ -485,6 +485,9 @@ impl RenderOnce for PillNavigation {
         let on_key = {
             let (state, items, notify) = (state.clone(), items.clone(), notify.clone());
             move |event: &KeyDownEvent, window: &mut Window, cx: &mut App| {
+                if focus::modified_move(&event.keystroke) {
+                    return;
+                }
                 let handled = state.update(cx, |state, cx| {
                     let handled = state.key(&items, &event.keystroke.key);
                     if handled.is_some() {

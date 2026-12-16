@@ -335,6 +335,9 @@ impl RenderOnce for StoryCards {
                 if window.window_handle() != own_window {
                     return;
                 }
+                if crate::focus::modified_move(&event.keystroke) {
+                    return;
+                }
                 let step: fn(&mut StoryState) = match event.keystroke.key.as_str() {
                     "right" => StoryState::next,
                     "left" => StoryState::previous,

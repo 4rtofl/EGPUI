@@ -225,6 +225,9 @@ impl SpringSelect {
         }
         let key = event.keystroke.key.as_str();
         self.space_armed = false;
+        if focus::modified_move(&event.keystroke) {
+            return;
+        }
         if !self.open {
             if matches!(key, "down" | "enter" | "space") {
                 self.open = true;
@@ -301,6 +304,9 @@ impl SpringSelect {
 
     /// The list's `handleListKey`.
     fn list_key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if focus::modified_move(&event.keystroke) {
+            return;
+        }
         let last = self.options.len().saturating_sub(1);
         match event.keystroke.key.as_str() {
             "down" => self.active_index = Some(self.active_index.map_or(0, |index| (index + 1).min(last))),

@@ -13,7 +13,7 @@
 
 use gpui::{
     App, ClickEvent, Div, ElementId, FocusHandle, Global, Hsla, InteractiveElement, KeyDownEvent, KeyboardButton,
-    Modifiers, MouseButton, Pixels, ScrollHandle, Styled, WeakFocusHandle, Window, div, point, px,
+    Keystroke, Modifiers, MouseButton, Pixels, ScrollHandle, Styled, WeakFocusHandle, Window, div, point, px,
 };
 
 /// What a browser's page gives the focus, on the window's root element, which tracks `focus` (a handle of its own,
@@ -28,7 +28,7 @@ pub fn root(element: Div, focus: &FocusHandle, cx: &mut App) -> Div {
     element
         .track_focus(focus)
         .capture_key_down(note_key_down)
-        .capture_any_mouse_down(|_, _, cx| cx.set_global(KeyboardFocus(None)))
+        .capture_any_mouse_down(|_, _, cx| note_mouse_down(cx))
         .on_key_down(|event, window, cx| {
             tab(event, window, cx);
         })
@@ -71,6 +71,12 @@ pub fn note_key_down(event: &KeyDownEvent, window: &mut Window, cx: &mut App) {
         cx.set_global(KeyPress(focused.clone()));
     }
     cx.set_global(KeyboardFocus(focused));
+}
+
+/// Notes a press of the mouse: no element matches `:focus-visible` until a key moves the focus again. [`root`] calls it
+/// on every press; an app that does not use [`root`] calls it from its own root's `capture_any_mouse_down`.
+pub fn note_mouse_down(cx: &mut App) {
+    cx.set_global(KeyboardFocus(None));
 }
 
 /// Whether a click on the element `handle` focuses is one a browser makes: GPUI clicks the focused element when Enter
@@ -278,4 +284,73 @@ pub fn focus_visible(radius: Pixels, color: Hsla) -> Div {
 /// The `.focus-ring` outline: 1px of `accent_ring`, 1px out.
 pub fn focus_ring(radius: Pixels, color: Hsla) -> Div {
     outline(radius, 1., 1., color)
+}
+
+/// Whether `keystroke` is an arrow, Home, End, Page Up or Page Down with a modifier held. A component that moves by
+/// these keys leaves such a keystroke to what holds it: Alt+← and → go back and forward on Linux and Windows.
+pub(crate) fn modified_move(keystroke: &Keystroke) -> bool {
+    matches!(
+        keystroke.key.as_str(),
+        "left" | "right" | "up" | "down" | "home" | "end" | "pageup" | "pagedown"
+    ) && keystroke.modifiers.modified()
+}
+
+/// What a test window holds in the tests of keys and timers: the element `draw` returns, with the keys that reach
+/// what holds it.
+#[cfg(test)]
+pub(crate) struct Holder {
+    pub(crate) draw: std::rc::Rc<dyn Fn() -> gpui::AnyElement>,
+    pub(crate) keys: std::rc::Rc<std::cell::RefCell<Vec<String>>>,
+}
+
+#[cfg(test)]
+impl gpui::Render for Holder {
+    fn render(&mut self, _: &mut Window, _: &mut gpui::Context<Self>) -> impl gpui::IntoElement {
+        use gpui::{InteractiveElement, ParentElement, Styled};
+
+        let keys = self.keys.clone();
+        gpui::div()
+            .size_full()
+            .on_key_down(move |event: &gpui::KeyDownEvent, _, _| {
+                let stroke = &event.keystroke;
+                let alt = if stroke.modifiers.alt { "alt-" } else { "" };
+                keys.borrow_mut().push(format!("{alt}{}", stroke.key));
+            })
+            .child((self.draw)())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use gpui::Keystroke;
+
+    use super::modified_move;
+
+    #[test]
+    fn a_move_with_a_modifier_is_not_a_components() {
+        let held = |keys: &'static str| modified_move(&Keystroke::parse(keys).unwrap());
+        for keys in [
+            "alt-left",
+            "alt-right",
+            "ctrl-left",
+            "cmd-right",
+            "shift-left",
+            "alt-up",
+            "ctrl-end",
+        ] {
+            assert!(held(keys), "{keys}");
+        }
+        for keys in [
+            "left",
+            "right",
+            "up",
+            "home",
+            "pagedown",
+            "alt-enter",
+            "shift-tab",
+            "cmd-k",
+        ] {
+            assert!(!held(keys), "{keys}");
+        }
+    }
 }

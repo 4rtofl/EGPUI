@@ -649,6 +649,9 @@ impl RenderOnce for MorphingMegaMenu {
                 trigger
                     // ArrowDown opens the panel and moves the focus to its first link.
                     .on_key_down(move |event: &KeyDownEvent, window, cx| {
+                        if focus::modified_move(&event.keystroke) {
+                            return;
+                        }
                         if event.keystroke.key != "down" {
                             return;
                         }

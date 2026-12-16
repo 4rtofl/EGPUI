@@ -18,7 +18,7 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use gpui::{
-    AnimationExt, AnyElement, App, Bounds, ClipboardItem, ElementId, Entity, FocusHandle, FontWeight, Hsla,
+    AnimationExt, AnyElement, App, Bounds, BoxShadow, ClipboardItem, ElementId, Entity, FocusHandle, FontWeight, Hsla,
     IntoElement, ParentElement, Pixels, Refineable, RenderOnce, SharedString, StyleRefinement, Styled, Task, Window,
     deferred, div, prelude::*, px, relative, rgb, rgba,
 };
@@ -112,7 +112,86 @@ pub enum PeekPlacement {
     /// Above, unless there is less than 220px above it and more below.
     #[default]
     Auto,
+    /// Below, unless there is under [`PeekCardMetrics::room_below`] there and more above.
+    PreferBottom,
 }
+
+/// Where a [`PeekCard`]'s card stands across its trigger.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum PeekAlign {
+    /// Its middle at the trigger's middle.
+    #[default]
+    Center,
+    /// Its left edge at the trigger's left edge.
+    Start,
+}
+
+/// The sizes of a [`PeekCard`]'s card, in px, as [`PeekCard::metrics`] gets them.
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
+pub struct PeekCardMetrics {
+    /// The card's width. `None` is 320px, or 288px in a window narrower than 640px.
+    pub width: Option<f32>,
+    /// The room inside the card's edge.
+    pub padding: f32,
+    /// The card's corners.
+    pub radius: Pixels,
+    /// Between the trigger and the card.
+    pub gap: f32,
+    /// How far the card moves away from the trigger as it comes in.
+    pub enter_travel: f32,
+    /// How far it moves back as it goes.
+    pub exit_travel: f32,
+    /// The scale the card's ground, edge and shadow come in from and go to; what is in it keeps its size.
+    pub scale: f32,
+    /// The room below that [`PeekPlacement::PreferBottom`] wants.
+    pub room_below: f32,
+    /// The corners of the focus ring around the trigger.
+    pub trigger_radius: Pixels,
+}
+
+/// The colors of a [`PeekCard`], as [`PeekCard::colors`] gets them.
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
+pub struct PeekCardColors {
+    /// The card's ground.
+    pub background: Hsla,
+    /// The card's edge.
+    pub border: Hsla,
+    /// The card's text.
+    pub text: Hsla,
+    /// The card's shadows.
+    pub shadow: Vec<BoxShadow>,
+    /// The ring around the trigger while a key has its focus.
+    pub focus_ring: Hsla,
+}
+
+/// How a [`PeekCard`]'s card moves, as [`PeekCard::motion`] gets it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
+pub struct PeekCardMotion {
+    /// Coming in.
+    pub enter: Transition,
+    /// Going.
+    pub exit: Transition,
+    /// The card fading as it goes, when not along [`PeekCardMotion::exit`].
+    pub exit_fade: Option<Transition>,
+}
+
+impl Default for PeekCardMotion {
+    fn default() -> Self {
+        Self {
+            enter: Spring::SNAPPY.into(),
+            exit: Tween::ease_in_out(0.12).into(),
+            exit_fade: None,
+        }
+    }
+}
+
+type MetricsEdit = Box<dyn Fn(&mut PeekCardMetrics)>;
+type ColorsEdit = Box<dyn Fn(&mut PeekCardColors)>;
+type MotionEdit = Box<dyn Fn(&mut PeekCardMotion)>;
 
 type ContentBuilder = Box<dyn FnOnce(&mut Window, &mut App) -> AnyElement + 'static>;
 
@@ -132,8 +211,14 @@ pub struct PeekCard {
     data: PeekCardData,
     render_content: Option<ContentBuilder>,
     delay: Duration,
+    hover_on_card: bool,
     placement: PeekPlacement,
     is_loading: bool,
+    align: PeekAlign,
+    toggle_on_click: bool,
+    metrics: Option<MetricsEdit>,
+    colors: Option<ColorsEdit>,
+    motion: Option<MotionEdit>,
     style: StyleRefinement,
 }
 
@@ -146,8 +231,14 @@ impl PeekCard {
             data: PeekCardData::default(),
             render_content: None,
             delay: Duration::from_millis(200),
+            hover_on_card: true,
             placement: PeekPlacement::default(),
             is_loading: false,
+            align: PeekAlign::default(),
+            toggle_on_click: true,
+            metrics: None,
+            colors: None,
+            motion: None,
             style: StyleRefinement::default(),
         }
     }
@@ -161,6 +252,14 @@ impl PeekCard {
     /// Draws the card's content with `render`, in place of the data.
     pub fn render_content<E: IntoElement>(mut self, render: impl FnOnce(&mut Window, &mut App) -> E + 'static) -> Self {
         self.render_content = Some(Box::new(move |window, cx| render(window, cx).into_any_element()));
+        self
+    }
+
+    /// Whether the pointer on the card keeps it: it opens the card after [`PeekCard::delay`], and closes it as it
+    /// leaves (`true` by default). With `false` the card ignores the pointer, so a card the pointer left the trigger
+    /// of stays closed.
+    pub fn hover_on_card(mut self, hover: bool) -> Self {
+        self.hover_on_card = hover;
         self
     }
 
@@ -181,6 +280,68 @@ impl PeekCard {
         self.is_loading = loading;
         self
     }
+
+    /// Where the card stands across the trigger.
+    pub fn align(mut self, align: PeekAlign) -> Self {
+        self.align = align;
+        self
+    }
+
+    /// Whether a click on the trigger hides a card that is showing. Without it a click only shows the card.
+    pub fn toggle_on_click(mut self, toggle_on_click: bool) -> Self {
+        self.toggle_on_click = toggle_on_click;
+        self
+    }
+
+    /// Changes the card's sizes.
+    pub fn metrics(mut self, edit: impl Fn(&mut PeekCardMetrics) + 'static) -> Self {
+        self.metrics = Some(Box::new(edit));
+        self
+    }
+
+    /// Changes the theme's colors of the card.
+    pub fn colors(mut self, edit: impl Fn(&mut PeekCardColors) + 'static) -> Self {
+        self.colors = Some(Box::new(edit));
+        self
+    }
+
+    /// Changes how the card moves.
+    pub fn motion(mut self, edit: impl Fn(&mut PeekCardMotion) + 'static) -> Self {
+        self.motion = Some(Box::new(edit));
+        self
+    }
+
+    fn resolved(&self, theme: &Theme) -> (PeekCardMetrics, PeekCardColors, PeekCardMotion) {
+        let mut metrics = PeekCardMetrics {
+            width: None,
+            padding: 16.,
+            radius: theme.rounded_xl(),
+            gap: 8.,
+            enter_travel: 6.,
+            exit_travel: 4.,
+            scale: 1.,
+            room_below: 180.,
+            trigger_radius: theme.rounded(),
+        };
+        if let Some(edit) = &self.metrics {
+            edit(&mut metrics);
+        }
+        let mut colors = PeekCardColors {
+            background: theme.surface,
+            border: theme.border,
+            text: theme.text_primary,
+            shadow: vec![shadow(0., 16., 40., 0., rgba(0x00000099).into())],
+            focus_ring: theme.accent_ring,
+        };
+        if let Some(edit) = &self.colors {
+            edit(&mut colors);
+        }
+        let mut motions = PeekCardMotion::default();
+        if let Some(edit) = &self.motion {
+            edit(&mut motions);
+        }
+        (metrics, colors, motions)
+    }
 }
 
 /// The trigger's styles (`className`).
@@ -200,6 +361,7 @@ impl ParentElement for PeekCard {
 struct PeekState {
     open: bool,
     below: bool,
+    room_below: f32,
     pending: Option<Task<()>>,
     copied: Option<Task<()>>,
     bounds: Bounds<Pixels>,
@@ -215,6 +377,7 @@ impl PeekState {
             PeekPlacement::Top => false,
             PeekPlacement::Bottom => true,
             PeekPlacement::Auto => above < px(220.) && below > above,
+            PeekPlacement::PreferBottom => below >= px(self.room_below) || above < below,
         };
     }
 }
@@ -263,7 +426,9 @@ fn hover_handler(
 impl RenderOnce for PeekCard {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let id = self.id.clone();
+        let (metrics, colors, motions) = self.resolved(cx.theme());
         let state = window.use_keyed_state(child_id(&id, "state"), cx, |_, _| PeekState::default());
+        state.update(cx, |state, _| state.room_below = metrics.room_below);
         // `tabIndex={0}`, and `onFocus` and `onBlur`, which bubble: the card opens when the focus comes to the trigger
         // or into the card, and closes when it leaves them.
         let focus = keyed_focus(window, cx, child_id(&id, "focus"), true);
@@ -291,18 +456,29 @@ impl RenderOnce for PeekCard {
         let placement = self.placement;
 
         // In with `springSnappy`, out with a 0.12s tween.
-        let transition: Transition = if open {
-            Spring::SNAPPY.into()
-        } else {
-            Tween::ease_in_out(0.12).into()
-        };
+        let transition = if open { motions.enter } else { motions.exit };
+        let fade = motions
+            .exit_fade
+            .map(|exit| if open { motions.enter } else { exit })
+            .and_then(|transition| motion::presence(window, cx, child_id(&id, "fade"), open, transition));
+        let align = self.align;
         let card = motion::presence(window, cx, child_id(&id, "presence"), open, transition).map(|shown| {
-            let travel = (1. - shown) * if open { 6. } else { 4. };
+            let travel = (1. - shown)
+                * if open {
+                    metrics.enter_travel
+                } else {
+                    metrics.exit_travel
+                };
             let y = if below { -travel } else { travel };
-            let width = if window.viewport_size().width >= BREAKPOINT_SM {
-                px(320.)
-            } else {
-                px(288.)
+            // A fade of its own has its own course, and goes by it once it has gone.
+            let opacity = match motions.exit_fade {
+                Some(_) => fade.unwrap_or(0.),
+                None => shown,
+            };
+            let width = match metrics.width {
+                Some(width) => px(width),
+                None if window.viewport_size().width >= BREAKPOINT_SM => px(320.),
+                None => px(288.),
             };
             let content = match self.render_content {
                 Some(render) => render(window, cx),
@@ -325,30 +501,60 @@ impl RenderOnce for PeekCard {
             };
             let card = div()
                 .id(child_id(&id, "card"))
+                .debug_selector(|| "peek-card".into())
                 .occlude()
                 .relative()
                 .top(px(y))
-                .opacity(shown.clamp(0., 1.))
+                .opacity(opacity.clamp(0., 1.))
                 .flex_none()
                 .w(width)
-                .rounded(theme.rounded_xl())
+                .rounded(metrics.radius)
                 .border_1()
-                .border_color(theme.border)
-                .bg(theme.surface)
-                .p_4()
-                .text_color(theme.text_primary)
+                .p(px(metrics.padding))
+                .text_color(colors.text)
                 .font_family(theme.font_sans.clone())
-                .shadow(vec![shadow(0., 16., 40., 0., rgba(0x00000099).into())])
                 .cursor_default()
-                .on_hover(hover_handler(&state, delay, placement))
-                .when(open, |card| card.on_mouse_down_out(outside))
-                .child(content);
-            // `left-1/2 -translate-x-1/2`, and `bottom-full mb-2` or `top-full mt-2`.
-            let edge = div().absolute().left_0().right_0().flex().justify_center();
-            let edge = if below {
-                edge.top_full().items_start().child(card.mt_2())
+                .when(self.hover_on_card, |card| {
+                    card.on_hover(hover_handler(&state, delay, placement))
+                })
+                .when(open, |card| card.on_mouse_down_out(outside));
+            let card = if metrics.scale == 1. {
+                card.border_color(colors.border)
+                    .bg(colors.background)
+                    .shadow(colors.shadow.clone())
+                    .child(content)
             } else {
-                edge.bottom_full().items_end().child(card.mb_2())
+                // The ground alone scales, about the card's middle: GPUI cannot scale a `div` and its text.
+                let scale = motion::lerp(metrics.scale, 1., shown);
+                // The card's box with its border, from whose edges the ground is inset; GPUI places an absolute child
+                // inside the border.
+                let edge = px(-1.);
+                card.border_color(gpui::transparent_black())
+                    .child(
+                        div().absolute().top(edge).left(edge).right(edge).bottom(edge).child(
+                            div()
+                                .debug_selector(|| "peek-card-ground".into())
+                                .absolute()
+                                .inset(relative((1. - scale) / 2.))
+                                .rounded(metrics.radius)
+                                .border_1()
+                                .border_color(colors.border)
+                                .bg(colors.background)
+                                .shadow(colors.shadow.clone()),
+                        ),
+                    )
+                    .child(div().relative().child(content))
+            };
+            // `left-1/2 -translate-x-1/2`, and `bottom-full mb-2` or `top-full mt-2`.
+            let edge = div().absolute().left_0().right_0().flex();
+            let edge = match align {
+                PeekAlign::Center => edge.justify_center(),
+                PeekAlign::Start => edge.justify_start(),
+            };
+            let edge = if below {
+                edge.top_full().items_start().child(card.mt(px(metrics.gap)))
+            } else {
+                edge.bottom_full().items_end().child(card.mb(px(metrics.gap)))
             };
             deferred(edge).with_priority(1)
         });
@@ -358,6 +564,7 @@ impl RenderOnce for PeekCard {
             layout::on_bounds(move |bounds, _, cx| state.update(cx, |state, _| state.bounds = bounds))
         };
 
+        let toggle_on_click = self.toggle_on_click;
         let toggle = {
             let state = state.clone();
             move |event: &gpui::ClickEvent, window: &mut Window, cx: &mut App| {
@@ -369,7 +576,7 @@ impl RenderOnce for PeekCard {
                 state.update(cx, |state, cx| {
                     state.place(placement, height);
                     state.pending = None;
-                    state.open = !state.open;
+                    state.open = !(toggle_on_click && state.open);
                     cx.notify();
                 });
             }
@@ -392,7 +599,7 @@ impl RenderOnce for PeekCard {
             .flex()
             .items_center()
             .cursor_pointer()
-            .rounded(theme.rounded())
+            .rounded(metrics.trigger_radius)
             .font_family(theme.font_sans.clone())
             .on_hover(hover_handler(&state, delay, placement))
             .on_click(toggle);
@@ -403,9 +610,9 @@ impl RenderOnce for PeekCard {
             // `focus-ring rounded`
             .children(focus_rings(
                 focus_visible,
-                theme.rounded(),
+                metrics.trigger_radius,
                 0.,
-                &[Ring::focus_ring(&theme)],
+                &[Ring::focus_ring(&theme).color(colors.focus_ring)],
             ))
             .children(card)
     }
@@ -624,4 +831,113 @@ fn details(
         .children(customer)
         .children(metadata)
         .children(footer)
+}
+
+#[cfg(test)]
+mod tests {
+    use gpui::{Bounds, point, px, size};
+
+    use super::{PeekPlacement, PeekState};
+
+    #[test]
+    fn a_card_that_prefers_below_goes_above_only_without_the_room() {
+        let below = |top: f32, window: f32| {
+            let mut state = PeekState {
+                room_below: 180.,
+                bounds: Bounds::new(point(px(0.), px(top)), size(px(100.), px(20.))),
+                ..PeekState::default()
+            };
+            state.place(PeekPlacement::PreferBottom, px(window));
+            state.below
+        };
+        // 200px under the trigger.
+        assert!(below(500., 720.));
+        // 100px under it, 500px over it.
+        assert!(!below(500., 620.));
+        // 100px under it, but less over it.
+        assert!(below(50., 170.));
+    }
+
+    #[gpui::test]
+    fn a_card_the_pointer_left_opens_again_from_it_unless_told(cx: &mut gpui::TestAppContext) {
+        use std::{cell::Cell, rc::Rc, time::Duration};
+
+        use gpui::{Bounds, IntoElement, Modifiers, ParentElement, Pixels, Styled, canvas, div, point, px};
+
+        for hover_on_card in [true, false] {
+            let drawn: Rc<Cell<Option<Bounds<Pixels>>>> = Rc::default();
+            let (_, cx) = cx.add_window_view({
+                let drawn = drawn.clone();
+                move |_, _| crate::focus::Holder {
+                    draw: Rc::new(move || {
+                        let drawn = drawn.clone();
+                        let trigger = div().w(px(100.)).h(px(20.));
+                        let card = super::PeekCard::new("p")
+                            .hover_on_card(hover_on_card)
+                            .render_content(move |_, _| {
+                                canvas(move |bounds, _, _| drawn.set(Some(bounds)), |_, _, _, _| {})
+                                    .w_full()
+                                    .h(px(60.))
+                            })
+                            .child(trigger);
+                        // Room above, and no stretching of the trigger to the window's width.
+                        div().flex().pt(px(300.)).pl(px(300.)).child(card).into_any_element()
+                    }),
+                    keys: Default::default(),
+                }
+            });
+            cx.run_until_parked();
+            let settle = |cx: &mut gpui::VisualTestContext| {
+                cx.executor().advance_clock(Duration::from_millis(300));
+                // The card's course runs by the clock of the machine, not the test's.
+                std::thread::sleep(Duration::from_millis(400));
+                for _ in 0..2 {
+                    cx.update(|window, _| window.refresh());
+                    cx.run_until_parked();
+                }
+            };
+            cx.simulate_mouse_move(point(px(320.), px(310.)), None, Modifiers::default());
+            settle(cx);
+            let card = drawn.get().expect("open");
+            // Off the trigger, then onto the card while it leaves.
+            cx.simulate_mouse_move(point(px(1.), px(1.)), None, Modifiers::default());
+            cx.simulate_mouse_move(card.center(), None, Modifiers::default());
+            settle(cx);
+            drawn.set(None);
+            settle(cx);
+            assert_eq!(drawn.get().is_some(), hover_on_card);
+        }
+    }
+
+    #[gpui::test]
+    fn a_scaled_ground_fills_the_open_card(cx: &mut gpui::TestAppContext) {
+        use std::{rc::Rc, time::Duration};
+
+        use gpui::{IntoElement, Modifiers, ParentElement, Styled, div, point, px};
+
+        let (_, cx) = cx.add_window_view(|_, _| crate::focus::Holder {
+            draw: Rc::new(|| {
+                let card = super::PeekCard::new("p")
+                    .metrics(|m| m.scale = 0.96)
+                    .render_content(|_, _| div().w_full().h(px(60.)))
+                    .child(div().w(px(100.)).h(px(20.)));
+                // Room above, and no stretching of the trigger to the window's width.
+                div().flex().pt(px(300.)).pl(px(300.)).child(card).into_any_element()
+            }),
+            keys: Default::default(),
+        });
+        cx.run_until_parked();
+        cx.simulate_mouse_move(point(px(320.), px(310.)), None, Modifiers::default());
+        cx.executor().advance_clock(Duration::from_millis(300));
+        // It comes in by the clock of the machine, not the test's.
+        for _ in 0..3 {
+            cx.update(|window, _| window.refresh());
+            cx.run_until_parked();
+            std::thread::sleep(Duration::from_millis(400));
+        }
+        cx.update(|window, _| window.refresh());
+        cx.run_until_parked();
+        let card = cx.debug_bounds("peek-card").expect("open");
+        assert_eq!(cx.debug_bounds("peek-card-ground"), Some(card));
+    }
 }

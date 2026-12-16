@@ -493,7 +493,14 @@ impl CalendarCore {
         let state = self.state.read(cx);
         let current = state.tab_date();
         let column = (current.weekday() + 7 - self.options.week_starts_on.offset()) % 7;
-        let shift = event.keystroke.modifiers.shift;
+        let modifiers = event.keystroke.modifiers;
+        let shift = modifiers.shift;
+        // Shift turns Page Up and Page Down into years; any other modifier leaves the key to what holds the calendar.
+        let years = matches!(event.keystroke.key.as_str(), "pageup" | "pagedown")
+            && !(modifiers.control || modifiers.alt || modifiers.platform);
+        if crate::focus::modified_move(&event.keystroke) && !years {
+            return;
+        }
         let next = match event.keystroke.key.as_str() {
             "left" => current.add_days(-1),
             "right" => current.add_days(1),

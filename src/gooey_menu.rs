@@ -700,6 +700,9 @@ impl RenderOnce for GooeyMenu {
             let (state, set_open, choose) = (state.clone(), set_open.clone(), choose.clone());
             let (trigger_focus, list_focus) = (trigger_focus.clone(), list_focus.clone());
             move |event: &KeyDownEvent, window: &mut Window, cx: &mut App| {
+                if focus::modified_move(&event.keystroke) {
+                    return;
+                }
                 let key = event.keystroke.key.as_str();
                 if !open {
                     if matches!(key, "enter" | "space" | "down") {

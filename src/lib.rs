@@ -236,11 +236,11 @@ pub use text::TrackedText;
 pub use theme::{ActiveTheme, Appearance, Theme};
 
 pub use activity_feed::ActivityFeed;
-pub use activity_heatmap::{ActivityHeatmap, HeatDay, HeatmapMode};
+pub use activity_heatmap::{ActivityHeatmap, ActivityHeatmapColors, HeatDay, HeatmapMode};
 pub use advanced_data_table::{AdvancedDataTable, AdvancedDataTableRow, ColumnDef};
 pub use ai_agent_activity::{
-    AIAgentActivity, ActivityStatus, ActivityType, ActivityValue, AgentActivityDetails, AgentActivityItemData,
-    JsonValue,
+    AIAgentActivity, AIAgentActivityColors, AIAgentActivityMetrics, AIAgentActivityVariant, ActivityStatus,
+    ActivityType, ActivityValue, AgentActivityDetails, AgentActivityIndicator, AgentActivityItemData, JsonValue,
 };
 pub use ai_image_reveal::AIImageReveal;
 pub use ai_response::{AIResponse, AIResponseSource, AIResponseStatus};
@@ -248,9 +248,9 @@ pub use airport_matrix_clock::{AirportMatrixCity, AirportMatrixClock, AirportMat
 pub use alert::{Alert, AlertDescription, AlertTitle, AlertTone};
 pub use animated_file_upload::AnimatedFileUpload;
 pub use animated_number::AnimatedNumber;
-pub use animated_tabs::{AnimatedTabs, AnimatedTabsVariant, TabItem};
+pub use animated_tabs::{AnimatedTabs, AnimatedTabsColors, AnimatedTabsMetrics, AnimatedTabsVariant, TabItem};
 pub use avatar_stack::{AvatarStack, AvatarStackItem, AvatarStackOverlap, AvatarStackSize};
-pub use badge::{Badge, BadgeTone, BadgeVariant};
+pub use badge::{Badge, BadgeColors, BadgeTone, BadgeVariant};
 pub use bar_chart::{BarChart, BarChartVariant, BarDatum, BarSeries};
 pub use batch_gesture_tray::{BatchAction, BatchActionColor, BatchGestureTray, BatchItem};
 pub use book_call_button::BookCallButton;
@@ -271,7 +271,7 @@ pub use circular_orbit::{CircularOrbit, OrbitItem};
 pub use code_snippet_deck::{
     CodeSnippetDeck, SnippetItem, SnippetParameter, SnippetParameterType, SnippetParams, SnippetValue,
 };
-pub use combobox::{Combobox, ComboboxAlign, ComboboxOption};
+pub use combobox::{Combobox, ComboboxAlign, ComboboxColors, ComboboxOption};
 pub use command_menu::CommandMenu;
 pub use cursor_follower::CursorFollower;
 pub use data_table::{DataTable, DataTableColumn, DataTableRow, DeltaPill, Sparkline};
@@ -309,7 +309,7 @@ pub use hamburger_menu::HamburgerMenu;
 pub use interactive_area_chart::{ChartPoint, InteractiveAreaChart};
 pub use interactive_timeline::InteractiveTimeline;
 pub use intro_loader::{GreetingItem, IntroLoader};
-pub use ios_search_bar::IOSSearchBar;
+pub use ios_search_bar::{IOSSearchBar, IOSSearchBarColors, IOSSearchBarMetrics, IOSSearchBarMotion};
 pub use liquid_ripple_button::{LiquidRippleButton, LiquidRippleButtonVariant};
 pub use liquid_toggle::LiquidToggle;
 pub use live_line_chart::{LiveLineChart, LivePush};
@@ -343,7 +343,7 @@ pub use particle_delete::{
 };
 pub use payment_receipt_printer::{PaperTheme, PaymentReceiptPrinter, ReceiptAmount, ReceiptItem, ReceiptStatus};
 pub use payment_status::{PaymentLifecycleStatus, PaymentStatus};
-pub use peek_card::{PeekCard, PeekPlacement};
+pub use peek_card::{PeekAlign, PeekCard, PeekCardColors, PeekCardMetrics, PeekCardMotion, PeekPlacement};
 pub use photo_box::{PhotoArt, PhotoBox, PhotoPrint};
 pub use pill_navigation::{PillNavigation, PillNavigationChange, PillNavigationItem, PillSubItem};
 pub use press_button::{PressButton, PressButtonSize, PressButtonVariant};
@@ -363,7 +363,7 @@ pub use scroll_progress_nav::{NavSectionItem, ScrollProgressNav, ScrollProgressN
 pub use scrollvelocitytext::ScrollVelocityText;
 pub use selection_basket::{SelectionAction, SelectionActionVariant, SelectionBasket, SelectionBasketMode};
 pub use settle_modal::{SettleModal, SettleModalSize};
-pub use sheet::{Sheet, SheetSide};
+pub use sheet::{Sheet, SheetColors, SheetMotion, SheetSide};
 pub use shooting_stars::{MeteorShower, ShootingStars, SpaceBackground};
 pub use sidebar::{Sidebar, SidebarChild, SidebarItem, SidebarSection, SidebarTrigger};
 pub use sign_up::{SignUp, SignUpFormData};
@@ -377,25 +377,32 @@ pub use smart_comparison::{ComparisonCategory, ComparisonFeature, ComparisonPlan
 pub use smooth_accordion::SmoothAccordion;
 pub use sparkles_core::{SparkleCursorMode, SparkleDirection, SparkleShape, Sparkles, SparklesCore};
 pub use speed_warp::SpeedWarp;
-pub use split_button::{SplitButton, SplitButtonOption, SplitButtonSize, SplitButtonVariant};
-pub use spotlight_card::SpotlightCard;
+pub use split_button::{
+    SplitButton, SplitButtonColors, SplitButtonMenuSide, SplitButtonMetrics, SplitButtonMotion, SplitButtonOption,
+    SplitButtonSize, SplitButtonVariant,
+};
+pub use spotlight_card::{SpotlightCard, SpotlightCardColors, SpotlightCardMetrics};
 pub use spotlight_search::{SpotlightSearch, SpotlightSearchItem};
 pub use spring_select::{SpringSelect, SpringSelectOption};
 pub use stack_unfold_panel::{StackUnfoldPanel, StackUnfoldVariant};
 pub use stacked_cards::{StackedCard, StackedCards};
-pub use stat_card::{GoodWhen, StatCard, StatGrid};
-pub use stepper::{Step, StepPanels, Stepper, StepperOrientation};
+pub use stat_card::{GoodWhen, StatCard, StatCardColors, StatCardMetrics, StatCardMotion, StatGrid};
+pub use stepper::{Step, StepPanels, StepState, Stepper, StepperColors, StepperMetrics, StepperOrientation};
 pub use sticky_pages::{StickyPage, StickyPageItem, StickyPages};
 pub use story_card::{StoryCard, StoryCards};
-pub use stretch_switch::StretchSwitch;
+pub use stretch_switch::{StretchSwitch, StretchSwitchColors, StretchSwitchMetrics, StretchSwitchMotion};
 pub use text_input::{TextInput, TextInputEvent};
 pub use text_scramble_decoder::{ScrambleTrigger, TextScrambleDecoder};
 pub use thinking_orb::{ThinkingOrb, ThinkingOrbState};
 pub use torque_dial::TorqueDial;
 pub use traffic_card::{TrafficCard, TrafficChannel, TrafficPoint, TrafficRange};
 pub use typewriter_button::{TypewriterButton, TypewriterButtonVariant};
-pub use undo_toast::{UndoToast, UndoToastPosition, UndoToastVariant};
-pub use unfold_accordion::UnfoldAccordion;
+pub use undo_toast::{
+    UndoToast, UndoToastColors, UndoToastMetrics, UndoToastMotion, UndoToastPosition, UndoToastVariant,
+};
+pub use unfold_accordion::{
+    UnfoldAccordion, UnfoldAccordionColors, UnfoldAccordionItem, UnfoldAccordionMetrics, UnfoldAccordionVariant,
+};
 pub use velocity_toast::{VelocityToast, VelocityToastPosition, VelocityToastVariant};
 pub use wallet_balance::{WalletAccount, WalletBalance};
 pub use wallet_card::WalletCard;

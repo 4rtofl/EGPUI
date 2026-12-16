@@ -713,6 +713,9 @@ impl RenderOnce for InteractiveAreaChart {
                     .when(plot_shown, |el| el.track_focus(&focus))
                     .on_key_down(move |event: &KeyDownEvent, window, cx| {
                         chart::key_pressed(event, &key_focus, window, cx);
+                        if focus::modified_move(&event.keystroke) {
+                            return;
+                        }
                         key_state.update(cx, |s, cx| {
                             let current = s.hover.unwrap_or(len - 1) as i64;
                             let next = match event.keystroke.key.as_str() {

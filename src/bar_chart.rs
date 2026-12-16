@@ -627,6 +627,9 @@ impl RenderOnce for BarChart {
                     .track_focus(&focus)
                     .on_key_down(move |event: &KeyDownEvent, window, cx| {
                         chart::key_pressed(event, &key_focus, window, cx);
+                        if focus::modified_move(&event.keystroke) {
+                            return;
+                        }
                         let last = n - 1;
                         let next = |a: Option<usize>| -> Option<Option<usize>> {
                             match event.keystroke.key.as_str() {

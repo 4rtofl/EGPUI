@@ -217,6 +217,9 @@ impl BranchingSubmenu {
         if count == 0 || self.lost_focus.is_focused(window) {
             return;
         }
+        if focus::modified_move(&event.keystroke) {
+            return;
+        }
         let before = self.focus_state();
         match event.keystroke.key.as_str() {
             "escape" => self.open = false,

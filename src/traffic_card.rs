@@ -689,6 +689,9 @@ impl RenderOnce for TrafficCard {
                     .when(n > 1, |el| el.track_focus(&focus))
                     .on_key_down(move |event: &KeyDownEvent, window, cx| {
                         chart::key_pressed(event, &key_focus, window, cx);
+                        if focus::modified_move(&event.keystroke) {
+                            return;
+                        }
                         if n == 0 {
                             return;
                         }

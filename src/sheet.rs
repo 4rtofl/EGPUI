@@ -29,7 +29,7 @@ use crate::focus::{is_focus_visible, keyed_focus};
 use crate::icon::{Icon, IconName};
 use crate::layout;
 use crate::motion::{self, Spring, Tween};
-use crate::overlay::{Ring, child_id, focus_rings, modal_focus, modal_keys, overlay};
+use crate::overlay::{Ring, child_id, focus_rings, modal_focus, modal_keys, overlay_at};
 use crate::tailwind::TailwindText;
 use crate::tailwind::{
     NEUTRAL_100, NEUTRAL_200, NEUTRAL_400, NEUTRAL_500, NEUTRAL_600, NEUTRAL_800, NEUTRAL_900, NEUTRAL_950, WHITE,
@@ -59,6 +59,48 @@ impl SheetSide {
 }
 
 type OpenChangeHandler = Rc<dyn Fn(&bool, &mut Window, &mut App) + 'static>;
+type ColorsEdit = Box<dyn Fn(&mut SheetColors)>;
+type MotionEdit = Box<dyn Fn(&mut SheetMotion)>;
+
+/// The colors of a [`Sheet`]'s panel and backdrop, as [`Sheet::colors`] gets them.
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
+pub struct SheetColors {
+    /// The panel's ground.
+    pub panel: Hsla,
+    /// The panel's border, on the sides toward the window.
+    pub border: Hsla,
+    /// The panel's text.
+    pub text: Hsla,
+    /// The grab handle of a sheet from the top or the bottom.
+    pub handle: Hsla,
+    /// The backdrop behind the panel, once it has faded in.
+    pub backdrop: Hsla,
+    /// The outline around the panel while a key has its focus. Transparent hides it.
+    pub focus_outline: Hsla,
+}
+
+/// How a [`Sheet`] moves, as [`Sheet::motion`] gets it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
+pub struct SheetMotion {
+    /// The panel sliding in and out.
+    pub slide: Spring,
+    /// The backdrop fading in and out.
+    pub backdrop: Tween,
+    /// The panel going back after a drag that did not close it.
+    pub drag_back: Spring,
+}
+
+impl Default for SheetMotion {
+    fn default() -> Self {
+        Self {
+            slide: SPRING,
+            backdrop: Tween::ease_in_out(0.2),
+            drag_back: BOUNCE,
+        }
+    }
+}
 
 // `{ type: "spring", stiffness: 380, damping: 38, mass: 0.9 }`
 const SPRING: Spring = Spring::new(380., 38., 0.9);
@@ -95,6 +137,11 @@ pub struct Sheet {
     on_open_change: Option<OpenChangeHandler>,
     side: SheetSide,
     show_close: bool,
+    dismiss_on_press: bool,
+    drag_threshold: f32,
+    priority: usize,
+    colors: Option<ColorsEdit>,
+    motion: Option<MotionEdit>,
     style: StyleRefinement,
     children: Vec<AnyElement>,
 }
@@ -108,6 +155,11 @@ impl Sheet {
             on_open_change: None,
             side: SheetSide::default(),
             show_close: true,
+            dismiss_on_press: false,
+            drag_threshold: 0.,
+            priority: 1,
+            colors: None,
+            motion: None,
             style: StyleRefinement::default(),
             children: Vec::new(),
         }
@@ -137,6 +189,66 @@ impl Sheet {
         self.show_close = show;
         self
     }
+
+    /// Whether the backdrop closes the sheet as the mouse button goes down on it, not as it is let go.
+    pub fn dismiss_on_press(mut self, dismiss_on_press: bool) -> Self {
+        self.dismiss_on_press = dismiss_on_press;
+        self
+    }
+
+    /// How far in px the pointer goes from where it pressed the grab handle before the panel follows it (0 by
+    /// default, so that it follows at once).
+    pub fn drag_threshold(mut self, pixels: f32) -> Self {
+        self.drag_threshold = pixels;
+        self
+    }
+
+    /// The order among what is drawn over the window (`gpui::deferred`'s priority): the higher, the later. 1 by
+    /// default, as the other overlays'.
+    pub fn priority(mut self, priority: usize) -> Self {
+        self.priority = priority;
+        self
+    }
+
+    /// Changes the colors of the theme's light or dark sheet.
+    pub fn colors(mut self, edit: impl Fn(&mut SheetColors) + 'static) -> Self {
+        self.colors = Some(Box::new(edit));
+        self
+    }
+
+    /// Changes how the sheet moves.
+    pub fn motion(mut self, edit: impl Fn(&mut SheetMotion) + 'static) -> Self {
+        self.motion = Some(Box::new(edit));
+        self
+    }
+
+    fn resolved_colors(&self, dark: bool, outline: Hsla) -> SheetColors {
+        let pick = |night: u32, light: u32| hex(if dark { night } else { light });
+        let mut colors = SheetColors {
+            panel: pick(NEUTRAL_950, WHITE),
+            border: pick(NEUTRAL_800, NEUTRAL_200),
+            text: pick(NEUTRAL_100, NEUTRAL_900),
+            handle: pick(NEUTRAL_800, NEUTRAL_200),
+            backdrop: if dark {
+                black().opacity(0.6)
+            } else {
+                hex(NEUTRAL_950).opacity(0.3)
+            },
+            focus_outline: outline,
+        };
+        if let Some(edit) = &self.colors {
+            edit(&mut colors);
+        }
+        colors
+    }
+
+    fn resolved_motion(&self) -> SheetMotion {
+        let mut motion = SheetMotion::default();
+        if let Some(edit) = &self.motion {
+            edit(&mut motion);
+        }
+        motion
+    }
 }
 
 impl Styled for Sheet {
@@ -158,6 +270,8 @@ struct Drag {
     start: Option<Point<Pixels>>,
     /// How far the pointer has moved since, toward closing.
     offset: f32,
+    /// Whether the pointer has gone far enough to drag.
+    dragging: bool,
     /// The recent offsets, for the pointer's velocity.
     samples: VecDeque<(Instant, f32)>,
     /// The panel's displacement when the drag ended without closing, springing back from there.
@@ -167,13 +281,19 @@ struct Drag {
 }
 
 impl Drag {
+    /// Whether the pointer, `by` from where it was pressed, drags: from the first time it is `threshold` px away.
+    fn reaches(&mut self, by: Point<Pixels>, threshold: f32) -> bool {
+        self.dragging |= f32::from(by.x).hypot(f32::from(by.y)) >= threshold;
+        self.dragging
+    }
+
     /// The panel's displacement now, and whether it is still moving by itself.
-    fn displacement(&mut self, now: Instant) -> (f32, bool) {
+    fn displacement(&mut self, now: Instant, back: Spring) -> (f32, bool) {
         if self.start.is_some() {
             return (elastic(self.offset), false);
         }
         if let Some((from, at)) = self.release {
-            let (value, velocity) = BOUNCE.at(from, 0., 0., now.duration_since(at).as_secs_f32());
+            let (value, velocity) = back.at(from, 0., 0., now.duration_since(at).as_secs_f32());
             // framer-motion's inertia rests within 1px at under 10px a second.
             if value.abs() < 1. && velocity.abs() < 10. {
                 self.release = None;
@@ -206,15 +326,10 @@ impl RenderOnce for Sheet {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let id = self.id.clone();
         let side = self.side;
+        let motions = self.resolved_motion();
         let focus = modal_focus(window, cx, child_id(&id, "focus"), self.open);
-        let panel_progress = motion::presence(window, cx, child_id(&id, "panel"), self.open, SPRING);
-        let backdrop_opacity = motion::presence(
-            window,
-            cx,
-            child_id(&id, "backdrop"),
-            self.open,
-            Tween::ease_in_out(0.2),
-        );
+        let panel_progress = motion::presence(window, cx, child_id(&id, "panel"), self.open, motions.slide);
+        let backdrop_opacity = motion::presence(window, cx, child_id(&id, "backdrop"), self.open, motions.backdrop);
         let drag = window.use_keyed_state(child_id(&id, "drag"), cx, |_, _| Drag::default());
         let viewport = window.viewport_size();
         let height = window.use_keyed_state(child_id(&id, "height"), cx, move |_, _| viewport.height * 0.85);
@@ -224,7 +339,7 @@ impl RenderOnce for Sheet {
         }
         let progress = panel_progress.unwrap_or(0.);
 
-        let (displacement, springing) = drag.update(cx, |drag, _| drag.displacement(Instant::now()));
+        let (displacement, springing) = drag.update(cx, |drag, _| drag.displacement(Instant::now(), motions.drag_back));
         if springing {
             window.request_animation_frame();
         }
@@ -239,7 +354,7 @@ impl RenderOnce for Sheet {
 
         let theme = cx.theme().clone();
         let dark = theme.is_dark();
-        let border = hex(if dark { NEUTRAL_800 } else { NEUTRAL_200 });
+        let colors = self.resolved_colors(dark, theme.indicator_active);
 
         // `x: "100%"` / `y: "100%"`: hidden is the panel's own size off its side.
         let width = match side {
@@ -267,9 +382,9 @@ impl RenderOnce for Sheet {
             .flex_col()
             .overflow_hidden()
             .w(width)
-            .border_color(border)
-            .bg(hex(if dark { NEUTRAL_950 } else { WHITE }))
-            .text_color(hex(if dark { NEUTRAL_100 } else { NEUTRAL_900 }))
+            .border_color(colors.border)
+            .bg(colors.panel)
+            .text_color(colors.text)
             .tw_shadow_2xl();
         panel = match side {
             SheetSide::Right => panel.top_0().h_full().right(-offset).border_l_1(),
@@ -315,13 +430,7 @@ impl RenderOnce for Sheet {
                         cx.notify();
                     });
                 })
-                .child(
-                    div()
-                        .h_1()
-                        .w_9()
-                        .rounded_full()
-                        .bg(hex(if dark { NEUTRAL_800 } else { NEUTRAL_200 })),
-                )
+                .child(div().h_1().w_9().rounded_full().bg(colors.handle))
         });
 
         let close_button = self.show_close.then(|| {
@@ -397,10 +506,14 @@ impl RenderOnce for Sheet {
                     SheetSide::Left => f32::from(start.x - position.x),
                 }
             };
+            let threshold = self.drag_threshold;
             let moved = drag.clone();
             let on_move = move |event: &MouseMoveEvent, _: &mut Window, cx: &mut App| {
                 moved.update(cx, |drag, cx| {
                     let Some(start) = drag.start else { return };
+                    if !drag.reaches(event.position - start, threshold) {
+                        return;
+                    }
                     let now = Instant::now();
                     drag.offset = toward_closing(event.position, start);
                     drag.samples.push_back((now, drag.offset));
@@ -417,6 +530,10 @@ impl RenderOnce for Sheet {
             let on_up = move |event: &MouseUpEvent, window: &mut Window, cx: &mut App| {
                 let dismissed = drag.update(cx, |drag, cx| {
                     let start = drag.start.take()?;
+                    if !drag.reaches(event.position - start, threshold) {
+                        cx.notify();
+                        return None;
+                    }
                     drag.offset = toward_closing(event.position, start);
                     let velocity = drag.velocity();
                     let displacement = elastic(drag.offset);
@@ -441,14 +558,14 @@ impl RenderOnce for Sheet {
             .absolute()
             .inset_0()
             .opacity(backdrop_opacity.unwrap_or(0.))
-            .bg(if dark {
-                black().opacity(0.6)
-            } else {
-                hex(NEUTRAL_950).opacity(0.3)
-            })
-            .on_click({
+            .bg(colors.backdrop)
+            .map(|backdrop| {
                 let close = close.clone();
-                move |_, window, cx| close(window, cx)
+                if self.dismiss_on_press {
+                    backdrop.on_mouse_down(MouseButton::Left, move |_, window, cx| close(window, cx))
+                } else {
+                    backdrop.on_click(move |_, window, cx| close(window, cx))
+                }
             });
 
         // The panel's `outline-none` leaves the page's `:focus-visible` outline, which a key opening the sheet shows.
@@ -474,7 +591,7 @@ impl RenderOnce for Sheet {
                 .w(panel_width + out * 2.)
                 .h(panel_height + out * 2.)
                 .border_2()
-                .border_color(theme.indicator_active)
+                .border_color(colors.focus_outline)
                 .map(|outline| match side {
                     SheetSide::Top => outline.rounded_b(radius),
                     SheetSide::Bottom => outline.rounded_t(radius),
@@ -493,7 +610,10 @@ impl RenderOnce for Sheet {
             })
             .children(drag_listener);
 
-        div().absolute().child(overlay(window, layer)).into_any_element()
+        div()
+            .absolute()
+            .child(overlay_at(window, self.priority, layer))
+            .into_any_element()
     }
 }
 
@@ -608,5 +728,54 @@ impl RenderOnce for SheetFooter {
             .px_5()
             .py_4();
         refined(footer, &self.style).children(self.children)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use gpui::red;
+
+    use super::{BOUNCE, Drag, Sheet, SheetMotion, Spring};
+
+    #[test]
+    fn colors_and_motion_start_from_the_default_and_take_the_callers() {
+        let plain = Sheet::new("s");
+        let edited = Sheet::new("s")
+            .colors(|colors| colors.panel = red())
+            .motion(|motion| motion.drag_back = Spring::new(200., 40., 1.));
+        assert_eq!(plain.resolved_motion(), SheetMotion::default());
+        assert_eq!(edited.resolved_colors(true, red()).panel, red());
+        assert_eq!(
+            edited.resolved_colors(true, red()).text,
+            plain.resolved_colors(true, red()).text
+        );
+        assert_eq!(edited.resolved_motion().drag_back, Spring::new(200., 40., 1.));
+        assert_eq!(edited.resolved_motion().slide, SheetMotion::default().slide);
+    }
+
+    #[test]
+    fn a_drag_let_go_goes_back_on_the_given_spring() {
+        let now = std::time::Instant::now();
+        let later = now + std::time::Duration::from_millis(100);
+        let at = |spring| {
+            let mut drag = Drag {
+                release: Some((50., now)),
+                ..Drag::default()
+            };
+            drag.displacement(later, spring).0
+        };
+        assert_ne!(at(BOUNCE), at(Spring::new(200., 40., 1.)));
+    }
+
+    #[test]
+    fn a_drag_starts_once_the_pointer_is_far_enough() {
+        use gpui::{point, px};
+
+        let mut drag = Drag::default();
+        assert!(!drag.reaches(point(px(2.), px(0.)), 3.));
+        assert!(drag.reaches(point(px(0.), px(3.)), 3.));
+        // And goes on as it comes back.
+        assert!(drag.reaches(point(px(0.), px(0.)), 3.));
+        assert!(Drag::default().reaches(point(px(0.), px(0.)), 0.));
     }
 }

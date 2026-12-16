@@ -151,6 +151,9 @@ impl LiquidToggle {
         if self.disabled {
             return;
         }
+        if focus::modified_move(&event.keystroke) {
+            return;
+        }
         let on = self.is_on();
         match event.keystroke.key.as_str() {
             "space" | "enter" => self.set(!on, window, cx),

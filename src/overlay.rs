@@ -24,13 +24,18 @@ pub(crate) fn child_id(id: &ElementId, name: &'static str) -> ElementId {
 ///
 /// An overlay cannot hold another overlay: GPUI draws deferred elements once, after the rest of the window.
 pub(crate) fn overlay(window: &Window, content: impl IntoElement) -> Deferred {
+    overlay_at(window, 1, content)
+}
+
+/// [`overlay`] drawn at `priority` among the other deferred elements: the higher, the later.
+pub(crate) fn overlay_at(window: &Window, priority: usize, content: impl IntoElement) -> Deferred {
     let size = window.viewport_size();
     deferred(
         anchored()
             .position(point(px(0.), px(0.)))
             .child(div().relative().w(size.width).h(size.height).child(content)),
     )
-    .with_priority(1)
+    .with_priority(priority)
 }
 
 /// Draws `content` over everything else, its `anchor` corner at where this is laid out (a popover's `absolute`
@@ -202,6 +207,16 @@ impl Ring {
         }
     }
 
+    /// The ring `width` wide, `offset` out.
+    pub(crate) fn sized(self, width: f32, offset: f32) -> Self {
+        Self { width, offset, ..self }
+    }
+
+    /// The ring in `color`.
+    pub(crate) fn color(self, color: Hsla) -> Self {
+        Self { color, ..self }
+    }
+
     /// Tailwind's `ring-{width}` in `color`: a line `width` wide just outside the border.
     pub(crate) fn tailwind(width: f32, color: impl Into<Hsla>) -> Self {
         Self {
@@ -243,10 +258,23 @@ pub(crate) enum EdgeAlign {
 /// Draws `content` over the window, 20px from its top or bottom edge (`fixed top-5` or `bottom-5`) and placed along
 /// it by `align`. Only `content` takes mouse events (`pointer-events-none` around it).
 pub(crate) fn edge_layer(window: &Window, top: bool, align: EdgeAlign, content: impl IntoElement) -> Deferred {
+    edge_layer_at(window, 1, px(20.), top, align, content)
+}
+
+/// [`edge_layer`] `side` px from the window's left and right edges, drawn at `priority` among the deferred elements.
+pub(crate) fn edge_layer_at(
+    window: &Window,
+    priority: usize,
+    side: Pixels,
+    top: bool,
+    align: EdgeAlign,
+    content: impl IntoElement,
+) -> Deferred {
     let column = div()
         .absolute()
         .inset_0()
-        .p_5()
+        .py_5()
+        .px(side)
         .flex()
         .flex_col()
         .map(|column| {
@@ -262,7 +290,7 @@ pub(crate) fn edge_layer(window: &Window, top: bool, align: EdgeAlign, content: 
             EdgeAlign::End => column.items_end(),
         })
         .child(content);
-    overlay(window, column)
+    overlay_at(window, priority, column)
 }
 
 /// The time left before a toast closes by itself, which stops while the pointer is over it.
