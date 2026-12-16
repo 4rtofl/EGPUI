@@ -152,12 +152,25 @@ impl ComboboxColors {
     }
 }
 
+type ElementBuild = Rc<dyn Fn(&mut Window, &mut App) -> AnyElement>;
+
+/// What draws an option's description, as [`ComboboxOption::description_element`] takes it.
+#[derive(Clone)]
+struct DescriptionBuild(ElementBuild);
+
+impl std::fmt::Debug for DescriptionBuild {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("DescriptionBuild")
+    }
+}
+
 /// An option of a [`Combobox`].
 #[derive(Clone, Debug)]
 pub struct ComboboxOption {
     value: SharedString,
     label: SharedString,
     description: Option<SharedString>,
+    description_element: Option<DescriptionBuild>,
     icon: Option<IconName>,
     keywords: Vec<SharedString>,
     disabled: bool,
@@ -171,6 +184,7 @@ impl ComboboxOption {
             value: value.into(),
             label: label.into(),
             description: None,
+            description_element: None,
             icon: None,
             keywords: Vec::new(),
             disabled: false,
@@ -181,6 +195,16 @@ impl ComboboxOption {
     /// A line below the label; the search looks in it too.
     pub fn description(mut self, description: impl Into<SharedString>) -> Self {
         self.description = Some(description.into());
+        self
+    }
+
+    /// Draws the line below the label as `build` returns it, in place of [`ComboboxOption::description`]'s text, for
+    /// text of more than one font. It takes the line's size, color and font. The search still looks in the text given to
+    /// [`ComboboxOption::description`].
+    pub fn description_element<E: IntoElement>(mut self, build: impl Fn(&mut Window, &mut App) -> E + 'static) -> Self {
+        self.description_element = Some(DescriptionBuild(Rc::new(move |window, cx| {
+            build(window, cx).into_any_element()
+        })));
         self
     }
 
@@ -219,7 +243,11 @@ impl ComboboxOption {
 
     /// `py-2` around the label's line and the description's.
     fn row_height(&self) -> f32 {
-        16. + 20. + if self.description.is_some() { 16. } else { 0. }
+        16. + 20. + if self.has_description() { 16. } else { 0. }
+    }
+
+    fn has_description(&self) -> bool {
+        self.description.is_some() || self.description_element.is_some()
     }
 }
 
@@ -938,6 +966,13 @@ impl Render for Combobox {
                         .then(|| self.busy_indicator.as_ref().map(|build| build(window, cx)))
                         .flatten();
                     let description_font = self.description_font.clone();
+                    let description = match &option.description_element {
+                        Some(build) => Some((build.0)(window, cx)),
+                        None => option
+                            .description
+                            .clone()
+                            .map(|text| TruncatedText::new(text).into_any_element()),
+                    };
                     div()
                         .id(("combobox-option", index))
                         .relative()
@@ -976,15 +1011,13 @@ impl Render for Combobox {
                                         .when_some(self.label_weight, |label, weight| label.font_weight(weight))
                                         .child(label),
                                 )
-                                .children(option.description.clone().map(|description| {
+                                .children(description.map(|description| {
                                     div()
                                         .truncate()
-                                        .when_some(description_font, |description, family| {
-                                            description.font_family(family)
-                                        })
+                                        .when_some(description_font, |line, family| line.font_family(family))
                                         .tw_text_xs()
                                         .text_color(colors.description)
-                                        .child(TruncatedText::new(description))
+                                        .child(description)
                                 })),
                         )
                         .children(
@@ -1233,5 +1266,14 @@ mod tests {
         assert_eq!(super::row_opacity(false, false), 1.);
         assert_eq!(super::row_opacity(false, true), 0.5);
         assert_eq!(super::row_opacity(true, false), 0.4);
+    }
+
+    #[test]
+    fn a_drawn_description_takes_a_line_and_leaves_the_search_to_the_text() {
+        let plain = ComboboxOption::new("v", "Label");
+        let drawn = plain.clone().description_element(|_, _| gpui::div());
+        assert_eq!(drawn.row_height(), plain.row_height() + 16.);
+        assert!(!drawn.matches("project"));
+        assert!(drawn.description("project").matches("project"));
     }
 }
