@@ -199,6 +199,7 @@ pub struct UndoToast {
     show_progress: bool,
     icon: Option<AnyElement>,
     restored: bool,
+    show_close_when_restored: bool,
     pause_on_focus: bool,
     act_on_key_down: bool,
     priority: usize,
@@ -226,6 +227,7 @@ impl UndoToast {
             show_progress: true,
             icon: None,
             restored: false,
+            show_close_when_restored: true,
             pause_on_focus: false,
             act_on_key_down: false,
             priority: 1,
@@ -312,6 +314,12 @@ impl UndoToast {
     /// [`UndoToast::on_dismiss`] runs 1.4s later, as after its own undo.
     pub fn restored(mut self, restored: bool) -> Self {
         self.restored = restored;
+        self
+    }
+
+    /// Whether the close (×) button stays once it is restored (`true` by default).
+    pub fn show_close_when_restored(mut self, show: bool) -> Self {
+        self.show_close_when_restored = show;
         self
     }
 
@@ -701,6 +709,7 @@ impl RenderOnce for UndoToast {
         let close_focus = keyed_focus(window, cx, child_id(&id, "close-focus"), true);
         let close = div()
             .id(child_id(&id, "close"))
+            .debug_selector(|| "undo-toast-close".into())
             .track_focus(&close_focus)
             .group(close_group)
             .p_1()
@@ -782,15 +791,15 @@ impl RenderOnce for UndoToast {
                     .child(icon),
             )
             .child(text)
-            .child(
+            .children((!restored || self.show_close_when_restored).then(|| {
                 div()
                     .flex()
                     .flex_none()
                     .items_center()
                     .gap_1p5()
                     .children(undo)
-                    .child(close),
-            );
+                    .child(close)
+            }));
 
         let bar = (self.show_progress && !restored).then(|| {
             let (track, left) = (colors.progress_track, colors.progress);
@@ -817,6 +826,7 @@ impl RenderOnce for UndoToast {
 
         let mut toast = div()
             .id(child_id(&id, "toast"))
+            .debug_selector(|| "undo-toast".into())
             .relative()
             .top(px(y))
             .opacity(presence.clamp(0., 1.))
@@ -844,18 +854,26 @@ impl RenderOnce for UndoToast {
                 .shadow(colors.shadow.clone())
                 .child(row)
         } else {
-            // The ground alone scales, about the toast's middle: GPUI cannot scale a `div` and its text.
+            // The ground alone scales, about the toast's middle: GPUI cannot scale a `div` and its text. Nothing is
+            // cut, so that its shadow shows.
+            toast.style().overflow = Default::default();
+            // The toast's box with its border, from whose edges the ground is inset; GPUI places an absolute child
+            // inside the border.
+            let edge = px(-1.);
             toast
                 .border_color(gpui::transparent_black())
                 .child(
-                    div()
-                        .absolute()
-                        .inset(relative((1. - scale) / 2.))
-                        .rounded(theme.rounded_xl())
-                        .border_1()
-                        .border_color(colors.border)
-                        .bg(colors.background)
-                        .shadow(colors.shadow.clone()),
+                    div().absolute().top(edge).left(edge).right(edge).bottom(edge).child(
+                        div()
+                            .debug_selector(|| "undo-toast-ground".into())
+                            .absolute()
+                            .inset(relative((1. - scale) / 2.))
+                            .rounded(theme.rounded_xl())
+                            .border_1()
+                            .border_color(colors.border)
+                            .bg(colors.background)
+                            .shadow(colors.shadow.clone()),
+                    ),
                 )
                 .child(row)
         };
@@ -1055,6 +1073,37 @@ mod tests {
             assert_eq!(dismissed.get(), u32::from(on_down), "{on_down}");
             cx.simulate_event(KeyUpEvent { keystroke });
             assert_eq!(dismissed.get(), 1, "{on_down}");
+        }
+    }
+
+    #[gpui::test]
+    fn a_scaled_ground_fills_the_toast_and_a_restored_one_may_have_no_button(cx: &mut gpui::TestAppContext) {
+        for show in [true, false] {
+            let (_, cx) = cx.add_window_view(move |_, _| crate::focus::Holder {
+                draw: std::rc::Rc::new(move || {
+                    use gpui::IntoElement;
+
+                    UndoToast::new("t")
+                        .open(true)
+                        .title("Deleted")
+                        .restored(true)
+                        .show_close_when_restored(show)
+                        .metrics(|m| m.enter_scale = 0.96)
+                        .into_any_element()
+                }),
+                keys: Default::default(),
+            });
+            // It comes in by the clock of the machine, not the test's.
+            for _ in 0..3 {
+                cx.update(|window, _| window.refresh());
+                cx.run_until_parked();
+                std::thread::sleep(std::time::Duration::from_millis(400));
+            }
+            cx.update(|window, _| window.refresh());
+            cx.run_until_parked();
+            let toast = cx.debug_bounds("undo-toast").expect("drawn");
+            assert_eq!(cx.debug_bounds("undo-toast-ground"), Some(toast));
+            assert_eq!(cx.debug_bounds("undo-toast-close").is_some(), show);
         }
     }
 }
