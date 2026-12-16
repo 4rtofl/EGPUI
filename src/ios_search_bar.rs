@@ -55,6 +55,7 @@ use crate::theme::{ActiveTheme, Theme};
 
 type MetricsEdit = Box<dyn Fn(&mut IOSSearchBarMetrics)>;
 type ColorsEdit = Box<dyn Fn(&mut IOSSearchBarColors)>;
+type MotionEdit = Box<dyn Fn(&mut IOSSearchBarMotion)>;
 
 /// The sizes of an [`IOSSearchBar`], in px, as [`IOSSearchBar::metrics`] gets them.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -86,6 +87,25 @@ impl Default for IOSSearchBarMetrics {
             text_size: 16.,
             line_height: 24.,
             focus_shadow: true,
+        }
+    }
+}
+
+/// How the parts of an [`IOSSearchBar`] move, as [`IOSSearchBar::motion`] gets it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
+pub struct IOSSearchBarMotion {
+    /// The clear button fading in and out.
+    pub clear_fade: Tween,
+    /// The clear button growing in and shrinking out.
+    pub clear_scale: Tween,
+}
+
+impl Default for IOSSearchBarMotion {
+    fn default() -> Self {
+        Self {
+            clear_fade: CLEAR,
+            clear_scale: CLEAR,
         }
     }
 }
@@ -190,6 +210,7 @@ pub struct IOSSearchBar {
     clear_focusable: bool,
     metrics: Option<MetricsEdit>,
     colors: Option<ColorsEdit>,
+    motion: Option<MotionEdit>,
 }
 
 impl IOSSearchBar {
@@ -216,6 +237,7 @@ impl IOSSearchBar {
             clear_focusable: true,
             metrics: None,
             colors: None,
+            motion: None,
         }
     }
 
@@ -324,6 +346,20 @@ impl IOSSearchBar {
     pub fn colors(mut self, edit: impl Fn(&mut IOSSearchBarColors) + 'static) -> Self {
         self.colors = Some(Box::new(edit));
         self
+    }
+
+    /// Changes how the bar's parts move.
+    pub fn motion(mut self, edit: impl Fn(&mut IOSSearchBarMotion) + 'static) -> Self {
+        self.motion = Some(Box::new(edit));
+        self
+    }
+
+    fn resolved_motion(&self) -> IOSSearchBarMotion {
+        let mut motions = IOSSearchBarMotion::default();
+        if let Some(edit) = &self.motion {
+            edit(&mut motions);
+        }
+        motions
     }
 
     /// The text.
@@ -511,8 +547,16 @@ impl Render for IOSSearchBar {
         );
         let icon = motion::animate(window, cx, ("ios-search-bar-icon", id), f(focused), Tween::TAILWIND);
         let search_color = motion::mix_css(colors.icon, colors.icon_focused, icon);
-        let clear = motion::presence(window, cx, ("ios-search-bar-clear", id), has_value, CLEAR);
-        let clear_scale = motion::animate_from(window, cx, ("ios-search-bar-clear-scale", id), 0., f(has_value), CLEAR);
+        let motions = self.resolved_motion();
+        let clear = motion::presence(window, cx, ("ios-search-bar-clear", id), has_value, motions.clear_fade);
+        let clear_scale = motion::animate_from(
+            window,
+            cx,
+            ("ios-search-bar-clear-scale", id),
+            0.,
+            f(has_value),
+            motions.clear_scale,
+        );
         let clear_focused = is_focus_visible(&self.clear, window, cx);
         let clear_hover = motion::animate(
             window,

@@ -309,7 +309,7 @@ pub use hamburger_menu::HamburgerMenu;
 pub use interactive_area_chart::{ChartPoint, InteractiveAreaChart};
 pub use interactive_timeline::InteractiveTimeline;
 pub use intro_loader::{GreetingItem, IntroLoader};
-pub use ios_search_bar::{IOSSearchBar, IOSSearchBarColors, IOSSearchBarMetrics};
+pub use ios_search_bar::{IOSSearchBar, IOSSearchBarColors, IOSSearchBarMetrics, IOSSearchBarMotion};
 pub use liquid_ripple_button::{LiquidRippleButton, LiquidRippleButtonVariant};
 pub use liquid_toggle::LiquidToggle;
 pub use live_line_chart::{LiveLineChart, LivePush};
