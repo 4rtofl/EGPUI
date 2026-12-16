@@ -54,9 +54,9 @@
 use std::rc::Rc;
 
 use gpui::{
-    AnimationExt, App, Bounds, ClickEvent, Context, ElementId, Entity, FocusHandle, Focusable, HighlightStyle, Hsla,
-    IntoElement, KeyDownEvent, ParentElement, Pixels, Render, ScrollHandle, SharedString, StyledText, Subscription,
-    UnderlineStyle, Window, deferred, div, point, prelude::*, px, rgb, rgba,
+    AnimationExt, AnyElement, App, Bounds, ClickEvent, Context, ElementId, Entity, FocusHandle, Focusable, FontWeight,
+    HighlightStyle, Hsla, IntoElement, KeyDownEvent, ParentElement, Pixels, Render, ScrollHandle, SharedString,
+    StyledText, Subscription, UnderlineStyle, Window, deferred, div, point, prelude::*, px, rgb, rgba,
 };
 
 use crate::focus::{self, focus_visible, is_focus_visible, outline};
@@ -72,7 +72,7 @@ use crate::tailwind::{
     NEUTRAL_900, NEUTRAL_950, WHITE,
 };
 use crate::text_input::{TextInput, TextInputEvent};
-use crate::theme::ActiveTheme;
+use crate::theme::{ActiveTheme, Theme};
 use crate::truncate::TruncatedText;
 
 /// The popover's way in.
@@ -87,6 +87,70 @@ const POPOVER_HEIGHT: f32 = 330.;
 const LIST_HEIGHT: f32 = 256.;
 
 type ChangeHandler = Rc<dyn Fn(&SharedString, &mut Window, &mut App) + 'static>;
+type Build = Rc<dyn Fn(&mut Window, &mut App) -> AnyElement + 'static>;
+type ColorsEdit = Box<dyn Fn(&mut ComboboxColors)>;
+
+/// The colors of a [`Combobox`]'s list, as [`Combobox::colors`] gets them.
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
+pub struct ComboboxColors {
+    /// The panel's ground (and the trigger's).
+    pub panel_background: Hsla,
+    /// The panel's edge and the line under the search field.
+    pub panel_border: Hsla,
+    /// The 🔍.
+    pub search_icon: Hsla,
+    /// The text of the search field.
+    pub search_text: Hsla,
+    /// The search field's placeholder.
+    pub placeholder: Hsla,
+    /// The outline of the search field while a key has the focus on it. Transparent hides it.
+    pub field_outline: Hsla,
+    /// The ground that glides to the active row.
+    pub highlight: Hsla,
+    /// A row's label.
+    pub option_text: Hsla,
+    /// The active row's label.
+    pub option_text_active: Hsla,
+    /// The part of a label that the search matched.
+    pub match_text: Hsla,
+    /// The line under that part.
+    pub match_underline: Hsla,
+    /// A row's description.
+    pub description: Hsla,
+    /// The text at a row's end.
+    pub aside: Hsla,
+    /// The text of an empty list.
+    pub empty: Hsla,
+}
+
+impl ComboboxColors {
+    fn of(theme: &Theme) -> Self {
+        let dark = theme.is_dark();
+        let pick = |light: u32, night: u32| hex(if dark { night } else { light });
+        let quiet = pick(NEUTRAL_400, NEUTRAL_500);
+        Self {
+            panel_background: pick(WHITE, NEUTRAL_950),
+            panel_border: pick(NEUTRAL_200, NEUTRAL_800),
+            search_icon: hex(NEUTRAL_400),
+            search_text: pick(NEUTRAL_900, NEUTRAL_100),
+            placeholder: quiet,
+            field_outline: theme.indicator_active,
+            highlight: if dark {
+                hex(NEUTRAL_800).opacity(0.8)
+            } else {
+                hex(NEUTRAL_100)
+            },
+            option_text: pick(NEUTRAL_600, NEUTRAL_400),
+            option_text_active: pick(NEUTRAL_900, WHITE),
+            match_text: pick(NEUTRAL_950, WHITE),
+            match_underline: pick(NEUTRAL_300, NEUTRAL_600),
+            description: quiet,
+            aside: quiet,
+            empty: quiet,
+        }
+    }
+}
 
 /// An option of a [`Combobox`].
 #[derive(Clone, Debug)]
@@ -97,6 +161,7 @@ pub struct ComboboxOption {
     icon: Option<IconName>,
     keywords: Vec<SharedString>,
     disabled: bool,
+    aside: Option<SharedString>,
 }
 
 impl ComboboxOption {
@@ -109,6 +174,7 @@ impl ComboboxOption {
             icon: None,
             keywords: Vec::new(),
             disabled: false,
+            aside: None,
         }
     }
 
@@ -133,6 +199,12 @@ impl ComboboxOption {
     /// Shows the option dimmed, and makes it impossible to pick.
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
+        self
+    }
+
+    /// Short text at the end of the option's row.
+    pub fn aside(mut self, aside: impl Into<SharedString>) -> Self {
+        self.aside = Some(aside.into());
         self
     }
 
@@ -191,6 +263,16 @@ pub struct Combobox {
     /// Whether Enter or Space went down on the button: GPUI clicks the focused element on their key up, and a key
     /// pressed in the search field (Enter picking an option) comes up on the button.
     trigger_key_down: bool,
+    inline: bool,
+    inline_ready: bool,
+    check: bool,
+    animated: bool,
+    label_weight: FontWeight,
+    description_font: Option<SharedString>,
+    busy: bool,
+    busy_value: Option<SharedString>,
+    busy_indicator: Option<Build>,
+    colors: Option<ColorsEdit>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -232,6 +314,16 @@ impl Combobox {
             trigger_bounds: Bounds::default(),
             trigger_hovered: false,
             trigger_key_down: false,
+            inline: false,
+            inline_ready: false,
+            check: true,
+            animated: true,
+            label_weight: FontWeight::NORMAL,
+            description_font: None,
+            busy: false,
+            busy_value: None,
+            busy_indicator: None,
+            colors: None,
             _subscriptions: subscriptions,
         }
     }
@@ -288,6 +380,75 @@ impl Combobox {
     pub fn on_value_change(mut self, handler: impl Fn(&SharedString, &mut Window, &mut App) + 'static) -> Self {
         self.on_value_change = Some(Rc::new(handler));
         self
+    }
+
+    /// Draws the list alone, in place and as wide as its parent, without the trigger and the popover: the search field
+    /// over the rows, always shown. Picking a row runs [`Combobox::on_value_change`] and leaves the list as it is, and
+    /// Escape is left to what holds the list.
+    pub fn inline(mut self, inline: bool) -> Self {
+        self.inline = inline;
+        self
+    }
+
+    /// Whether the picked option's row has a ✓ (it does by default).
+    pub fn check(mut self, check: bool) -> Self {
+        self.check = check;
+        self
+    }
+
+    /// Whether the highlight glides and the popover springs open (they do by default). Without it, at once.
+    pub fn animated(mut self, animated: bool) -> Self {
+        self.animated = animated;
+        self
+    }
+
+    /// The weight of the rows' labels.
+    pub fn label_weight(mut self, weight: FontWeight) -> Self {
+        self.label_weight = weight;
+        self
+    }
+
+    /// The font of the rows' descriptions.
+    pub fn description_font(mut self, family: impl Into<SharedString>) -> Self {
+        self.description_font = Some(family.into());
+        self
+    }
+
+    /// What the row named by [`Combobox::set_busy`] shows at its end: a spinner, for one. `build` runs each time the
+    /// list is drawn.
+    pub fn busy_indicator<E: IntoElement>(mut self, build: impl Fn(&mut Window, &mut App) -> E + 'static) -> Self {
+        self.busy_indicator = Some(Rc::new(move |window, cx| build(window, cx).into_any_element()));
+        self
+    }
+
+    /// Changes the theme's colors of the list.
+    pub fn colors(mut self, edit: impl Fn(&mut ComboboxColors) + 'static) -> Self {
+        self.colors = Some(Box::new(edit));
+        self
+    }
+
+    /// The search field, to focus it, read it or empty it.
+    pub fn search_input(&self) -> &Entity<TextInput> {
+        &self.search
+    }
+
+    /// While `busy`, no row can be picked and every row but `value`'s is dimmed; that one shows
+    /// [`Combobox::busy_indicator`].
+    pub fn set_busy(&mut self, busy: bool, value: Option<SharedString>, cx: &mut Context<Self>) {
+        self.busy = busy;
+        self.busy_value = value;
+        cx.notify();
+    }
+
+    /// Replaces the options. The active row stays on the same value when it is still listed.
+    pub fn set_options(&mut self, options: impl IntoIterator<Item = ComboboxOption>, cx: &mut Context<Self>) {
+        let active = self
+            .active
+            .and_then(|index| self.items(cx).get(index).map(|option| option.value.clone()));
+        self.options = options.into_iter().collect();
+        let next = same_or_first(&self.items(cx), active.as_ref());
+        self.active = next;
+        cx.notify();
     }
 
     /// The value picked, if any.
@@ -360,6 +521,9 @@ impl Combobox {
     }
 
     fn pick(&mut self, index: usize, by_key: bool, window: &mut Window, cx: &mut Context<Self>) {
+        if self.busy {
+            return;
+        }
         let Some(option) = self
             .items(cx)
             .get(index)
@@ -369,6 +533,14 @@ impl Combobox {
             return;
         };
         self.selected = Some(option.clone());
+        if self.inline {
+            // Deferred, so that the handler can update this combobox.
+            if let Some(on_value_change) = self.on_value_change.clone() {
+                window.defer(cx, move |window, cx| on_value_change(&option, window, cx));
+            }
+            cx.notify();
+            return;
+        }
         if let Some(on_value_change) = self.on_value_change.clone() {
             on_value_change(&option, window, cx);
         }
@@ -437,7 +609,7 @@ impl Combobox {
                     self.pick(active, true, window, cx);
                 }
             }
-            TextInputEvent::Escape => self.close_to_trigger(true, window, cx),
+            TextInputEvent::Escape if !self.inline => self.close_to_trigger(true, window, cx),
             _ => {}
         }
     }
@@ -472,7 +644,7 @@ impl Combobox {
             shift: false,
             ..keystroke.modifiers
         };
-        if keystroke.key != "tab" || others.modified() || self.search.read(cx).is_composing() {
+        if self.inline || keystroke.key != "tab" || others.modified() || self.search.read(cx).is_composing() {
             return;
         }
         if keystroke.modifiers.shift {
@@ -496,6 +668,19 @@ fn row_box(items: &[&ComboboxOption], index: usize) -> (f32, f32) {
         top,
         items.get(index).map(|option| option.row_height()).unwrap_or_default(),
     )
+}
+
+/// The row of `value` among `items`, or else the first that can be picked.
+fn same_or_first(items: &[&ComboboxOption], value: Option<&SharedString>) -> Option<usize> {
+    value
+        .and_then(|value| items.iter().position(|option| &option.value == value))
+        .or_else(|| items.iter().position(|option| !option.disabled))
+}
+
+/// How opaque a row is: a disabled one is faded, and so is every row but the busy one while the list is busy.
+fn row_opacity(disabled: bool, waiting: bool) -> f32 {
+    let base = if disabled { 0.4 } else { 1. };
+    if waiting { base * 0.5 } else { base }
 }
 
 /// The row `step` (1 or -1) rows from `from` that can be picked, round the ends; `None` with no such row.
@@ -529,8 +714,12 @@ fn highlight_range(label: &str, query: &str) -> Option<std::ops::Range<usize>> {
 }
 
 impl Focusable for Combobox {
-    fn focus_handle(&self, _: &App) -> FocusHandle {
-        self.trigger.clone()
+    fn focus_handle(&self, cx: &App) -> FocusHandle {
+        if self.inline {
+            self.search.focus_handle(cx)
+        } else {
+            self.trigger.clone()
+        }
     }
 }
 
@@ -546,6 +735,23 @@ impl Render for Combobox {
         let pick = |light: u32, dark_color: u32| if dark { hex(dark_color) } else { hex(light) };
         let f = |on: bool| if on { 1. } else { 0. };
         let open = self.open;
+        let inline = self.inline;
+        let animated = self.animated;
+        let mut colors = ComboboxColors::of(&theme);
+        if let Some(edit) = &self.colors {
+            edit(&mut colors);
+        }
+        if inline {
+            if !self.inline_ready {
+                self.inline_ready = true;
+                self.search.update(cx, |search, cx| {
+                    search.set_placeholder(self.search_placeholder.clone(), cx);
+                });
+            }
+            if self.active.is_none() {
+                self.active = same_or_first(&self.items(cx), None);
+            }
+        }
 
         // The button: `transition-colors` between the resting, hovered and open borders.
         let hover = motion::animate(
@@ -636,19 +842,24 @@ impl Render for Combobox {
                 }
             }));
 
-        let shown = motion::presence(
-            window,
-            cx,
-            ("combobox-popover", id),
-            open,
-            if open {
-                motion::Transition::from(POPOVER)
-            } else {
-                POPOVER_EXIT.into()
-            },
-        );
+        let shown = if inline {
+            Some(1.)
+        } else if !animated {
+            open.then_some(1.)
+        } else {
+            motion::presence(
+                window,
+                cx,
+                ("combobox-popover", id),
+                open,
+                if open {
+                    motion::Transition::from(POPOVER)
+                } else {
+                    POPOVER_EXIT.into()
+                },
+            )
+        };
         let popover = shown.map(|shown| {
-            let panel_border = pick(NEUTRAL_200, NEUTRAL_800);
             let shadow_color = if dark {
                 rgba(0x00000066).into()
             } else {
@@ -664,12 +875,18 @@ impl Render for Combobox {
                     .end_corner(theme.rounded_xl() - px(1.))
             });
             self.search.update(cx, |search, _| {
-                search.set_placeholder_color(pick(NEUTRAL_400, NEUTRAL_500));
+                search.set_placeholder_color(colors.placeholder);
             });
             let highlight = self.active.filter(|&active| active < items.len()).map(|active| {
                 let (top, height) = row_box(&items, active);
-                let top = motion::animate(window, cx, ("combobox-highlight-top", id), top, GLIDE);
-                let height = motion::animate(window, cx, ("combobox-highlight-height", id), height, GLIDE);
+                let (top, height) = if animated {
+                    (
+                        motion::animate(window, cx, ("combobox-highlight-top", id), top, GLIDE),
+                        motion::animate(window, cx, ("combobox-highlight-height", id), height, GLIDE),
+                    )
+                } else {
+                    (top, height)
+                };
                 div()
                     .absolute()
                     .left_1()
@@ -677,34 +894,34 @@ impl Render for Combobox {
                     .top(px(top))
                     .h(px(height.max(0.)))
                     .rounded(radius)
-                    .bg(if dark {
-                        hex(NEUTRAL_800).opacity(0.8)
-                    } else {
-                        hex(NEUTRAL_100)
-                    })
+                    .bg(colors.highlight)
             });
             let rows: Vec<_> = items
                 .iter()
                 .enumerate()
                 .map(|(index, option)| {
                     let is_active = self.active == Some(index);
-                    let lit = motion::animate(
-                        window,
-                        cx,
-                        (ElementId::from(("combobox-row", id)), option.value.clone()),
-                        f(is_active),
-                        Tween::TAILWIND,
-                    );
-                    let color = motion::mix_css(pick(NEUTRAL_600, NEUTRAL_400), pick(NEUTRAL_900, WHITE), lit);
+                    let lit = if animated {
+                        motion::animate(
+                            window,
+                            cx,
+                            (ElementId::from(("combobox-row", id)), option.value.clone()),
+                            f(is_active),
+                            Tween::TAILWIND,
+                        )
+                    } else {
+                        f(is_active)
+                    };
+                    let color = motion::mix_css(colors.option_text, colors.option_text_active, lit);
                     let label = StyledText::new(option.label.clone()).with_highlights(
                         highlight_range(&option.label, &query).map(|range| {
                             (
                                 range,
                                 HighlightStyle {
-                                    color: Some(pick(NEUTRAL_950, WHITE)),
+                                    color: Some(colors.match_text),
                                     underline: Some(UnderlineStyle {
                                         thickness: px(1.),
-                                        color: Some(pick(NEUTRAL_300, NEUTRAL_600)),
+                                        color: Some(colors.match_underline),
                                         wavy: false,
                                     }),
                                     ..Default::default()
@@ -713,7 +930,14 @@ impl Render for Combobox {
                         }),
                     );
                     let disabled = option.disabled;
-                    let selected = Some(&option.value) == self.selected.as_ref();
+                    let selected = self.check && Some(&option.value) == self.selected.as_ref();
+                    let busy = self.busy;
+                    let busy_here = busy && self.busy_value.as_ref() == Some(&option.value);
+                    let opacity = row_opacity(disabled, busy && !busy_here);
+                    let indicator = busy_here
+                        .then(|| self.busy_indicator.as_ref().map(|build| build(window, cx)))
+                        .flatten();
+                    let description_font = self.description_font.clone();
                     div()
                         .id(("combobox-option", index))
                         .relative()
@@ -727,11 +951,12 @@ impl Render for Combobox {
                         .text_color(color)
                         .map(|row| {
                             if disabled {
-                                row.cursor_not_allowed().opacity(0.4)
+                                row.cursor_not_allowed()
                             } else {
-                                row.cursor_pointer()
+                                row.when(!busy, |row| row.cursor_pointer())
                             }
                         })
+                        .when(opacity < 1., |row| row.opacity(opacity))
                         .on_mouse_move(cx.listener(move |this, _, _, cx| {
                             if !disabled && this.active != Some(index) {
                                 this.active = Some(index);
@@ -745,15 +970,26 @@ impl Render for Combobox {
                                 .relative()
                                 .min_w_0()
                                 .flex_1()
-                                .child(div().truncate().child(label))
+                                .child(div().truncate().font_weight(self.label_weight).child(label))
                                 .children(option.description.clone().map(|description| {
                                     div()
                                         .truncate()
+                                        .when_some(description_font, |description, family| {
+                                            description.font_family(family)
+                                        })
                                         .tw_text_xs()
-                                        .text_color(pick(NEUTRAL_400, NEUTRAL_500))
+                                        .text_color(colors.description)
                                         .child(TruncatedText::new(description))
                                 })),
                         )
+                        .children(
+                            option
+                                .aside
+                                .clone()
+                                .filter(|_| indicator.is_none())
+                                .map(|aside| div().flex_none().tw_text_xs().text_color(colors.aside).child(aside)),
+                        )
+                        .children(indicator)
                         .when(selected, |row| {
                             row.child(div().size_4().flex().items_center().justify_center().with_motion(
                                 ("combobox-check", id),
@@ -770,23 +1006,105 @@ impl Render for Combobox {
                 })
                 .collect();
             let empty = items.is_empty().then(|| {
-                div()
+                let text = div()
                     .px_3()
                     .py_6()
                     .text_center()
                     .tw_text_sm()
-                    .text_color(pick(NEUTRAL_400, NEUTRAL_500))
-                    .child(self.empty_text.clone())
-                    .with_animation(
-                        ("combobox-empty", id),
-                        Tween::FRAMER_DEFAULT.animation(),
-                        |text, delta| text.opacity(delta),
-                    )
+                    .text_color(colors.empty)
+                    .child(self.empty_text.clone());
+                // A list drawn in place has no popover to fade in with.
+                if inline || !animated {
+                    return text.into_any_element();
+                }
+                text.with_animation(
+                    ("combobox-empty", id),
+                    Tween::FRAMER_DEFAULT.animation(),
+                    |text, delta| text.opacity(delta),
+                )
+                .into_any_element()
             });
             let trigger_bounds = self.trigger_bounds;
+            let panel = div()
+                .id(("combobox-popover", id))
+                .overflow_hidden()
+                .rounded(theme.rounded_xl())
+                .border_1()
+                .border_color(colors.panel_border)
+                .bg(colors.panel_background)
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap_2()
+                        .border_b_1()
+                        .border_color(colors.panel_border)
+                        .px_3()
+                        .child(Icon::new(IconName::Search).size(px(16.)).color(colors.search_icon))
+                        .child(
+                            div()
+                                .relative()
+                                .flex_1()
+                                .min_w_0()
+                                .h_10()
+                                .flex()
+                                .items_center()
+                                .tw_text_sm()
+                                .text_color(colors.search_text)
+                                // Home and End move the active row instead of the cursor.
+                                .capture_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
+                                    let key = event.keystroke.key.as_str();
+                                    if matches!(key, "home" | "end")
+                                        && !event.keystroke.modifiers.modified()
+                                        && !this.search.read(cx).is_composing()
+                                    {
+                                        this.activate_end(key == "end", cx);
+                                        cx.stop_propagation();
+                                    } else {
+                                        this.on_search_tab(event, window, cx);
+                                    }
+                                }))
+                                .on_key_down(cx.listener(move |this, event: &KeyDownEvent, _, cx| {
+                                    // A list drawn in place keeps Enter from what holds it.
+                                    if inline && event.keystroke.key == "enter" && !this.search.read(cx).is_composing()
+                                    {
+                                        cx.stop_propagation();
+                                    }
+                                }))
+                                .child(div().w_full().child(self.search.clone()))
+                                // The page's `:focus-visible` outline, which `outline-none` does not take away.
+                                .when(search_focused, |field| {
+                                    field.child(focus_visible(px(0.), colors.field_outline))
+                                }),
+                        ),
+                )
+                .child(
+                    div()
+                        .relative()
+                        .child(
+                            div()
+                                .id(("combobox-list", id))
+                                .max_h(px(LIST_HEIGHT))
+                                .overflow_y_scroll()
+                                .track_scroll(&self.scroll)
+                                .child(
+                                    div()
+                                        .relative()
+                                        .p_1()
+                                        // The scrollbar takes its width from the rows, as in Chrome.
+                                        .when(scrollbar.is_some(), |list| list.mr(px(scrollbar::WIDTH)))
+                                        .children(highlight.filter(|_| !items.is_empty()))
+                                        .children(rows)
+                                        .children(empty),
+                                ),
+                        )
+                        .children(scrollbar),
+                );
+            if inline {
+                return panel.w_full().into_any_element();
+            }
             deferred(
-                div()
-                    .id(("combobox-popover", id))
+                panel
                     .absolute()
                     .map(|popover| match self.side {
                         Side::Bottom => popover.top(px(48.)),
@@ -798,11 +1116,6 @@ impl Render for Combobox {
                     })
                     .w_full()
                     .min_w(px(224.))
-                    .overflow_hidden()
-                    .rounded(theme.rounded_xl())
-                    .border_1()
-                    .border_color(panel_border)
-                    .bg(surface)
                     .shadow(ShadowSize::Lg.colored(shadow_color))
                     .opacity(shown.clamp(0., 1.))
                     .occlude()
@@ -811,70 +1124,10 @@ impl Render for Combobox {
                         if !trigger_bounds.contains(&event.position) {
                             this.set_open(false, window, cx);
                         }
-                    }))
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap_2()
-                            .border_b_1()
-                            .border_color(panel_border)
-                            .px_3()
-                            .child(Icon::new(IconName::Search).size(px(16.)).color(hex(NEUTRAL_400)))
-                            .child(
-                                div()
-                                    .relative()
-                                    .flex_1()
-                                    .min_w_0()
-                                    .h_10()
-                                    .flex()
-                                    .items_center()
-                                    .tw_text_sm()
-                                    .text_color(pick(NEUTRAL_900, NEUTRAL_100))
-                                    // Home and End move the active row instead of the cursor.
-                                    .capture_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
-                                        let key = event.keystroke.key.as_str();
-                                        if matches!(key, "home" | "end")
-                                            && !event.keystroke.modifiers.modified()
-                                            && !this.search.read(cx).is_composing()
-                                        {
-                                            this.activate_end(key == "end", cx);
-                                            cx.stop_propagation();
-                                        } else {
-                                            this.on_search_tab(event, window, cx);
-                                        }
-                                    }))
-                                    .child(div().w_full().child(self.search.clone()))
-                                    // The page's `:focus-visible` outline, which `outline-none` does not take away.
-                                    .when(search_focused, |field| {
-                                        field.child(focus_visible(px(0.), theme.indicator_active))
-                                    }),
-                            ),
-                    )
-                    .child(
-                        div()
-                            .relative()
-                            .child(
-                                div()
-                                    .id(("combobox-list", id))
-                                    .max_h(px(LIST_HEIGHT))
-                                    .overflow_y_scroll()
-                                    .track_scroll(&self.scroll)
-                                    .child(
-                                        div()
-                                            .relative()
-                                            .p_1()
-                                            // The scrollbar takes its width from the rows, as in Chrome.
-                                            .when(scrollbar.is_some(), |list| list.mr(px(scrollbar::WIDTH)))
-                                            .children(highlight.filter(|_| !items.is_empty()))
-                                            .children(rows)
-                                            .children(empty),
-                                    ),
-                            )
-                            .children(scrollbar),
-                    ),
+                    })),
             )
             .with_priority(1)
+            .into_any_element()
         });
 
         // `focus-visible:ring-2 ring-neutral-400/40 dark:ring-neutral-600/50` and the page's outline.
@@ -886,9 +1139,14 @@ impl Render for Combobox {
         // Enter in the search field picks an option: its `preventDefault()` keeps a form around from submitting.
         keep_from_submitting(div())
             .relative()
-            .w(px(256.))
-            .child(trigger)
-            .when(ring, |root| {
+            .map(|root| {
+                if inline {
+                    root.w_full()
+                } else {
+                    root.w(px(256.)).child(trigger)
+                }
+            })
+            .when(ring && !inline, |root| {
                 root.child(outline(radius, 2., 0., ring_color))
                     .child(focus_visible(radius, theme.indicator_active))
             })
@@ -950,5 +1208,25 @@ mod tests {
         assert_eq!(highlight_range("Next.js", "next"), Some(0..4));
         assert_eq!(highlight_range("SvelteKit", "kit"), Some(6..9));
         assert_eq!(highlight_range("Remix", ""), None);
+    }
+
+    #[test]
+    fn replaced_options_keep_the_active_row_on_its_value() {
+        let options = [
+            ComboboxOption::new("a", "A").disabled(true),
+            ComboboxOption::new("b", "B"),
+            ComboboxOption::new("c", "C").aside("3"),
+        ];
+        let items: Vec<&ComboboxOption> = options.iter().collect();
+        assert_eq!(super::same_or_first(&items, Some(&"c".into())), Some(2));
+        assert_eq!(super::same_or_first(&items, Some(&"gone".into())), Some(1));
+        assert_eq!(options[2].aside.as_deref(), Some("3"));
+    }
+
+    #[test]
+    fn a_busy_list_dims_the_other_rows() {
+        assert_eq!(super::row_opacity(false, false), 1.);
+        assert_eq!(super::row_opacity(false, true), 0.5);
+        assert_eq!(super::row_opacity(true, false), 0.4);
     }
 }
