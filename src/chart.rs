@@ -1245,6 +1245,7 @@ pub(crate) struct Tooltip {
     anchor: Option<P>,
     bounds_width: f32,
     children: Vec<AnyElement>,
+    ring: Option<Hsla>,
 }
 
 struct TooltipState {
@@ -1266,7 +1267,14 @@ impl Tooltip {
             anchor,
             bounds_width,
             children: Vec::new(),
+            ring: None,
         }
+    }
+
+    /// A 1px ring around the box, outside it. Transparent is none.
+    pub fn ring(mut self, color: Hsla) -> Self {
+        self.ring = (color.a > 0.).then_some(color);
+        self
     }
 }
 
@@ -1357,7 +1365,14 @@ impl RenderOnce for Tooltip {
             .py_2()
             .text_size(px(12.))
             .line_height(relative(1.5))
-            .tw_shadow_lg()
+            .map(|tip| match self.ring {
+                Some(color) => {
+                    let mut shadows = ShadowSize::Lg.shadows();
+                    shadows.push(shadow(0., 0., 0., 1., color));
+                    tip.shadow(shadows)
+                }
+                None => tip.tw_shadow_lg(),
+            })
             .opacity(opacity)
             .child(layout::write_bounds(&probe_state, |state, bounds| {
                 let size = (

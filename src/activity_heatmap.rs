@@ -24,9 +24,37 @@ use crate::layout::Measured;
 use crate::motion;
 use crate::motion::Tween;
 use crate::tailwind::TailwindText;
-use crate::tailwind::{NEUTRAL_900, WHITE};
+use crate::tailwind::{NEUTRAL_400, NEUTRAL_900, WHITE};
 use crate::text;
-use crate::theme::ActiveTheme;
+use crate::theme::{ActiveTheme, Theme};
+
+type Format = Rc<dyn Fn(f64) -> String>;
+type Summary = Rc<dyn Fn(&str, usize) -> String>;
+type BestPrefix = Rc<dyn Fn(&str) -> String>;
+type DayTitle = Rc<dyn Fn(i64, u32, u32, usize) -> String>;
+type ColorsEdit = Box<dyn Fn(&mut ActivityHeatmapColors)>;
+
+/// The colors of an [`ActivityHeatmap`], as [`ActivityHeatmap::colors`] gets them.
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
+pub struct ActivityHeatmapColors {
+    /// The cells, from no activity to the most.
+    pub levels: [Hsla; 5],
+    /// The line above the grid with the total.
+    pub summary: Hsla,
+    /// The month and weekday names, the best day, the legend's words.
+    pub muted: Hsla,
+    /// The frame around the cell being read.
+    pub cursor: Hsla,
+    /// The row and column bands of [`HeatmapMode::Hours`].
+    pub band: Hsla,
+    /// A 1px ring around the tooltip. Transparent is none.
+    pub tooltip_ring: Hsla,
+    /// The ring around a grid that a key has the focus on.
+    pub focus_ring: Hsla,
+    /// The page's outline around that ring. Transparent hides it.
+    pub focus_outline: Hsla,
+}
 
 /// A day's value in an [`ActivityHeatmap`] calendar.
 #[derive(Clone, Debug)]
@@ -82,6 +110,18 @@ pub struct ActivityHeatmap {
     unit: SharedString,
     min_cell: f32,
     animated: bool,
+    label_width: Option<f32>,
+    month_names: [SharedString; 12],
+    weekday_names: [SharedString; 7],
+    legend: (SharedString, SharedString),
+    summary: Option<Summary>,
+    best_prefix: Option<BestPrefix>,
+    day_title: Option<DayTitle>,
+    format: Format,
+    skip_short_first_month: bool,
+    cursor_motion: Tween,
+    focus: Option<FocusHandle>,
+    colors: Option<ColorsEdit>,
 }
 
 impl ActivityHeatmap {
@@ -103,6 +143,18 @@ impl ActivityHeatmap {
             unit: "contributions".into(),
             min_cell: 11.,
             animated: true,
+            label_width: None,
+            month_names: chart::MONTHS.map(SharedString::from),
+            weekday_names: chart::WEEKDAYS.map(SharedString::from),
+            legend: ("Less".into(), "More".into()),
+            summary: None,
+            best_prefix: None,
+            day_title: None,
+            format: Rc::new(chart::full_format),
+            skip_short_first_month: false,
+            cursor_motion: Tween::ease_in_out(0.12),
+            focus: None,
+            colors: None,
         }
     }
 
@@ -171,6 +223,122 @@ impl ActivityHeatmap {
         self.animated = animated;
         self
     }
+
+    /// The room for the weekday names before the grid, in px, in place of the one the mode and the width give.
+    pub fn label_width(mut self, width: f32) -> Self {
+        self.label_width = Some(width);
+        self
+    }
+
+    /// The names over the columns, from January.
+    pub fn month_names<S: Into<SharedString>>(mut self, names: [S; 12]) -> Self {
+        self.month_names = names.map(Into::into);
+        self
+    }
+
+    /// The names beside the rows of a calendar, from Sunday. A narrow one shows their first character.
+    pub fn weekday_names<S: Into<SharedString>>(mut self, names: [S; 7]) -> Self {
+        self.weekday_names = names.map(Into::into);
+        self
+    }
+
+    /// The words before and after the legend's swatches.
+    pub fn legend_labels(mut self, less: impl Into<SharedString>, more: impl Into<SharedString>) -> Self {
+        self.legend = (less.into(), more.into());
+        self
+    }
+
+    /// The line above the grid, from the written total and the number of columns shown.
+    pub fn summary(mut self, summary: impl Fn(&str, usize) -> String + 'static) -> Self {
+        self.summary = Some(Rc::new(summary));
+        self
+    }
+
+    /// What is written before the best day's value, from that day's title.
+    pub fn best_prefix(mut self, prefix: impl Fn(&str) -> String + 'static) -> Self {
+        self.best_prefix = Some(Rc::new(prefix));
+        self
+    }
+
+    /// How a day is written, from its year, month (1 to 12), day and weekday (0 is Sunday).
+    pub fn day_title(mut self, title: impl Fn(i64, u32, u32, usize) -> String + 'static) -> Self {
+        self.day_title = Some(Rc::new(title));
+        self
+    }
+
+    /// How a value and a total are written.
+    pub fn format(mut self, format: impl Fn(f64) -> String + 'static) -> Self {
+        self.format = Rc::new(format);
+        self
+    }
+
+    /// Whether the month the grid starts in goes unnamed when it has fewer than three columns.
+    pub fn skip_short_first_month(mut self, skip: bool) -> Self {
+        self.skip_short_first_month = skip;
+        self
+    }
+
+    /// How the frame moves to the cell being read.
+    pub fn cursor_motion(mut self, motion: Tween) -> Self {
+        self.cursor_motion = motion;
+        self
+    }
+
+    /// The focus handle of the grid, to focus it or to scroll to it, in place of one of its own.
+    pub fn focus_handle(mut self, handle: &FocusHandle) -> Self {
+        self.focus = Some(handle.clone());
+        self
+    }
+
+    /// Changes the theme's colors of the heatmap.
+    pub fn colors(mut self, edit: impl Fn(&mut ActivityHeatmapColors) + 'static) -> Self {
+        self.colors = Some(Box::new(edit));
+        self
+    }
+
+    fn resolved_colors(&self, theme: &Theme) -> ActivityHeatmapColors {
+        let dark = theme.is_dark();
+        let empty = if dark { chart::white(0.06) } else { chart::black(0.05) };
+        let mut levels = LEVEL_MIX.map(|mix| self.color.opacity(mix / 100.));
+        levels[0] = empty;
+        let mut colors = ActivityHeatmapColors {
+            levels,
+            summary: strong(theme),
+            muted: muted(),
+            cursor: chart::hex(if dark { WHITE } else { NEUTRAL_900 }),
+            band: if dark { chart::white(0.04) } else { chart::black(0.035) },
+            tooltip_ring: gpui::transparent_black(),
+            focus_ring: if dark {
+                chart::white(0.3)
+            } else {
+                chart::hex(NEUTRAL_400).opacity(0.6)
+            },
+            focus_outline: theme.indicator_active,
+        };
+        if let Some(edit) = &self.colors {
+            edit(&mut colors);
+        }
+        colors
+    }
+
+    /// The line above the grid, for `total` over `cols` columns.
+    fn summary_text(&self, total: f64, cols: usize) -> String {
+        let total = (self.format)(total);
+        if let Some(summary) = &self.summary {
+            return summary(&total, cols);
+        }
+        if self.mode == HeatmapMode::Hours {
+            return format!("{total} {} per week", self.unit);
+        }
+        let span = if cols >= 52 {
+            "year".to_string()
+        } else if cols >= 8 {
+            format!("{} months", chart::js_round(cols as f64 / 4.345))
+        } else {
+            format!("{cols} weeks")
+        };
+        format!("{total} {} in the last {span}", self.unit)
+    }
 }
 
 const LEVEL_MIX: [f32; 5] = [0., 28., 52., 76., 100.];
@@ -214,8 +382,11 @@ impl Model {
 }
 
 /// `dayFmt`: `Wed, Oct 21, 2026`.
-fn day_title(day: i64) -> String {
+fn day_title(day: i64, custom: Option<&DayTitle>) -> String {
     let (year, month, d) = chart::civil_from_days(day);
+    if let Some(title) = custom {
+        return title(year, month, d, chart::weekday(day));
+    }
     format!(
         "{}, {} {d}, {year}",
         chart::WEEKDAYS[chart::weekday(day)],
@@ -278,7 +449,7 @@ fn build_model(heatmap: &ActivityHeatmap, cols: usize) -> Model {
                         c,
                         r,
                         v: map.get(&day).copied().unwrap_or(0.),
-                        title: day_title(day),
+                        title: day_title(day, heatmap.day_title.as_ref()),
                     });
                 }
             }
@@ -311,16 +482,18 @@ fn build_model(heatmap: &ActivityHeatmap, cols: usize) -> Model {
 }
 
 /// The month labels over a calendar's columns: `Oct` where a month starts, spaced at least 3 columns apart.
-fn month_labels(first: i64, cols: usize) -> Vec<(usize, String)> {
+fn month_labels(first: i64, cols: usize, names: &[SharedString; 12], skip_short_first: bool) -> Vec<(usize, String)> {
     let mut out = Vec::new();
     let mut prev = None;
     let mut last_c: i64 = -9;
     for c in 0..cols {
         let (_, month, _) = chart::civil_from_days(first + c as i64 * 7);
         if prev != Some(month) {
-            let text = chart::MONTHS[month as usize - 1].to_string();
+            let text = names[month as usize - 1].to_string();
             let spaced = prev.is_some() && c as i64 - last_c >= 3 && c + 2 <= cols;
-            if spaced || (prev.is_none() && cols > 6) {
+            // The third column is still the first month's when that month has room for its name.
+            let short = skip_short_first && chart::civil_from_days(first + 14).1 != month;
+            if spaced || (prev.is_none() && cols > 6 && !short) {
                 out.push((c, text));
                 last_c = c as i64;
             }
@@ -392,7 +565,7 @@ impl RenderOnce for ActivityHeatmap {
         let state = window.use_keyed_state(key(&id, "state"), cx, |_, cx| HeatState {
             active: None,
             // `tabIndex={0}`
-            focus: cx.focus_handle().tab_stop(true),
+            focus: self.focus.clone().unwrap_or_else(|| cx.focus_handle()).tab_stop(true),
             had_focus: false,
         });
         // `onBlur={() => setActive(null)}`
@@ -409,12 +582,13 @@ impl RenderOnce for ActivityHeatmap {
 
         let hours = self.mode == HeatmapMode::Hours;
         let narrow = width < 440.;
-        let lw = match (hours, narrow) {
+        let lw = self.label_width.unwrap_or(match (hours, narrow) {
             (true, true) => 30.,
             (true, false) => 36.,
             (false, true) => 18.,
             (false, false) => 30.,
-        };
+        });
+        let colors = self.resolved_colors(&theme);
         let gap = if hours && narrow { 2. } else { 3. };
         let inner_w = (width - lw).max(40.);
         let cols = if hours {
@@ -440,7 +614,7 @@ impl RenderOnce for ActivityHeatmap {
             let every = if cw < 14. { 6 } else { 3 };
             (0..24).step_by(every).map(|c| (geo.gx(c), c.to_string())).collect()
         } else {
-            month_labels(model.first, cols)
+            month_labels(model.first, cols, &self.month_names, self.skip_short_first_month)
                 .into_iter()
                 .map(|(c, text)| (geo.gx(c), text))
                 .collect()
@@ -465,9 +639,9 @@ impl RenderOnce for ActivityHeatmap {
                 .iter()
                 .map(|k| {
                     let r = (k + 7 - week_start) % 7;
-                    let name = chart::WEEKDAYS[*k];
+                    let name = &self.weekday_names[*k];
                     let text = if narrow {
-                        name[..1].to_string()
+                        name.chars().take(1).collect()
                     } else {
                         name.to_string()
                     };
@@ -483,21 +657,12 @@ impl RenderOnce for ActivityHeatmap {
             f32::INFINITY
         };
         let mut entering = false;
-        let empty = if theme.is_dark() {
-            chart::white(0.06)
-        } else {
-            chart::black(0.05)
-        };
         let cells: Vec<PaintedCell> = model
             .cells
             .iter()
             .map(|x| {
                 let level = model.level(x.v);
-                let color = if level == 0 {
-                    empty
-                } else {
-                    self.color.opacity(LEVEL_MIX[level] / 100.)
-                };
+                let color = colors.levels[level];
                 let delay = x.c as f32 * 0.012 + x.r as f32 * 0.02;
                 let p = ((t - delay) / 0.55).clamp(0., 1.);
                 if p < 1. {
@@ -548,7 +713,7 @@ impl RenderOnce for ActivityHeatmap {
                 (band_x, TOP - 2., cw + 4., 7. * (ch + gap), opacity),
             ]
         });
-        let quick = Tween::ease_in_out(0.12);
+        let quick = self.cursor_motion;
         let ring = (
             motion::animate(
                 window,
@@ -583,26 +748,18 @@ impl RenderOnce for ActivityHeatmap {
             ring,
         });
 
-        let summary = if hours {
-            format!("{} {} per week", chart::full_format(model.total), self.unit)
-        } else {
-            let span = if cols >= 52 {
-                "year".to_string()
-            } else if cols >= 8 {
-                format!("{} months", chart::js_round(cols as f64 / 4.345))
-            } else {
-                format!("{cols} weeks")
-            };
-            format!("{} {} in the last {span}", chart::full_format(model.total), self.unit)
-        };
+        let summary = self.summary_text(model.total, cols);
         let header_margins = text::baseline_margins([text::baseline(13., 19.5), text::baseline(12., 18.)]);
         let peak = model.best.map(|b| &model.cells[b]).filter(|b| b.v > 0.).map(|best| {
             div()
                 .mt(header_margins[1])
                 .text_size(px(12.))
-                .text_color(muted())
-                .child(format!("Peak {} · ", best.title))
-                .child(div().tw_tabular_nums().child(chart::full_format(best.v)))
+                .text_color(colors.muted)
+                .child(match &self.best_prefix {
+                    Some(prefix) => prefix(&best.title),
+                    None => format!("Peak {} · ", best.title),
+                })
+                .child(div().tw_tabular_nums().child((self.format)(best.v)))
                 .flex()
         });
         let header = div()
@@ -619,17 +776,14 @@ impl RenderOnce for ActivityHeatmap {
                     .mt(header_margins[0])
                     .text_size(px(13.))
                     .font_weight(FontWeight::MEDIUM)
-                    .text_color(strong(&theme))
+                    .text_color(colors.summary)
                     .child(summary),
             )
             .children(peak);
 
-        let ring_color = chart::hex(if theme.is_dark() { WHITE } else { NEUTRAL_900 });
-        let band_color = if theme.is_dark() {
-            chart::white(0.04)
-        } else {
-            chart::black(0.035)
-        };
+        let ring_color = colors.cursor;
+        let band_color = colors.band;
+        let muted_color = colors.muted;
         let plot = {
             let state = state.clone();
             let model = model.clone();
@@ -647,7 +801,7 @@ impl RenderOnce for ActivityHeatmap {
                         return;
                     }
                     let origin = bounds.origin;
-                    let label = TextStyle::new(cx, 11., muted());
+                    let label = TextStyle::new(cx, 11., muted_color);
                     for (x, text) in &scene.top_labels {
                         chart::text(
                             window,
@@ -660,7 +814,7 @@ impl RenderOnce for ActivityHeatmap {
                             &label,
                         );
                     }
-                    let row = TextStyle::new(cx, 10.5, muted());
+                    let row = TextStyle::new(cx, 10.5, muted_color);
                     for (y, text) in &scene.row_names {
                         chart::text(
                             window,
@@ -727,6 +881,7 @@ impl RenderOnce for ActivityHeatmap {
             active.map(|(c, r)| (geo.gx(c) + cw / 2., geo.gy(r))),
             width,
         )
+        .ring(colors.tooltip_ring)
         .children(cur.map(|cur| {
             div()
                 .child(
@@ -735,16 +890,16 @@ impl RenderOnce for ActivityHeatmap {
                         .flex()
                         .gap_1()
                         .font_weight(FontWeight::MEDIUM)
-                        .text_color(strong(&theme))
-                        .child(chart::full_format(cur.v))
+                        .text_color(colors.summary)
+                        .child((self.format)(cur.v))
                         .child(
                             div()
                                 .font_weight(FontWeight::NORMAL)
-                                .text_color(muted())
+                                .text_color(colors.muted)
                                 .child(self.unit.clone()),
                         ),
                 )
-                .child(div().mt_0p5().text_color(muted()).child(cur.title))
+                .child(div().mt_0p5().text_color(colors.muted).child(cur.title))
         }));
 
         let legend = div()
@@ -754,18 +909,17 @@ impl RenderOnce for ActivityHeatmap {
             .justify_end()
             .gap_2()
             .text_size(px(11.5))
-            .text_color(muted())
-            .child("Less")
+            .text_color(colors.muted)
+            .child(self.legend.0.clone())
             .child(
-                div()
-                    .flex()
-                    .gap(px(3.))
-                    .children(LEVEL_MIX.iter().enumerate().map(|(i, m)| {
-                        let color = if i == 0 { empty } else { self.color.opacity(m / 100.) };
-                        div().size(px(11.)).rounded(px(3.)).bg(color)
-                    })),
+                div().flex().gap(px(3.)).children(
+                    colors
+                        .levels
+                        .iter()
+                        .map(|&color| div().size(px(11.)).rounded(px(3.)).bg(color)),
+                ),
             )
-            .child("More");
+            .child(self.legend.1.clone());
 
         let focus = state.read(cx).focus.clone();
         let focus_visible = focus::is_focus_visible(&focus, window, cx);
@@ -817,13 +971,10 @@ impl RenderOnce for ActivityHeatmap {
                     })
                     .child(plot)
                     .child(tooltip)
-                    .children(chart::focus_outlines(
-                        focus_visible,
-                        theme.rounded_md(),
-                        Some(chart::plot_ring(&theme)),
-                        1.,
-                        &theme,
-                    )),
+                    .when(focus_visible, |grid| {
+                        grid.child(focus::outline(theme.rounded_md(), 2., 0., colors.focus_ring))
+                            .child(focus::outline(theme.rounded_md(), 2., 2., colors.focus_outline))
+                    }),
             )
             .child(legend)
     }
@@ -850,9 +1001,36 @@ mod tests {
     fn month_labels_skip_crowded_months() {
         // Sunday 2025-10-19: Oct, then Nov would start two columns later, too close, so Dec (Dec 7) comes next.
         let first = chart::days_from_civil(2025, 10, 19);
-        let labels = month_labels(first, 53);
+        let months = chart::MONTHS.map(SharedString::from);
+        let labels = month_labels(first, 53, &months, false);
         assert_eq!(labels[0], (0, "Oct".to_string()));
         assert_eq!(labels[1], (7, "Dec".to_string()));
         assert!(labels.windows(2).all(|w| w[1].0 - w[0].0 >= 3));
+    }
+
+    #[test]
+    fn a_first_month_with_too_few_columns_can_go_unnamed() {
+        let months = chart::MONTHS.map(SharedString::from);
+        // Two columns of March, then April.
+        let first = chart::days_from_civil(2026, 3, 22);
+        assert_eq!(month_labels(first, 20, &months, false)[0], (0, "Mar".to_string()));
+        assert_eq!(month_labels(first, 20, &months, true)[0], (2, "Apr".to_string()));
+    }
+
+    #[test]
+    fn words_values_and_colors_take_the_callers() {
+        let theme = Theme::dark();
+        let plain = ActivityHeatmap::new("t").unit("commits");
+        assert_eq!(plain.summary_text(1200., 53), "1,200 commits in the last year");
+        assert_eq!(plain.resolved_colors(&theme).levels[4], plain.color);
+        let custom = ActivityHeatmap::new("t")
+            .format(|v| format!("{v:.0}x"))
+            .summary(|total, cols| format!("{cols}: {total}"))
+            .day_title(|y, m, d, weekday| format!("{y}/{m}/{d} {weekday}"))
+            .data(vec![HeatDay::new("2026-10-21", 3.)])
+            .colors(|colors| colors.cursor = gpui::red());
+        assert_eq!(custom.summary_text(3., 8), "8: 3x");
+        assert_eq!(build_model(&custom, 8).cells.last().unwrap().title, "2026/10/21 3");
+        assert_eq!(custom.resolved_colors(&theme).cursor, gpui::red());
     }
 }

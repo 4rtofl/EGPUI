@@ -236,7 +236,7 @@ pub use text::TrackedText;
 pub use theme::{ActiveTheme, Appearance, Theme};
 
 pub use activity_feed::ActivityFeed;
-pub use activity_heatmap::{ActivityHeatmap, HeatDay, HeatmapMode};
+pub use activity_heatmap::{ActivityHeatmap, ActivityHeatmapColors, HeatDay, HeatmapMode};
 pub use advanced_data_table::{AdvancedDataTable, AdvancedDataTableRow, ColumnDef};
 pub use ai_agent_activity::{
     AIAgentActivity, ActivityStatus, ActivityType, ActivityValue, AgentActivityDetails, AgentActivityItemData,
