@@ -16,9 +16,9 @@
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, AnyView, App, BoxShadow, ElementId, FocusHandle, FontWeight, Hsla, IntoElement, KeyDownEvent,
-    MouseButton, ParentElement, RenderOnce, SharedString, Styled, Window, canvas, div, linear_color_stop,
-    linear_gradient, prelude::*, px, relative,
+    AnyElement, AnyView, App, Bounds, BoxShadow, ElementId, FocusHandle, FontWeight, Hsla, IntoElement, KeyDownEvent,
+    MouseButton, ParentElement, PathBuilder, Pixels, RenderOnce, SharedString, Styled, Window, canvas, div,
+    linear_color_stop, linear_gradient, point, prelude::*, px, relative,
 };
 
 use crate::chart::{self, EASE_OUT, P, card_ground, card_shadow, chart_color, key, muted, pct_text};
@@ -161,6 +161,8 @@ pub struct StatCard {
     color: Hsla,
     animated: bool,
     keep_on_press_outside: bool,
+    tabular_value: bool,
+    corner_ground: Option<Hsla>,
     leading: Option<AnyElement>,
     footer: Option<AnyElement>,
     fill: bool,
@@ -191,6 +193,8 @@ impl StatCard {
             color: chart_color(0),
             animated: true,
             keep_on_press_outside: false,
+            tabular_value: true,
+            corner_ground: None,
             leading: None,
             footer: None,
             fill: false,
@@ -256,6 +260,20 @@ impl StatCard {
     /// Whether the number counts up and the line draws itself when first shown (by default they do).
     pub fn animated(mut self, animated: bool) -> Self {
         self.animated = animated;
+        self
+    }
+
+    /// Whether the digits of the number all take the same width (`tabular-nums`, `true` by default).
+    pub fn tabular_value(mut self, tabular: bool) -> Self {
+        self.tabular_value = tabular;
+        self
+    }
+
+    /// The color of what is behind the card. With it, the line and the area under it are drawn whole, and this color
+    /// is painted over what lies outside the card's round bottom corners, in place of their shapes being cut along the
+    /// corners' curves (which also starts the area's gradient higher under a low line).
+    pub fn corner_ground(mut self, ground: impl Into<Hsla>) -> Self {
+        self.corner_ground = Some(ground.into());
         self
     }
 
@@ -557,6 +575,9 @@ impl RenderOnce for StatCard {
         let cursor_line = colors.cursor_line;
         let dashed = self.dashed_cursor;
         let radius = f32::from(theme.rounded_2xl());
+        let corner_ground = self.corner_ground;
+        // The corners cut the sparkline's shapes, unless the ground is painted over them.
+        let cut = if corner_ground.is_some() { 0. } else { radius };
         let spark = (n > 1 && measured).then(|| {
             let pts = pts.clone();
             canvas(
@@ -566,7 +587,7 @@ impl RenderOnce for StatCard {
                     let w = f32::from(bounds.size.width);
                     let line = chart::flatten(pts[0], &chart::monotone(&pts));
                     // The sparkline runs into the card's rounded bottom corners, which clip it (`overflow-hidden`).
-                    let area = chart::area_in_rounded_bottom(&line, w, H, radius);
+                    let area = chart::area_in_rounded_bottom(&line, w, H, cut);
                     chart::fill_polygon(
                         window,
                         origin,
@@ -579,12 +600,12 @@ impl RenderOnce for StatCard {
                     );
                     if line_length > 0. {
                         let drawn = crate::svg_path::partial(&line, line_length);
-                        for part in chart::line_in_rounded_bottom(&drawn, w, H, radius) {
+                        for part in chart::line_in_rounded_bottom(&drawn, w, H, cut) {
                             chart::stroke_line(window, origin, &part, 2., color);
                         }
                     }
                     let last = pts[n - 1];
-                    let card = (w, H, radius);
+                    let card = (w, H, cut);
                     if let Some((r, opacity)) = pulse {
                         let pulse = color.opacity(opacity * latest_opacity);
                         chart::circle_in_rounded_box(window, origin, last, r, pulse, None, card);
@@ -601,7 +622,7 @@ impl RenderOnce for StatCard {
                         card,
                     );
                     if scrub_opacity > 0. {
-                        let bottom = chart::rounded_bottom(cur_x, w, H, radius);
+                        let bottom = chart::rounded_bottom(cur_x, w, H, cut);
                         let line = cursor_line.opacity(scrub_opacity);
                         if dashed {
                             chart::dashed_line(window, origin, (cur_x, 0.), (cur_x, bottom), 1., &[2., 3.], line);
@@ -623,6 +644,9 @@ impl RenderOnce for StatCard {
                             Some((2., ring.opacity(scrub_opacity))),
                             card,
                         );
+                    }
+                    if let Some(ground) = corner_ground {
+                        paint_corners(window, bounds, px(radius), ground);
                     }
                 },
             )
@@ -738,7 +762,7 @@ impl RenderOnce for StatCard {
             })
             .child(
                 div()
-                    .tw_tabular_nums()
+                    .when(self.tabular_value, |value| value.tw_tabular_nums())
                     .mt_1p5()
                     .px_4()
                     .text_size(px(metrics.value_size))
@@ -788,6 +812,22 @@ impl RenderOnce for StatCard {
             .when(fill, |root| root.flex().flex_col().flex_grow(1.).w_full())
             .child(card)
             .children(outline)
+    }
+}
+
+/// Paints `ground` over what a box with round bottom corners of `radius` does not show of them.
+fn paint_corners(window: &mut Window, bounds: Bounds<Pixels>, radius: Pixels, ground: Hsla) {
+    for (corner, toward) in [(bounds.bottom_left(), 1.), (bounds.bottom_right(), -1.)] {
+        let side = point(corner.x, corner.y - radius);
+        let mut path = PathBuilder::fill();
+        path.move_to(side);
+        path.line_to(corner);
+        path.line_to(point(corner.x + radius * toward, corner.y));
+        path.arc_to(point(radius, radius), px(0.), false, toward > 0., side);
+        path.close();
+        if let Ok(path) = path.build() {
+            window.paint_path(path, ground);
+        }
     }
 }
 
