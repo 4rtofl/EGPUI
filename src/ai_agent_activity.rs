@@ -1152,7 +1152,8 @@ fn render_item(
     let mut body = div().flex_1().min_w_0().pb(px(metrics.item_padding_bottom)).child(row);
     let open = has_details && is_expanded;
     let drawer = if look.animated {
-        motion::presence(window, cx, item_key("drawer"), open, SPRING)
+        // `<AnimatePresence initial={false}>`: an item open as it is first drawn is drawn open at once.
+        motion::presence_with_initial(window, cx, item_key("drawer"), open, false, SPRING)
     } else {
         open.then_some(1.)
     };
