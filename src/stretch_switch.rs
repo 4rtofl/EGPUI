@@ -150,6 +150,7 @@ pub struct StretchSwitch {
     checked: Option<bool>,
     default_checked: bool,
     disabled: bool,
+    focusable_when_disabled: bool,
     on_change: Option<ChangeHandler>,
     label: Option<AnyElement>,
     description: Option<SharedString>,
@@ -169,6 +170,7 @@ impl StretchSwitch {
             checked: None,
             default_checked: false,
             disabled: false,
+            focusable_when_disabled: false,
             on_change: None,
             label: None,
             description: None,
@@ -228,6 +230,13 @@ impl StretchSwitch {
     /// press, for one.
     pub fn button_style(mut self, style: impl Fn(StyleRefinement) -> StyleRefinement + 'static) -> Self {
         self.button_style = Some(Box::new(style));
+        self
+    }
+
+    /// Whether Tab stops at a disabled switch and its focus ring shows there (`false` by default, as a disabled
+    /// `<button>`). A click still gives a disabled switch no focus.
+    pub fn focusable_when_disabled(mut self, focusable: bool) -> Self {
+        self.focusable_when_disabled = focusable;
         self
     }
 
@@ -303,11 +312,12 @@ impl RenderOnce for StretchSwitch {
         let pointer = Pointer::of(window, cx, &switch_id);
         let pressed = pointer.pressed && enabled;
         // A `<button>`: a tab stop unless disabled; a disabled one takes no focus from a click either.
+        let focusable = enabled || self.focusable_when_disabled;
         let focus = match &self.focus_handle {
-            Some(handle) => handle.clone().tab_stop(enabled),
-            None => keyed_focus(window, cx, child_id(&id, "focus"), enabled),
+            Some(handle) => handle.clone().tab_stop(focusable),
+            None => keyed_focus(window, cx, child_id(&id, "focus"), focusable),
         };
-        let focus_visible = enabled && focus::is_focus_visible(&focus, window, cx);
+        let focus_visible = focusable && focus::is_focus_visible(&focus, window, cx);
         let x = motion::animate(
             window,
             cx,
@@ -471,5 +481,30 @@ mod tests {
         assert_eq!(colors.track_on, red());
         assert_eq!(colors.track_off, theme.surface_raised);
         assert_eq!(motions.stretch, Some(motions.thumb));
+    }
+
+    #[gpui::test]
+    fn tab_stops_at_a_disabled_switch_only_when_asked(cx: &mut gpui::TestAppContext) {
+        use gpui::IntoElement;
+
+        for asked in [false, true] {
+            let handle = cx.update(|cx| cx.focus_handle());
+            let (_, cx) = cx.add_window_view({
+                let handle = handle.clone();
+                move |_, _| crate::focus::Holder {
+                    draw: std::rc::Rc::new(move || {
+                        super::StretchSwitch::new("s")
+                            .disabled(true)
+                            .focusable_when_disabled(asked)
+                            .focus_handle(&handle)
+                            .into_any_element()
+                    }),
+                    keys: Default::default(),
+                }
+            });
+            cx.run_until_parked();
+            cx.update(|window, cx| window.focus_next(cx));
+            assert_eq!(cx.update(|window, _| handle.is_focused(window)), asked);
+        }
     }
 }
