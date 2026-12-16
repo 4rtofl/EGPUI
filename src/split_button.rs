@@ -19,9 +19,9 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui::{
-    AnyElement, App, Bounds, ClickEvent, Context, ElementId, FocusHandle, Focusable, FontWeight, Hsla, IntoElement,
-    KeyDownEvent, ParentElement, Pixels, Render, SharedString, Styled, Window, deferred, div, prelude::*, px, radians,
-    relative, rgb, rgba,
+    Anchor, AnyElement, App, Bounds, BoxShadow, ClickEvent, Context, ElementId, FocusHandle, Focusable, FontWeight,
+    Hsla, IntoElement, KeyDownEvent, MouseButton, ParentElement, Pixels, Render, SharedString, Styled, Window,
+    anchored, deferred, div, point, prelude::*, px, radians, relative, rgb, rgba,
 };
 
 use crate::focus;
@@ -60,10 +60,214 @@ pub enum SplitButtonVariant {
     Danger,
     /// Blue.
     Info,
+    /// A pill with a 1px edge in one color and a line before the ▾, with no ground until the pointer is over a half.
+    /// EasyUI has no such variant. Its sizes are fixed: see [`SplitButtonMetrics`].
+    Outline,
+}
+
+/// Which side of the button a [`SplitButton`]'s menu opens on.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum SplitButtonMenuSide {
+    /// Below, or above when there is no room below.
+    #[default]
+    Auto,
+    /// Below the button.
+    Bottom,
+    /// Above the button.
+    Top,
+}
+
+/// The sizes of a [`SplitButton`] and its menu, in px, as [`SplitButton::metrics`] gets them: those of its size and
+/// variant.
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
+pub struct SplitButtonMetrics {
+    /// The height of each half. `None` leaves it to the padding.
+    pub height: Option<f32>,
+    /// The room at either side of the primary action's label.
+    pub padding_x: f32,
+    /// The room above and below the label, when `height` is `None`.
+    pub padding_y: f32,
+    /// The ▾ half's width. `None` leaves it to `chevron_padding_x`.
+    pub chevron_width: Option<f32>,
+    /// The room at either side of the ▾, when `chevron_width` is `None`.
+    pub chevron_padding_x: f32,
+    /// The corners of the button's two ends.
+    pub radius: f32,
+    /// The scale of a pressed half's ground.
+    pub press_scale: f32,
+    /// The opacity of a disabled button.
+    pub disabled_opacity: f32,
+    /// The narrowest the menu gets.
+    pub menu_min_width: f32,
+    /// The widest the menu gets.
+    pub menu_max_width: Option<f32>,
+    /// The room inside the menu's edge.
+    pub menu_padding: f32,
+    /// How far from the button the menu opens.
+    pub menu_offset: f32,
+    /// Keeps the menu this far inside the window. `None` lets it run over.
+    pub window_margin: Option<f32>,
+    /// The room at either side of an item.
+    pub item_padding_x: f32,
+    /// The room above and below an item.
+    pub item_padding_y: f32,
+    /// Between an item's icon and its label.
+    pub item_gap: f32,
+    /// The weight of the items' labels.
+    pub item_weight: FontWeight,
+}
+
+impl SplitButtonMetrics {
+    fn of(size: SplitButtonSize, variant: SplitButtonVariant) -> Self {
+        let outline = variant == SplitButtonVariant::Outline;
+        let (padding_x, padding_y, chevron_padding_x, height) = match (size, outline) {
+            (SplitButtonSize::Sm, false) => (14., 6., 8., None),
+            (SplitButtonSize::Md, false) => (20., 10., 10., None),
+            (SplitButtonSize::Lg, false) => (28., 14., 12., None),
+            (SplitButtonSize::Sm, true) => (12., 0., 0., Some(32.)),
+            (SplitButtonSize::Md, true) => (16., 0., 0., Some(36.)),
+            (SplitButtonSize::Lg, true) => (20., 0., 0., Some(44.)),
+        };
+        let radius = if outline {
+            height.unwrap_or(0.) / 2. + 1.
+        } else if size == SplitButtonSize::Lg {
+            10.
+        } else {
+            8.
+        };
+        Self {
+            height,
+            padding_x,
+            padding_y,
+            chevron_width: height,
+            chevron_padding_x,
+            radius,
+            press_scale: if outline { 1. } else { 0.98 },
+            disabled_opacity: if outline { 0.5 } else { 0.3 },
+            menu_min_width: 160.,
+            menu_max_width: None,
+            menu_padding: 5.,
+            menu_offset: 8.,
+            window_margin: None,
+            item_padding_x: 12.,
+            item_padding_y: 8.,
+            item_gap: 8.,
+            item_weight: FontWeight::MEDIUM,
+        }
+    }
+}
+
+/// The colors of a [`SplitButton`] and its menu, as [`SplitButton::colors`] gets them: those of its variant.
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
+pub struct SplitButtonColors {
+    /// The ground.
+    pub background: Hsla,
+    /// The ground of the half under the pointer.
+    pub background_hover: Hsla,
+    /// The edge, and with [`SplitButtonVariant::Outline`] the line before the ▾ too. `None` draws none.
+    pub border: Option<Hsla>,
+    /// The edge of the half under the pointer. [`SplitButtonVariant::Outline`] keeps `border`.
+    pub border_hover: Option<Hsla>,
+    /// The label and the ▾.
+    pub text: Hsla,
+    /// The line between the halves, but with [`SplitButtonVariant::Outline`].
+    pub divider: Hsla,
+    /// The ring around a half that a key has the focus on.
+    pub focus_ring: Hsla,
+    /// The menu's ground.
+    pub menu_background: Hsla,
+    /// The menu's edge.
+    pub menu_border: Hsla,
+    /// The menu's shadows.
+    pub menu_shadow: Vec<BoxShadow>,
+    /// An item.
+    pub item_text: Hsla,
+    /// The item the pointer or the keys are on.
+    pub item_text_active: Hsla,
+    /// The ground of the item the pointer or the keys are on.
+    pub item_background_active: Hsla,
+    /// A disabled item.
+    pub item_text_disabled: Hsla,
+    /// An item of [`SplitButtonOption::danger`].
+    pub item_text_danger: Hsla,
+}
+
+impl SplitButtonColors {
+    fn of(variant: SplitButtonVariant, theme: &Theme) -> Self {
+        let base = Colors::of(variant, theme);
+        Self {
+            background: base.bg.0,
+            background_hover: base.bg.1,
+            border: base.border.map(|border| border.0),
+            border_hover: base.border.map(|border| border.1),
+            text: base.text,
+            divider: if variant == SplitButtonVariant::Primary {
+                hsla(0x000000).opacity(0.1)
+            } else {
+                theme.border
+            },
+            focus_ring: theme.accent_ring,
+            menu_background: theme.surface_raised,
+            menu_border: theme.border,
+            menu_shadow: vec![
+                shadow(0., 12., 30., -10., rgba(0x000000cc).into()),
+                shadow(0., 0., 0., 1., rgba(0xffffff0f).into()),
+            ],
+            item_text: theme.text_secondary,
+            item_text_active: theme.text_primary,
+            item_background_active: theme.surface_hover,
+            item_text_disabled: theme.text_muted,
+            item_text_danger: theme.destructive,
+        }
+    }
+}
+
+/// How a [`SplitButton`] moves, as [`SplitButton::motion`] gets it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
+pub struct SplitButtonMotion {
+    /// The ▾ turning over.
+    pub chevron: Spring,
+    /// The halves' ground coming in under the pointer and shrinking as it is pressed.
+    pub hover: Tween,
+    /// The menu coming in.
+    pub enter: motion::Transition,
+    /// The menu going. `None` takes it away at once.
+    pub exit: Option<motion::Transition>,
+    /// The scale the menu comes in from.
+    pub enter_scale: f32,
+    /// The scale the menu goes to.
+    pub exit_scale: f32,
+    /// How far the menu moves away from the button as it comes in, in px.
+    pub enter_shift: f32,
+    /// Whether the menu scales about its middle, not about its corner over the ▾.
+    pub scale_from_center: bool,
+}
+
+impl Default for SplitButtonMotion {
+    fn default() -> Self {
+        Self {
+            chevron: SPRING_SNAPPY,
+            hover: BUTTON_TRANSITION,
+            enter: SPRING_SNAPPY.into(),
+            exit: Some(Tween::ease_in_out(0.12).into()),
+            enter_scale: 0.96,
+            exit_scale: 0.97,
+            enter_shift: 4.,
+            scale_from_center: false,
+        }
+    }
 }
 
 type SelectHandler = Rc<dyn Fn(&mut Window, &mut App) + 'static>;
 type ClickHandler = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>;
+type OpenHandler = Rc<dyn Fn(&bool, &mut Window, &mut App) + 'static>;
+type MetricsEdit = Box<dyn Fn(&mut SplitButtonMetrics)>;
+type ColorsEdit = Box<dyn Fn(&mut SplitButtonColors)>;
+type MotionEdit = Box<dyn Fn(&mut SplitButtonMotion)>;
 
 /// An action in a [`SplitButton`]'s menu.
 #[derive(Clone)]
@@ -72,6 +276,7 @@ pub struct SplitButtonOption {
     label: SharedString,
     icon: Option<IconName>,
     disabled: bool,
+    danger: bool,
     on_select: Option<SelectHandler>,
 }
 
@@ -83,6 +288,7 @@ impl SplitButtonOption {
             label: label.into(),
             icon: None,
             disabled: false,
+            danger: false,
             on_select: None,
         }
     }
@@ -101,6 +307,12 @@ impl SplitButtonOption {
     /// Dims the action and stops it from being chosen.
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
+        self
+    }
+
+    /// Shows the action in the color of a dangerous one.
+    pub fn danger(mut self, danger: bool) -> Self {
+        self.danger = danger;
         self
     }
 
@@ -150,6 +362,12 @@ pub struct SplitButton {
     /// Where the chevron and the menu were last drawn: to place the menu and to tell a click outside.
     chevron: Bounds<Pixels>,
     menu: Bounds<Pixels>,
+    on_open_change: Option<OpenHandler>,
+    menu_side: SplitButtonMenuSide,
+    open_on_press: bool,
+    metrics: Option<MetricsEdit>,
+    colors: Option<ColorsEdit>,
+    motion: Option<MotionEdit>,
 }
 
 impl SplitButton {
@@ -170,6 +388,12 @@ impl SplitButton {
             active_index: 0,
             chevron: Bounds::default(),
             menu: Bounds::default(),
+            on_open_change: None,
+            menu_side: SplitButtonMenuSide::default(),
+            open_on_press: false,
+            metrics: None,
+            colors: None,
+            motion: None,
         }
     }
 
@@ -203,6 +427,120 @@ impl SplitButton {
         self
     }
 
+    /// Runs `handler` when the button opens or closes its menu itself; [`SplitButton::set_open`] does not run it.
+    /// It runs after the button's update, so it may update the button.
+    pub fn on_open_change(mut self, handler: impl Fn(&bool, &mut Window, &mut App) + 'static) -> Self {
+        self.on_open_change = Some(Rc::new(handler));
+        self
+    }
+
+    /// Which side of the button the menu opens on.
+    pub fn menu_side(mut self, side: SplitButtonMenuSide) -> Self {
+        self.menu_side = side;
+        self
+    }
+
+    /// Whether the ▾ opens and closes the menu as the mouse button goes down on it, not as it is let go.
+    pub fn open_on_press(mut self, open_on_press: bool) -> Self {
+        self.open_on_press = open_on_press;
+        self
+    }
+
+    /// Changes the sizes of the button's size and variant.
+    pub fn metrics(mut self, edit: impl Fn(&mut SplitButtonMetrics) + 'static) -> Self {
+        self.metrics = Some(Box::new(edit));
+        self
+    }
+
+    /// Changes the colors of the button's variant.
+    pub fn colors(mut self, edit: impl Fn(&mut SplitButtonColors) + 'static) -> Self {
+        self.colors = Some(Box::new(edit));
+        self
+    }
+
+    /// Changes how the button and its menu move.
+    pub fn motion(mut self, edit: impl Fn(&mut SplitButtonMotion) + 'static) -> Self {
+        self.motion = Some(Box::new(edit));
+        self
+    }
+
+    /// Opens or closes the menu from outside, without moving the focus or running [`SplitButton::on_open_change`].
+    pub fn set_open(&mut self, open: bool, window: &mut Window, cx: &mut Context<Self>) {
+        if open == self.open {
+            return;
+        }
+        if open {
+            self.prepare_open(window);
+        } else {
+            self.open = false;
+        }
+        cx.notify();
+    }
+
+    /// Changes the primary action's label.
+    pub fn set_label(&mut self, label: impl Into<SharedString>, cx: &mut Context<Self>) {
+        self.label = label.into();
+        cx.notify();
+    }
+
+    /// Changes the actions in the menu.
+    pub fn set_options(&mut self, options: impl IntoIterator<Item = SplitButtonOption>, cx: &mut Context<Self>) {
+        self.options = options.into_iter().collect();
+        cx.notify();
+    }
+
+    /// Disables or enables the button.
+    pub fn set_disabled(&mut self, disabled: bool, cx: &mut Context<Self>) {
+        self.disabled = disabled;
+        cx.notify();
+    }
+
+    /// Changes what [`SplitButton::colors`] changes.
+    pub fn set_colors(&mut self, edit: impl Fn(&mut SplitButtonColors) + 'static, cx: &mut Context<Self>) {
+        self.colors = Some(Box::new(edit));
+        cx.notify();
+    }
+
+    fn resolved_metrics(&self) -> SplitButtonMetrics {
+        let mut metrics = SplitButtonMetrics::of(self.size, self.variant);
+        if let Some(edit) = &self.metrics {
+            edit(&mut metrics);
+        }
+        metrics
+    }
+
+    fn resolved_colors(&self, theme: &Theme) -> SplitButtonColors {
+        let mut colors = SplitButtonColors::of(self.variant, theme);
+        if let Some(edit) = &self.colors {
+            edit(&mut colors);
+        }
+        colors
+    }
+
+    fn resolved_motion(&self) -> SplitButtonMotion {
+        let mut motions = SplitButtonMotion::default();
+        if let Some(edit) = &self.motion {
+            edit(&mut motions);
+        }
+        motions
+    }
+
+    fn prepare_open(&mut self, window: &Window) {
+        self.open = true;
+        // EasyUI's estimate of the menu's height: 36px an option and 16px of padding.
+        let height = px(self.options.len() as f32 * 36. + 16.);
+        let below = window.viewport_size().height - self.chevron.bottom();
+        let above = self.chevron.top();
+        self.placement = placement(self.menu_side, height, below, above);
+        self.active_index = self.enabled_indices().first().copied().unwrap_or(0);
+    }
+
+    fn opened_by_user(&self, open: bool, window: &mut Window, cx: &mut App) {
+        if let Some(handler) = self.on_open_change.clone() {
+            window.defer(cx, move |window, cx| handler(&open, window, cx));
+        }
+    }
+
     /// Whether the menu is open.
     pub fn is_open(&self) -> bool {
         self.open
@@ -227,25 +565,17 @@ impl SplitButton {
         if self.open {
             self.open = false;
         } else {
-            self.open = true;
-            // EasyUI's estimate of the menu's height: 36px an option and 16px of padding.
-            let height = px(self.options.len() as f32 * 36. + 16.);
-            let below = window.viewport_size().height - self.chevron.bottom();
-            let above = self.chevron.top();
-            self.placement = if below < height && above > height {
-                Placement::Top
-            } else {
-                Placement::Bottom
-            };
-            self.active_index = self.enabled_indices().first().copied().unwrap_or(0);
+            self.prepare_open(window);
             Self::focus(&self.menu_focus, from_key, window, cx);
         }
+        self.opened_by_user(self.open, window, cx);
         cx.notify();
     }
 
     /// EasyUI's `closeMenu`: the focus goes back to the chevron.
     fn close(&mut self, from_key: bool, window: &mut Window, cx: &mut Context<Self>) {
         self.open = false;
+        self.opened_by_user(false, window, cx);
         Self::focus(&self.chevron_focus, from_key, window, cx);
         cx.notify();
     }
@@ -267,6 +597,7 @@ impl SplitButton {
     /// the chevron, the element before the menu.
     fn tab_out(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         self.open = false;
+        self.opened_by_user(false, window, cx);
         if event.keystroke.modifiers.shift {
             focus::focus_from_key(&self.chevron_focus, window, cx);
             cx.stop_propagation();
@@ -290,6 +621,7 @@ impl SplitButton {
                 // `preventDefault`: the focus stays on the menu, which then leaves.
                 "tab" => {
                     self.open = false;
+                    self.opened_by_user(false, window, cx);
                     cx.notify();
                 }
                 _ => return,
@@ -340,6 +672,16 @@ impl Focusable for SplitButton {
 
 /// Tailwind's `ease-out` and `duration-200` of both buttons' `transition-[background-color,border-color,box-shadow,
 /// transform]` (which `cn` keeps over their `transition-colors`): the hover's colors and `active:scale-[0.98]`.
+/// Where a menu `height` tall opens with that much room below and above the ▾.
+fn placement(side: SplitButtonMenuSide, height: Pixels, below: Pixels, above: Pixels) -> Placement {
+    match side {
+        SplitButtonMenuSide::Bottom => Placement::Bottom,
+        SplitButtonMenuSide::Top => Placement::Top,
+        SplitButtonMenuSide::Auto if below < height && above > height => Placement::Top,
+        SplitButtonMenuSide::Auto => Placement::Bottom,
+    }
+}
+
 const BUTTON_TRANSITION: Tween = Tween::new(0.2, Easing::CubicBezier(0., 0., 0.2, 1.));
 
 /// EasyUI's own snappy spring for this component (not the shared `springSnappy`).
@@ -360,6 +702,11 @@ impl Colors {
     fn of(variant: SplitButtonVariant, theme: &Theme) -> Self {
         let dark = theme.is_dark();
         match variant {
+            SplitButtonVariant::Outline => Colors {
+                bg: (theme.surface_raised.opacity(0.), theme.surface_raised),
+                border: Some((theme.border_hover, theme.border_hover)),
+                text: theme.text_primary,
+            },
             SplitButtonVariant::Primary if dark => Colors {
                 bg: (hsla(0xf5f5f5), hsla(WHITE)),
                 border: None,
@@ -413,9 +760,12 @@ impl Render for SplitButton {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let id: ElementId = ("split-button", cx.entity_id()).into();
         let theme = cx.theme().clone();
-        let colors = Colors::of(self.variant, &theme);
+        let colors = self.resolved_colors(&theme);
+        let metrics = self.resolved_metrics();
+        let motions = self.resolved_motion();
+        let outlined = self.variant == SplitButtonVariant::Outline;
         let size = self.size;
-        let radius = px(if size == SplitButtonSize::Lg { 10. } else { 8. });
+        let radius = px(metrics.radius);
         let enabled = !self.disabled;
 
         let rotation = motion::animate(
@@ -423,14 +773,14 @@ impl Render for SplitButton {
             cx,
             child_id(&id, "chevron"),
             if self.open { 180. } else { 0. },
-            SPRING_SNAPPY,
+            motions.chevron,
         );
-        let menu_transition = if self.open {
-            motion::Transition::from(SPRING_SNAPPY)
-        } else {
-            Tween::ease_in_out(0.12).into()
+        let menu_transition = match motions.exit {
+            Some(exit) if !self.open => exit,
+            _ => motions.enter,
         };
-        let presence = motion::presence(window, cx, child_id(&id, "menu"), self.open, menu_transition);
+        let presence = motion::presence(window, cx, child_id(&id, "menu"), self.open, menu_transition)
+            .filter(|_| self.open || motions.exit.is_some());
 
         let half = |which: Half, window: &mut Window, cx: &mut Context<Self>| -> AnyElement {
             let key = child_id(&id, if which == Half::Primary { "primary" } else { "toggle" });
@@ -448,34 +798,37 @@ impl Render for SplitButton {
                 window,
                 cx,
                 child_id(&key, "scale"),
-                if active && enabled { 0.98 } else { 1. },
-                BUTTON_TRANSITION,
+                if active && enabled { metrics.press_scale } else { 1. },
+                motions.hover,
             );
             let hover = motion::animate(
                 window,
                 cx,
                 child_id(&key, "hover"),
                 if now.hovered && enabled { 1. } else { 0. },
-                BUTTON_TRANSITION,
+                motions.hover,
             );
             // `.focus-ring`: its color does not move, as `outline-color` is not in the transition. The buttons'
             // group clips it (`overflow-hidden`): only the side next to the other button shows.
             let outline = (enabled && focus::is_focus_visible(&focus, window, cx))
-                .then(|| pressable::scaled(scale).child(focus::focus_ring(px(0.), theme.accent_ring)));
-            let pick = |(rest, hovered): (Hsla, Hsla)| motion::mix_css(rest, hovered, hover);
-            let edge = if colors.border.is_some() { 1. } else { 0. };
-            let (padding_x, padding_y) = match (which, size) {
-                (Half::Primary, SplitButtonSize::Sm) => (14., 6.),
-                (Half::Primary, SplitButtonSize::Md) => (20., 10.),
-                (Half::Primary, SplitButtonSize::Lg) => (28., 14.),
-                (Half::Chevron, SplitButtonSize::Sm) => (8., 6.),
-                (Half::Chevron, SplitButtonSize::Md) => (10., 10.),
-                (Half::Chevron, SplitButtonSize::Lg) => (12., 14.),
+                .then(|| pressable::scaled(scale).child(focus::focus_ring(px(0.), colors.focus_ring)));
+            let pick = |rest: Hsla, hovered: Hsla| motion::mix_css(rest, hovered, hover);
+            // The outlined button's edge is the group's, not each half's.
+            let edge = if colors.border.is_some() && !outlined { 1. } else { 0. };
+            let (width, padding_x) = match which {
+                Half::Primary => (None, metrics.padding_x),
+                Half::Chevron => (metrics.chevron_width, metrics.chevron_padding_x),
+            };
+            let padding_y = if metrics.height.is_some() {
+                0.
+            } else {
+                metrics.padding_y
             };
             let ground = pressable::scaled(scale)
-                .bg(pick(colors.bg))
-                .when_some(colors.border, |ground, border| {
-                    ground.border_1().border_color(pick(border))
+                .bg(pick(colors.background, colors.background_hover))
+                .when_some(colors.border.filter(|_| !outlined), |ground, border| {
+                    let hovered = colors.border_hover.unwrap_or(border);
+                    ground.border_1().border_color(pick(border, hovered))
                 })
                 .map(|ground| match which {
                     Half::Primary => ground.rounded_l(radius),
@@ -489,6 +842,13 @@ impl Render for SplitButton {
                 .justify_center()
                 .px(px(padding_x + edge))
                 .py(px(padding_y + edge))
+                .when_some(metrics.height, |button, height| button.h(px(height)))
+                .when_some(width, |button, width| button.w(px(width)).px(px(0.)))
+                .when(outlined && which == Half::Chevron, |button| {
+                    button
+                        .border_l_1()
+                        .when_some(colors.border, |button, border| button.border_color(border))
+                })
                 .text_color(colors.text)
                 .child(ground);
             button = pointer.track(button);
@@ -523,10 +883,20 @@ impl Render for SplitButton {
                         .into_any_element()
                 }
                 Half::Chevron => button
+                    .when(enabled && self.open_on_press, |button| {
+                        button.on_mouse_down(
+                            MouseButton::Left,
+                            cx.listener(|this, _, window, cx| this.toggle(false, window, cx)),
+                        )
+                    })
                     .when(enabled, |button| {
                         button.on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
                             // A key that went down on the menu (which moved the focus here) does not click.
                             if event.is_keyboard() && !*click_key.read(cx) {
+                                return;
+                            }
+                            // A press of the mouse already did it.
+                            if this.open_on_press && !event.is_keyboard() {
                                 return;
                             }
                             this.toggle(event.is_keyboard(), window, cx)
@@ -551,23 +921,29 @@ impl Render for SplitButton {
 
         let primary = half(Half::Primary, window, cx);
         let chevron = half(Half::Chevron, window, cx);
-        let divider = div()
-            .my_1p5()
-            .w(px(1.))
-            .flex_none()
-            .bg(if self.variant == SplitButtonVariant::Primary {
-                hsla(0x000000).opacity(0.1)
-            } else {
-                theme.border
-            });
+        let divider = (!outlined).then(|| div().my_1p5().w(px(1.)).flex_none().bg(colors.divider));
 
         // The menu matches `:where([tabindex]):focus-visible` after a key opened it.
         let menu_outline = focus::is_focus_visible(&self.menu_focus, window, cx);
         let menu = presence.map(|progress| {
             let entering = self.open;
-            let scale = motion::lerp(if entering { 0.96 } else { 0.97 }, 1., progress);
+            let from = if entering {
+                motions.enter_scale
+            } else {
+                motions.exit_scale
+            };
+            let scale = motion::lerp(from, 1., progress);
             let shift = if entering {
-                motion::lerp(if self.placement == Placement::Bottom { -4. } else { 4. }, 0., progress)
+                let from = motions.enter_shift;
+                motion::lerp(
+                    if self.placement == Placement::Bottom {
+                        -from
+                    } else {
+                        from
+                    },
+                    0.,
+                    progress,
+                )
             } else {
                 0.
             };
@@ -576,11 +952,13 @@ impl Render for SplitButton {
                 let active = index == self.active_index && !option.disabled;
                 let disabled = option.disabled;
                 let text = if disabled {
-                    theme.text_muted
+                    colors.item_text_disabled
+                } else if option.danger {
+                    colors.item_text_danger
                 } else if active {
-                    theme.text_primary
+                    colors.item_text_active
                 } else {
-                    theme.text_secondary
+                    colors.item_text
                 };
                 div()
                     .id(ElementId::NamedChild(
@@ -590,11 +968,11 @@ impl Render for SplitButton {
                     .flex()
                     .w_full()
                     .items_center()
-                    .gap_2()
+                    .gap(px(metrics.item_gap))
                     .rounded(theme.rounded_lg())
-                    .px_3()
-                    .py_2()
-                    .font_weight(FontWeight::MEDIUM)
+                    .px(px(metrics.item_padding_x))
+                    .py(px(metrics.item_padding_y))
+                    .font_weight(metrics.item_weight)
                     .map(|item| {
                         if menu_text_xs {
                             item.tw_text_xs()
@@ -603,7 +981,7 @@ impl Render for SplitButton {
                         }
                     })
                     .text_color(text)
-                    .when(active, |item| item.bg(theme.surface_hover))
+                    .when(active, |item| item.bg(colors.item_background_active))
                     .when(!disabled, |item| {
                         item.cursor_pointer()
                             .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
@@ -624,36 +1002,30 @@ impl Render for SplitButton {
                     )
             });
             let this = cx.entity().downgrade();
-            let placed = div()
+            let face = if motions.scale_from_center {
+                div().absolute().inset(relative((1. - scale) / 2.))
+            } else {
+                div()
+                    .absolute()
+                    .top_0()
+                    .right_0()
+                    .left(relative(1. - scale))
+                    .bottom(relative(1. - scale))
+            };
+            let boxed = div()
                 .id(child_id(&id, "menu-box"))
                 .track_focus(&self.menu_focus)
                 .on_key_down(cx.listener(Self::menu_key_down))
-                .absolute()
-                .right_0()
-                .map(|menu| match self.placement {
-                    Placement::Bottom => menu.top(relative(1.)).mt(px(8. + shift)),
-                    Placement::Top => menu.bottom(relative(1.)).mb(px(8. - shift)),
-                })
-                .min_w(px(160.))
-                // `p-1` and the 1px border, which the ground below draws out of the flow.
-                .p(px(5.))
+                .min_w(px(metrics.menu_min_width))
+                .when_some(metrics.menu_max_width, |menu, width| menu.max_w(px(width)))
+                .p(px(metrics.menu_padding))
                 .opacity(progress.clamp(0., 1.))
                 .child(
-                    // `origin-top-right`: the ground grows from the menu's top right corner.
-                    div()
-                        .absolute()
-                        .top_0()
-                        .right_0()
-                        .left(relative(1. - scale))
-                        .bottom(relative(1. - scale))
-                        .rounded(theme.rounded_xl())
+                    face.rounded(theme.rounded_xl())
                         .border_1()
-                        .border_color(theme.border)
-                        .bg(theme.surface_raised)
-                        .shadow(vec![
-                            shadow(0., 12., 30., -10., rgba(0x000000cc).into()),
-                            shadow(0., 0., 0., 1., rgba(0xffffff0f).into()),
-                        ])
+                        .border_color(colors.menu_border)
+                        .bg(colors.menu_background)
+                        .shadow(colors.menu_shadow.clone())
                         .when(menu_outline, |ground| {
                             ground.child(
                                 pressable::border_box(1.)
@@ -665,7 +1037,41 @@ impl Render for SplitButton {
                 .child(layout::on_bounds(move |bounds, _, cx| {
                     this.update(cx, |this, _| this.menu = bounds).ok();
                 }));
-            deferred(placed).with_priority(1)
+            let top = self.placement == Placement::Top;
+            let offset = metrics.menu_offset;
+            match metrics.window_margin {
+                None => {
+                    let placed = boxed.absolute().right_0().map(|menu| {
+                        if top {
+                            menu.bottom(relative(1.)).mb(px(offset - shift))
+                        } else {
+                            menu.top(relative(1.)).mt(px(offset + shift))
+                        }
+                    });
+                    deferred(placed).with_priority(1).into_any_element()
+                }
+                Some(margin) => {
+                    let (corner, y) = if top {
+                        (Anchor::BottomRight, shift - offset)
+                    } else {
+                        (Anchor::TopRight, offset + shift)
+                    };
+                    let anchor = div().absolute().right_0();
+                    let anchor = if top { anchor.top_0() } else { anchor.bottom_0() };
+                    anchor
+                        .child(
+                            deferred(
+                                anchored()
+                                    .anchor(corner)
+                                    .offset(point(px(0.), px(y)))
+                                    .snap_to_window_with_margin(px(margin))
+                                    .child(boxed),
+                            )
+                            .with_priority(1),
+                        )
+                        .into_any_element()
+                }
+            }
         });
 
         div()
@@ -673,9 +1079,10 @@ impl Render for SplitButton {
             .relative()
             .flex()
             .flex_none()
-            .on_mouse_down_out(cx.listener(|this, event: &gpui::MouseDownEvent, _, cx| {
+            .on_mouse_down_out(cx.listener(|this, event: &gpui::MouseDownEvent, window, cx| {
                 if this.open && !this.menu.contains(&event.position) {
                     this.open = false;
+                    this.opened_by_user(false, window, cx);
                     cx.notify();
                 }
             }))
@@ -683,11 +1090,46 @@ impl Render for SplitButton {
                 div()
                     .flex()
                     .overflow_hidden()
-                    .when(!enabled, |group| group.opacity(0.3))
+                    .when(outlined, |group| {
+                        group
+                            .rounded(radius)
+                            .border_1()
+                            .border_color(colors.border.unwrap_or(gpui::transparent_black()))
+                    })
+                    .when(!enabled, |group| group.opacity(metrics.disabled_opacity))
                     .child(primary)
-                    .child(divider)
+                    .children(divider)
                     .child(chevron),
             )
             .children(menu)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use gpui::px;
+
+    use super::{Placement, SplitButtonMenuSide, SplitButtonMetrics, SplitButtonSize, SplitButtonVariant, placement};
+
+    #[test]
+    fn the_menu_opens_on_the_side_asked_or_where_there_is_room() {
+        let at = |side, below: f32, above: f32| placement(side, px(100.), px(below), px(above)) == Placement::Top;
+        assert!(!at(SplitButtonMenuSide::Auto, 200., 200.));
+        assert!(at(SplitButtonMenuSide::Auto, 50., 200.));
+        assert!(!at(SplitButtonMenuSide::Auto, 50., 50.));
+        assert!(at(SplitButtonMenuSide::Top, 200., 0.));
+        assert!(!at(SplitButtonMenuSide::Bottom, 0., 200.));
+    }
+
+    #[test]
+    fn the_outlined_button_has_fixed_halves_and_the_others_their_padding() {
+        let outline = SplitButtonMetrics::of(SplitButtonSize::Md, SplitButtonVariant::Outline);
+        assert_eq!(
+            (outline.height, outline.chevron_width, outline.padding_x),
+            (Some(36.), Some(36.), 16.)
+        );
+        let primary = SplitButtonMetrics::of(SplitButtonSize::Md, SplitButtonVariant::Primary);
+        assert_eq!((primary.height, primary.padding_x, primary.padding_y), (None, 20., 10.));
+        assert_eq!((primary.press_scale, primary.disabled_opacity), (0.98, 0.3));
     }
 }

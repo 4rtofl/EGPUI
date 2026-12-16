@@ -377,7 +377,10 @@ pub use smart_comparison::{ComparisonCategory, ComparisonFeature, ComparisonPlan
 pub use smooth_accordion::SmoothAccordion;
 pub use sparkles_core::{SparkleCursorMode, SparkleDirection, SparkleShape, Sparkles, SparklesCore};
 pub use speed_warp::SpeedWarp;
-pub use split_button::{SplitButton, SplitButtonOption, SplitButtonSize, SplitButtonVariant};
+pub use split_button::{
+    SplitButton, SplitButtonColors, SplitButtonMenuSide, SplitButtonMetrics, SplitButtonMotion, SplitButtonOption,
+    SplitButtonSize, SplitButtonVariant,
+};
 pub use spotlight_card::{SpotlightCard, SpotlightCardColors, SpotlightCardMetrics};
 pub use spotlight_search::{SpotlightSearch, SpotlightSearchItem};
 pub use spring_select::{SpringSelect, SpringSelectOption};
