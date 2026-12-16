@@ -28,7 +28,7 @@ pub fn root(element: Div, focus: &FocusHandle, cx: &mut App) -> Div {
     element
         .track_focus(focus)
         .capture_key_down(note_key_down)
-        .capture_any_mouse_down(|_, _, cx| cx.set_global(KeyboardFocus(None)))
+        .capture_any_mouse_down(|_, _, cx| note_mouse_down(cx))
         .on_key_down(|event, window, cx| {
             tab(event, window, cx);
         })
@@ -71,6 +71,12 @@ pub fn note_key_down(event: &KeyDownEvent, window: &mut Window, cx: &mut App) {
         cx.set_global(KeyPress(focused.clone()));
     }
     cx.set_global(KeyboardFocus(focused));
+}
+
+/// Notes a press of the mouse: no element matches `:focus-visible` until a key moves the focus again. [`root`] calls it
+/// on every press; an app that does not use [`root`] calls it from its own root's `capture_any_mouse_down`.
+pub fn note_mouse_down(cx: &mut App) {
+    cx.set_global(KeyboardFocus(None));
 }
 
 /// Whether a click on the element `handle` focuses is one a browser makes: GPUI clicks the focused element when Enter
