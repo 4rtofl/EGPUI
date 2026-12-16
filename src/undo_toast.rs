@@ -12,9 +12,9 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use gpui::{
-    AnyElement, App, Bounds, BoxShadow, ContentMask, ElementId, FontWeight, Hsla, IntoElement, ParentElement, Pixels,
-    Refineable, RenderOnce, SharedString, StyleRefinement, Styled, Window, canvas, div, fill, point, prelude::*, px,
-    relative, rgb, rgba,
+    AnyElement, App, Bounds, BoxShadow, ContentMask, ElementId, Entity, FontWeight, Hsla, IntoElement, ParentElement,
+    Pixels, Refineable, RenderOnce, SharedString, StyleRefinement, Styled, Task, Window, canvas, div, fill, point,
+    prelude::*, px, relative, rgb, rgba,
 };
 
 use crate::focus::{is_focus_visible, keyed_focus};
@@ -405,7 +405,12 @@ impl Styled for UndoToast {
 struct ToastState {
     open: bool,
     visible: bool,
+    duration: Duration,
     countdown: Countdown,
+    /// What closes the toast when its time is up; `None` until [`arm`] starts it, and after what it waits for changes.
+    timer: Option<Task<()>>,
+    /// [`UndoToast::on_dismiss`] as of the last frame drawn.
+    on_dismiss: Option<Handler>,
     restored_at: Option<Instant>,
     hovered: bool,
     focused: bool,
@@ -418,14 +423,67 @@ impl ToastState {
             return false;
         }
         self.restored_at = Some(Instant::now());
+        self.timer = None;
         true
     }
 
     /// Stops the countdown while the pointer or the focus holds the toast.
     fn hold(&mut self, hovered: bool, focused: bool) {
         (self.hovered, self.focused) = (hovered, focused);
-        self.countdown.set_paused(hovered || focused);
+        if (hovered || focused) != self.countdown.paused() {
+            self.countdown.set_paused(hovered || focused);
+            self.timer = None;
+        }
     }
+
+    /// How long until the toast closes by itself, or `None` while nothing counts.
+    fn closes_in(&self) -> Option<Duration> {
+        match self.restored_at {
+            _ if !self.visible => None,
+            Some(at) => Some(RESTORED_FOR.saturating_sub(at.elapsed())),
+            None => (!self.duration.is_zero() && !self.countdown.paused()).then(|| self.countdown.left()),
+        }
+    }
+
+    /// Hides the toast, and tells whether it was shown.
+    fn close(&mut self) -> bool {
+        self.timer = None;
+        std::mem::take(&mut self.visible)
+    }
+}
+
+/// Hides a shown toast and runs its `on_dismiss`.
+fn dismiss(state: &Entity<ToastState>, window: &mut Window, cx: &mut App) {
+    let (shown, on_dismiss) = state.update(cx, |state, cx| {
+        cx.notify();
+        (state.close(), state.on_dismiss.clone())
+    });
+    if shown && let Some(on_dismiss) = on_dismiss {
+        on_dismiss(window, cx);
+    }
+}
+
+/// Starts the timer that closes a toast whose time is counting, unless it runs already. A timer closes the toast, not
+/// the frames that draw its bar: a hidden window draws none.
+fn arm(state: &Entity<ToastState>, window: &mut Window, cx: &mut App) {
+    let toast = state.read(cx);
+    if toast.timer.is_some() {
+        return;
+    }
+    let Some(left) = toast.closes_in() else {
+        return;
+    };
+    let weak = state.downgrade();
+    let timer = window.spawn(cx, async move |cx| {
+        cx.background_executor().timer(left).await;
+        cx.update(|window, cx| {
+            if let Some(state) = weak.upgrade() {
+                dismiss(&state, window, cx);
+            }
+        })
+        .ok();
+    });
+    state.update(cx, |state, _| state.timer = Some(timer));
 }
 
 fn hex(color: u32) -> Hsla {
@@ -450,7 +508,10 @@ impl RenderOnce for UndoToast {
         let state = window.use_keyed_state(child_id(&id, "state"), cx, |_, _| ToastState {
             open: self.open,
             visible: self.open,
+            duration,
             countdown: Countdown::new(duration),
+            timer: None,
+            on_dismiss: None,
             restored_at: None,
             hovered: false,
             focused: false,
@@ -466,9 +527,15 @@ impl RenderOnce for UndoToast {
 
         // `open` turning on shows the toast anew; turning off hides it.
         state.update(cx, |state, _| {
+            state.on_dismiss = self.on_dismiss.clone();
+            if state.duration != duration {
+                state.duration = duration;
+                state.timer = None;
+            }
             if state.open != self.open {
                 state.open = self.open;
                 state.visible = self.open;
+                state.timer = None;
                 if self.open {
                     state.restored_at = None;
                     state.countdown = Countdown::new(duration);
@@ -481,20 +548,7 @@ impl RenderOnce for UndoToast {
                 state.hold(state.hovered, focused);
             }
         });
-
-        let on_dismiss = self.on_dismiss.clone();
-        let dismiss: Handler = {
-            let state = state.clone();
-            Rc::new(move |window: &mut Window, cx: &mut App| {
-                state.update(cx, |state, cx| {
-                    state.visible = false;
-                    cx.notify();
-                });
-                if let Some(on_dismiss) = &on_dismiss {
-                    on_dismiss(window, cx);
-                }
-            })
-        };
+        arm(&state, window, cx);
 
         let (visible, restored_at, left, paused) = {
             let state = state.read(cx);
@@ -506,15 +560,8 @@ impl RenderOnce for UndoToast {
             )
         };
         let restored = restored_at.is_some();
-        let timed_out = match restored_at {
-            Some(at) => at.elapsed() >= RESTORED_FOR,
-            None => !duration.is_zero() && left.is_zero(),
-        };
-        if visible && timed_out {
-            // The parent hears of it after this frame, not while it is drawn.
-            let dismiss = dismiss.clone();
-            window.defer(cx, move |window, cx| dismiss(window, cx));
-        } else if visible && (restored || (!duration.is_zero() && !paused)) {
+        // The frames of the bar running down.
+        if visible && !restored && self.show_progress && !paused && !left.is_zero() {
             window.request_animation_frame();
         }
 
@@ -589,6 +636,7 @@ impl RenderOnce for UndoToast {
                         cx.notify();
                         state.restore()
                     });
+                    arm(&state, window, cx);
                     if first && let Some(on_undo) = &on_undo {
                         on_undo(window, cx);
                     }
@@ -628,8 +676,8 @@ impl RenderOnce for UndoToast {
             .rounded(theme.rounded_md())
             .cursor_pointer()
             .on_click({
-                let dismiss = dismiss.clone();
-                move |_, window, cx| dismiss(window, cx)
+                let state = state.clone();
+                move |_, window, cx| dismiss(&state, window, cx)
             })
             // `focus-ring`
             .children(focus_rings(
@@ -750,11 +798,12 @@ impl RenderOnce for UndoToast {
             .when(metrics.fill_width, |toast| toast.w_full())
             .font_family(theme.font_sans.clone())
             .when_some(within, |toast, handle| toast.track_focus(&handle))
-            .on_hover(move |hovered, _, cx| {
+            .on_hover(move |hovered, window, cx| {
                 state.update(cx, |state, cx| {
                     state.hold(*hovered, state.focused);
                     cx.notify();
-                })
+                });
+                arm(&state, window, cx);
             });
         toast = if metrics.enter_scale == 1. {
             toast
@@ -825,7 +874,10 @@ mod tests {
         ToastState {
             open: true,
             visible: true,
+            duration: Duration::from_secs(5),
             countdown: Countdown::new(Duration::from_secs(5)),
+            timer: None,
+            on_dismiss: None,
             restored_at: None,
             hovered: false,
             focused: false,
@@ -864,5 +916,74 @@ mod tests {
         assert_eq!(colors.progress, theme.text_primary);
         assert_eq!(colors.background, theme.surface);
         assert!(!motions.restored_pop && motions.hover.is_none());
+    }
+
+    /// A test window with a toast, and how often its `on_dismiss` ran.
+    fn page(
+        restored: bool,
+        cx: &mut gpui::TestAppContext,
+    ) -> (std::rc::Rc<std::cell::Cell<u32>>, &mut gpui::VisualTestContext) {
+        use gpui::IntoElement;
+
+        let dismissed = std::rc::Rc::new(std::cell::Cell::new(0));
+        let (_, cx) = cx.add_window_view({
+            let dismissed = dismissed.clone();
+            move |_, _| crate::focus::Holder {
+                draw: std::rc::Rc::new(move || {
+                    let dismissed = dismissed.clone();
+                    UndoToast::new("t")
+                        .restored(restored)
+                        .on_dismiss(move |_, _| dismissed.set(dismissed.get() + 1))
+                        .into_any_element()
+                }),
+                keys: Default::default(),
+            }
+        });
+        cx.run_until_parked();
+        (dismissed, cx)
+    }
+
+    /// Lets the timers run for `seconds`; no frame is asked for.
+    fn pass(seconds: f32, cx: &mut gpui::VisualTestContext) {
+        cx.executor().advance_clock(Duration::from_secs_f32(seconds));
+        cx.run_until_parked();
+    }
+
+    #[gpui::test]
+    fn the_time_runs_out_without_a_frame(cx: &mut gpui::TestAppContext) {
+        let (dismissed, cx) = page(false, cx);
+        pass(4., cx);
+        assert_eq!(dismissed.get(), 0);
+        pass(1.1, cx);
+        assert_eq!(dismissed.get(), 1);
+        pass(10., cx);
+        assert_eq!(dismissed.get(), 1);
+    }
+
+    #[gpui::test]
+    fn the_pointer_stops_the_timer(cx: &mut gpui::TestAppContext) {
+        use gpui::{Modifiers, point, px};
+
+        let (dismissed, cx) = page(false, cx);
+        let size = cx.update(|window, _| window.viewport_size());
+        cx.simulate_mouse_move(
+            point(size.width / 2., size.height - px(50.)),
+            None,
+            Modifiers::default(),
+        );
+        pass(10., cx);
+        assert_eq!(dismissed.get(), 0);
+        cx.simulate_mouse_move(point(px(1.), px(1.)), None, Modifiers::default());
+        pass(5.1, cx);
+        assert_eq!(dismissed.get(), 1);
+    }
+
+    #[gpui::test]
+    fn an_undone_toast_closes_after_its_message(cx: &mut gpui::TestAppContext) {
+        let (dismissed, cx) = page(true, cx);
+        pass(1., cx);
+        assert_eq!(dismissed.get(), 0);
+        pass(0.5, cx);
+        assert_eq!(dismissed.get(), 1);
     }
 }
