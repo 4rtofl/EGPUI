@@ -385,7 +385,13 @@ pub use split_button::{
     SplitButtonSize, SplitButtonVariant,
 };
 pub use spotlight_card::{SpotlightCard, SpotlightCardColors, SpotlightCardMetrics};
-pub use spotlight_search::{SpotlightSearch, SpotlightSearchItem};
+pub use spotlight_search::{
+    SpotlightSearch, SpotlightSearchBar, SpotlightSearchBarColors, SpotlightSearchBarMetrics, SpotlightSearchHeading,
+    SpotlightSearchHeadingColors, SpotlightSearchHeadingMetrics, SpotlightSearchHighlight,
+    SpotlightSearchHighlightColors, SpotlightSearchHighlightMetrics, SpotlightSearchItem, SpotlightSearchKeys,
+    SpotlightSearchKeysColors, SpotlightSearchMark, SpotlightSearchRow, SpotlightSearchRowColors,
+    SpotlightSearchRowMetrics, SpotlightSearchSpot,
+};
 pub use spring_select::{SpringSelect, SpringSelectOption};
 pub use stack_unfold_panel::{StackUnfoldPanel, StackUnfoldVariant};
 pub use stacked_cards::{StackedCard, StackedCards};

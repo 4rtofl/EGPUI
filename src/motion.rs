@@ -467,8 +467,20 @@ pub fn animate_from(
     target: f32,
     transition: impl Into<Transition>,
 ) -> f32 {
+    animate_at(window, cx, key, (initial, target), transition, Instant::now())
+}
+
+/// [`animate_from`] (`initial` and `target` in `from_to`) with the time now, for a motion that runs by the app's clock
+/// (GPUI's background executor, which a test can move).
+pub(crate) fn animate_at(
+    window: &mut Window,
+    cx: &mut App,
+    key: impl Into<ElementId>,
+    (initial, target): (f32, f32),
+    transition: impl Into<Transition>,
+    now: Instant,
+) -> f32 {
     let transition = transition.into();
-    let now = Instant::now();
     let state = window.use_keyed_state(key, cx, |_, _| Motion {
         from: initial,
         velocity: 0.,
