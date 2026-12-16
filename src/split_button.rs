@@ -358,13 +358,15 @@ pub struct SplitButton {
     on_click: Option<ClickHandler>,
     open: bool,
     placement: Placement,
-    active_index: usize,
+    /// The highlighted row of the menu.
+    active_index: Option<usize>,
     /// Where the chevron and the menu were last drawn: to place the menu and to tell a click outside.
     chevron: Bounds<Pixels>,
     menu: Bounds<Pixels>,
     on_open_change: Option<OpenHandler>,
     menu_side: SplitButtonMenuSide,
     open_on_press: bool,
+    highlight_on_pointer_open: bool,
     metrics: Option<MetricsEdit>,
     colors: Option<ColorsEdit>,
     motion: Option<MotionEdit>,
@@ -385,7 +387,8 @@ impl SplitButton {
             on_click: None,
             open: false,
             placement: Placement::Bottom,
-            active_index: 0,
+            active_index: None,
+            highlight_on_pointer_open: true,
             chevron: Bounds::default(),
             menu: Bounds::default(),
             on_open_change: None,
@@ -446,6 +449,14 @@ impl SplitButton {
         self
     }
 
+    /// Whether the menu highlights its first row when a pointer opens it (it does by default). Without it, no row is
+    /// highlighted until the pointer is over one or a key picks one (↓ the first, ↑ the last), as in Radix's
+    /// `DropdownMenu`. A menu a key or [`SplitButton::set_open`] opens highlights the first either way.
+    pub fn highlight_on_pointer_open(mut self, highlight: bool) -> Self {
+        self.highlight_on_pointer_open = highlight;
+        self
+    }
+
     /// Changes the sizes of the button's size and variant.
     pub fn metrics(mut self, edit: impl Fn(&mut SplitButtonMetrics) + 'static) -> Self {
         self.metrics = Some(Box::new(edit));
@@ -470,7 +481,7 @@ impl SplitButton {
             return;
         }
         if open {
-            self.prepare_open(window);
+            self.prepare_open(false, window);
         } else {
             self.open = false;
         }
@@ -525,14 +536,15 @@ impl SplitButton {
         motions
     }
 
-    fn prepare_open(&mut self, window: &Window) {
+    fn prepare_open(&mut self, by_pointer: bool, window: &Window) {
         self.open = true;
         // EasyUI's estimate of the menu's height: 36px an option and 16px of padding.
         let height = px(self.options.len() as f32 * 36. + 16.);
         let below = window.viewport_size().height - self.chevron.bottom();
         let above = self.chevron.top();
         self.placement = placement(self.menu_side, height, below, above);
-        self.active_index = self.enabled_indices().first().copied().unwrap_or(0);
+        let first = self.enabled_indices().first().copied();
+        self.active_index = highlighted_on_open(by_pointer, self.highlight_on_pointer_open, first);
     }
 
     fn opened_by_user(&self, open: bool, window: &mut Window, cx: &mut App) {
@@ -565,7 +577,7 @@ impl SplitButton {
         if self.open {
             self.open = false;
         } else {
-            self.prepare_open(window);
+            self.prepare_open(!from_key, window);
             Self::focus(&self.menu_focus, from_key, window, cx);
         }
         self.opened_by_user(self.open, window, cx);
@@ -629,22 +641,24 @@ impl SplitButton {
             cx.stop_propagation();
             return;
         }
-        let position = enabled.iter().position(|&index| index == self.active_index);
+        let position = enabled.iter().position(|&index| Some(index) == self.active_index);
         match key {
             "down" => {
                 let next = position.map_or(0, |position| (position + 1) % enabled.len());
-                self.active_index = enabled[next];
+                self.active_index = Some(enabled[next]);
             }
             "up" => {
                 let previous = position.map_or(enabled.len() - 1, |position| {
                     (position + enabled.len() - 1) % enabled.len()
                 });
-                self.active_index = enabled[previous];
+                self.active_index = Some(enabled[previous]);
             }
-            "home" => self.active_index = enabled[0],
-            "end" => self.active_index = enabled[enabled.len() - 1],
+            "home" => self.active_index = Some(enabled[0]),
+            "end" => self.active_index = Some(enabled[enabled.len() - 1]),
             "enter" | "space" => {
-                self.select(self.active_index, true, window, cx);
+                if let Some(index) = self.active_index {
+                    self.select(index, true, window, cx);
+                }
                 cx.stop_propagation();
                 return;
             }
@@ -668,6 +682,11 @@ impl Focusable for SplitButton {
     fn focus_handle(&self, _cx: &App) -> FocusHandle {
         self.primary_focus.clone()
     }
+}
+
+/// The row a menu highlights as it opens, of `first`, its first row that can be picked.
+fn highlighted_on_open(by_pointer: bool, highlight_on_pointer_open: bool, first: Option<usize>) -> Option<usize> {
+    first.filter(|_| !by_pointer || highlight_on_pointer_open)
 }
 
 /// Tailwind's `ease-out` and `duration-200` of both buttons' `transition-[background-color,border-color,box-shadow,
@@ -949,7 +968,7 @@ impl Render for SplitButton {
             };
             let menu_text_xs = size == SplitButtonSize::Sm;
             let items = self.options.iter().enumerate().map(|(index, option)| {
-                let active = index == self.active_index && !option.disabled;
+                let active = self.active_index == Some(index) && !option.disabled;
                 let disabled = option.disabled;
                 let text = if disabled {
                     colors.item_text_disabled
@@ -985,8 +1004,8 @@ impl Render for SplitButton {
                     .when(!disabled, |item| {
                         item.cursor_pointer()
                             .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
-                                if *hovered && this.active_index != index {
-                                    this.active_index = index;
+                                if *hovered && this.active_index != Some(index) {
+                                    this.active_index = Some(index);
                                     cx.notify();
                                 }
                             }))
@@ -1111,7 +1130,10 @@ impl Render for SplitButton {
 mod tests {
     use gpui::px;
 
-    use super::{Placement, SplitButtonMenuSide, SplitButtonMetrics, SplitButtonSize, SplitButtonVariant, placement};
+    use super::{
+        Placement, SplitButtonMenuSide, SplitButtonMetrics, SplitButtonSize, SplitButtonVariant, highlighted_on_open,
+        placement,
+    };
 
     #[test]
     fn the_menu_opens_on_the_side_asked_or_where_there_is_room() {
@@ -1133,5 +1155,13 @@ mod tests {
         let primary = SplitButtonMetrics::of(SplitButtonSize::Md, SplitButtonVariant::Primary);
         assert_eq!((primary.height, primary.padding_x, primary.padding_y), (None, 20., 10.));
         assert_eq!((primary.press_scale, primary.disabled_opacity), (0.98, 0.3));
+    }
+
+    #[test]
+    fn only_a_pointer_opens_a_menu_with_no_row_highlighted() {
+        assert_eq!(highlighted_on_open(true, false, Some(1)), None);
+        assert_eq!(highlighted_on_open(false, false, Some(1)), Some(1));
+        assert_eq!(highlighted_on_open(true, true, Some(1)), Some(1));
+        assert_eq!(highlighted_on_open(false, false, None), None);
     }
 }
