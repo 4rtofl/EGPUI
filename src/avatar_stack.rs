@@ -11,19 +11,27 @@
 //!   間は頭文字を出します
 //! - `object-cover` は、読んだ画像の真ん中の正方形を切り出して描いています。GPUI の `ObjectFit::Cover` は画像全体を
 //!   丸より大きな四角に描き、丸で切らないので、縦長の写真が丸の上下にはみ出します
+//! - 次は EasyUI に無い指定です。何も指定しなければ EasyUI のままです。丸を薄く描く [`AvatarStackItem::dim`]、
+//!   右上の点 [`AvatarStackItem::dot`]、名札の文 [`AvatarStackItem::tip`]、絵文字の頭文字 [`AvatarStackItem::emoji`]、
+//!   押したとき [`AvatarStack::on_click`]、「+N」に足すもの [`AvatarStack::wrap_more`]・[`AvatarStack::more_open`]、
+//!   色と寸法 [`AvatarStack::colors`]・[`AvatarStack::metrics`]、名札の出し方
+//!   [`AvatarStack::tooltip_motion`]・[`AvatarStack::tooltip_arrow`]・[`AvatarStack::tooltip_in_window`]、影の濃さを
+//!   浮く量に合わせる [`AvatarStack::shadow_follows_lift`]、動きを止める [`AvatarStack::animated`]
 
 use gpui::{
-    App, ElementId, FontWeight, Hsla, IntoElement, ObjectFit, ParentElement, PathBuilder, RenderOnce, SharedString,
-    Styled, StyledImage, Window, canvas, div, img, point, prelude::*, px, rgb,
+    Anchor, AnimationExt, AnyElement, App, BoxShadow, ElementId, FontWeight, Hsla, IntoElement, ObjectFit,
+    ParentElement, PathBuilder, Pixels, RenderOnce, SharedString, Styled, StyledImage, Window, anchored, canvas,
+    deferred, div, img, point, prelude::*, px, rgb,
 };
+use std::rc::Rc;
 use std::sync::Arc;
 
 use crate::focus;
-use crate::motion::{self, Spring};
+use crate::motion::{self, Spring, Tween};
 use crate::photo;
 use crate::pressable::{border_box, child_id};
-use crate::tailwind::{ShadowSize, TailwindShadow};
-use crate::theme::ActiveTheme;
+use crate::tailwind::{SKY_400, ShadowSize, TailwindShadow};
+use crate::theme::{ActiveTheme, Theme};
 
 /// A person in an [`AvatarStack`].
 #[derive(Clone, Debug)]
@@ -33,6 +41,10 @@ pub struct AvatarStackItem {
     alt: Option<SharedString>,
     name: Option<SharedString>,
     fallback: Option<SharedString>,
+    tip: Option<SharedString>,
+    emoji: bool,
+    dim: bool,
+    dot: bool,
 }
 
 impl AvatarStackItem {
@@ -44,6 +56,10 @@ impl AvatarStackItem {
             alt: None,
             name: None,
             fallback: None,
+            tip: None,
+            emoji: false,
+            dim: false,
+            dot: false,
         }
     }
 
@@ -69,6 +85,36 @@ impl AvatarStackItem {
     pub fn fallback(mut self, fallback: impl Into<SharedString>) -> Self {
         self.fallback = Some(fallback.into());
         self
+    }
+
+    /// The text of the tooltip, in place of `name` and `alt`.
+    pub fn tip(mut self, tip: impl Into<SharedString>) -> Self {
+        self.tip = Some(tip.into());
+        self
+    }
+
+    /// The `fallback` is an emoji: it is drawn a size up from the initials
+    /// ([`AvatarStackMetrics::emoji_font_size`]).
+    pub fn emoji(mut self, emoji: bool) -> Self {
+        self.emoji = emoji;
+        self
+    }
+
+    /// Draws the face (the picture or the initials) faint, the circle as it is.
+    pub fn dim(mut self, dim: bool) -> Self {
+        self.dim = dim;
+        self
+    }
+
+    /// Draws a dot at the circle's top right, which stays where it is as the circle lifts.
+    pub fn dot(mut self, dot: bool) -> Self {
+        self.dot = dot;
+        self
+    }
+
+    /// The text of the tooltip.
+    fn tooltip_text(&self) -> Option<SharedString> {
+        self.tip.clone().or(self.name.clone()).or(self.alt.clone())
     }
 }
 
@@ -122,6 +168,121 @@ impl AvatarStackOverlap {
     }
 }
 
+/// The colors of an [`AvatarStack`], as [`AvatarStack::colors`] changes them.
+#[derive(Clone, Debug)]
+#[non_exhaustive]
+pub struct AvatarStackColors {
+    /// The ground of the circles.
+    pub circle: Hsla,
+    /// The initials and the +N.
+    pub text: Hsla,
+    /// The 2px border of the circles and of the dot.
+    pub border: Hsla,
+    /// The 2px ring around the lifted circle. A transparent one draws none.
+    pub ring: Hsla,
+    /// The 2px ring around the +N circle while [`AvatarStack::more_open`].
+    pub more_ring: Hsla,
+    /// The +N under the pointer.
+    pub more_hover_text: Hsla,
+    /// The dot of [`AvatarStackItem::dot`].
+    pub dot: Hsla,
+    /// The tooltip's ground.
+    pub tooltip_background: Hsla,
+    /// The tooltip's text.
+    pub tooltip_text: Hsla,
+    /// The tooltip's border.
+    pub tooltip_border: Hsla,
+    /// The shadow of the lifted circle.
+    pub lift_shadow: Vec<BoxShadow>,
+}
+
+impl AvatarStackColors {
+    fn of(theme: &Theme) -> Self {
+        let ring = theme.accent.opacity(0.4);
+        Self {
+            circle: theme.surface_hover,
+            text: theme.text_secondary,
+            border: theme.bg,
+            ring,
+            more_ring: ring,
+            more_hover_text: theme.text_secondary,
+            dot: hsla(SKY_400),
+            tooltip_background: hsla(TOOLTIP),
+            tooltip_text: hsla(0xffffff),
+            tooltip_border: hsla(0xffffff).opacity(0.1),
+            lift_shadow: ShadowSize::Xl.colored(hsla(0x000000).opacity(0.4)),
+        }
+    }
+}
+
+/// The sizes of an [`AvatarStack`] besides its circles', as [`AvatarStack::metrics`] changes them. They start as the
+/// [`AvatarStackSize`] says.
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
+pub struct AvatarStackMetrics {
+    /// The font size of the initials and of the +N, in px.
+    pub font_size: f32,
+    /// Their line height, in px.
+    pub line_height: f32,
+    /// The font size of an [`AvatarStackItem::emoji`], in px.
+    pub emoji_font_size: f32,
+    /// Its line height, in px.
+    pub emoji_line_height: f32,
+    /// The opacity of the face of an [`AvatarStackItem::dim`].
+    pub dim_opacity: f32,
+    /// How wide the dot is, with its border.
+    pub dot_size: f32,
+    /// The dot's border, in [`AvatarStackColors::border`].
+    pub dot_border: f32,
+    /// How far out of the circle's box, at its top right, the dot lies.
+    pub dot_outset: f32,
+    /// The corners of the tooltip.
+    pub tooltip_radius: f32,
+    /// The deferred priority of the tooltip with [`AvatarStack::tooltip_in_window`].
+    pub tooltip_priority: usize,
+}
+
+impl AvatarStackMetrics {
+    fn of(size: AvatarStackSize) -> Self {
+        let (_, font_size, line_height) = size.metrics();
+        // Tailwind's next size of text.
+        let (emoji_font_size, emoji_line_height) = match size {
+            AvatarStackSize::Sm => (14., 20.),
+            AvatarStackSize::Md => (16., 24.),
+            AvatarStackSize::Lg => (18., 28.),
+            AvatarStackSize::Xl => (24., 32.),
+        };
+        Self {
+            font_size,
+            line_height,
+            emoji_font_size,
+            emoji_line_height,
+            dim_opacity: 0.45,
+            dot_size: 10.,
+            dot_border: 2.,
+            dot_outset: 1.,
+            tooltip_radius: 11.2,
+            tooltip_priority: 1,
+        }
+    }
+}
+
+/// How the tooltip of an [`AvatarStack`] comes and goes.
+#[derive(Clone, Copy, Debug, Default)]
+#[non_exhaustive]
+pub enum AvatarStackTooltipMotion {
+    /// EasyUI's: it grows and rises in, and shrinks and falls away, by a spring.
+    #[default]
+    Spring,
+    /// It fades in over the tween, and goes at once.
+    Fade(Tween),
+}
+
+type ClickHandler = Rc<dyn Fn(&SharedString, &mut Window, &mut App) + 'static>;
+type Wrap = Box<dyn FnOnce(AnyElement, &mut Window, &mut App) -> AnyElement>;
+type ColorsEdit = Box<dyn Fn(&mut AvatarStackColors)>;
+type MetricsEdit = Box<dyn Fn(&mut AvatarStackMetrics)>;
+
 /// Overlapping avatar circles; the hovered one lifts with a name tooltip, and a +N circle counts the rest.
 ///
 /// ```no_run
@@ -145,6 +306,16 @@ pub struct AvatarStack {
     overlap: AvatarStackOverlap,
     show_count: bool,
     show_tooltip: bool,
+    on_click: Option<ClickHandler>,
+    wrap_more: Option<Wrap>,
+    more_open: bool,
+    colors: Option<ColorsEdit>,
+    metrics: Option<MetricsEdit>,
+    tooltip_motion: AvatarStackTooltipMotion,
+    tooltip_arrow: bool,
+    tooltip_margin: Option<Pixels>,
+    shadow_follows_lift: bool,
+    animated: bool,
 }
 
 impl AvatarStack {
@@ -158,6 +329,16 @@ impl AvatarStack {
             overlap: AvatarStackOverlap::default(),
             show_count: true,
             show_tooltip: true,
+            on_click: None,
+            wrap_more: None,
+            more_open: false,
+            colors: None,
+            metrics: None,
+            tooltip_motion: AvatarStackTooltipMotion::Spring,
+            tooltip_arrow: true,
+            tooltip_margin: None,
+            shadow_follows_lift: false,
+            animated: true,
         }
     }
 
@@ -190,6 +371,90 @@ impl AvatarStack {
         self.show_tooltip = show;
         self
     }
+
+    /// Runs `handler` with a circle's id when it is pressed. The +N circle is [`AvatarStack::wrap_more`]'s.
+    pub fn on_click(mut self, handler: impl Fn(&SharedString, &mut Window, &mut App) + 'static) -> Self {
+        self.on_click = Some(Rc::new(handler));
+        self
+    }
+
+    /// Draws what `wrap` returns in the +N circle's place, given that circle: for the app to run something when it is
+    /// pressed, or to hang a dropdown of the rest under it. The place is the circle's size, and the circle fills it.
+    pub fn wrap_more<E: IntoElement>(
+        mut self,
+        wrap: impl FnOnce(AnyElement, &mut Window, &mut App) -> E + 'static,
+    ) -> Self {
+        self.wrap_more = Some(Box::new(move |circle, window, cx| {
+            wrap(circle, window, cx).into_any_element()
+        }));
+        self
+    }
+
+    /// Draws a ring around the +N circle, as while its dropdown is open.
+    pub fn more_open(mut self, open: bool) -> Self {
+        self.more_open = open;
+        self
+    }
+
+    /// Changes the theme's colors of the stack.
+    pub fn colors(mut self, edit: impl Fn(&mut AvatarStackColors) + 'static) -> Self {
+        self.colors = Some(Box::new(edit));
+        self
+    }
+
+    /// Changes the sizes of what is in and around the circles.
+    pub fn metrics(mut self, edit: impl Fn(&mut AvatarStackMetrics) + 'static) -> Self {
+        self.metrics = Some(Box::new(edit));
+        self
+    }
+
+    /// How the tooltip comes and goes.
+    pub fn tooltip_motion(mut self, motion: AvatarStackTooltipMotion) -> Self {
+        self.tooltip_motion = motion;
+        self
+    }
+
+    /// Whether the tooltip points down at its circle (it does by default).
+    pub fn tooltip_arrow(mut self, arrow: bool) -> Self {
+        self.tooltip_arrow = arrow;
+        self
+    }
+
+    /// Draws the tooltip over what follows the stack, and keeps it `margin` inside the window's edges, for a stack
+    /// by an edge or in a box that cuts what goes out of it.
+    pub fn tooltip_in_window(mut self, margin: impl Into<Pixels>) -> Self {
+        self.tooltip_margin = Some(margin.into());
+        self
+    }
+
+    /// Whether [`AvatarStackColors::ring`] and [`AvatarStackColors::lift_shadow`] grow with the lift and fade as the
+    /// circle comes down. By default they show only while the pointer is on the circle.
+    pub fn shadow_follows_lift(mut self, follows: bool) -> Self {
+        self.shadow_follows_lift = follows;
+        self
+    }
+
+    /// Whether the circles and the tooltip move (they do by default): without it they are where they end at once.
+    pub fn animated(mut self, animated: bool) -> Self {
+        self.animated = animated;
+        self
+    }
+}
+
+/// How much a lifted circle grows and rises.
+const LIFT_SCALE: f32 = 1.25;
+const LIFT_Y: f32 = -6.;
+
+/// `shadows` at `by` of their strength.
+fn faded(shadows: &[BoxShadow], by: f32) -> Vec<BoxShadow> {
+    let by = by.clamp(0., 1.);
+    shadows
+        .iter()
+        .map(|shadow| BoxShadow {
+            color: shadow.color.opacity(by),
+            ..*shadow
+        })
+        .collect()
 }
 
 /// EasyUI's `getInitials`: the first letters of the first two words, `?` without a name.
@@ -214,7 +479,15 @@ impl RenderOnce for AvatarStack {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let id = self.id;
         let theme = cx.theme().clone();
-        let (diameter, font, line) = self.size.metrics();
+        let (diameter, ..) = self.size.metrics();
+        let mut colors = AvatarStackColors::of(&theme);
+        if let Some(edit) = &self.colors {
+            edit(&mut colors);
+        }
+        let mut metrics = AvatarStackMetrics::of(self.size);
+        if let Some(edit) = &self.metrics {
+            edit(&mut metrics);
+        }
         let step = diameter - self.overlap.px();
         let visible: Vec<_> = self.avatars.iter().take(self.max).cloned().collect();
         let remaining = self.avatars.len().saturating_sub(self.max);
@@ -224,75 +497,108 @@ impl RenderOnce for AvatarStack {
         let hovered = window.use_keyed_state(child_id(&id, "hovered"), cx, |_, _| None::<usize>);
         let hovered_index = *hovered.read(cx);
 
-        let circle_bg = theme.surface_hover;
-        let circle_text = theme.text_secondary;
-        let ring = theme.accent.opacity(0.4);
+        let lift_spring = Spring::new(400., 25., 1.);
 
-        let mut avatars: Vec<(usize, gpui::AnyElement)> = Vec::new();
+        let mut avatars: Vec<(usize, AnyElement)> = Vec::new();
         for (index, avatar) in visible.into_iter().enumerate() {
             let key = ElementId::NamedChild(Arc::new(child_id(&id, "avatar")), avatar.id.clone());
             let lifted = hovered_index == Some(index);
-            let lift_spring = Spring::new(400., 25., 1.);
-            let scale = motion::animate(
-                window,
-                cx,
-                child_id(&key, "scale"),
-                if lifted { 1.25 } else { 1. },
-                lift_spring,
-            );
-            let y = motion::animate(
-                window,
-                cx,
-                child_id(&key, "y"),
-                if lifted { -6. } else { 0. },
-                lift_spring,
-            );
-
-            let display = avatar.name.clone().or(avatar.alt.clone());
-            let tooltip_shown = self.show_tooltip && lifted && display.is_some();
-            let tooltip = motion::presence(
-                window,
-                cx,
-                child_id(&key, "tooltip"),
-                tooltip_shown,
-                Spring::new(450., 25., 1.),
-            )
-            .zip(display)
-            .map(|(progress, name)| {
-                let (k, y) = if tooltip_shown {
-                    (motion::lerp(0.85, 1., progress), motion::lerp(6., 0., progress))
+            let lift = |window: &mut Window, cx: &mut App, name: &'static str, to: f32| {
+                if self.animated {
+                    motion::animate(window, cx, child_id(&key, name), to, lift_spring)
                 } else {
-                    (motion::lerp(0.9, 1., progress), motion::lerp(4., 0., progress))
-                };
+                    to
+                }
+            };
+            let scale = lift(window, cx, "scale", if lifted { LIFT_SCALE } else { 1. });
+            let y = lift(window, cx, "y", if lifted { LIFT_Y } else { 0. });
+
+            let display = avatar.tooltip_text();
+            let tooltip_shown = self.show_tooltip && lifted && display.is_some();
+            // Where the tooltip is on its way: how large, how far down, how opaque.
+            let tooltip = match self.tooltip_motion {
+                AvatarStackTooltipMotion::Spring if self.animated => motion::presence(
+                    window,
+                    cx,
+                    child_id(&key, "tooltip"),
+                    tooltip_shown,
+                    Spring::new(450., 25., 1.),
+                )
+                .map(|progress| {
+                    let (k, y) = if tooltip_shown {
+                        (motion::lerp(0.85, 1., progress), motion::lerp(6., 0., progress))
+                    } else {
+                        (motion::lerp(0.9, 1., progress), motion::lerp(4., 0., progress))
+                    };
+                    (k, y, progress.clamp(0., 1.))
+                }),
+                _ => tooltip_shown.then_some((1., 0., 1.)),
+            };
+            let fade = match self.tooltip_motion {
+                AvatarStackTooltipMotion::Fade(tween) if self.animated => Some(tween),
+                _ => None,
+            };
+            let tooltip = tooltip.zip(display).map(|((k, y, opacity), name)| {
                 // 22px tall at full size, its center 25px above the circle's top.
                 let height = 22. * k;
-                div()
-                    .absolute()
-                    .left_0()
-                    .right_0()
-                    .top(px(-25. - height / 2. + y))
-                    .flex()
-                    .justify_center()
-                    .opacity(progress.clamp(0., 1.))
-                    .child(
-                        div()
-                            .relative()
-                            .flex_none()
-                            .whitespace_nowrap()
-                            .rounded(px(11.2 * k))
-                            .bg(hsla(TOOLTIP))
-                            .border_1()
-                            .border_color(hsla(0xffffff).opacity(0.1))
-                            .px(px(8. * k))
-                            .py(px(2. * k))
-                            .text_size(px(12. * k))
-                            .line_height(px(16. * k))
-                            .font_weight(FontWeight::MEDIUM)
-                            .text_color(hsla(0xffffff))
-                            .tw_shadow_xl()
-                            .child(name)
-                            .child(tooltip_arrow(k)),
-                    )
+                let body = div()
+                    .relative()
+                    .flex_none()
+                    .whitespace_nowrap()
+                    .rounded(px(metrics.tooltip_radius * k))
+                    .bg(colors.tooltip_background)
+                    .border_1()
+                    .border_color(colors.tooltip_border)
+                    .px(px(8. * k))
+                    .py(px(2. * k))
+                    .text_size(px(12. * k))
+                    .line_height(px(16. * k))
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(colors.tooltip_text)
+                    .tw_shadow_xl()
+                    .debug_selector(|| "avatar-stack-tooltip".into())
+                    .child(name)
+                    .when(self.tooltip_arrow, |body| {
+                        body.child(tooltip_arrow(k, colors.tooltip_background, colors.tooltip_border))
+                    })
+                    .opacity(opacity);
+                let body = match fade {
+                    Some(tween) => body
+                        .with_animation(child_id(&key, "tooltip-fade"), tween.animation(), |body, delta| {
+                            body.opacity(delta)
+                        })
+                        .into_any_element(),
+                    None => body.into_any_element(),
+                };
+                // The bottom's height over the circle's top.
+                let bottom = -25. + height / 2. + y;
+                match self.tooltip_margin {
+                    None => div()
+                        .absolute()
+                        .left_0()
+                        .right_0()
+                        .top(px(bottom - height))
+                        .flex()
+                        .justify_center()
+                        .child(body)
+                        .into_any_element(),
+                    Some(margin) => div()
+                        .absolute()
+                        .top_0()
+                        .left(px(diameter / 2.))
+                        .size_0()
+                        .child(
+                            deferred(
+                                anchored()
+                                    .anchor(Anchor::BottomCenter)
+                                    .offset(point(px(0.), px(bottom)))
+                                    .snap_to_window_with_margin(margin)
+                                    .child(body),
+                            )
+                            .with_priority(metrics.tooltip_priority),
+                        )
+                        .into_any_element(),
+                }
             });
 
             let size = diameter * scale;
@@ -301,6 +607,7 @@ impl RenderOnce for AvatarStack {
                 .fallback
                 .clone()
                 .unwrap_or_else(|| initials(avatar.alt.as_ref().map(|alt| alt.as_ref())).into());
+            let dim = avatar.dim.then_some(metrics.dim_opacity);
             let fallback = {
                 let text = initials_text.clone();
                 move || {
@@ -309,7 +616,10 @@ impl RenderOnce for AvatarStack {
                         .flex()
                         .items_center()
                         .justify_center()
-                        .child(text.clone())
+                        .map(|face| match dim {
+                            Some(dim) => face.child(div().opacity(dim).child(text.clone())),
+                            None => face.child(text.clone()),
+                        })
                         .into_any_element()
                 }
             };
@@ -324,13 +634,24 @@ impl RenderOnce for AvatarStack {
                     .object_fit(ObjectFit::Cover)
                     .with_fallback(fallback.clone())
                     .with_loading(fallback)
+                    .when_some(dim, |photo, dim| photo.opacity(dim))
                     .into_any_element(),
                 None => fallback(),
             };
-            let mut shadows = Vec::new();
-            if lifted {
-                shadows.extend(ShadowSize::Xl.colored(hsla(0x000000).opacity(0.4)));
-            }
+            // How far up the circle is, of its lift.
+            let up = if self.shadow_follows_lift {
+                ((scale - 1.) / (LIFT_SCALE - 1.)).max(0.)
+            } else if lifted {
+                1.
+            } else {
+                0.
+            };
+            let ring = colors.ring.opacity(up.min(1.));
+            let (font, line) = if avatar.emoji {
+                (metrics.emoji_font_size, metrics.emoji_line_height)
+            } else {
+                (metrics.font_size, metrics.line_height)
+            };
             let circle = div()
                 .absolute()
                 .left(px(-offset))
@@ -338,23 +659,46 @@ impl RenderOnce for AvatarStack {
                 .size(px(size))
                 .rounded_full()
                 .border_2()
-                .border_color(theme.bg)
-                .bg(circle_bg)
-                .shadow(shadows)
+                .border_color(colors.border)
+                .bg(colors.circle)
+                .shadow(if up > 0. {
+                    faded(&colors.lift_shadow, up)
+                } else {
+                    Vec::new()
+                })
                 .cursor_pointer()
                 .text_size(px(font * scale))
                 .line_height(px(line * scale))
                 .font_weight(FontWeight::MEDIUM)
-                .text_color(circle_text)
+                .text_color(colors.text)
                 .child(face)
                 // `ring-2`, around the border; a spread shadow in GPUI would also tint the circle beneath.
-                .when(lifted, |circle| {
+                .when(ring.a > 0., |circle| {
                     circle.child(border_box(2.).child(focus::outline(px(size / 2.), 2., 0., ring)))
                 });
 
+            let dot = avatar.dot.then(|| {
+                div()
+                    .absolute()
+                    .top(px(-metrics.dot_outset))
+                    .right(px(-metrics.dot_outset))
+                    .size(px(metrics.dot_size))
+                    .rounded_full()
+                    .border(px(metrics.dot_border))
+                    .border_color(colors.border)
+                    .bg(colors.dot)
+                    .debug_selector({
+                        let item = avatar.id.clone();
+                        move || format!("avatar-stack-dot-{item}")
+                    })
+            });
             let hovered = hovered.clone();
+            let on_click = self.on_click.clone();
+            let item = avatar.id.clone();
+            let selector = avatar.id.clone();
             let element = div()
                 .id(key)
+                .debug_selector(move || format!("avatar-stack-item-{selector}"))
                 .absolute()
                 .top_0()
                 .left(px(index as f32 * step))
@@ -370,14 +714,20 @@ impl RenderOnce for AvatarStack {
                         cx.notify();
                     })
                 })
+                .when_some(on_click, |element, on_click| {
+                    element
+                        .cursor_pointer()
+                        .on_click(move |_, window, cx| on_click(&item, window, cx))
+                })
                 .child(circle)
+                .children(dot)
                 .children(tooltip)
                 .into_any_element();
             avatars.push((index, element));
         }
 
         // EasyUI's `z-index`: the first circle on top, the +N circle (10) above them, the hovered one (50) above all.
-        let mut layers: Vec<gpui::AnyElement> = Vec::new();
+        let mut layers: Vec<AnyElement> = Vec::new();
         let mut lifted = None;
         for (index, element) in avatars.into_iter().rev() {
             if hovered_index == Some(index) {
@@ -387,23 +737,41 @@ impl RenderOnce for AvatarStack {
             }
         }
         let count_circle = count.map(|remaining| {
-            div()
-                .absolute()
-                .top_0()
-                .left(px((slots - 1) as f32 * step))
-                .size(px(diameter))
+            let wrap = self.wrap_more;
+            let more_open = self.more_open;
+            let circle = div()
+                .size_full()
                 .flex()
                 .items_center()
                 .justify_center()
                 .rounded_full()
                 .border_2()
-                .border_color(theme.bg)
-                .bg(circle_bg)
-                .text_size(px(font))
-                .line_height(px(line))
+                .border_color(colors.border)
+                .bg(colors.circle)
+                .text_size(px(metrics.font_size))
+                .line_height(px(metrics.line_height))
                 .font_weight(FontWeight::MEDIUM)
-                .text_color(circle_text)
+                .text_color(colors.text)
+                .when(colors.more_hover_text != colors.text, |circle| {
+                    let hover = colors.more_hover_text;
+                    circle.hover(move |circle| circle.text_color(hover))
+                })
+                .when(wrap.is_some(), |circle| circle.cursor_pointer())
+                .debug_selector(|| "avatar-stack-more".into())
                 .child(format!("+{remaining}"))
+                .when(more_open, |circle| {
+                    circle.child(border_box(2.).child(focus::outline(px(diameter / 2.), 2., 0., colors.more_ring)))
+                })
+                .into_any_element();
+            div()
+                .absolute()
+                .top_0()
+                .left(px((slots - 1) as f32 * step))
+                .size(px(diameter))
+                .child(match wrap {
+                    Some(wrap) => wrap(circle, window, cx),
+                    None => circle,
+                })
         });
 
         let width = if slots == 0 {
@@ -424,7 +792,7 @@ impl RenderOnce for AvatarStack {
 }
 
 /// The 8px square turned 45° under the tooltip, with its two lower edges bordered: a triangle pointing down.
-fn tooltip_arrow(k: f32) -> impl IntoElement {
+fn tooltip_arrow(k: f32, ground: Hsla, border: Hsla) -> impl IntoElement {
     canvas(
         |_, _, _| {},
         move |bounds, _, window, _| {
@@ -441,14 +809,14 @@ fn tooltip_arrow(k: f32) -> impl IntoElement {
             fill.line_to(at(center_x - half, center_y));
             fill.close();
             if let Ok(path) = fill.build() {
-                window.paint_path(path, hsla(TOOLTIP));
+                window.paint_path(path, ground);
             }
             let mut edge = PathBuilder::stroke(px(1.));
             edge.move_to(at(center_x + half - 0.7, center_y));
             edge.line_to(at(center_x, center_y + half - 0.7));
             edge.line_to(at(center_x - half + 0.7, center_y));
             if let Ok(path) = edge.build() {
-                window.paint_path(path, hsla(0xffffff).opacity(0.1));
+                window.paint_path(path, border);
             }
         },
     )
@@ -460,12 +828,78 @@ fn tooltip_arrow(k: f32) -> impl IntoElement {
 
 #[cfg(test)]
 mod tests {
-    use super::initials;
+    use std::{cell::RefCell, rc::Rc};
+
+    use gpui::{Modifiers, div, point, prelude::*, px};
+
+    use super::{AvatarStack, AvatarStackItem, AvatarStackSize, faded, initials};
+    use crate::theme::shadow;
 
     #[test]
     fn initials_take_the_first_two_words() {
         assert_eq!(initials(Some("Elena")), "E");
         assert_eq!(initials(Some("  marcus  chen lee ")), "MC");
         assert_eq!(initials(None), "?");
+    }
+
+    // Which text the tooltip says, and how strong a shadow that follows the lift is, do not show in a still picture.
+    #[test]
+    fn a_tip_replaces_the_name_and_a_shadow_fades_with_the_lift() {
+        let item = AvatarStackItem::new("a").alt("Elena").name("Elena Rostova");
+        assert_eq!(item.tooltip_text().unwrap(), "Elena Rostova");
+        assert_eq!(
+            item.tip("Elena, 2 days ago").tooltip_text().unwrap(),
+            "Elena, 2 days ago"
+        );
+
+        let layers = [shadow(0., 20., 25., -5., gpui::black().opacity(0.4))];
+        assert_eq!(faded(&layers, 0.5)[0].color.a, 0.2);
+        assert_eq!(faded(&layers, 1.2)[0].color.a, 0.4);
+        assert_eq!(faded(&layers, 0.)[0].color.a, 0.);
+    }
+
+    // A press runs the handler with the circle's id (the left one where two overlap), and the +N circle is where
+    // `wrap_more` puts it.
+    #[gpui::test]
+    fn a_press_tells_which_circle_and_the_app_wraps_the_more(cx: &mut gpui::TestAppContext) {
+        let pressed = Rc::new(RefCell::new(Vec::new()));
+        let (_, cx) = cx.add_window_view({
+            let pressed = pressed.clone();
+            move |_, _| crate::focus::Holder {
+                draw: Rc::new(move || {
+                    let (clicked, more) = (pressed.clone(), pressed.clone());
+                    div()
+                        .child(
+                            AvatarStack::new("s", ["a", "b", "c"].map(AvatarStackItem::new))
+                                .size(AvatarStackSize::Md)
+                                .max(2)
+                                .on_click(move |id, _, _| clicked.borrow_mut().push(id.to_string()))
+                                .wrap_more(move |circle, _, _| {
+                                    div()
+                                        .id("more")
+                                        .size_full()
+                                        .on_click(move |_, _, _| more.borrow_mut().push("+".into()))
+                                        .child(circle)
+                                }),
+                        )
+                        .into_any_element()
+                }),
+                keys: Default::default(),
+            }
+        });
+        cx.run_until_parked();
+        let a = cx.debug_bounds("avatar-stack-item-a").expect("the first circle");
+        let b = cx.debug_bounds("avatar-stack-item-b").expect("the second circle");
+        assert_eq!(b.left() - a.left(), px(24.));
+        let more = cx.debug_bounds("avatar-stack-more").expect("the +N circle");
+        assert_eq!(more.left() - a.left(), px(48.));
+        for at in [
+            point(a.right() - px(3.), a.center().y),
+            point(b.right() - px(20.), b.center().y),
+            point(more.right() - px(3.), more.center().y),
+        ] {
+            cx.simulate_click(at, Modifiers::none());
+        }
+        assert_eq!(*pressed.borrow(), ["a", "b", "+"]);
     }
 }
