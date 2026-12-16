@@ -52,6 +52,9 @@ pub struct StepperMetrics {
     pub title_padding_top: f32,
     /// Whether a title too long for its line is cut with an ellipsis rather than wrapped.
     pub truncate_title: bool,
+    /// Whether the words of a vertical step take the row's whole width, so that what
+    /// [`Step::description_element`] draws can be as wide. A step that opens does so either way.
+    pub fill_label: bool,
     /// The size of the number in a step's circle.
     pub number_size: f32,
     /// How far in the content of an open step is.
@@ -68,6 +71,7 @@ impl Default for StepperMetrics {
             title_line_height: 20.,
             title_padding_top: 0.,
             truncate_title: true,
+            fill_label: false,
             number_size: 12.,
             content_indent: 40.,
             content_padding_top: 8.,
@@ -495,6 +499,7 @@ impl RenderOnce for Stepper {
                 .text_size(px(metrics.number_size))
                 .line_height(px(metrics.number_size * 4. / 3.))
                 .font_weight(FontWeight::MEDIUM)
+                .tw_tabular_nums()
                 .text_color(text)
                 .child(slot_probe(&measured, index))
                 .child(match check {
@@ -510,6 +515,7 @@ impl RenderOnce for Stepper {
             let opens = step.content.filter(|_| vertical);
             let group = SharedString::from(format!("stepper-{id}-row-{index}"));
             let described = step.element.as_ref().map(|build| build(window, cx));
+            let fills = opens.is_some() || (vertical && metrics.fill_label);
             let label = (vertical || state == StepState::Current || wide).then(|| {
                 let title = div()
                     .text_size(px(metrics.title_size))
@@ -535,7 +541,7 @@ impl RenderOnce for Stepper {
                     .min_w_0()
                     .flex_col()
                     .pt(px(metrics.title_padding_top))
-                    .when(opens.is_some(), |label| label.flex_1())
+                    .when(fills, |label| label.flex_1())
                     .child(title.child(words))
                     .children(step.description.clone().map(|description| {
                         div()
@@ -586,7 +592,8 @@ impl RenderOnce for Stepper {
                         row.items_center()
                     }
                 })
-                .when(opens.is_some(), |row| row.w_full().group(group.clone()))
+                .when(fills, |row| row.w_full())
+                .when(opens.is_some(), |row| row.group(group.clone()))
                 .child(indicator)
                 .children(label)
                 .children(chevron)
@@ -756,6 +763,7 @@ mod tests {
         let theme = Theme::dark();
         let (metrics, colors) = Stepper::new("s").resolved(&theme);
         assert_eq!(metrics, StepperMetrics::default());
+        assert!(!metrics.fill_label);
         assert_eq!(colors.circle(StepState::Upcoming).0, colors.upcoming_border);
         let (metrics, colors) = Stepper::new("s")
             .metrics(|metrics| metrics.step_gap = 22.)
