@@ -387,7 +387,7 @@ pub use stat_card::{GoodWhen, StatCard, StatGrid};
 pub use stepper::{Step, StepPanels, Stepper, StepperOrientation};
 pub use sticky_pages::{StickyPage, StickyPageItem, StickyPages};
 pub use story_card::{StoryCard, StoryCards};
-pub use stretch_switch::StretchSwitch;
+pub use stretch_switch::{StretchSwitch, StretchSwitchColors, StretchSwitchMetrics, StretchSwitchMotion};
 pub use text_input::{TextInput, TextInputEvent};
 pub use text_scramble_decoder::{ScrambleTrigger, TextScrambleDecoder};
 pub use thinking_orb::{ThinkingOrb, ThinkingOrbState};
