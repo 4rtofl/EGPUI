@@ -378,7 +378,7 @@ pub use smooth_accordion::SmoothAccordion;
 pub use sparkles_core::{SparkleCursorMode, SparkleDirection, SparkleShape, Sparkles, SparklesCore};
 pub use speed_warp::SpeedWarp;
 pub use split_button::{SplitButton, SplitButtonOption, SplitButtonSize, SplitButtonVariant};
-pub use spotlight_card::SpotlightCard;
+pub use spotlight_card::{SpotlightCard, SpotlightCardColors, SpotlightCardMetrics};
 pub use spotlight_search::{SpotlightSearch, SpotlightSearchItem};
 pub use spring_select::{SpringSelect, SpringSelectOption};
 pub use stack_unfold_panel::{StackUnfoldPanel, StackUnfoldVariant};
