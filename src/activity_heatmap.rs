@@ -12,7 +12,7 @@
 //! - `prefers-reduced-motion` is not read: turn the motion off with [`ActivityHeatmap::animated`].
 //! - Escape with a day chosen drops the choice and is not passed on to what holds the chart.
 
-use std::{collections::HashMap, rc::Rc};
+use std::{collections::HashMap, rc::Rc, time::Instant};
 
 use gpui::{
     App, ElementId, FocusHandle, FontWeight, Hsla, IntoElement, KeyDownEvent, ParentElement, RenderOnce, SharedString,
@@ -34,6 +34,7 @@ type Summary = Rc<dyn Fn(&str, usize) -> String>;
 type BestPrefix = Rc<dyn Fn(&str) -> String>;
 type DayTitle = Rc<dyn Fn(i64, u32, u32, usize) -> String>;
 type ColorsEdit = Box<dyn Fn(&mut ActivityHeatmapColors)>;
+type AppearedAt = Rc<dyn Fn(&str) -> Instant>;
 
 /// The colors of an [`ActivityHeatmap`], as [`ActivityHeatmap::colors`] gets them.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -123,6 +124,8 @@ pub struct ActivityHeatmap {
     cursor_motion: Tween,
     focus: Option<FocusHandle>,
     colors: Option<ColorsEdit>,
+    tooltip_in_window: bool,
+    appeared_at: Option<AppearedAt>,
 }
 
 impl ActivityHeatmap {
@@ -156,6 +159,8 @@ impl ActivityHeatmap {
             cursor_motion: Tween::ease_in_out(0.12),
             focus: None,
             colors: None,
+            tooltip_in_window: true,
+            appeared_at: None,
         }
     }
 
@@ -285,6 +290,20 @@ impl ActivityHeatmap {
         self
     }
 
+    /// Whether the tooltip is kept in the window (`true` by default), or only over the heatmap's width, past the
+    /// window's edges.
+    pub fn tooltip_in_window(mut self, in_window: bool) -> Self {
+        self.tooltip_in_window = in_window;
+        self
+    }
+
+    /// When the cell of each day of the calendar, `YYYY-MM-DD`, came: it pops in from then, each week and day a
+    /// little after the one before. Without it, every cell pops in from the first frame of the heatmap.
+    pub fn appeared_at(mut self, appeared_at: impl Fn(&str) -> Instant + 'static) -> Self {
+        self.appeared_at = Some(Rc::new(appeared_at));
+        self
+    }
+
     /// The focus handle of the grid, to focus it or to scroll to it, in place of one of its own.
     pub fn focus_handle(mut self, handle: &FocusHandle) -> Self {
         self.focus = Some(handle.clone());
@@ -351,6 +370,8 @@ struct HeatCell {
     r: usize,
     v: f64,
     title: String,
+    /// The days from 1970-01-01 of a calendar's cell.
+    day: Option<i64>,
 }
 
 struct Model {
@@ -383,6 +404,18 @@ impl Model {
 }
 
 /// `dayFmt`: `Wed, Oct 21, 2026`.
+/// How far a cell of column `c` and row `r` has popped in, 0 to 1, `since` seconds after it came.
+fn entrance(since: f32, c: usize, r: usize) -> f32 {
+    let delay = c as f32 * 0.012 + r as f32 * 0.02;
+    ((since - delay) / 0.55).clamp(0., 1.)
+}
+
+/// `day` as `YYYY-MM-DD`.
+fn iso_day(day: i64) -> String {
+    let (year, month, d) = chart::civil_from_days(day);
+    format!("{year:04}-{month:02}-{d:02}")
+}
+
 fn day_title(day: i64, custom: Option<&DayTitle>) -> String {
     let (year, month, d) = chart::civil_from_days(day);
     if let Some(title) = custom {
@@ -418,6 +451,7 @@ fn build_model(heatmap: &ActivityHeatmap, cols: usize) -> Model {
                         r,
                         v,
                         title: format!("{label} · {c:02}:00"),
+                        day: None,
                     });
                 }
             }
@@ -451,6 +485,7 @@ fn build_model(heatmap: &ActivityHeatmap, cols: usize) -> Model {
                         r,
                         v: map.get(&day).copied().unwrap_or(0.),
                         title: day_title(day, heatmap.day_title.as_ref()),
+                        day: Some(day),
                     });
                 }
             }
@@ -658,14 +693,20 @@ impl RenderOnce for ActivityHeatmap {
             f32::INFINITY
         };
         let mut entering = false;
+        let now = Instant::now();
         let cells: Vec<PaintedCell> = model
             .cells
             .iter()
             .map(|x| {
                 let level = model.level(x.v);
                 let color = colors.levels[level];
-                let delay = x.c as f32 * 0.012 + x.r as f32 * 0.02;
-                let p = ((t - delay) / 0.55).clamp(0., 1.);
+                let since = match (&self.appeared_at, x.day) {
+                    (Some(appeared_at), Some(day)) if t.is_finite() => {
+                        now.saturating_duration_since(appeared_at(&iso_day(day))).as_secs_f32()
+                    }
+                    _ => t,
+                };
+                let p = entrance(since, x.c, x.r);
                 if p < 1. {
                     entering = true;
                 }
@@ -883,6 +924,7 @@ impl RenderOnce for ActivityHeatmap {
             width,
         )
         .ring(colors.tooltip_ring)
+        .in_window(self.tooltip_in_window)
         .children(cur.map(|cur| {
             div()
                 .child(
@@ -1041,5 +1083,46 @@ mod tests {
         assert_eq!(custom.summary_text(3., 8), "8: 3x");
         assert_eq!(build_model(&custom, 8).cells.last().unwrap().title, "2026/10/21 3");
         assert_eq!(custom.resolved_colors(&theme).cursor, gpui::red());
+    }
+
+    #[test]
+    fn a_cell_pops_in_after_its_week_and_day() {
+        assert_eq!(entrance(0., 0, 0), 0.);
+        assert_eq!(entrance(0.55, 0, 0), 1.);
+        assert!(entrance(0.063, 2, 2) == 0. && entrance(0.1, 2, 2) > 0.);
+        assert_eq!(iso_day(0), "1970-01-01");
+    }
+
+    #[gpui::test]
+    fn each_day_of_the_calendar_is_asked_when_it_came(cx: &mut gpui::TestAppContext) {
+        use gpui::IntoElement;
+
+        let asked: std::rc::Rc<std::cell::RefCell<std::collections::HashSet<String>>> = Default::default();
+        let (_, cx) = cx.add_window_view({
+            let asked = asked.clone();
+            move |_, _| crate::focus::Holder {
+                draw: std::rc::Rc::new(move || {
+                    let asked = asked.clone();
+                    ActivityHeatmap::new("map")
+                        .end_date("2026-03-07")
+                        .weeks(1)
+                        .appeared_at(move |day| {
+                            asked.borrow_mut().insert(day.to_string());
+                            std::time::Instant::now()
+                        })
+                        .into_any_element()
+                }),
+                keys: Default::default(),
+            }
+        });
+        // The cells are drawn once the width is measured.
+        for _ in 0..3 {
+            cx.update(|window, _| window.refresh());
+            cx.run_until_parked();
+        }
+        let mut asked: Vec<String> = asked.borrow().iter().cloned().collect();
+        asked.sort();
+        assert_eq!(asked.first().map(String::as_str), Some("2026-03-01"));
+        assert_eq!(asked.len(), 7);
     }
 }

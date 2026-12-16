@@ -1246,6 +1246,7 @@ pub(crate) struct Tooltip {
     bounds_width: f32,
     children: Vec<AnyElement>,
     ring: Option<Hsla>,
+    in_window: bool,
 }
 
 struct TooltipState {
@@ -1268,7 +1269,14 @@ impl Tooltip {
             bounds_width,
             children: Vec::new(),
             ring: None,
+            in_window: true,
         }
+    }
+
+    /// Whether the box is kept in the window (`true` by default), or only over its `bounds_width`.
+    pub fn in_window(mut self, in_window: bool) -> Self {
+        self.in_window = in_window;
+        self
     }
 
     /// A 1px ring around the box, outside it. Transparent is none.
@@ -1282,6 +1290,32 @@ impl ParentElement for Tooltip {
     fn extend(&mut self, elements: impl IntoIterator<Item = AnyElement>) {
         self.children.extend(elements);
     }
+}
+
+/// The top left of a tooltip `size` large over the point `pos` of a box `width` wide, under the point where there is no
+/// room over it. With `window`, the box's place in the window and the window's size, it is kept in the window.
+fn tooltip_place(
+    pos: (f32, f32),
+    (w, h): (f32, f32),
+    width: f32,
+    window: Option<((f32, f32), (f32, f32))>,
+) -> (f32, f32) {
+    let mut tx = (pos.0 - w / 2.).clamp(0., (width - w).max(0.));
+    let mut ty = pos.1 - h - 12.;
+    if let Some(((left, top), (vw, vh))) = window {
+        let pad = 8.;
+        tx = tx.clamp(pad - left, (pad - left).max(vw - pad - w - left));
+        let anchor_y = top + pos.1;
+        let above = anchor_y - pad;
+        let below = vh - pad - anchor_y;
+        if above < h + 12. && below > above {
+            ty = pos.1 + 18.;
+        }
+        ty = ty.clamp(pad - top, (pad - top).max(vh - pad - h - top));
+    } else if ty < 0. {
+        ty = pos.1 + 18.;
+    }
+    (tx, ty)
 }
 
 const TOOLTIP_SPRING: Spring = Spring::new(520., 42., 0.6);
@@ -1312,27 +1346,16 @@ impl RenderOnce for Tooltip {
         });
         let (w, h) = state.read(cx).size.unwrap_or((130., 60.));
         let host = state.read(cx).host;
-        let target = self.anchor.map(|pos| {
-            let mut tx = (pos.0 - w / 2.).clamp(0., (self.bounds_width - w).max(0.));
-            let mut ty = pos.1 - h - 12.;
-            if let Some(host) = host {
-                let pad = 8.;
-                let viewport = window.viewport_size();
-                let (vw, vh) = (f32::from(viewport.width), f32::from(viewport.height));
-                let (left, top) = (f32::from(host.x), f32::from(host.y));
-                tx = tx.clamp(pad - left, (pad - left).max(vw - pad - w - left));
-                let anchor_y = top + pos.1;
-                let above = anchor_y - pad;
-                let below = vh - pad - anchor_y;
-                if above < h + 12. && below > above {
-                    ty = pos.1 + 18.;
-                }
-                ty = ty.clamp(pad - top, (pad - top).max(vh - pad - h - top));
-            } else if ty < 0. {
-                ty = pos.1 + 18.;
-            }
-            (tx, ty)
+        let window_box = host.filter(|_| self.in_window).map(|host| {
+            let viewport = window.viewport_size();
+            (
+                (f32::from(host.x), f32::from(host.y)),
+                (f32::from(viewport.width), f32::from(viewport.height)),
+            )
         });
+        let target = self
+            .anchor
+            .map(|pos| tooltip_place(pos, (w, h), self.bounds_width, window_box));
         if jump {
             follow(window, cx, key(&self.id, "x"), None, TOOLTIP_SPRING);
             follow(window, cx, key(&self.id, "y"), None, TOOLTIP_SPRING);
@@ -1866,6 +1889,15 @@ pub(crate) fn build_frame(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_tooltip_leaves_the_window_only_when_it_may() {
+        // A box at the window's bottom right corner, the point at its top right.
+        let place = |window| super::tooltip_place((300., 0.), (130., 60.), 300., window);
+        let (x, y) = place(Some(((700., 560.), (900., 600.))));
+        assert_eq!((x, y), (62., -72.));
+        assert_eq!(place(None), (170., 18.));
+    }
 
     #[test]
     fn rounded_bottom_follows_the_corners() {
