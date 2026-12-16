@@ -134,6 +134,7 @@ pub struct UnfoldAccordion {
     on_toggle: Option<ToggleHandler>,
     variant: UnfoldAccordionVariant,
     animated: bool,
+    clip_open_content: bool,
     metrics: Option<MetricsEdit>,
     colors: Option<ColorsEdit>,
     style: StyleRefinement,
@@ -152,6 +153,7 @@ impl UnfoldAccordion {
             on_toggle: None,
             variant: UnfoldAccordionVariant::default(),
             animated: true,
+            clip_open_content: true,
             metrics: None,
             colors: None,
             style: StyleRefinement::default(),
@@ -197,6 +199,14 @@ impl UnfoldAccordion {
     /// Whether items open and close with motion (they do by default). Without it, at once.
     pub fn animated(mut self, animated: bool) -> Self {
         self.animated = animated;
+        self
+    }
+
+    /// Whether a section open all the way still cuts its content to its box (`true` by default, as EasyUI's
+    /// `overflow-hidden`). With `false`, what the content draws past its box, a list that opens from it, shows; the
+    /// frame of [`UnfoldAccordionVariant::Card`] still cuts to itself.
+    pub fn clip_open_content(mut self, clip: bool) -> Self {
+        self.clip_open_content = clip;
         self
     }
 
@@ -293,6 +303,7 @@ impl RenderOnce for UnfoldAccordion {
         let (metrics, colors) = self.resolved(&theme);
         let section = self.variant == UnfoldAccordionVariant::Section;
         let animated = self.animated;
+        let clip_open_content = self.clip_open_content;
         let id = self.id.clone();
         let default_open = self.default_open.clone();
         let state = window.use_keyed_state(child_id(&id, "open"), cx, move |_, _| default_open);
@@ -342,7 +353,11 @@ impl RenderOnce for UnfoldAccordion {
                                 .line_height(relative(1.625))
                         })
                         .child(item.content);
-                    auto_height(window, cx, item_key(&id, "height", &item.id), shown, body).opacity(shown.clamp(0., 1.))
+                    let mut fold = auto_height(window, cx, item_key(&id, "height", &item.id), shown, body);
+                    if !clip_open_content && open && shown > 0.999 {
+                        fold.style().overflow = Default::default();
+                    }
+                    fold.opacity(shown.clamp(0., 1.))
                 });
                 let toggle_open = {
                     let state = state.clone();
@@ -498,5 +513,63 @@ mod tests {
             metrics.focus_ring_offset = 0.;
         });
         assert_eq!(drawn(changed), (gpui::FontWeight::NORMAL, 2., 0.));
+    }
+
+    #[gpui::test]
+    fn what_an_open_section_draws_past_its_box_is_cut_unless_told(cx: &mut gpui::TestAppContext) {
+        use std::{cell::Cell, rc::Rc};
+
+        use gpui::{
+            Bounds, InteractiveElement, IntoElement, Modifiers, MouseButton, ParentElement, Pixels, Styled, canvas,
+            div, point, px,
+        };
+
+        for clip in [true, false] {
+            let at: Rc<Cell<Bounds<Pixels>>> = Rc::default();
+            let pressed = Rc::new(Cell::new(false));
+            let (_, cx) = cx.add_window_view({
+                let (at, pressed) = (at.clone(), pressed.clone());
+                move |_, _| crate::focus::Holder {
+                    draw: Rc::new(move || {
+                        let (at, pressed) = (at.clone(), pressed.clone());
+                        let past = div()
+                            .absolute()
+                            .top(px(80.))
+                            .left_0()
+                            .w(px(50.))
+                            .h(px(20.))
+                            .on_mouse_down(MouseButton::Left, move |_, _, _| pressed.set(true));
+                        let content = div()
+                            .relative()
+                            .h(px(20.))
+                            .child(
+                                canvas(move |bounds, _, _| at.set(bounds), |_, _, _, _| {})
+                                    .absolute()
+                                    .inset_0(),
+                            )
+                            .child(past);
+                        super::UnfoldAccordion::new("u")
+                            .variant(super::UnfoldAccordionVariant::Section)
+                            .items([super::UnfoldAccordionItem::new("a", "A", content)])
+                            .open(["a"])
+                            .clip_open_content(clip)
+                            .into_any_element()
+                    }),
+                    keys: Default::default(),
+                }
+            });
+            // The content's height is measured in the first frame.
+            for _ in 0..3 {
+                cx.update(|window, _| window.refresh());
+                cx.run_until_parked();
+            }
+            let origin = at.get().origin;
+            cx.simulate_mouse_down(
+                point(origin.x + px(10.), origin.y + px(90.)),
+                MouseButton::Left,
+                Modifiers::default(),
+            );
+            assert_eq!(pressed.get(), !clip);
+        }
     }
 }
