@@ -10,6 +10,7 @@
 //! - `role="img"`, `ariaLabel`, the live region for screen readers and `className` are left out: EGPUI fills no
 //!   accessibility tree.
 //! - `prefers-reduced-motion` is not read: turn the motion off with [`ActivityHeatmap::animated`].
+//! - Escape with a day chosen drops the choice and is not passed on to what holds the chart.
 
 use std::{collections::HashMap, rc::Rc};
 
@@ -945,11 +946,16 @@ impl RenderOnce for ActivityHeatmap {
                             "left" => (-1, 0),
                             "down" => (0, 1),
                             "up" => (0, -1),
+                            // With a day chosen, Escape drops the choice and goes no further; without one, it goes on
+                            // to what holds the chart.
                             "escape" => {
-                                key_state.update(cx, |s, cx| {
-                                    s.active = None;
-                                    cx.notify();
-                                });
+                                if key_state.read(cx).active.is_some() {
+                                    cx.stop_propagation();
+                                    key_state.update(cx, |s, cx| {
+                                        s.active = None;
+                                        cx.notify();
+                                    });
+                                }
                                 return;
                             }
                             _ => return,
