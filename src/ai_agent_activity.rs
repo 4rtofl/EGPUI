@@ -400,6 +400,8 @@ pub struct AIAgentActivityMetrics {
     pub title_size: f32,
     /// The height of a title's line.
     pub title_line_height: f32,
+    /// The space after each character of the header's title, in em.
+    pub title_tracking: f32,
     /// The room at either side of the timeline.
     pub list_padding_x: f32,
     /// The room above and below the timeline.
@@ -407,6 +409,8 @@ pub struct AIAgentActivityMetrics {
     /// The room above and below the text of an empty timeline, inside `list_padding_y` in
     /// [`AIAgentActivityVariant::Bare`].
     pub empty_padding_y: f32,
+    /// The size of the text shown with no activities; its line is 4/3 as high.
+    pub empty_text_size: f32,
     /// Between two items.
     pub item_gap: f32,
     /// Between an item's mark and its text.
@@ -676,57 +680,69 @@ impl AIAgentActivity {
     }
 
     fn resolved(&self, theme: &Theme) -> (AIAgentActivityMetrics, AIAgentActivityColors) {
-        let bare = self.variant == AIAgentActivityVariant::Bare;
-        let pick = |card: f32, slim: f32| if bare { slim } else { card };
-        let mut metrics = AIAgentActivityMetrics {
-            header_padding_x: pick(32., 0.),
-            header_padding_y: pick(20., 8.),
-            header_min_height: pick(0., 32.),
-            header_gap: pick(12., 8.),
-            title_size: pick(14., 13.),
-            title_line_height: pick(20., 19.5),
-            list_padding_x: pick(32., 0.),
-            list_padding_y: pick(28., 4.),
-            empty_padding_y: pick(48., 24.),
-            item_gap: pick(8., 4.),
-            column_gap: pick(16., 10.),
-            indicator_box: pick(24., 20.),
-            indicator_circle: pick(20., 18.),
-            line_left: pick(11., 9.5),
-            line_overhang: pick(20., 8.),
-            item_padding_bottom: pick(20., 12.),
-            drawer_margin_top: pick(12., 8.),
-        };
-        if let Some(edit) = &self.metrics {
-            edit(&mut metrics);
-        }
-        let dark = theme.is_dark();
-        let mut colors = AIAgentActivityColors {
-            background: theme.surface.opacity(if dark { 0.25 } else { 0.5 }),
-            border: theme.border.opacity(0.7),
-            header_border: theme.border.opacity(0.6),
-            title: theme.text_primary,
-            muted: theme.text_secondary,
-            separator: theme.border,
-            line: theme.border.opacity(0.5),
-            item_title: theme.text_primary.opacity(0.9),
-            item_title_hover: theme.text_primary,
-            mark_background: theme.surface,
-            mark_border: theme.border,
-            running_ring: hexa(EMERALD_500, 0.2),
-            success: hex(if dark { EMERALD_400 } else { EMERALD_600 }),
-            success_background: hexa(EMERALD_500, if dark { 0.15 } else { 0.1 }),
-            error: hex(ROSE_500),
-            error_background: hexa(ROSE_500, if dark { 0.2 } else { 0.1 }),
-            cancelled_border: theme.border.opacity(0.8),
-            chevron: theme.text_secondary.opacity(0.6),
-            chevron_hover: theme.text_primary,
-        };
-        if let Some(edit) = &self.colors {
-            edit(&mut colors);
-        }
-        (metrics, colors)
+        resolve(self.variant, self.metrics.as_ref(), self.colors.as_ref(), theme)
     }
+}
+
+/// The sizes and colors of `variant` under `theme`, with the edits of the builder's methods.
+fn resolve(
+    variant: AIAgentActivityVariant,
+    edit_metrics: Option<&MetricsEdit>,
+    edit_colors: Option<&ColorsEdit>,
+    theme: &Theme,
+) -> (AIAgentActivityMetrics, AIAgentActivityColors) {
+    let bare = variant == AIAgentActivityVariant::Bare;
+    let pick = |card: f32, slim: f32| if bare { slim } else { card };
+    let mut metrics = AIAgentActivityMetrics {
+        header_padding_x: pick(32., 0.),
+        header_padding_y: pick(20., 8.),
+        header_min_height: pick(0., 32.),
+        header_gap: pick(12., 8.),
+        title_size: pick(14., 13.),
+        title_line_height: pick(20., 19.5),
+        title_tracking: -0.025,
+        list_padding_x: pick(32., 0.),
+        list_padding_y: pick(28., 4.),
+        empty_padding_y: pick(48., 24.),
+        empty_text_size: 12.,
+        item_gap: pick(8., 4.),
+        column_gap: pick(16., 10.),
+        indicator_box: pick(24., 20.),
+        indicator_circle: pick(20., 18.),
+        line_left: pick(11., 9.5),
+        line_overhang: pick(20., 8.),
+        item_padding_bottom: pick(20., 12.),
+        drawer_margin_top: pick(12., 8.),
+    };
+    if let Some(edit) = edit_metrics {
+        edit(&mut metrics);
+    }
+    let dark = theme.is_dark();
+    let mut colors = AIAgentActivityColors {
+        background: theme.surface.opacity(if dark { 0.25 } else { 0.5 }),
+        border: theme.border.opacity(0.7),
+        header_border: theme.border.opacity(0.6),
+        title: theme.text_primary,
+        muted: theme.text_secondary,
+        separator: theme.border,
+        line: theme.border.opacity(0.5),
+        item_title: theme.text_primary.opacity(0.9),
+        item_title_hover: theme.text_primary,
+        mark_background: theme.surface,
+        mark_border: theme.border,
+        running_ring: hexa(EMERALD_500, 0.2),
+        success: hex(if dark { EMERALD_400 } else { EMERALD_600 }),
+        success_background: hexa(EMERALD_500, if dark { 0.15 } else { 0.1 }),
+        error: hex(ROSE_500),
+        error_background: hexa(ROSE_500, if dark { 0.2 } else { 0.1 }),
+        cancelled_border: theme.border.opacity(0.8),
+        chevron: theme.text_secondary.opacity(0.6),
+        chevron_hover: theme.text_primary,
+    };
+    if let Some(edit) = edit_colors {
+        edit(&mut colors);
+    }
+    (metrics, colors)
 }
 
 /// `SPRING_PHYSICS`
@@ -768,7 +784,7 @@ impl RenderOnce for AIAgentActivity {
             let text = div()
                 .py(px(metrics.empty_padding_y))
                 .text_center()
-                .tw_text_xs()
+                .tw_text(metrics.empty_text_size, metrics.empty_text_size * 4. / 3.)
                 .text_color(colors.muted)
                 .child(self.empty_text.clone());
             if look.bare {
@@ -849,7 +865,13 @@ fn render_header(
             .font_weight(FontWeight::MEDIUM)
             .text_color(colors.title)
             .truncate()
-            .child(TrackedText::new(activity.title.clone().unwrap_or_else(|| "Activity".into()), -0.025).truncate()),
+            .child(
+                TrackedText::new(
+                    activity.title.clone().unwrap_or_else(|| "Activity".into()),
+                    metrics.title_tracking,
+                )
+                .truncate(),
+            ),
     );
     if let Some(agent) = &activity.agent_name {
         name = name.child(
@@ -1199,7 +1221,14 @@ fn render_item(
         .flex()
         .items_center()
         .justify_center()
-        .child(indicator(&item_key("spin"), activity.status, spinner, look, theme));
+        .child(indicator(
+            &item_key("spin"),
+            activity.status,
+            spinner,
+            look.metrics.indicator_circle,
+            look.colors,
+            theme,
+        ));
     let mark = match &owner.status_tooltip {
         Some(build) => {
             let (build, status) = (build.clone(), activity.status);
@@ -1212,16 +1241,87 @@ fn render_item(
     item.child(mark).child(body).into_any_element()
 }
 
-/// The round mark of a step's status.
+/// The round mark of a status, as an item of an [`AIAgentActivity`] shows it, to draw on its own.
+///
+/// ```no_run
+/// use egpui::{AIAgentActivityVariant, ActivityStatus, AgentActivityIndicator};
+///
+/// # fn view() -> impl gpui::IntoElement {
+/// AgentActivityIndicator::new("call-1", ActivityStatus::Running).variant(AIAgentActivityVariant::Bare)
+/// # }
+/// ```
+#[derive(IntoElement)]
+pub struct AgentActivityIndicator {
+    id: ElementId,
+    status: ActivityStatus,
+    variant: AIAgentActivityVariant,
+    spinner: Option<AnyElement>,
+    metrics: Option<MetricsEdit>,
+    colors: Option<ColorsEdit>,
+}
+
+impl AgentActivityIndicator {
+    /// The mark of `status`. `id` tells it apart from the other elements of its parent.
+    pub fn new(id: impl Into<ElementId>, status: ActivityStatus) -> Self {
+        Self {
+            id: id.into(),
+            status,
+            variant: AIAgentActivityVariant::default(),
+            spinner: None,
+            metrics: None,
+            colors: None,
+        }
+    }
+
+    /// The size of a card's mark (20px, the default) or of a bare timeline's (18px).
+    pub fn variant(mut self, variant: AIAgentActivityVariant) -> Self {
+        self.variant = variant;
+        self
+    }
+
+    /// What turns in a running mark, in place of the ↻.
+    pub fn spinner(mut self, element: impl IntoElement) -> Self {
+        self.spinner = Some(element.into_any_element());
+        self
+    }
+
+    /// Changes the variant's sizes, as [`AIAgentActivity::metrics`] does; the mark uses
+    /// [`AIAgentActivityMetrics::indicator_circle`].
+    pub fn metrics(mut self, edit: impl Fn(&mut AIAgentActivityMetrics) + 'static) -> Self {
+        self.metrics = Some(Box::new(edit));
+        self
+    }
+
+    /// Changes the theme's colors, as [`AIAgentActivity::colors`] does.
+    pub fn colors(mut self, edit: impl Fn(&mut AIAgentActivityColors) + 'static) -> Self {
+        self.colors = Some(Box::new(edit));
+        self
+    }
+}
+
+impl RenderOnce for AgentActivityIndicator {
+    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        let theme = cx.theme().clone();
+        let (metrics, colors) = resolve(self.variant, self.metrics.as_ref(), self.colors.as_ref(), &theme);
+        indicator(
+            &self.id,
+            self.status,
+            self.spinner,
+            metrics.indicator_circle,
+            colors,
+            &theme,
+        )
+    }
+}
+
 fn indicator(
     id: &ElementId,
     status: ActivityStatus,
     spinner: Option<AnyElement>,
-    look: &Look,
+    size: f32,
+    colors: AIAgentActivityColors,
     theme: &Theme,
 ) -> impl IntoElement + use<> {
-    let colors = look.colors;
-    let size = look.metrics.indicator_circle;
     let ring = div()
         .size(px(size))
         .rounded_full()
@@ -1461,5 +1561,20 @@ mod tests {
             (0., 20., 15.)
         );
         assert_eq!(colors.line, gpui::red());
+    }
+
+    #[test]
+    fn the_title_and_the_empty_text_are_easyuis_until_changed() {
+        let theme = crate::theme::Theme::dark();
+        for variant in [super::AIAgentActivityVariant::Card, super::AIAgentActivityVariant::Bare] {
+            let (metrics, _) = super::resolve(variant, None, None, &theme);
+            assert_eq!((metrics.title_tracking, metrics.empty_text_size), (-0.025, 12.));
+        }
+        let edit: super::MetricsEdit = Box::new(|metrics| {
+            metrics.title_tracking = 0.;
+            metrics.empty_text_size = 13.;
+        });
+        let (metrics, _) = super::resolve(super::AIAgentActivityVariant::Bare, Some(&edit), None, &theme);
+        assert_eq!((metrics.title_tracking, metrics.empty_text_size), (0., 13.));
     }
 }

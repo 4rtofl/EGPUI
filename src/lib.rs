@@ -240,7 +240,7 @@ pub use activity_heatmap::{ActivityHeatmap, ActivityHeatmapColors, HeatDay, Heat
 pub use advanced_data_table::{AdvancedDataTable, AdvancedDataTableRow, ColumnDef};
 pub use ai_agent_activity::{
     AIAgentActivity, AIAgentActivityColors, AIAgentActivityMetrics, AIAgentActivityVariant, ActivityStatus,
-    ActivityType, ActivityValue, AgentActivityDetails, AgentActivityItemData, JsonValue,
+    ActivityType, ActivityValue, AgentActivityDetails, AgentActivityIndicator, AgentActivityItemData, JsonValue,
 };
 pub use ai_image_reveal::AIImageReveal;
 pub use ai_response::{AIResponse, AIResponseSource, AIResponseStatus};
