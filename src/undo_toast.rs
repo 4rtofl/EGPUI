@@ -12,9 +12,9 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use gpui::{
-    AnyElement, App, Bounds, BoxShadow, ContentMask, ElementId, Entity, FontWeight, Hsla, IntoElement, ParentElement,
-    Pixels, Refineable, RenderOnce, SharedString, StyleRefinement, Styled, Task, Window, canvas, div, fill, point,
-    prelude::*, px, relative, rgb, rgba,
+    AnyElement, App, Bounds, BoxShadow, ContentMask, Div, ElementId, Entity, FontWeight, Hsla, IntoElement,
+    ParentElement, Pixels, Refineable, RenderOnce, SharedString, Stateful, StyleRefinement, Styled, Task, Window,
+    canvas, div, fill, point, prelude::*, px, relative, rgb, rgba,
 };
 
 use crate::focus::{is_focus_visible, keyed_focus};
@@ -22,6 +22,7 @@ use crate::icon::{Icon, IconName};
 use crate::motion::{self, Spring, Tween};
 use crate::overlay::{Countdown, EdgeAlign, Ring, child_id, edge_layer_at, focus_rings};
 use crate::pointer::Pointer;
+use crate::pressable::CLICK_KEYS;
 use crate::tailwind::TailwindText;
 use crate::tailwind::{AMBER_400, BREAKPOINT_SM, EMERALD_400, ROSE_400, SKY_400};
 use crate::theme::{ActiveTheme, Theme, shadow};
@@ -199,6 +200,7 @@ pub struct UndoToast {
     icon: Option<AnyElement>,
     restored: bool,
     pause_on_focus: bool,
+    act_on_key_down: bool,
     priority: usize,
     metrics: Option<MetricsEdit>,
     colors: Option<ColorsEdit>,
@@ -225,6 +227,7 @@ impl UndoToast {
             icon: None,
             restored: false,
             pause_on_focus: false,
+            act_on_key_down: false,
             priority: 1,
             metrics: None,
             colors: None,
@@ -316,6 +319,13 @@ impl UndoToast {
     /// pointer either way.
     pub fn pause_on_focus(mut self, pause_on_focus: bool) -> Self {
         self.pause_on_focus = pause_on_focus;
+        self
+    }
+
+    /// Whether Undo and × act as Enter or Space goes down on them. By default they act as it comes up, as GPUI
+    /// clicks a focused element.
+    pub fn act_on_key_down(mut self, act_on_key_down: bool) -> Self {
+        self.act_on_key_down = act_on_key_down;
         self
     }
 
@@ -486,6 +496,26 @@ fn arm(state: &Entity<ToastState>, window: &mut Window, cx: &mut App) {
     state.update(cx, |state, _| state.timer = Some(timer));
 }
 
+/// `button` doing `act` on a click, and, `on_key_down`, as Enter or Space goes down on it instead of as it comes up.
+fn pressed_by(button: Stateful<Div>, on_key_down: bool, act: Handler) -> Stateful<Div> {
+    let by_key = act.clone();
+    button
+        .on_click(move |event, window, cx| {
+            if !(on_key_down && event.is_keyboard()) {
+                act(window, cx);
+            }
+        })
+        .when(on_key_down, |button| {
+            button.on_key_down(move |event, window, cx| {
+                let stroke = &event.keystroke;
+                if !event.is_held && !stroke.modifiers.modified() && CLICK_KEYS.contains(&stroke.key.as_str()) {
+                    cx.stop_propagation();
+                    by_key(window, cx);
+                }
+            })
+        })
+}
+
 fn hex(color: u32) -> Hsla {
     rgb(color).into()
 }
@@ -631,20 +661,21 @@ impl RenderOnce for UndoToast {
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(colors.text)
                 .cursor_pointer()
-                .on_click(move |_, window, cx| {
-                    let first = state.update(cx, |state, cx| {
-                        cx.notify();
-                        state.restore()
-                    });
-                    arm(&state, window, cx);
-                    if first && let Some(on_undo) = &on_undo {
-                        on_undo(window, cx);
-                    }
-                })
                 .child(Icon::new(IconName::Undo2).size(px(12.)).color(colors.undo_icon))
                 .child(self.undo_label)
                 // `focus-ring`
                 .children(focus_rings(focus_visible, theme.rounded_md(), 1., &rings));
+            let undo: Handler = Rc::new(move |window, cx| {
+                let first = state.update(cx, |state, cx| {
+                    cx.notify();
+                    state.restore()
+                });
+                arm(&state, window, cx);
+                if first && let Some(on_undo) = &on_undo {
+                    on_undo(window, cx);
+                }
+            });
+            let button = pressed_by(button, self.act_on_key_down, undo);
             match &undo_hover {
                 Some((pointer, along)) => pointer.track(
                     button
@@ -675,10 +706,6 @@ impl RenderOnce for UndoToast {
             .p_1()
             .rounded(theme.rounded_md())
             .cursor_pointer()
-            .on_click({
-                let state = state.clone();
-                move |_, window, cx| dismiss(&state, window, cx)
-            })
             // `focus-ring`
             .children(focus_rings(
                 is_focus_visible(&close_focus, window, cx),
@@ -686,6 +713,11 @@ impl RenderOnce for UndoToast {
                 0.,
                 &rings,
             ));
+        let dismiss_toast: Handler = {
+            let state = state.clone();
+            Rc::new(move |window, cx| dismiss(&state, window, cx))
+        };
+        let close = pressed_by(close, self.act_on_key_down, dismiss_toast);
         let cross = Icon::new(IconName::X).size(px(14.));
         let close = match &close_hover {
             Some((pointer, along)) => {
@@ -985,5 +1017,44 @@ mod tests {
         assert_eq!(dismissed.get(), 0);
         pass(0.5, cx);
         assert_eq!(dismissed.get(), 1);
+    }
+
+    #[gpui::test]
+    fn the_buttons_act_as_the_key_goes_down_when_asked(cx: &mut gpui::TestAppContext) {
+        use gpui::{IntoElement, KeyDownEvent, KeyUpEvent, Keystroke};
+
+        for on_down in [false, true] {
+            let dismissed = std::rc::Rc::new(std::cell::Cell::new(0));
+            let (_, cx) = cx.add_window_view({
+                let dismissed = dismissed.clone();
+                move |_, _| crate::focus::Holder {
+                    draw: std::rc::Rc::new(move || {
+                        let dismissed = dismissed.clone();
+                        UndoToast::new("t")
+                            .act_on_key_down(on_down)
+                            .on_dismiss(move |_, _| dismissed.set(dismissed.get() + 1))
+                            .into_any_element()
+                    }),
+                    keys: Default::default(),
+                }
+            });
+            cx.run_until_parked();
+            // Undo, then the ×.
+            cx.update(|window, cx| {
+                window.focus_next(cx);
+                window.focus_next(cx);
+            });
+            cx.run_until_parked();
+
+            let keystroke = Keystroke::parse("enter").unwrap();
+            cx.simulate_event(KeyDownEvent {
+                keystroke: keystroke.clone(),
+                is_held: false,
+                prefer_character_input: false,
+            });
+            assert_eq!(dismissed.get(), u32::from(on_down), "{on_down}");
+            cx.simulate_event(KeyUpEvent { keystroke });
+            assert_eq!(dismissed.get(), 1, "{on_down}");
+        }
     }
 }
