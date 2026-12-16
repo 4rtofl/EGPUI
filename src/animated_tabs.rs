@@ -354,6 +354,7 @@ impl RenderOnce for AnimatedTabs {
         };
         let pick = Rc::new(pick);
 
+        // `self-start`: the tabs keep their width, while the panel takes the root's.
         let mut row = div();
         row.style().align_self = Some(AlignSelf::FlexStart);
         let mut row = row

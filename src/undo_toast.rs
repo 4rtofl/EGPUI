@@ -595,6 +595,7 @@ impl RenderOnce for UndoToast {
                 })
                 .child(Icon::new(IconName::Undo2).size(px(12.)).color(colors.undo_icon))
                 .child(self.undo_label)
+                // `focus-ring`
                 .children(focus_rings(focus_visible, theme.rounded_md(), 1., &rings));
             match &undo_hover {
                 Some((pointer, along)) => pointer.track(
@@ -630,6 +631,7 @@ impl RenderOnce for UndoToast {
                 let dismiss = dismiss.clone();
                 move |_, window, cx| dismiss(window, cx)
             })
+            // `focus-ring`
             .children(focus_rings(
                 is_focus_visible(&close_focus, window, cx),
                 theme.rounded_md(),

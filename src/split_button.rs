@@ -1018,9 +1018,11 @@ impl Render for SplitButton {
                 .on_key_down(cx.listener(Self::menu_key_down))
                 .min_w(px(metrics.menu_min_width))
                 .when_some(metrics.menu_max_width, |menu, width| menu.max_w(px(width)))
+                // `p-1` and the 1px border, which the ground below draws out of the flow.
                 .p(px(metrics.menu_padding))
                 .opacity(progress.clamp(0., 1.))
                 .child(
+                    // `origin-top-right`: the ground grows from the menu's top right corner.
                     face.rounded(theme.rounded_xl())
                         .border_1()
                         .border_color(colors.menu_border)

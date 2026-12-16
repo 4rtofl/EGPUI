@@ -301,6 +301,7 @@ impl RenderOnce for UnfoldAccordion {
                     target * if section { half_turn / 2. } else { half_turn },
                     Spring::SNAPPY,
                 );
+                // `AnimatePresence initial={false}`: a section open at first does not unfold.
                 let shown = moved(
                     animated,
                     window,
@@ -395,6 +396,7 @@ impl RenderOnce for UnfoldAccordion {
                                 }),
                             ))
                             .children(trailing)
+                            // `focus-ring`
                             .children(focus_rings(
                                 focus_visible,
                                 metrics.trigger_radius,
