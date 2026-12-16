@@ -154,6 +154,7 @@ pub struct Step {
     description: Option<SharedString>,
     element: Option<Build>,
     content: Option<(bool, Build)>,
+    state: Option<StepState>,
 }
 
 impl Step {
@@ -164,7 +165,15 @@ impl Step {
             description: None,
             element: None,
             content: None,
+            state: None,
         }
+    }
+
+    /// Where the step stands, in place of what [`Stepper::current`] gives it: for steps that are not done in order.
+    /// The ring is around the first step that is [`StepState::Current`], and nowhere when none is.
+    pub fn state(mut self, state: StepState) -> Self {
+        self.state = Some(state);
+        self
     }
 
     /// A line under the title.
@@ -301,11 +310,27 @@ impl Stepper {
     }
 }
 
-#[derive(Clone, Copy, PartialEq)]
-enum StepState {
+/// Where a step of a [`Stepper`] stands, as [`Step::state`] takes it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum StepState {
+    /// Done: a check, and its line filled.
     Complete,
+    /// Under way: the ring is around it.
     Current,
+    /// Not started.
     Upcoming,
+}
+
+impl StepState {
+    /// A step's own state, or the one its place gives it before, at or after `current`.
+    fn of(own: Option<StepState>, index: usize, current: usize) -> StepState {
+        own.unwrap_or(match index.cmp(&current) {
+            std::cmp::Ordering::Less => StepState::Complete,
+            std::cmp::Ordering::Equal => StepState::Current,
+            std::cmp::Ordering::Greater => StepState::Upcoming,
+        })
+    }
 }
 
 fn hsla(color: u32) -> Hsla {
@@ -386,8 +411,16 @@ impl RenderOnce for Stepper {
             .when(!vertical, |list| list.w_full().items_center())
             .child(slot_probe(&measured, LIST));
 
+        let states: Vec<StepState> = self
+            .steps
+            .iter()
+            .enumerate()
+            .map(|(index, step)| StepState::of(step.state, index, current))
+            .collect();
+        let under_way = states.iter().position(|state| *state == StepState::Current);
+
         // The ring around the current step, drawn first so the steps are drawn over it.
-        if let Some(target) = measured.read(cx).relative(current, LIST) {
+        if let Some(target) = under_way.and_then(|at| measured.read(cx).relative(at, LIST)) {
             let ring = gpui::Bounds {
                 origin: target.origin - point(px(5.), px(5.)),
                 size: target.size + gpui::size(px(10.), px(10.)),
@@ -411,11 +444,7 @@ impl RenderOnce for Stepper {
         }
 
         for (index, step) in self.steps.into_iter().enumerate() {
-            let state = match index.cmp(&current) {
-                std::cmp::Ordering::Less => StepState::Complete,
-                std::cmp::Ordering::Equal => StepState::Current,
-                std::cmp::Ordering::Greater => StepState::Upcoming,
-            };
+            let state = states[index];
             let colors = Tween::tailwind(0.3);
             // `transition-colors duration-300`.
             let color = |name: &str, target: Hsla, window: &mut Window, cx: &mut App| {
@@ -580,7 +609,7 @@ impl RenderOnce for Stepper {
                 window,
                 cx,
                 key_n(&id, "fill", index),
-                if index < current { 1. } else { 0. },
+                if state == StepState::Complete { 1. } else { 0. },
                 FILL,
             );
             let drawer = opens.and_then(|(open, build)| {
@@ -746,5 +775,17 @@ mod tests {
                 .map(|(open, _)| open)
         };
         assert_eq!((open(false), open(true)), (Some(false), Some(true)));
+    }
+
+    #[test]
+    fn a_step_stands_where_it_says_or_where_current_puts_it() {
+        use StepState::{Complete, Current, Upcoming};
+
+        let by_place: Vec<_> = (0..3).map(|index| StepState::of(None, index, 1)).collect();
+        assert_eq!(by_place, [Complete, Current, Upcoming]);
+        assert_eq!(StepState::of(Some(Complete), 2, 0), Complete);
+        assert_eq!(StepState::of(Some(Upcoming), 0, 0), Upcoming);
+        assert_eq!(Step::new("a").state(Current).state, Some(Current));
+        assert_eq!(Step::new("a").state, None);
     }
 }
