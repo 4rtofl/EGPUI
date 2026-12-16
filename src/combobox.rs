@@ -267,7 +267,7 @@ pub struct Combobox {
     inline_ready: bool,
     check: bool,
     animated: bool,
-    label_weight: FontWeight,
+    label_weight: Option<FontWeight>,
     description_font: Option<SharedString>,
     busy: bool,
     busy_value: Option<SharedString>,
@@ -318,7 +318,7 @@ impl Combobox {
             inline_ready: false,
             check: true,
             animated: true,
-            label_weight: FontWeight::NORMAL,
+            label_weight: None,
             description_font: None,
             busy: false,
             busy_value: None,
@@ -402,9 +402,9 @@ impl Combobox {
         self
     }
 
-    /// The weight of the rows' labels.
+    /// The weight of the rows' labels, in place of the one they inherit.
     pub fn label_weight(mut self, weight: FontWeight) -> Self {
-        self.label_weight = weight;
+        self.label_weight = Some(weight);
         self
     }
 
@@ -970,7 +970,12 @@ impl Render for Combobox {
                                 .relative()
                                 .min_w_0()
                                 .flex_1()
-                                .child(div().truncate().font_weight(self.label_weight).child(label))
+                                .child(
+                                    div()
+                                        .truncate()
+                                        .when_some(self.label_weight, |label, weight| label.font_weight(weight))
+                                        .child(label),
+                                )
                                 .children(option.description.clone().map(|description| {
                                     div()
                                         .truncate()
