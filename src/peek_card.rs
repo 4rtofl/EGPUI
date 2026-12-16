@@ -211,6 +211,7 @@ pub struct PeekCard {
     data: PeekCardData,
     render_content: Option<ContentBuilder>,
     delay: Duration,
+    hover_on_card: bool,
     placement: PeekPlacement,
     is_loading: bool,
     align: PeekAlign,
@@ -230,6 +231,7 @@ impl PeekCard {
             data: PeekCardData::default(),
             render_content: None,
             delay: Duration::from_millis(200),
+            hover_on_card: true,
             placement: PeekPlacement::default(),
             is_loading: false,
             align: PeekAlign::default(),
@@ -250,6 +252,14 @@ impl PeekCard {
     /// Draws the card's content with `render`, in place of the data.
     pub fn render_content<E: IntoElement>(mut self, render: impl FnOnce(&mut Window, &mut App) -> E + 'static) -> Self {
         self.render_content = Some(Box::new(move |window, cx| render(window, cx).into_any_element()));
+        self
+    }
+
+    /// Whether the pointer on the card keeps it: it opens the card after [`PeekCard::delay`], and closes it as it
+    /// leaves (`true` by default). With `false` the card ignores the pointer, so a card the pointer left the trigger
+    /// of stays closed.
+    pub fn hover_on_card(mut self, hover: bool) -> Self {
+        self.hover_on_card = hover;
         self
     }
 
@@ -503,7 +513,9 @@ impl RenderOnce for PeekCard {
                 .text_color(colors.text)
                 .font_family(theme.font_sans.clone())
                 .cursor_default()
-                .on_hover(hover_handler(&state, delay, placement))
+                .when(self.hover_on_card, |card| {
+                    card.on_hover(hover_handler(&state, delay, placement))
+                })
                 .when(open, |card| card.on_mouse_down_out(outside));
             let card = if metrics.scale == 1. {
                 card.border_color(colors.border)
@@ -837,5 +849,56 @@ mod tests {
         assert!(!below(500., 620.));
         // 100px under it, but less over it.
         assert!(below(50., 170.));
+    }
+
+    #[gpui::test]
+    fn a_card_the_pointer_left_opens_again_from_it_unless_told(cx: &mut gpui::TestAppContext) {
+        use std::{cell::Cell, rc::Rc, time::Duration};
+
+        use gpui::{Bounds, IntoElement, Modifiers, ParentElement, Pixels, Styled, canvas, div, point, px};
+
+        for hover_on_card in [true, false] {
+            let drawn: Rc<Cell<Option<Bounds<Pixels>>>> = Rc::default();
+            let (_, cx) = cx.add_window_view({
+                let drawn = drawn.clone();
+                move |_, _| crate::focus::Holder {
+                    draw: Rc::new(move || {
+                        let drawn = drawn.clone();
+                        let trigger = div().w(px(100.)).h(px(20.));
+                        let card = super::PeekCard::new("p")
+                            .hover_on_card(hover_on_card)
+                            .render_content(move |_, _| {
+                                canvas(move |bounds, _, _| drawn.set(Some(bounds)), |_, _, _, _| {})
+                                    .w_full()
+                                    .h(px(60.))
+                            })
+                            .child(trigger);
+                        // Room above, and no stretching of the trigger to the window's width.
+                        div().flex().pt(px(300.)).pl(px(300.)).child(card).into_any_element()
+                    }),
+                    keys: Default::default(),
+                }
+            });
+            cx.run_until_parked();
+            let settle = |cx: &mut gpui::VisualTestContext| {
+                cx.executor().advance_clock(Duration::from_millis(300));
+                // The card's course runs by the clock of the machine, not the test's.
+                std::thread::sleep(Duration::from_millis(400));
+                for _ in 0..2 {
+                    cx.update(|window, _| window.refresh());
+                    cx.run_until_parked();
+                }
+            };
+            cx.simulate_mouse_move(point(px(320.), px(310.)), None, Modifiers::default());
+            settle(cx);
+            let card = drawn.get().expect("open");
+            // Off the trigger, then onto the card while it leaves.
+            cx.simulate_mouse_move(point(px(1.), px(1.)), None, Modifiers::default());
+            cx.simulate_mouse_move(card.center(), None, Modifiers::default());
+            settle(cx);
+            drawn.set(None);
+            settle(cx);
+            assert_eq!(drawn.get().is_some(), hover_on_card);
+        }
     }
 }
