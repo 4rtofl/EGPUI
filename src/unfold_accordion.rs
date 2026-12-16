@@ -57,6 +57,12 @@ pub struct UnfoldAccordionMetrics {
     pub content_padding_x: f32,
     /// The room under an open item's content.
     pub content_padding_bottom: f32,
+    /// The weight of a subtitle. EasyUI's inherits the button's `font-medium`.
+    pub subtitle_weight: FontWeight,
+    /// How wide the line around a focused title is.
+    pub focus_ring_width: f32,
+    /// How far out of a focused title its line is.
+    pub focus_ring_offset: f32,
 }
 
 /// The colors of an [`UnfoldAccordion`], as [`UnfoldAccordion::colors`] gets them.
@@ -220,6 +226,9 @@ impl UnfoldAccordion {
             chevron_size: 16.,
             content_padding_x: if section { 0. } else { 16. },
             content_padding_bottom: if section { 0. } else { 16. },
+            subtitle_weight: FontWeight::MEDIUM,
+            focus_ring_width: 1.,
+            focus_ring_offset: 1.,
         };
         if let Some(edit) = &self.metrics {
             edit(&mut metrics);
@@ -403,7 +412,12 @@ impl RenderOnce for UnfoldAccordion {
                             .children(leading)
                             .child(div().min_w_0().child(div().tw_text_sm().child(item.title)).children(
                                 item.subtitle.map(|subtitle| {
-                                    div().mt_0p5().tw_text_xs().text_color(colors.subtitle).child(subtitle)
+                                    div()
+                                        .mt_0p5()
+                                        .tw_text_xs()
+                                        .font_weight(metrics.subtitle_weight)
+                                        .text_color(colors.subtitle)
+                                        .child(subtitle)
                                 }),
                             ))
                             .children(trailing)
@@ -412,7 +426,9 @@ impl RenderOnce for UnfoldAccordion {
                                 focus_visible,
                                 metrics.trigger_radius,
                                 0.,
-                                &[Ring::focus_ring(&theme).color(colors.focus_ring)],
+                                &[Ring::focus_ring(&theme)
+                                    .sized(metrics.focus_ring_width, metrics.focus_ring_offset)
+                                    .color(colors.focus_ring)],
                             )),
                     )
                     .children(content)
@@ -461,5 +477,26 @@ mod tests {
             .resolved(&theme);
         assert_eq!((section.trigger_padding, section.trigger_margin), (6., -6.));
         assert_eq!(section.chevron_size, 14.);
+    }
+
+    #[test]
+    fn a_subtitle_and_the_focus_ring_are_easyuis_until_changed() {
+        let theme = crate::theme::Theme::dark();
+        let drawn = |accordion: super::UnfoldAccordion| {
+            let (metrics, _) = accordion.resolved(&theme);
+            (
+                metrics.subtitle_weight,
+                metrics.focus_ring_width,
+                metrics.focus_ring_offset,
+            )
+        };
+        let plain = super::UnfoldAccordion::new("a");
+        assert_eq!(drawn(plain), (gpui::FontWeight::MEDIUM, 1., 1.));
+        let changed = super::UnfoldAccordion::new("a").metrics(|metrics| {
+            metrics.subtitle_weight = gpui::FontWeight::NORMAL;
+            metrics.focus_ring_width = 2.;
+            metrics.focus_ring_offset = 0.;
+        });
+        assert_eq!(drawn(changed), (gpui::FontWeight::NORMAL, 2., 0.));
     }
 }
