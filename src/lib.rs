@@ -248,7 +248,7 @@ pub use airport_matrix_clock::{AirportMatrixCity, AirportMatrixClock, AirportMat
 pub use alert::{Alert, AlertDescription, AlertTitle, AlertTone};
 pub use animated_file_upload::AnimatedFileUpload;
 pub use animated_number::AnimatedNumber;
-pub use animated_tabs::{AnimatedTabs, AnimatedTabsVariant, TabItem};
+pub use animated_tabs::{AnimatedTabs, AnimatedTabsColors, AnimatedTabsMetrics, AnimatedTabsVariant, TabItem};
 pub use avatar_stack::{AvatarStack, AvatarStackItem, AvatarStackOverlap, AvatarStackSize};
 pub use badge::{Badge, BadgeColors, BadgeTone, BadgeVariant};
 pub use bar_chart::{BarChart, BarChartVariant, BarDatum, BarSeries};

@@ -12,11 +12,11 @@
 use std::rc::Rc;
 
 use gpui::{
-    AlignSelf, AnyElement, App, ElementId, FontWeight, IntoElement, KeyDownEvent, ParentElement, RenderOnce,
-    SharedString, Styled, Window, div, prelude::*, px,
+    AlignSelf, AnyElement, App, BoxShadow, ElementId, FontWeight, Hsla, IntoElement, KeyDownEvent, ParentElement,
+    Pixels, Refineable, RenderOnce, SharedString, StyleRefinement, Styled, Window, black, div, prelude::*, px,
 };
 
-use crate::focus::{self, focus_ring, keyed_focus};
+use crate::focus::{self, keyed_focus};
 use crate::icon::{Icon, IconName};
 use crate::layout::{animate_bounds, slot_probe, use_slots};
 use crate::motion::Tween;
@@ -24,9 +24,65 @@ use crate::motion::{self, Spring};
 use crate::nav_layout::{key, key_n, ring};
 use crate::pointer::Hover;
 use crate::tailwind::BREAKPOINT_SM;
-use crate::tailwind::TailwindShadow;
 use crate::tailwind::TailwindText;
-use crate::theme::ActiveTheme;
+use crate::theme::{ActiveTheme, Theme, shadow};
+
+type MetricsEdit = Box<dyn Fn(&mut AnimatedTabsMetrics)>;
+type ColorsEdit = Box<dyn Fn(&mut AnimatedTabsColors)>;
+type StyleEdit = Box<dyn Fn(StyleRefinement) -> StyleRefinement>;
+
+/// The sizes of [`AnimatedTabs`], in px, as [`AnimatedTabs::metrics`] gets them: those of its variant.
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
+pub struct AnimatedTabsMetrics {
+    /// The corners of the list of tabs.
+    pub bar_radius: Pixels,
+    /// The room inside the list's edge.
+    pub bar_padding: f32,
+    /// Between two tabs.
+    pub bar_gap: f32,
+    /// The corners of a tab and of the indicator.
+    pub tab_radius: Pixels,
+    /// A tab's height. `None` leaves it to the padding.
+    pub tab_height: Option<f32>,
+    /// The room at either side of a tab's content.
+    pub tab_padding_x: f32,
+    /// The room above and below a tab's content, when `tab_height` is `None`.
+    pub tab_padding_y: f32,
+    /// The size of the labels. `None` is 14px, or 12px in a window narrower than 640px, each with Tailwind's line
+    /// height.
+    pub text_size: Option<f32>,
+    /// The height of a label's line, with `text_size`. `None` leaves the one inherited.
+    pub line_height: Option<f32>,
+    /// The width of the focus ring around a tab.
+    pub focus_ring_width: f32,
+    /// How far out of a tab its focus ring is.
+    pub focus_ring_offset: f32,
+}
+
+/// The colors of [`AnimatedTabs`], as [`AnimatedTabs::colors`] gets them.
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
+pub struct AnimatedTabsColors {
+    /// The list's ground.
+    pub bar_background: Hsla,
+    /// The list's edge.
+    pub bar_border: Hsla,
+    /// The indicator under the picked tab.
+    pub indicator: Hsla,
+    /// The indicator's edge.
+    pub indicator_border: Hsla,
+    /// The indicator's shadows.
+    pub indicator_shadow: Vec<BoxShadow>,
+    /// A tab not picked.
+    pub text: Hsla,
+    /// A tab not picked, under the pointer.
+    pub text_hover: Hsla,
+    /// The picked tab.
+    pub text_active: Hsla,
+    /// The ring around a tab that a key has the focus on.
+    pub focus_ring: Hsla,
+}
 
 /// The look of an [`AnimatedTabs`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -48,6 +104,7 @@ pub struct TabItem {
     icon: Option<IconName>,
     content: Option<AnyElement>,
     badge: Option<SharedString>,
+    trailing: Option<AnyElement>,
 }
 
 impl TabItem {
@@ -59,6 +116,7 @@ impl TabItem {
             icon: None,
             content: None,
             badge: None,
+            trailing: None,
         }
     }
 
@@ -77,6 +135,13 @@ impl TabItem {
     /// A small tag after the label, such as a count.
     pub fn badge(mut self, badge: impl Into<SharedString>) -> Self {
         self.badge = Some(badge.into());
+        self
+    }
+
+    /// An element of yours after the label, with its own look: a count, for one. It takes the label's color unless it
+    /// sets one.
+    pub fn trailing(mut self, element: impl IntoElement) -> Self {
+        self.trailing = Some(element.into_any_element());
         self
     }
 }
@@ -105,6 +170,10 @@ pub struct AnimatedTabs {
     on_change: Option<ChangeHandler>,
     render_content: bool,
     variant: AnimatedTabsVariant,
+    wrap: bool,
+    bar_style: Option<StyleEdit>,
+    metrics: Option<MetricsEdit>,
+    colors: Option<ColorsEdit>,
 }
 
 impl AnimatedTabs {
@@ -118,6 +187,10 @@ impl AnimatedTabs {
             on_change: None,
             render_content: true,
             variant: AnimatedTabsVariant::default(),
+            wrap: false,
+            bar_style: None,
+            metrics: None,
+            colors: None,
         }
     }
 
@@ -156,6 +229,67 @@ impl AnimatedTabs {
         self.variant = variant;
         self
     }
+
+    /// Whether tabs too many for one line go on to the next, the list being no wider than its parent.
+    pub fn wrap(mut self, wrap: bool) -> Self {
+        self.wrap = wrap;
+        self
+    }
+
+    /// Styles the list of tabs: to stretch it across its parent, for one.
+    pub fn bar_style(mut self, style: impl Fn(StyleRefinement) -> StyleRefinement + 'static) -> Self {
+        self.bar_style = Some(Box::new(style));
+        self
+    }
+
+    /// Changes the sizes of the variant.
+    pub fn metrics(mut self, edit: impl Fn(&mut AnimatedTabsMetrics) + 'static) -> Self {
+        self.metrics = Some(Box::new(edit));
+        self
+    }
+
+    /// Changes the theme's colors of the tabs.
+    pub fn colors(mut self, edit: impl Fn(&mut AnimatedTabsColors) + 'static) -> Self {
+        self.colors = Some(Box::new(edit));
+        self
+    }
+
+    fn resolved(&self, theme: &Theme) -> (AnimatedTabsMetrics, AnimatedTabsColors) {
+        let dark = theme.is_dark();
+        let capsule = matches!(self.variant, AnimatedTabsVariant::Glass | AnimatedTabsVariant::Pill);
+        let mut metrics = AnimatedTabsMetrics {
+            bar_radius: if capsule { px(9999.) } else { theme.rounded_lg() },
+            bar_padding: 4.,
+            bar_gap: 4.,
+            tab_radius: if capsule { px(9999.) } else { theme.rounded_md() },
+            tab_height: None,
+            tab_padding_x: if capsule { 16. } else { 14. },
+            tab_padding_y: 6.,
+            text_size: None,
+            line_height: None,
+            focus_ring_width: 1.,
+            focus_ring_offset: 1.,
+        };
+        if let Some(edit) = &self.metrics {
+            edit(&mut metrics);
+        }
+        let mut colors = AnimatedTabsColors {
+            bar_background: if dark { theme.surface } else { theme.surface_raised },
+            bar_border: theme.border,
+            indicator: if dark { theme.surface_raised } else { theme.surface },
+            indicator_border: if dark { theme.border } else { theme.border_hover },
+            // `shadow-xs`.
+            indicator_shadow: vec![shadow(0., 1., 2., 0., black().opacity(0.05))],
+            text: if dark { theme.text_subtle } else { theme.text_muted },
+            text_hover: theme.text_secondary,
+            text_active: theme.text_primary,
+            focus_ring: theme.accent_ring,
+        };
+        if let Some(edit) = &self.colors {
+            edit(&mut colors);
+        }
+        (metrics, colors)
+    }
 }
 
 struct State {
@@ -172,8 +306,8 @@ impl RenderOnce for AnimatedTabs {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.theme().clone();
         let dark = theme.is_dark();
-        let glass = matches!(self.variant, AnimatedTabsVariant::Glass | AnimatedTabsVariant::Pill);
-        let radius = if glass { px(9999.) } else { theme.rounded_md() };
+        let (metrics, colors) = self.resolved(&theme);
+        let radius = metrics.tab_radius;
         let sm = window.viewport_size().width >= BREAKPOINT_SM;
 
         let id = self.id;
@@ -220,23 +354,6 @@ impl RenderOnce for AnimatedTabs {
         };
         let pick = Rc::new(pick);
 
-        let (row_bg, row_border) = if dark {
-            (theme.surface, theme.border)
-        } else {
-            (theme.surface_raised, theme.border)
-        };
-        let (indicator_bg, indicator_border) = if dark {
-            (theme.surface_raised, theme.border)
-        } else {
-            (theme.surface, theme.border_hover)
-        };
-        let (idle, idle_hover) = if dark {
-            (theme.text_subtle, theme.text_secondary)
-        } else {
-            (theme.text_muted, theme.text_secondary)
-        };
-
-        // `self-start`: the tabs keep their width, while the panel takes the root's.
         let mut row = div();
         row.style().align_self = Some(AlignSelf::FlexStart);
         let mut row = row
@@ -244,13 +361,17 @@ impl RenderOnce for AnimatedTabs {
             .flex()
             .flex_none()
             .items_center()
-            .gap_1()
-            .p_1()
+            .gap(px(metrics.bar_gap))
+            .p(px(metrics.bar_padding))
             .border_1()
-            .border_color(row_border)
-            .bg(row_bg)
-            .rounded(if glass { px(9999.) } else { theme.rounded_lg() })
+            .border_color(colors.bar_border)
+            .bg(colors.bar_background)
+            .rounded(metrics.bar_radius)
+            .when(self.wrap, |row| row.flex_wrap().max_w_full())
             .child(slot_probe(&measured, ROW));
+        if let Some(style) = &self.bar_style {
+            row.style().refine(&style(StyleRefinement::default()));
+        }
 
         let active_index = self.tabs.iter().position(|tab| tab.id == active);
         if let Some(target) = active_index.and_then(|index| measured.read(cx).relative(index, ROW)) {
@@ -264,9 +385,9 @@ impl RenderOnce for AnimatedTabs {
                     .h(bounds.size.height)
                     .rounded(radius)
                     .border_1()
-                    .border_color(indicator_border)
-                    .bg(indicator_bg)
-                    .tw_shadow_xs(),
+                    .border_color(colors.indicator_border)
+                    .bg(colors.indicator)
+                    .shadow(colors.indicator_shadow.clone()),
             );
         }
 
@@ -281,7 +402,11 @@ impl RenderOnce for AnimatedTabs {
                 if is_active { 1. } else { 0. },
                 Tween::TAILWIND,
             );
-            let color = motion::mix_css(hover.mix(idle, idle_hover), theme.text_primary, activeness);
+            let color = motion::mix_css(
+                hover.mix(colors.text, colors.text_hover),
+                colors.text_active,
+                activeness,
+            );
             // `tabIndex={isActive ? 0 : -1}`: only the active tab is a tab stop; the others take the focus from a
             // click or an arrow key.
             let tab_focus = focus[index].clone().tab_stop(is_active);
@@ -318,10 +443,19 @@ impl RenderOnce for AnimatedTabs {
                     .flex()
                     .items_center()
                     .gap_2()
-                    .py_1p5()
-                    .map(|tab| if glass { tab.px_4() } else { tab.px(px(14.)) })
+                    .map(|tab| match metrics.tab_height {
+                        Some(height) => tab.h(px(height)),
+                        None => tab.py(px(metrics.tab_padding_y)),
+                    })
+                    .px(px(metrics.tab_padding_x))
                     .rounded(radius)
-                    .map(|tab| if sm { tab.tw_text_sm() } else { tab.tw_text_xs() })
+                    .map(|tab| match metrics.text_size {
+                        Some(size) => tab
+                            .text_size(px(size))
+                            .when_some(metrics.line_height, |tab, height| tab.line_height(px(height))),
+                        None if sm => tab.tw_text_sm(),
+                        None => tab.tw_text_xs(),
+                    })
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(color)
                     .cursor_pointer()
@@ -354,10 +488,18 @@ impl RenderOnce for AnimatedTabs {
                                     .border_color(border)
                                     .text_color(theme.text_secondary)
                                     .child(badge)
-                            })),
+                            }))
+                            .children(tab.trailing),
                     )
                     // `.focus-ring:focus-visible`
-                    .when(focus_visible, |tab| tab.child(focus_ring(radius, theme.accent_ring))),
+                    .when(focus_visible, |tab| {
+                        tab.child(focus::outline(
+                            radius,
+                            metrics.focus_ring_width,
+                            metrics.focus_ring_offset,
+                            colors.focus_ring,
+                        ))
+                    }),
             );
             contents.push((tab_id, tab.content));
         }
@@ -419,5 +561,28 @@ impl RenderOnce for AnimatedTabs {
             .gap_4()
             .child(row)
             .when(self.render_content, |tabs| tabs.child(panel))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use gpui::{px, red};
+
+    use super::{AnimatedTabs, AnimatedTabsVariant, Theme};
+
+    #[test]
+    fn sizes_and_colors_start_from_the_variant_and_take_the_callers() {
+        let theme = Theme::dark();
+        let (metrics, colors) = AnimatedTabs::new("t").resolved(&theme);
+        assert_eq!((metrics.tab_radius, metrics.tab_padding_x), (theme.rounded_md(), 14.));
+        assert_eq!(colors.indicator, theme.surface_raised);
+        let (metrics, colors) = AnimatedTabs::new("t")
+            .variant(AnimatedTabsVariant::Pill)
+            .metrics(|metrics| metrics.tab_height = Some(30.))
+            .colors(|colors| colors.indicator = red())
+            .resolved(&theme);
+        assert_eq!((metrics.tab_radius, metrics.tab_padding_x), (px(9999.), 16.));
+        assert_eq!(metrics.tab_height, Some(30.));
+        assert_eq!(colors.indicator, red());
     }
 }
