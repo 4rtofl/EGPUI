@@ -12,8 +12,8 @@
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, ElementId, FontWeight, Hsla, IntoElement, Pixels, Refineable, RenderOnce, SharedString,
-    StyleRefinement, Styled, Window, div, prelude::*, px, relative, transparent_black,
+    AnyElement, App, ElementId, FocusHandle, FontWeight, Hsla, IntoElement, Pixels, Refineable, RenderOnce,
+    SharedString, StyleRefinement, Styled, Window, div, prelude::*, px, relative, transparent_black,
 };
 
 use crate::focus::{is_focus_visible, keyed_focus};
@@ -88,6 +88,7 @@ pub struct UnfoldAccordionItem {
     id: SharedString,
     title: SharedString,
     subtitle: Option<SharedString>,
+    focus_handle: Option<FocusHandle>,
     content: AnyElement,
 }
 
@@ -98,8 +99,15 @@ impl UnfoldAccordionItem {
             id: id.into(),
             title: title.into(),
             subtitle: None,
+            focus_handle: None,
             content: content.into_any_element(),
         }
+    }
+
+    /// Gives the title your focus handle in place of one of its own, to move the focus to it.
+    pub fn focus_handle(mut self, handle: &FocusHandle) -> Self {
+        self.focus_handle = Some(handle.clone());
+        self
     }
 
     /// The smaller line under the title.
@@ -343,7 +351,10 @@ impl RenderOnce for UnfoldAccordion {
                         }
                     }
                 };
-                let focus = keyed_focus(window, cx, item_key(&id, "trigger-focus", &item.id), true);
+                let focus = match &item.focus_handle {
+                    Some(handle) => handle.clone().tab_stop(true),
+                    None => keyed_focus(window, cx, item_key(&id, "trigger-focus", &item.id), true),
+                };
                 let focus_visible = is_focus_visible(&focus, window, cx);
                 let hover = Hover::colors(window, cx, item_key(&id, "hover", &item.id));
                 let chevron = div().flex_none().child(
