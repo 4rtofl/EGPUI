@@ -14,11 +14,12 @@
 //! - The sizes are those of `sm:` and up (a window at least 640px wide), where the gallery runs.
 
 use std::collections::HashSet;
+use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui::{
-    Animation, AnimationExt as _, App, ElementId, FontWeight, Hsla, IntoElement, KeyDownEvent, ParentElement, Radians,
-    RenderOnce, SharedString, Styled, Window, div, prelude::*, px, relative,
+    Animation, AnimationExt as _, AnyElement, AnyView, App, ElementId, FontWeight, Hsla, IntoElement, KeyDownEvent,
+    ParentElement, Radians, RenderOnce, SharedString, Styled, Window, div, prelude::*, px, relative,
 };
 
 use crate::card_canvas::{flag, hex, hexa, indexed_key, key};
@@ -365,6 +366,109 @@ impl AgentActivityItemData {
     }
 }
 
+type ItemElement = Rc<dyn Fn(&SharedString, &mut Window, &mut App) -> Option<AnyElement> + 'static>;
+type Spinner = Rc<dyn Fn(&SharedString, &mut Window, &mut App) -> AnyElement + 'static>;
+type StatusTooltip = Rc<dyn Fn(ActivityStatus, &mut Window, &mut App) -> AnyView + 'static>;
+type ToggleHandler = Rc<dyn Fn(&SharedString, &mut Window, &mut App) + 'static>;
+type MetricsEdit = Box<dyn Fn(&mut AIAgentActivityMetrics)>;
+type ColorsEdit = Box<dyn Fn(&mut AIAgentActivityColors)>;
+
+/// How an [`AIAgentActivity`] looks.
+#[non_exhaustive]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum AIAgentActivityVariant {
+    /// A framed card: a header with "Expand all / Collapse all" over the timeline.
+    #[default]
+    Card,
+    /// No frame, to sit in a page or a message: a slim header and a closer timeline.
+    Bare,
+}
+
+/// The sizes of an [`AIAgentActivity`], in px, as [`AIAgentActivity::metrics`] gets them: those of its variant.
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
+pub struct AIAgentActivityMetrics {
+    /// The room at either side of the header.
+    pub header_padding_x: f32,
+    /// The room above and below the header.
+    pub header_padding_y: f32,
+    /// The least height of the header's line.
+    pub header_min_height: f32,
+    /// Between the title, the dot and the status.
+    pub header_gap: f32,
+    /// The size of the header's title and of the items'.
+    pub title_size: f32,
+    /// The height of a title's line.
+    pub title_line_height: f32,
+    /// The room at either side of the timeline.
+    pub list_padding_x: f32,
+    /// The room above and below the timeline.
+    pub list_padding_y: f32,
+    /// The room above and below the text of an empty timeline, inside `list_padding_y` in
+    /// [`AIAgentActivityVariant::Bare`].
+    pub empty_padding_y: f32,
+    /// Between two items.
+    pub item_gap: f32,
+    /// Between an item's mark and its text.
+    pub column_gap: f32,
+    /// The box of an item's mark.
+    pub indicator_box: f32,
+    /// The circle of the mark.
+    pub indicator_circle: f32,
+    /// Where the line between two marks stands, from the left of the mark's box.
+    pub line_left: f32,
+    /// How far under its item the line reaches.
+    pub line_overhang: f32,
+    /// The room under an item's text.
+    pub item_padding_bottom: f32,
+    /// The room above the drawer of an open item.
+    pub drawer_margin_top: f32,
+}
+
+/// The colors of an [`AIAgentActivity`], as [`AIAgentActivity::colors`] gets them.
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
+pub struct AIAgentActivityColors {
+    /// The card's ground.
+    pub background: Hsla,
+    /// The card's edge.
+    pub border: Hsla,
+    /// The line under the card's header.
+    pub header_border: Hsla,
+    /// The header's title and "Running".
+    pub title: Hsla,
+    /// The status, descriptions, durations and the empty timeline's text.
+    pub muted: Hsla,
+    /// The dot after the header's title.
+    pub separator: Hsla,
+    /// The line between two marks.
+    pub line: Hsla,
+    /// An item's title, unless it is running.
+    pub item_title: Hsla,
+    /// An item's title under the pointer, and a running one's.
+    pub item_title_hover: Hsla,
+    /// The ground of the mark of a running, waiting or cancelled item.
+    pub mark_background: Hsla,
+    /// That mark's edge, when it is running.
+    pub mark_border: Hsla,
+    /// The ring around a running item's mark.
+    pub running_ring: Hsla,
+    /// The ✓.
+    pub success: Hsla,
+    /// The ✓'s ground.
+    pub success_background: Hsla,
+    /// The mark of an error.
+    pub error: Hsla,
+    /// That mark's ground.
+    pub error_background: Hsla,
+    /// The edge of a waiting or cancelled item's mark.
+    pub cancelled_border: Hsla,
+    /// The ▾ of an item with details.
+    pub chevron: Hsla,
+    /// The ▾ under the pointer.
+    pub chevron_hover: Hsla,
+}
+
 /// A timeline of an AI agent's steps, with their status, duration and expandable details, under a header that tells
 /// whether the agent is running.
 ///
@@ -385,6 +489,20 @@ pub struct AIAgentActivity {
     agent_name: Option<SharedString>,
     accent_color: Option<Hsla>,
     default_expanded_ids: Vec<SharedString>,
+    variant: AIAgentActivityVariant,
+    expanded_ids: Option<Vec<SharedString>>,
+    on_toggle: Option<ToggleHandler>,
+    separator: bool,
+    header_status: Option<AnyElement>,
+    before_items: Option<AnyElement>,
+    empty_text: SharedString,
+    title_element: Option<ItemElement>,
+    detail_element: Option<ItemElement>,
+    spinner: Option<Spinner>,
+    status_tooltip: Option<StatusTooltip>,
+    animated: bool,
+    metrics: Option<MetricsEdit>,
+    colors: Option<ColorsEdit>,
 }
 
 impl AIAgentActivity {
@@ -398,6 +516,20 @@ impl AIAgentActivity {
             agent_name: None,
             accent_color: None,
             default_expanded_ids: Vec::new(),
+            variant: AIAgentActivityVariant::default(),
+            expanded_ids: None,
+            on_toggle: None,
+            separator: true,
+            header_status: None,
+            before_items: None,
+            empty_text: "No activity recorded".into(),
+            title_element: None,
+            detail_element: None,
+            spinner: None,
+            status_tooltip: None,
+            animated: true,
+            metrics: None,
+            colors: None,
         }
     }
 
@@ -436,15 +568,183 @@ impl AIAgentActivity {
         self.default_expanded_ids = ids.into_iter().map(Into::into).collect();
         self
     }
+
+    /// The look of the timeline.
+    pub fn variant(mut self, variant: AIAgentActivityVariant) -> Self {
+        self.variant = variant;
+        self
+    }
+
+    /// The items open now, kept by you: a click only runs [`AIAgentActivity::on_toggle`], and so do "Expand all" and
+    /// "Collapse all", once for each item they would change.
+    pub fn expanded_ids<S: Into<SharedString>>(mut self, ids: impl IntoIterator<Item = S>) -> Self {
+        self.expanded_ids = Some(ids.into_iter().map(Into::into).collect());
+        self
+    }
+
+    /// Runs `handler` with the id of an item as it is opened or closed.
+    pub fn on_toggle(mut self, handler: impl Fn(&SharedString, &mut Window, &mut App) + 'static) -> Self {
+        self.on_toggle = Some(Rc::new(handler));
+        self
+    }
+
+    /// Whether a dot stands between the header's title and its status (it does by default).
+    pub fn separator(mut self, separator: bool) -> Self {
+        self.separator = separator;
+        self
+    }
+
+    /// The header's status, in place of "Running" or "X of Y completed".
+    pub fn header_status(mut self, element: impl IntoElement) -> Self {
+        self.header_status = Some(element.into_any_element());
+        self
+    }
+
+    /// An element above the items: a line that shows the ones left out, for one.
+    pub fn before_items(mut self, element: impl IntoElement) -> Self {
+        self.before_items = Some(element.into_any_element());
+        self
+    }
+
+    /// The text of a timeline with no activity.
+    pub fn empty_text(mut self, text: impl Into<SharedString>) -> Self {
+        self.empty_text = text.into();
+        self
+    }
+
+    /// An item's title, drawn by you from its id; `None` draws the item's own.
+    pub fn title_element(
+        mut self,
+        build: impl Fn(&SharedString, &mut Window, &mut App) -> Option<AnyElement> + 'static,
+    ) -> Self {
+        self.title_element = Some(Rc::new(build));
+        self
+    }
+
+    /// What an open item shows, drawn by you from its id; `None` draws its details. An item opens only with
+    /// [`AgentActivityItemData::details`] or metadata, so give it empty details.
+    pub fn detail_element(
+        mut self,
+        build: impl Fn(&SharedString, &mut Window, &mut App) -> Option<AnyElement> + 'static,
+    ) -> Self {
+        self.detail_element = Some(Rc::new(build));
+        self
+    }
+
+    /// What turns in the mark of a running item, in place of the ↻, from the item's id.
+    pub fn spinner<E: IntoElement>(
+        mut self,
+        build: impl Fn(&SharedString, &mut Window, &mut App) -> E + 'static,
+    ) -> Self {
+        self.spinner = Some(Rc::new(move |id, window, cx| build(id, window, cx).into_any_element()));
+        self
+    }
+
+    /// The tooltip of an item's mark, as GPUI's `tooltip` takes it.
+    pub fn status_tooltip(
+        mut self,
+        build: impl Fn(ActivityStatus, &mut Window, &mut App) -> AnyView + 'static,
+    ) -> Self {
+        self.status_tooltip = Some(Rc::new(build));
+        self
+    }
+
+    /// Whether items open and close with motion (they do by default). Without it, at once.
+    pub fn animated(mut self, animated: bool) -> Self {
+        self.animated = animated;
+        self
+    }
+
+    /// Changes the sizes of the variant.
+    pub fn metrics(mut self, edit: impl Fn(&mut AIAgentActivityMetrics) + 'static) -> Self {
+        self.metrics = Some(Box::new(edit));
+        self
+    }
+
+    /// Changes the theme's colors of the timeline.
+    pub fn colors(mut self, edit: impl Fn(&mut AIAgentActivityColors) + 'static) -> Self {
+        self.colors = Some(Box::new(edit));
+        self
+    }
+
+    /// The items drawn open, when the component's own are `own`.
+    fn open_ids(&self, own: &HashSet<SharedString>) -> HashSet<SharedString> {
+        match &self.expanded_ids {
+            Some(ids) => ids.iter().cloned().collect(),
+            None => own.clone(),
+        }
+    }
+
+    fn resolved(&self, theme: &Theme) -> (AIAgentActivityMetrics, AIAgentActivityColors) {
+        let bare = self.variant == AIAgentActivityVariant::Bare;
+        let pick = |card: f32, slim: f32| if bare { slim } else { card };
+        let mut metrics = AIAgentActivityMetrics {
+            header_padding_x: pick(32., 0.),
+            header_padding_y: pick(20., 8.),
+            header_min_height: pick(0., 32.),
+            header_gap: pick(12., 8.),
+            title_size: pick(14., 13.),
+            title_line_height: pick(20., 19.5),
+            list_padding_x: pick(32., 0.),
+            list_padding_y: pick(28., 4.),
+            empty_padding_y: pick(48., 24.),
+            item_gap: pick(8., 4.),
+            column_gap: pick(16., 10.),
+            indicator_box: pick(24., 20.),
+            indicator_circle: pick(20., 18.),
+            line_left: pick(11., 9.5),
+            line_overhang: pick(20., 8.),
+            item_padding_bottom: pick(20., 12.),
+            drawer_margin_top: pick(12., 8.),
+        };
+        if let Some(edit) = &self.metrics {
+            edit(&mut metrics);
+        }
+        let dark = theme.is_dark();
+        let mut colors = AIAgentActivityColors {
+            background: theme.surface.opacity(if dark { 0.25 } else { 0.5 }),
+            border: theme.border.opacity(0.7),
+            header_border: theme.border.opacity(0.6),
+            title: theme.text_primary,
+            muted: theme.text_secondary,
+            separator: theme.border,
+            line: theme.border.opacity(0.5),
+            item_title: theme.text_primary.opacity(0.9),
+            item_title_hover: theme.text_primary,
+            mark_background: theme.surface,
+            mark_border: theme.border,
+            running_ring: hexa(EMERALD_500, 0.2),
+            success: hex(if dark { EMERALD_400 } else { EMERALD_600 }),
+            success_background: hexa(EMERALD_500, if dark { 0.15 } else { 0.1 }),
+            error: hex(ROSE_500),
+            error_background: hexa(ROSE_500, if dark { 0.2 } else { 0.1 }),
+            cancelled_border: theme.border.opacity(0.8),
+            chevron: theme.text_secondary.opacity(0.6),
+            chevron_hover: theme.text_primary,
+        };
+        if let Some(edit) = &self.colors {
+            edit(&mut colors);
+        }
+        (metrics, colors)
+    }
 }
 
 /// `SPRING_PHYSICS`
 const SPRING: Spring = Spring::new(300., 32., 0.6);
 
+/// What the header and every item are drawn with.
+struct Look {
+    bare: bool,
+    animated: bool,
+    controlled: bool,
+    metrics: AIAgentActivityMetrics,
+    colors: AIAgentActivityColors,
+}
+
 type Expanded = gpui::Entity<HashSet<SharedString>>;
 
 impl RenderOnce for AIAgentActivity {
-    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(mut self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.theme().clone();
         let id = self.id.clone();
         let defaults = self.default_expanded_ids.clone();
@@ -452,68 +752,89 @@ impl RenderOnce for AIAgentActivity {
             defaults.into_iter().collect::<HashSet<_>>()
         });
         let _ = self.accent_color;
+        let (metrics, colors) = self.resolved(&theme);
+        let look = Look {
+            bare: self.variant == AIAgentActivityVariant::Bare,
+            animated: self.animated,
+            controlled: self.expanded_ids.is_some(),
+            metrics,
+            colors,
+        };
+        let open = self.open_ids(expanded.read(cx));
 
-        let header = render_header(&self, &expanded, &theme, window, cx);
+        let status = self.header_status.take();
+        let header = render_header(&self, status, &open, &expanded, &look, &theme, window, cx);
         let timeline = if self.activities.is_empty() {
-            div()
-                .py_12()
+            let text = div()
+                .py(px(metrics.empty_padding_y))
                 .text_center()
                 .tw_text_xs()
-                .text_color(theme.text_secondary)
-                .child("No activity recorded")
-                .into_any_element()
+                .text_color(colors.muted)
+                .child(self.empty_text.clone());
+            if look.bare {
+                div().py(px(metrics.list_padding_y)).child(text).into_any_element()
+            } else {
+                text.into_any_element()
+            }
         } else {
             let last = self.activities.len() - 1;
-            let open = expanded.read(cx).clone();
             let mut items = Vec::with_capacity(self.activities.len());
             for (index, activity) in self.activities.iter().enumerate() {
                 let is_expanded = open.contains(&activity.id);
                 items.push(render_item(
-                    &id,
+                    &self,
                     activity,
                     index == last,
                     is_expanded,
                     &expanded,
+                    &look,
                     &theme,
                     window,
                     cx,
                 ));
             }
             div()
-                .px_8()
-                .py_7()
+                .px(px(metrics.list_padding_x))
+                .py(px(metrics.list_padding_y))
                 .flex()
                 .flex_col()
-                .gap_2()
+                .gap(px(metrics.item_gap))
+                .children(self.before_items.take())
                 .children(items)
                 .into_any_element()
         };
 
-        let surface = theme.surface.opacity(if theme.is_dark() { 0.25 } else { 0.5 });
         div()
             .id(id)
             .w_full()
             .font_family(theme.font_sans.clone())
             .line_height(relative(1.5))
-            .rounded(theme.rounded_2xl())
-            .border_1()
-            .border_color(theme.border.opacity(0.7))
-            .bg(surface)
             .text_color(theme.text_primary)
-            .overflow_hidden()
+            .when(!look.bare, |card| {
+                card.rounded(theme.rounded_2xl())
+                    .border_1()
+                    .border_color(colors.border)
+                    .bg(colors.background)
+                    .overflow_hidden()
+            })
             .child(header)
             .child(timeline)
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn render_header(
     activity: &AIAgentActivity,
+    custom_status: Option<AnyElement>,
+    open: &HashSet<SharedString>,
     expanded: &Expanded,
+    look: &Look,
     theme: &Theme,
     window: &mut Window,
     cx: &mut App,
-) -> impl IntoElement + use<> {
+) -> AnyElement {
     let id = &activity.id;
+    let (metrics, colors) = (look.metrics, look.colors);
     let completed = activity
         .activities
         .iter()
@@ -523,9 +844,10 @@ fn render_header(
 
     let mut name = div().flex().items_center().gap_2().min_w_0().child(
         div()
-            .tw_text_sm()
+            .text_size(px(metrics.title_size))
+            .line_height(px(metrics.title_line_height))
             .font_weight(FontWeight::MEDIUM)
-            .text_color(theme.text_primary)
+            .text_color(colors.title)
             .truncate()
             .child(TrackedText::new(activity.title.clone().unwrap_or_else(|| "Activity".into()), -0.025).truncate()),
     );
@@ -533,18 +855,20 @@ fn render_header(
         name = name.child(
             div()
                 .tw_text_xs()
-                .text_color(theme.text_secondary)
+                .text_color(colors.muted)
                 .truncate()
                 .child(TruncatedText::new(format!("— {agent}"))),
         );
     }
 
-    let status = if activity.is_running {
+    let status = if let Some(status) = custom_status {
+        div().child(status)
+    } else if activity.is_running {
         div()
             .flex()
             .items_center()
             .gap_1p5()
-            .text_color(theme.text_primary)
+            .text_color(colors.title)
             .child(pulse_dot(key(id, "pulse")))
             .child("Running")
     } else {
@@ -552,6 +876,36 @@ fn render_header(
     };
 
     // `<button>`s: tab stops with the page's `:focus-visible` outline.
+    let header = div()
+        .flex()
+        .items_center()
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .gap(px(metrics.header_gap))
+                .min_w_0()
+                .min_h(px(metrics.header_min_height))
+                .child(name)
+                .when(activity.separator, |left| {
+                    left.child(div().size_1().flex_none().rounded_full().bg(colors.separator))
+                })
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap_1p5()
+                        .tw_text_xs()
+                        .text_color(colors.muted)
+                        .child(status),
+                ),
+        )
+        .px(px(metrics.header_padding_x))
+        .py(px(metrics.header_padding_y));
+    if look.bare {
+        return header.into_any_element();
+    }
+
     let control = |name: &'static str, label: &'static str, window: &mut Window, cx: &mut App| {
         let (hovered, hover) = flag(window, cx, key(id, name));
         let light = motion::animate(
@@ -572,56 +926,45 @@ fn render_header(
             .when(ring, |control| {
                 control.child(focus_visible(px(0.), theme.indicator_active))
             })
-            .text_color(motion::mix_css(theme.text_secondary, theme.text_primary, light))
+            .text_color(motion::mix_css(colors.muted, colors.title, light))
             .on_hover(move |hovered, _, cx| hover.set(*hovered, cx))
             .child(label)
     };
-    let expand_all = control("expand-all", "Expand all", window, cx).on_click({
-        let expanded = expanded.clone();
-        move |_, _, cx| {
-            expanded.update(cx, |open, cx| {
-                *open = all.iter().cloned().collect();
-                cx.notify();
-            })
+    // With the caller keeping the open items, each one the button would change is toggled.
+    let set_all = |open_all: bool| {
+        let (expanded, on_toggle, controlled) = (expanded.clone(), activity.on_toggle.clone(), look.controlled);
+        let changed: Vec<SharedString> = all
+            .iter()
+            .filter(|id| open.contains(*id) != open_all)
+            .cloned()
+            .collect();
+        let all = all.clone();
+        move |_: &gpui::ClickEvent, window: &mut Window, cx: &mut App| {
+            if !controlled {
+                expanded.update(cx, |open, cx| {
+                    *open = if open_all {
+                        all.iter().cloned().collect()
+                    } else {
+                        HashSet::new()
+                    };
+                    cx.notify();
+                });
+            }
+            if let Some(on_toggle) = &on_toggle {
+                for id in &changed {
+                    on_toggle(id, window, cx);
+                }
+            }
         }
-    });
-    let collapse_all = control("collapse-all", "Collapse all", window, cx).on_click({
-        let expanded = expanded.clone();
-        move |_, _, cx| {
-            expanded.update(cx, |open, cx| {
-                open.clear();
-                cx.notify();
-            })
-        }
-    });
+    };
+    let expand_all = control("expand-all", "Expand all", window, cx).on_click(set_all(true));
+    let collapse_all = control("collapse-all", "Collapse all", window, cx).on_click(set_all(false));
 
-    div()
-        .px_8()
-        .py_5()
+    header
         .border_b_1()
-        .border_color(theme.border.opacity(0.6))
-        .flex()
-        .items_center()
+        .border_color(colors.header_border)
         .justify_between()
         .gap_4()
-        .child(
-            div()
-                .flex()
-                .items_center()
-                .gap_3()
-                .min_w_0()
-                .child(name)
-                .child(div().size_1().flex_none().rounded_full().bg(theme.border))
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap_1p5()
-                        .tw_text_xs()
-                        .text_color(theme.text_secondary)
-                        .child(status),
-                ),
-        )
         .child(
             div()
                 .flex()
@@ -629,11 +972,12 @@ fn render_header(
                 .items_center()
                 .gap_3()
                 .tw_text_xs()
-                .text_color(theme.text_secondary)
+                .text_color(colors.muted)
                 .child(expand_all)
                 .child(div().text_color(theme.border.opacity(0.8)).child("/"))
                 .child(collapse_all),
         )
+        .into_any_element()
 }
 
 /// A 6px emerald dot with Tailwind's `animate-pulse`: down to half opacity and back every 2s.
@@ -655,16 +999,18 @@ fn pulse(t: f32) -> f32 {
 
 #[allow(clippy::too_many_arguments)]
 fn render_item(
-    id: &ElementId,
+    owner: &AIAgentActivity,
     activity: &AgentActivityItemData,
     is_last: bool,
     is_expanded: bool,
     expanded: &Expanded,
+    look: &Look,
     theme: &Theme,
     window: &mut Window,
     cx: &mut App,
 ) -> gpui::AnyElement {
-    let item_id = ElementId::NamedChild(Arc::new(id.clone()), activity.id.clone());
+    let (metrics, colors) = (look.metrics, look.colors);
+    let item_id = ElementId::NamedChild(Arc::new(owner.id.clone()), activity.id.clone());
     let item_key = |name: &'static str| key(&item_id, name);
     let has_details = activity.has_details();
     let (hovered, hover) = flag(window, cx, item_key("hover"));
@@ -676,22 +1022,21 @@ fn render_item(
         if row_hover { 1. } else { 0. },
         Tween::TAILWIND,
     );
-    let chevron_turn = motion::animate(
-        window,
-        cx,
-        item_key("chevron"),
-        if is_expanded { 180. } else { 0. },
-        SPRING,
-    );
+    let turned = if is_expanded { 180. } else { 0. };
+    let chevron_turn = if look.animated {
+        motion::animate(window, cx, item_key("chevron"), turned, SPRING)
+    } else {
+        turned
+    };
     // `role="button"` with `tabIndex={0}` when it has details: a tab stop with the page's `:focus-visible` outline.
     let focus = keyed_focus(window, cx, item_key("focus"), true);
     let ring = has_details && is_focus_visible(&focus, window, cx);
 
     let running = activity.status == ActivityStatus::Running;
     let title_color = if running {
-        theme.text_primary
+        colors.item_title_hover
     } else {
-        motion::mix_css(theme.text_primary.opacity(0.9), theme.text_primary, light)
+        motion::mix_css(colors.item_title, colors.item_title_hover, light)
     };
 
     let mut meta = div()
@@ -701,7 +1046,7 @@ fn render_item(
         .gap_2()
         .tw_text_xs()
         .tw_tabular_nums()
-        .text_color(theme.text_secondary);
+        .text_color(colors.muted);
     if let Some(duration) = &activity.duration {
         meta = meta.child(duration.clone());
     }
@@ -709,15 +1054,31 @@ fn render_item(
         meta = meta.child(
             Icon::new(IconName::ChevronDown)
                 .size(px(14.))
-                .color(motion::mix_css(
-                    theme.text_secondary.opacity(0.6),
-                    theme.text_primary,
-                    light,
-                ))
+                .color(motion::mix_css(colors.chevron, colors.chevron_hover, light))
                 .rotate(Radians(chevron_turn.to_radians())),
         );
     }
 
+    let weight = if running {
+        FontWeight::MEDIUM
+    } else {
+        FontWeight::NORMAL
+    };
+    let custom = owner
+        .title_element
+        .as_ref()
+        .and_then(|build| build(&activity.id, window, cx));
+    let title = div()
+        .text_size(px(metrics.title_size))
+        .line_height(px(metrics.title_line_height))
+        .font_weight(weight)
+        .text_color(title_color);
+    let title = match custom {
+        Some(custom) => title.min_w_0().flex_1().child(custom),
+        None => title
+            .truncate()
+            .child(TrackedText::new(activity.title.clone(), -0.025).truncate()),
+    };
     let mut row = div()
         .id(item_key("row"))
         .relative()
@@ -728,18 +1089,13 @@ fn render_item(
                 .justify_between()
                 .gap_3()
                 .child(
-                    div().flex().items_center().gap_2().min_w_0().child(
-                        div()
-                            .tw_text_sm()
-                            .font_weight(if running {
-                                FontWeight::MEDIUM
-                            } else {
-                                FontWeight::NORMAL
-                            })
-                            .text_color(title_color)
-                            .truncate()
-                            .child(TrackedText::new(activity.title.clone(), -0.025).truncate()),
-                    ),
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap_2()
+                        .min_w_0()
+                        .when(owner.title_element.is_some(), |title| title.flex_1())
+                        .child(title),
                 )
                 .child(meta),
         )
@@ -750,7 +1106,7 @@ fn render_item(
                 .mt_1()
                 .text_size(px(12.))
                 .line_height(relative(1.625))
-                .text_color(theme.text_secondary)
+                .text_color(colors.muted)
                 .child(description.clone()),
         );
     }
@@ -758,13 +1114,19 @@ fn render_item(
         let toggle = {
             let expanded = expanded.clone();
             let item = activity.id.clone();
-            move |cx: &mut App| {
-                expanded.update(cx, |open, cx| {
-                    if !open.remove(&item) {
-                        open.insert(item.clone());
-                    }
-                    cx.notify();
-                })
+            let (on_toggle, controlled) = (owner.on_toggle.clone(), look.controlled);
+            move |window: &mut Window, cx: &mut App| {
+                if !controlled {
+                    expanded.update(cx, |open, cx| {
+                        if !open.remove(&item) {
+                            open.insert(item.clone());
+                        }
+                        cx.notify();
+                    });
+                }
+                if let Some(on_toggle) = &on_toggle {
+                    on_toggle(&item, window, cx);
+                }
             }
         };
         let on_key = toggle.clone();
@@ -773,109 +1135,148 @@ fn render_item(
             .track_focus(&focus)
             // Enter and Space act on key down, as EasyUI's `onKeyDown` does, so the click GPUI sends on their key up
             // is left alone.
-            .on_click(move |event, _, cx| {
+            .on_click(move |event, window, cx| {
                 if !event.is_keyboard() {
-                    toggle(cx)
+                    toggle(window, cx)
                 }
             })
-            .on_key_down(move |event: &KeyDownEvent, _, cx| {
+            .on_key_down(move |event: &KeyDownEvent, window, cx| {
                 if matches!(event.keystroke.key.as_str(), "enter" | "space") && !event.keystroke.modifiers.modified() {
-                    on_key(cx);
+                    on_key(window, cx);
                     cx.stop_propagation();
                 }
             })
             .when(ring, |row| row.child(focus_visible(px(0.), theme.indicator_active)));
     }
 
-    let mut body = div().flex_1().min_w_0().pb_5().child(row);
-    let drawer = motion::presence(window, cx, item_key("drawer"), has_details && is_expanded, SPRING);
+    let mut body = div().flex_1().min_w_0().pb(px(metrics.item_padding_bottom)).child(row);
+    let open = has_details && is_expanded;
+    let drawer = if look.animated {
+        motion::presence(window, cx, item_key("drawer"), open, SPRING)
+    } else {
+        open.then_some(1.)
+    };
     if let Some(progress) = drawer {
+        let custom = owner
+            .detail_element
+            .as_ref()
+            .and_then(|build| build(&activity.id, window, cx));
         body = body.child(render_drawer(
             &item_key("drawer-size"),
             activity,
+            custom,
             progress,
+            look,
             theme,
             window,
             cx,
         ));
     }
 
-    let mut item = div().relative().flex().items_start().gap_4();
+    let mut item = div().relative().flex().items_start().gap(px(metrics.column_gap));
     if !is_last {
         item = item.child(
             div()
                 .absolute()
-                .left(px(11.))
+                .left(px(metrics.line_left))
                 .top_6()
-                .bottom(px(-20.))
+                .bottom(px(-metrics.line_overhang))
                 .w(px(1.))
-                .bg(theme.border.opacity(0.5)),
+                .bg(colors.line),
         );
     }
-    item.child(
-        div()
-            .relative()
-            .size_6()
-            .flex_none()
-            .mt_0p5()
-            .flex()
-            .items_center()
-            .justify_center()
-            .child(indicator(&item_key("spin"), activity.status, theme)),
-    )
-    .child(body)
-    .into_any_element()
+    let spinner = owner
+        .spinner
+        .as_ref()
+        .filter(|_| running)
+        .map(|build| build(&activity.id, window, cx));
+    let mark = div()
+        .relative()
+        .size(px(metrics.indicator_box))
+        .flex_none()
+        .mt_0p5()
+        .flex()
+        .items_center()
+        .justify_center()
+        .child(indicator(&item_key("spin"), activity.status, spinner, look, theme));
+    let mark = match &owner.status_tooltip {
+        Some(build) => {
+            let (build, status) = (build.clone(), activity.status);
+            mark.id(item_key("mark"))
+                .tooltip(move |window, cx| build(status, window, cx))
+                .into_any_element()
+        }
+        None => mark.into_any_element(),
+    };
+    item.child(mark).child(body).into_any_element()
 }
 
 /// The round mark of a step's status.
-fn indicator(id: &ElementId, status: ActivityStatus, theme: &Theme) -> impl IntoElement + use<> {
-    let dark = theme.is_dark();
-    let ring = div().size_5().rounded_full().flex().items_center().justify_center();
+fn indicator(
+    id: &ElementId,
+    status: ActivityStatus,
+    spinner: Option<AnyElement>,
+    look: &Look,
+    theme: &Theme,
+) -> impl IntoElement + use<> {
+    let colors = look.colors;
+    let size = look.metrics.indicator_circle;
+    let ring = div()
+        .size(px(size))
+        .rounded_full()
+        .flex()
+        .items_center()
+        .justify_center();
     match status {
         ActivityStatus::Running => ring
             .relative()
-            .bg(theme.surface)
+            .bg(colors.mark_background)
             .border_1()
-            .border_color(theme.border)
+            .border_color(colors.mark_border)
             // `ring-2 ring-emerald-500/20`
-            .child(outline_with_border(px(10.), 1., 2., 0., hexa(EMERALD_500, 0.2)))
-            .child(
-                Icon::new(IconName::RotateCw)
+            .child(outline_with_border(px(size / 2.), 1., 2., 0., colors.running_ring))
+            .child(match spinner {
+                Some(spinner) => spinner,
+                None => Icon::new(IconName::RotateCw)
                     .size(px(12.))
-                    .color(theme.text_primary)
+                    .color(colors.title)
                     .with_animation(
                         id.clone(),
                         Animation::new(std::time::Duration::from_secs(1)).repeat(),
                         |icon, t| icon.rotate(Radians(t * std::f32::consts::TAU)),
-                    ),
-            ),
-        ActivityStatus::Success => ring.bg(hexa(EMERALD_500, if dark { 0.15 } else { 0.1 })).child(
+                    )
+                    .into_any_element(),
+            }),
+        ActivityStatus::Success => ring.bg(colors.success_background).child(
             Icon::new(IconName::Check)
                 .size(px(12.))
                 .stroke_width(2.5)
-                .color(hex(if dark { EMERALD_400 } else { EMERALD_600 })),
+                .color(colors.success),
         ),
         ActivityStatus::Error => ring
-            .bg(hexa(ROSE_500, if dark { 0.2 } else { 0.1 }))
-            .child(Icon::new(IconName::CircleAlert).size(px(14.)).color(hex(ROSE_500))),
+            .bg(colors.error_background)
+            .child(Icon::new(IconName::CircleAlert).size(px(14.)).color(colors.error)),
         ActivityStatus::Cancelled => ring
-            .bg(theme.surface)
+            .bg(colors.mark_background)
             .border_1()
-            .border_color(theme.border.opacity(0.8))
-            .child(Icon::new(IconName::Pause).size(px(12.)).color(theme.text_secondary)),
+            .border_color(colors.cancelled_border)
+            .child(Icon::new(IconName::Pause).size(px(12.)).color(colors.muted)),
         _ => ring
-            .bg(theme.surface)
+            .bg(colors.mark_background)
             .border_1()
-            .border_color(theme.border.opacity(0.8))
+            .border_color(colors.cancelled_border)
             .child(div().size_1p5().rounded_full().bg(theme.border)),
     }
 }
 
 /// The opened details, `progress` of the way between closed (0) and open (1).
+#[allow(clippy::too_many_arguments)]
 fn render_drawer(
     size_key: &ElementId,
     activity: &AgentActivityItemData,
+    custom: Option<AnyElement>,
     progress: f32,
+    look: &Look,
     theme: &Theme,
     window: &mut Window,
     cx: &mut App,
@@ -883,7 +1284,9 @@ fn render_drawer(
     let (bounds, probe) = measure(window, cx, size_key.clone());
     let content_h = bounds.map_or(0., |b| f32::from(b.size.height));
     // `height` runs from 0 to `auto`, but the box keeps its 12px of top padding (`box-sizing: border-box`).
-    let height = motion::lerp(0., 12. + content_h, progress).max(12.);
+    // A card's drawer has a line at its left and room above its content; a bare one is the content alone.
+    let top = if look.bare { 0. } else { 12. };
+    let height = motion::lerp(0., top + content_h, progress).max(top);
 
     let raised = theme.surface_raised.opacity(if theme.is_dark() { 0.2 } else { 0.5 });
     let section = |label: SharedString, body: gpui::AnyElement| {
@@ -913,7 +1316,11 @@ fn render_drawer(
     };
 
     let mut content = div().relative().flex().flex_col().gap_3().child(probe);
-    let details = activity.details.clone().unwrap_or_default();
+    let details = if custom.is_some() {
+        AgentActivityDetails::default()
+    } else {
+        activity.details.clone().unwrap_or_default()
+    };
     if let Some(input) = details.input.filter(ActivityValue::is_given) {
         content = content.child(section(
             "Parameters".into(),
@@ -941,7 +1348,9 @@ fn render_drawer(
             boxed(theme.text_secondary).child(output.shown()).into_any_element(),
         ));
     }
-    if let Some(metadata) = activity.metadata.clone().filter(|m| !m.is_empty()) {
+    let metadata = activity.metadata.clone().filter(|_| custom.is_none());
+    content = content.children(custom);
+    if let Some(metadata) = metadata.filter(|m| !m.is_empty()) {
         content = content.child(
             div()
                 .flex()
@@ -974,14 +1383,17 @@ fn render_drawer(
     }
 
     div()
-        .mt_3()
-        .pt_3()
-        .pl(px(14.))
+        .mt(px(look.metrics.drawer_margin_top))
+        .when(!look.bare, |drawer| {
+            drawer
+                .pt_3()
+                .pl(px(14.))
+                .border_l_1()
+                .border_color(look.colors.header_border)
+        })
         .h(px(height))
         .overflow_hidden()
         .opacity(progress.clamp(0., 1.))
-        .border_l_1()
-        .border_color(theme.border.opacity(0.6))
         .font_family(theme.font_sans.clone())
         .tw_text_xs()
         .child(content)
@@ -1018,5 +1430,35 @@ mod tests {
         assert_eq!(pulse(0.), 1.);
         assert!((pulse(0.5) - 0.5).abs() < 1e-4);
         assert!((pulse(1.) - 1.).abs() < 1e-4);
+    }
+
+    #[test]
+    fn the_callers_open_items_win_over_the_components_own() {
+        let own: HashSet<SharedString> = ["a".into()].into_iter().collect();
+        assert_eq!(AIAgentActivity::new("a").open_ids(&own), own);
+        let kept = AIAgentActivity::new("a").expanded_ids(["b"]).open_ids(&own);
+        assert_eq!(kept.into_iter().collect::<Vec<_>>(), ["b"]);
+    }
+
+    #[test]
+    fn sizes_and_colors_start_from_the_variant_and_take_the_callers() {
+        let theme = Theme::dark();
+        let (card, colors) = AIAgentActivity::new("a").resolved(&theme);
+        assert_eq!(
+            (card.header_padding_x, card.indicator_box, card.column_gap),
+            (32., 24., 16.)
+        );
+        assert_eq!((card.line_left, card.line_overhang), (11., 20.));
+        assert_eq!(colors.error, hex(ROSE_500));
+        let (bare, colors) = AIAgentActivity::new("a")
+            .variant(AIAgentActivityVariant::Bare)
+            .metrics(|metrics| metrics.title_size = 15.)
+            .colors(|colors| colors.line = gpui::red())
+            .resolved(&theme);
+        assert_eq!(
+            (bare.header_padding_x, bare.indicator_box, bare.title_size),
+            (0., 20., 15.)
+        );
+        assert_eq!(colors.line, gpui::red());
     }
 }
