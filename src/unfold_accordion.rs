@@ -18,7 +18,7 @@ use gpui::{
 
 use crate::focus::{is_focus_visible, keyed_focus};
 use crate::icon::{Icon, IconName};
-use crate::layout::auto_height;
+use crate::layout::{auto_height, is_height_measured};
 use crate::motion::{self, Easing, Spring, Tween};
 use crate::overlay::{Ring, child_id, focus_rings};
 use crate::pointer::Hover;
@@ -353,8 +353,10 @@ impl RenderOnce for UnfoldAccordion {
                                 .line_height(relative(1.625))
                         })
                         .child(item.content);
-                    let mut fold = auto_height(window, cx, item_key(&id, "height", &item.id), shown, body);
-                    if !clip_open_content && open && shown > 0.999 {
+                    let height_key = item_key(&id, "height", &item.id);
+                    let mut fold = auto_height(window, cx, height_key.clone(), shown, body);
+                    // Until the height is measured the box is 0 high, and the content would be drawn past it.
+                    if !clip_open_content && open && shown > 0.999 && is_height_measured(window, cx, height_key) {
                         fold.style().overflow = Default::default();
                     }
                     fold.opacity(shown.clamp(0., 1.))
@@ -571,5 +573,50 @@ mod tests {
             );
             assert_eq!(pressed.get(), !clip);
         }
+    }
+
+    #[gpui::test]
+    fn an_unclipped_section_stays_clipped_until_its_height_is_measured(cx: &mut gpui::TestAppContext) {
+        use std::{cell::RefCell, rc::Rc};
+
+        use gpui::{IntoElement, ParentElement, Styled, canvas, div, px};
+
+        // How high the box cutting the content is, at each frame the content is painted in.
+        let cuts: Rc<RefCell<Vec<f32>>> = Rc::default();
+        let (_, cx) = cx.add_window_view({
+            let cuts = cuts.clone();
+            move |_, _| crate::focus::Holder {
+                draw: Rc::new(move || {
+                    let cuts = cuts.clone();
+                    let content = div().relative().h(px(20.)).child(
+                        canvas(
+                            |_, _, _| {},
+                            move |_, _, window, _| {
+                                cuts.borrow_mut()
+                                    .push(f32::from(window.content_mask().bounds.size.height));
+                            },
+                        )
+                        .absolute()
+                        .inset_0(),
+                    );
+                    super::UnfoldAccordion::new("u")
+                        .variant(super::UnfoldAccordionVariant::Section)
+                        .items([super::UnfoldAccordionItem::new("a", "A", content)])
+                        .open(["a"])
+                        .animated(false)
+                        .clip_open_content(false)
+                        .into_any_element()
+                }),
+                keys: Default::default(),
+            }
+        });
+        for _ in 0..3 {
+            cx.update(|window, _| window.refresh());
+            cx.run_until_parked();
+        }
+        let cuts = cuts.borrow();
+        assert_eq!(cuts.first(), Some(&0.));
+        // Once it is measured, nothing near the content cuts it.
+        assert!(cuts.last().is_some_and(|&height| height > 100.), "{cuts:?}");
     }
 }

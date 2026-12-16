@@ -76,9 +76,9 @@ pub(crate) fn auto_height(
     progress: f32,
     content: impl IntoElement,
 ) -> Div {
-    let height = window.use_keyed_state(key, cx, |_, _| px(0.));
-    let measured = *height.read(cx);
-    let measure = write_bounds(&height, |height, bounds| set(height, bounds.size.height));
+    let height = height_under(window, cx, key);
+    let measured = height.read(cx).unwrap_or_default();
+    let measure = write_bounds(&height, |height, bounds| set(height, Some(bounds.size.height)));
     div().relative().overflow_hidden().h(measured * progress.max(0.)).child(
         div()
             .absolute()
@@ -88,6 +88,17 @@ pub(crate) fn auto_height(
             .child(measure)
             .child(content),
     )
+}
+
+/// Whether [`auto_height`] under `key` has measured its content: before it has, its box is 0 high whatever the
+/// content.
+pub(crate) fn is_height_measured(window: &mut Window, cx: &mut App, key: impl Into<ElementId>) -> bool {
+    height_under(window, cx, key).read(cx).is_some()
+}
+
+/// The height of the content of [`auto_height`] under `key`, once measured.
+fn height_under(window: &mut Window, cx: &mut App, key: impl Into<ElementId>) -> Entity<Option<Pixels>> {
+    window.use_keyed_state(key, cx, |_, _| None)
 }
 
 /// The bounds an element was laid out at in the last frame, kept under a key while it is drawn: `None` before its
