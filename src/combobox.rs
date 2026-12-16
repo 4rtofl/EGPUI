@@ -304,6 +304,7 @@ pub struct Combobox {
     inline_ready: bool,
     keep_active_index: bool,
     scrollbar_min_thumb: f32,
+    scrollbar_page_motion: Option<Rc<dyn Fn(f32) -> Tween>>,
     check: bool,
     animated: bool,
     label_weight: Option<FontWeight>,
@@ -357,6 +358,7 @@ impl Combobox {
             inline_ready: false,
             keep_active_index: false,
             scrollbar_min_thumb: scrollbar::WIDTH,
+            scrollbar_page_motion: None,
             check: true,
             animated: true,
             label_weight: None,
@@ -478,6 +480,13 @@ impl Combobox {
     /// The shortest the thumb of the list's scrollbar gets ([`scrollbar::WIDTH`] by default).
     pub fn scrollbar_min_thumb(mut self, length: f32) -> Self {
         self.scrollbar_min_thumb = length;
+        self
+    }
+
+    /// Moves the list over a page pressed on its scrollbar's track, as [`Scrollbar::page_motion`]. Without it, the
+    /// list is there at once.
+    pub fn scrollbar_page_motion(mut self, motion: impl Fn(f32) -> Tween + 'static) -> Self {
+        self.scrollbar_page_motion = Some(Rc::new(motion));
         self
     }
 
@@ -946,6 +955,9 @@ impl Render for Combobox {
                         colors.scrollbar_thumb_hover,
                     )
                     .min_thumb(self.scrollbar_min_thumb)
+                    .when_some(self.scrollbar_page_motion.clone(), |bar, motion| {
+                        bar.page_motion(move |distance| motion(distance))
+                    })
                     // A list drawn in place has no corner to cut the bar by.
                     .when(!inline, |bar| bar.end_corner(theme.rounded_xl() - px(1.)))
             });

@@ -17,9 +17,14 @@ use gpui::{
     MouseMoveEvent, MouseUpEvent, PathBuilder, PathStyle, Pixels, Point, ScrollHandle, Task, Window, canvas, div,
     point, prelude::*, px,
 };
-use std::{sync::Arc, time::Duration};
+use std::{
+    rc::Rc,
+    sync::Arc,
+    time::{Duration, Instant},
+};
 
 use crate::layout;
+use crate::motion::Tween;
 use crate::theme::ActiveTheme;
 
 /// How thick easyui.site's scrollbars are: `::-webkit-scrollbar { width: 6px; height: 6px }`. Chrome takes it from the
@@ -30,6 +35,9 @@ pub const WIDTH: f32 = 6.;
 const FIRST_REPEAT: Duration = Duration::from_millis(250);
 /// …and then this often.
 const REPEAT: Duration = Duration::from_millis(50);
+
+/// How a page on the track moves: the time and the curve for going a distance in px.
+type PageMotion = Rc<dyn Fn(f32) -> Tween>;
 
 /// easyui.site's scrollbar for the box behind `scroll`: a track of `--bg` [`WIDTH`] px thick, with a fully rounded
 /// thumb of `--border` (`--border-hover` under the pointer, and while dragged). The thumb is as long as the track's
@@ -51,6 +59,7 @@ pub struct Scrollbar {
     end_corner: Pixels,
     colors: Option<(Hsla, Hsla, Hsla)>,
     min_thumb: f32,
+    page_motion: Option<PageMotion>,
 }
 
 impl Scrollbar {
@@ -65,6 +74,7 @@ impl Scrollbar {
             end_corner: px(0.),
             colors: None,
             min_thumb: WIDTH,
+            page_motion: None,
         }
     }
 
@@ -92,6 +102,13 @@ impl Scrollbar {
     /// The shortest the thumb gets, [`WIDTH`] by default.
     pub fn min_thumb(mut self, length: f32) -> Self {
         self.min_thumb = length;
+        self
+    }
+
+    /// Moves the content over a page pressed on the track, with the time and the curve `motion` gives for that
+    /// distance in px. Without it, or with no time, the content is there at once.
+    pub fn page_motion(mut self, motion: impl Fn(f32) -> Tween + 'static) -> Self {
+        self.page_motion = Some(Rc::new(motion));
         self
     }
 
@@ -153,6 +170,68 @@ struct Drag {
     from: Option<(f32, f32)>,
     /// The press on the track that is held.
     paging: Option<Paging>,
+    /// The page the content is moving over.
+    glide: Option<Glide>,
+}
+
+#[derive(Clone, Copy)]
+struct Glide {
+    from: f32,
+    to: f32,
+    start: Instant,
+    motion: Tween,
+    /// Where it was last put, to tell when something else scrolled the content, which stops it.
+    put: f32,
+}
+
+impl Glide {
+    /// Where it is at `now`, and whether it is over.
+    fn at(&self, now: Instant) -> (f32, bool) {
+        let t = now.saturating_duration_since(self.start).as_secs_f32() / self.motion.duration;
+        if t >= 1. {
+            (self.to, true)
+        } else {
+            (self.from + (self.to - self.from) * self.motion.easing.apply(t), false)
+        }
+    }
+}
+
+/// The box a scrollbar scrolls, and how.
+#[derive(Clone)]
+struct Scrolled {
+    scroll: ScrollHandle,
+    vertical: bool,
+    shortest: f32,
+    page_motion: Option<PageMotion>,
+}
+
+impl Scrolled {
+    /// How far the box is scrolled.
+    fn at(&self) -> f32 {
+        let offset = self.scroll.offset();
+        -f32::from(if self.vertical { offset.y } else { offset.x })
+    }
+
+    /// Scrolls a page along a track `track` long from where the content is, or is on its way to.
+    fn page(&self, drag: &mut Drag, forward: bool, track: f32, max: f32, now: Instant) {
+        let at = self.at();
+        let to = paged(drag.glide.map_or(at, |glide| glide.to), forward, track, max);
+        match self.page_motion.as_ref().map(|motion| motion((to - at).abs())) {
+            Some(motion) if motion.duration > 0. => {
+                drag.glide = Some(Glide {
+                    from: at,
+                    to,
+                    start: now,
+                    motion,
+                    put: at,
+                });
+            }
+            _ => {
+                drag.glide = None;
+                set_along(&self.scroll, self.vertical, to);
+            }
+        }
+    }
 }
 
 struct Paging {
@@ -167,34 +246,28 @@ struct Paging {
 }
 
 /// Pages again `after` from now, and then every [`REPEAT`], until the thumb comes under the pointer.
-fn page_on(
-    drag: &Entity<Drag>,
-    scroll: &ScrollHandle,
-    vertical: bool,
-    shortest: f32,
-    after: Duration,
-    window: &Window,
-    cx: &App,
-) -> Task<()> {
+fn page_on(drag: &Entity<Drag>, scrolled: &Scrolled, after: Duration, window: &Window, cx: &App) -> Task<()> {
     let drag = drag.downgrade();
-    let scroll = scroll.clone();
+    let scrolled = scrolled.clone();
     window.spawn(cx, async move |cx| {
         let mut wait = after;
         loop {
             cx.background_executor().timer(wait).await;
             wait = REPEAT;
             let paged_on = cx.update(|window, cx| {
-                drag.update(cx, |drag, _| {
+                drag.update(cx, |drag, cx| {
                     let Some(paging) = &drag.paging else { return false };
-                    let (offset, max) = (scroll.offset(), scroll.max_offset());
-                    let max = f32::from(if vertical { max.y } else { max.x });
-                    let at = -f32::from(if vertical { offset.y } else { offset.x });
-                    let (start, length) = thumb(shortest, paging.track, max, at);
-                    if max <= 0. || (start..start + length).contains(&paging.pointer) {
+                    let (pointer, forward, track) = (paging.pointer, paging.forward, paging.track);
+                    let max = scrolled.scroll.max_offset();
+                    let max = f32::from(if scrolled.vertical { max.y } else { max.x });
+                    // Where the thumb will be once the content is there.
+                    let at = drag.glide.map_or_else(|| scrolled.at(), |glide| glide.to);
+                    let (start, length) = thumb(scrolled.shortest, track, max, at);
+                    if max <= 0. || (start..start + length).contains(&pointer) {
                         drag.paging = None;
                         return false;
                     }
-                    set_along(&scroll, vertical, paged(at, paging.forward, paging.track, max));
+                    scrolled.page(drag, forward, track, max, cx.background_executor().now());
                     window.refresh();
                     true
                 })
@@ -232,8 +305,29 @@ impl RenderOnce for Scrollbar {
             vertical,
             start_corner,
             end_corner,
+            page_motion,
             ..
         } = self;
+        let scrolled = Scrolled {
+            scroll: scroll.clone(),
+            vertical,
+            shortest: min_thumb,
+            page_motion,
+        };
+        // Moved on here, before the box lays itself out in the same frame.
+        if let Some(glide) = drag.read(cx).glide {
+            let other = (scrolled.at() - glide.put).abs() > 0.5;
+            let (at, over) = glide.at(cx.background_executor().now());
+            if !other {
+                set_along(&scroll, vertical, at);
+            }
+            drag.update(cx, |drag, _| {
+                drag.glide = (!other && !over).then_some(Glide { put: at, ..glide });
+            });
+            if !other && !over {
+                window.request_animation_frame();
+            }
+        }
         let bar = canvas(
             |bounds, window, _| window.insert_hitbox(bounds, HitboxBehavior::Normal),
             move |bounds, hitbox, window, cx| {
@@ -301,6 +395,7 @@ impl RenderOnce for Scrollbar {
                 let press = hitbox.clone();
                 let handle = scroll.clone();
                 let state = drag.clone();
+                let pressed = scrolled.clone();
                 window.on_mouse_event(move |event: &MouseDownEvent, phase, window, cx| {
                     let button = matches!(event.button, MouseButton::Left | MouseButton::Middle);
                     if !phase.bubble() || !button || !press.is_hovered(window) {
@@ -311,19 +406,25 @@ impl RenderOnce for Scrollbar {
                     }
                     let pointer = along(event.position);
                     if thumb.contains(&event.position) {
-                        state.update(cx, |drag, _| drag.from = Some((pointer, at)));
+                        state.update(cx, |drag, _| {
+                            drag.from = Some((pointer, at));
+                            drag.glide = None;
+                        });
                     } else if event.button == MouseButton::Middle || event.modifiers.shift {
                         // The thumb's middle comes under the pointer, and it is held there.
                         let start = (pointer - origin - length / 2.).clamp(0., (track - length).max(0.));
                         let to = dragged(0., 0., start, track, length, max);
                         set_along(&handle, vertical, to);
-                        state.update(cx, |drag, _| drag.from = Some((origin + start + length / 2., to)));
+                        state.update(cx, |drag, _| {
+                            drag.from = Some((origin + start + length / 2., to));
+                            drag.glide = None;
+                        });
                     } else {
                         let pointer = pointer - origin;
                         let forward = pointer >= start;
-                        set_along(&handle, vertical, paged(at, forward, track, max));
-                        let next = page_on(&state, &handle, vertical, min_thumb, FIRST_REPEAT, window, cx);
-                        state.update(cx, |drag, _| {
+                        let next = page_on(&state, &pressed, FIRST_REPEAT, window, cx);
+                        state.update(cx, |drag, cx| {
+                            pressed.page(drag, forward, track, max, cx.background_executor().now());
                             drag.paging = Some(Paging {
                                 pointer,
                                 forward,
@@ -342,7 +443,8 @@ impl RenderOnce for Scrollbar {
                 window.on_mouse_event(move |event: &MouseUpEvent, phase, window, cx| {
                     let held = state.read(cx).from.is_some() || state.read(cx).paging.is_some();
                     if phase.capture() && held && matches!(event.button, MouseButton::Left | MouseButton::Middle) {
-                        state.update(cx, |drag, _| *drag = Drag::default());
+                        // A page on its way goes on to its end.
+                        state.update(cx, |drag, _| (drag.from, drag.paging) = (None, None));
                         window.refresh();
                     }
                 });
@@ -358,7 +460,7 @@ impl RenderOnce for Scrollbar {
                 }
                 if drag.read(cx).paging.is_some() {
                     let over = hitbox.clone();
-                    let handle = scroll.clone();
+                    let waiting_on = scrolled.clone();
                     let state = drag.clone();
                     window.on_mouse_event(move |event: &MouseMoveEvent, phase, window, cx| {
                         if !phase.capture() {
@@ -369,8 +471,7 @@ impl RenderOnce for Scrollbar {
                             return;
                         };
                         // Back on the bar, it pages on; off it, it waits.
-                        let next = (on_bar && !waiting)
-                            .then(|| page_on(&state, &handle, vertical, min_thumb, REPEAT, window, cx));
+                        let next = (on_bar && !waiting).then(|| page_on(&state, &waiting_on, REPEAT, window, cx));
                         state.update(cx, |drag, _| {
                             if let Some(paging) = drag.paging.as_mut() {
                                 paging.pointer = along(event.position) - origin;
@@ -493,6 +594,7 @@ fn clipped_bar(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::motion::Easing;
 
     #[test]
     fn thumb_is_the_share_of_the_box_shown() {
@@ -550,6 +652,14 @@ mod tests {
     /// A box 100px high over 1000px of content, with its scrollbar along x 94 to 100: the thumb is 10px long, and
     /// stands a tenth as far down as the content is scrolled.
     fn scrolling_box(cx: &mut gpui::TestAppContext) -> (ScrollHandle, &mut gpui::VisualTestContext) {
+        scrolling_box_with(cx, |bar| bar)
+    }
+
+    /// [`scrolling_box`], with `edit` made to its scrollbar.
+    fn scrolling_box_with(
+        cx: &mut gpui::TestAppContext,
+        edit: fn(Scrollbar) -> Scrollbar,
+    ) -> (ScrollHandle, &mut gpui::VisualTestContext) {
         let scroll = ScrollHandle::new();
         let (_, cx) = cx.add_window_view({
             let scroll = scroll.clone();
@@ -566,7 +676,7 @@ mod tests {
                                 .track_scroll(&scroll)
                                 .child(div().h(px(1000.))),
                         )
-                        .child(Scrollbar::new("bar".into(), &scroll, true))
+                        .child(edit(Scrollbar::new("bar".into(), &scroll, true)))
                         .into_any_element()
                 }),
                 keys: Default::default(),
@@ -664,5 +774,28 @@ mod tests {
             cx.simulate_mouse_move(point(px(97.), px(60.)), None, Modifiers::default());
             assert_eq!(scrolled(&scroll), 150.);
         }
+    }
+
+    #[gpui::test]
+    fn a_page_moves_over_its_time_when_asked(cx: &mut gpui::TestAppContext) {
+        use gpui::Modifiers;
+
+        let (scroll, cx) = scrolling_box_with(cx, |bar| bar.page_motion(|_| Tween::new(0.1, Easing::Linear)));
+        let at = point(px(97.), px(90.));
+        cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::default());
+        cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::default());
+        redraw(cx);
+        assert_eq!(scrolled(&scroll), 0.);
+        wait(cx, 50);
+        assert_eq!(scrolled(&scroll), 43.75);
+        wait(cx, 100);
+        assert_eq!(scrolled(&scroll), 87.5);
+        // Something else scrolling the box stops it.
+        cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::default());
+        cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::default());
+        redraw(cx);
+        scroll.set_offset(point(px(0.), px(-500.)));
+        wait(cx, 200);
+        assert_eq!(scrolled(&scroll), 500.);
     }
 }
