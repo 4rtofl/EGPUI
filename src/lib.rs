@@ -250,7 +250,7 @@ pub use animated_file_upload::AnimatedFileUpload;
 pub use animated_number::AnimatedNumber;
 pub use animated_tabs::{AnimatedTabs, AnimatedTabsVariant, TabItem};
 pub use avatar_stack::{AvatarStack, AvatarStackItem, AvatarStackOverlap, AvatarStackSize};
-pub use badge::{Badge, BadgeTone, BadgeVariant};
+pub use badge::{Badge, BadgeColors, BadgeTone, BadgeVariant};
 pub use bar_chart::{BarChart, BarChartVariant, BarDatum, BarSeries};
 pub use batch_gesture_tray::{BatchAction, BatchActionColor, BatchGestureTray, BatchItem};
 pub use book_call_button::BookCallButton;

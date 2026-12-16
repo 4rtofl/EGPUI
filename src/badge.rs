@@ -52,6 +52,21 @@ pub enum BadgeTone {
 }
 
 type RemoveHandler = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>;
+type ColorsEdit = Box<dyn Fn(&mut BadgeColors)>;
+
+/// The colors of a [`Badge`], as [`Badge::colors`] gets them: those of its variant and tone.
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
+pub struct BadgeColors {
+    /// The ground. An outline badge has none.
+    pub background: Option<Hsla>,
+    /// The border. Only an outline badge has one.
+    pub border: Option<Hsla>,
+    /// The text and the × button.
+    pub text: Hsla,
+    /// The status dot and its ping.
+    pub dot: Hsla,
+}
 
 /// A small rounded label, with an optional status dot and remove button; its text rolls when it changes.
 ///
@@ -70,6 +85,8 @@ pub struct Badge {
     pulse: bool,
     on_remove: Option<RemoveHandler>,
     text: Option<SharedString>,
+    dot_element: Option<AnyElement>,
+    colors: Option<ColorsEdit>,
     children: Vec<AnyElement>,
 }
 
@@ -84,6 +101,8 @@ impl Badge {
             pulse: false,
             on_remove: None,
             text: None,
+            dot_element: None,
+            colors: None,
             children: Vec::new(),
         }
     }
@@ -123,6 +142,43 @@ impl Badge {
         self.text = Some(text.into());
         self
     }
+
+    /// Puts `element` where the status dot goes, in place of the 6px dot and its ping: a dot you draw yourself. It
+    /// shows whether or not [`Badge::dot`] is set.
+    pub fn dot_element(mut self, element: impl IntoElement) -> Self {
+        self.dot_element = Some(element.into_any_element());
+        self
+    }
+
+    /// Changes the colors of the variant and tone.
+    pub fn colors(mut self, edit: impl Fn(&mut BadgeColors) + 'static) -> Self {
+        self.colors = Some(Box::new(edit));
+        self
+    }
+
+    fn resolved_colors(&self, dark: bool) -> BadgeColors {
+        let (background, border, text) = tone_colors(self.variant, self.tone, dark);
+        let dot = if self.variant == BadgeVariant::Solid {
+            text
+        } else {
+            hsla(match self.tone {
+                BadgeTone::Neutral => NEUTRAL_400,
+                BadgeTone::Success => EMERALD_500,
+                BadgeTone::Warning => AMBER_500,
+                BadgeTone::Danger => RED_500,
+            })
+        };
+        let mut colors = BadgeColors {
+            background,
+            border,
+            text,
+            dot,
+        };
+        if let Some(edit) = &self.colors {
+            edit(&mut colors);
+        }
+        colors
+    }
 }
 
 impl ParentElement for Badge {
@@ -148,7 +204,7 @@ fn hsla(color: u32) -> Hsla {
 }
 
 /// The ground, border and text of a variant and tone.
-fn colors(variant: BadgeVariant, tone: BadgeTone, dark: bool) -> (Option<Hsla>, Option<Hsla>, Hsla) {
+fn tone_colors(variant: BadgeVariant, tone: BadgeTone, dark: bool) -> (Option<Hsla>, Option<Hsla>, Hsla) {
     let pick = |light: Hsla, night: Hsla| if dark { night } else { light };
     match variant {
         BadgeVariant::Soft => {
@@ -219,21 +275,16 @@ fn ping(delta: f32) -> (f32, f32) {
 
 impl RenderOnce for Badge {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let id = self.id;
         let theme = cx.theme().clone();
-        let (bg, border, text_color) = colors(self.variant, self.tone, theme.is_dark());
-        let dot_color = if self.variant == BadgeVariant::Solid {
-            text_color
-        } else {
-            hsla(match self.tone {
-                BadgeTone::Neutral => NEUTRAL_400,
-                BadgeTone::Success => EMERALD_500,
-                BadgeTone::Warning => AMBER_500,
-                BadgeTone::Danger => RED_500,
-            })
-        };
-
-        let dot = self.dot.then(|| {
+        let BadgeColors {
+            background: bg,
+            border,
+            text: text_color,
+            dot: dot_color,
+        } = self.resolved_colors(theme.is_dark());
+        let id = self.id;
+        let custom = self.dot_element;
+        let dot = (self.dot && custom.is_none()).then(|| {
             let ping = self.pulse.then(|| {
                 div().absolute().inset_0().child(
                     div().absolute().inset_0().rounded_full().bg(dot_color).with_animation(
@@ -400,6 +451,7 @@ impl RenderOnce for Badge {
             .font_weight(FontWeight::MEDIUM)
             .text_color(text_color)
             .children(dot)
+            .children(custom)
             .children(roll)
             .children(self.children)
             .children(remove)
@@ -408,7 +460,21 @@ impl RenderOnce for Badge {
 
 #[cfg(test)]
 mod tests {
-    use super::ping;
+    use gpui::red;
+
+    use super::{Badge, BadgeTone, ping};
+
+    #[test]
+    fn the_colors_start_from_the_tone_and_take_the_callers() {
+        let plain = Badge::new("b").tone(BadgeTone::Success).resolved_colors(true);
+        let edited = Badge::new("b")
+            .tone(BadgeTone::Success)
+            .colors(|colors| colors.dot = red())
+            .resolved_colors(true);
+        assert_eq!(edited.dot, red());
+        assert_eq!(edited.text, plain.text);
+        assert_eq!(edited.background, plain.background);
+    }
 
     #[test]
     fn the_ping_fades_out_at_twice_the_size_by_three_quarters() {
