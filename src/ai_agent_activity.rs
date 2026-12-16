@@ -505,6 +505,7 @@ pub struct AIAgentActivity {
     spinner: Option<Spinner>,
     status_tooltip: Option<StatusTooltip>,
     animated: bool,
+    focusable: bool,
     metrics: Option<MetricsEdit>,
     colors: Option<ColorsEdit>,
 }
@@ -532,6 +533,7 @@ impl AIAgentActivity {
             spinner: None,
             status_tooltip: None,
             animated: true,
+            focusable: true,
             metrics: None,
             colors: None,
         }
@@ -659,6 +661,13 @@ impl AIAgentActivity {
         self
     }
 
+    /// Whether the rows of the items with details take the focus: by Tab, and by a click (`true` by default). Without
+    /// it, the focus stays where it is. The header's controls are tab stops either way.
+    pub fn focusable(mut self, focusable: bool) -> Self {
+        self.focusable = focusable;
+        self
+    }
+
     /// Changes the sizes of the variant.
     pub fn metrics(mut self, edit: impl Fn(&mut AIAgentActivityMetrics) + 'static) -> Self {
         self.metrics = Some(Box::new(edit));
@@ -752,6 +761,7 @@ const SPRING: Spring = Spring::new(300., 32., 0.6);
 struct Look {
     bare: bool,
     animated: bool,
+    focusable: bool,
     controlled: bool,
     metrics: AIAgentActivityMetrics,
     colors: AIAgentActivityColors,
@@ -772,6 +782,7 @@ impl RenderOnce for AIAgentActivity {
         let look = Look {
             bare: self.variant == AIAgentActivityVariant::Bare,
             animated: self.animated,
+            focusable: self.focusable,
             controlled: self.expanded_ids.is_some(),
             metrics,
             colors,
@@ -1052,7 +1063,7 @@ fn render_item(
     };
     // `role="button"` with `tabIndex={0}` when it has details: a tab stop with the page's `:focus-visible` outline.
     let focus = keyed_focus(window, cx, item_key("focus"), true);
-    let ring = has_details && is_focus_visible(&focus, window, cx);
+    let ring = look.focusable && has_details && is_focus_visible(&focus, window, cx);
 
     let running = activity.status == ActivityStatus::Running;
     let title_color = if running {
@@ -1154,7 +1165,7 @@ fn render_item(
         let on_key = toggle.clone();
         row = row
             .cursor_pointer()
-            .track_focus(&focus)
+            .when(look.focusable, |row| row.track_focus(&focus))
             // Enter and Space act on key down, as EasyUI's `onKeyDown` does, so the click GPUI sends on their key up
             // is left alone.
             .on_click(move |event, window, cx| {
@@ -1576,5 +1587,40 @@ mod tests {
         });
         let (metrics, _) = super::resolve(super::AIAgentActivityVariant::Bare, Some(&edit), None, &theme);
         assert_eq!((metrics.title_tracking, metrics.empty_text_size), (0., 13.));
+    }
+
+    #[gpui::test]
+    fn a_row_takes_the_focus_only_when_it_may(cx: &mut gpui::TestAppContext) {
+        use gpui::{IntoElement, Modifiers, point, px};
+
+        for focusable in [true, false] {
+            let toggled = std::rc::Rc::new(std::cell::Cell::new(0));
+            let (_, cx) = cx.add_window_view({
+                let toggled = toggled.clone();
+                move |_, _| crate::focus::Holder {
+                    draw: std::rc::Rc::new(move || {
+                        let toggled = toggled.clone();
+                        let item = super::AgentActivityItemData::new("a", "Read", super::ActivityStatus::Success)
+                            .details(super::AgentActivityDetails::new().input("x"));
+                        super::AIAgentActivity::new("t")
+                            .activities([item])
+                            .focusable(focusable)
+                            .on_toggle(move |_, _, _| toggled.set(toggled.get() + 1))
+                            .into_any_element()
+                    }),
+                    keys: Default::default(),
+                }
+            });
+            cx.run_until_parked();
+            // Down the middle until the press lands on the item's row.
+            let mut y = 40.;
+            while toggled.get() == 0 && y < 300. {
+                cx.update(|window, cx| window.blur(cx));
+                cx.simulate_click(point(px(200.), px(y)), Modifiers::default());
+                y += 8.;
+            }
+            assert_eq!(toggled.get(), 1);
+            assert_eq!(cx.update(|window, cx| window.focused(cx).is_some()), focusable);
+        }
     }
 }
