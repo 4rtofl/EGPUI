@@ -33,14 +33,15 @@
 //!   reports each change to [`IOSSearchBar::on_change`]. [`IOSSearchBar::set_value`] puts a value in from outside.
 //! - The clear button's `scale` (0.8 to 1) is its size about its center; Tailwind's `sm:` (the ⌘K hint) is a window
 //!   at least 640px wide.
+//! - [`IOSSearchBar::field`] draws the bar around a text input of the app's own.
 //! - `collapsedWidth` and `expandedWidth` are GPUI lengths: px, rems or a fraction of the parent's width. Two of a
 //!   kind are animated between; a px and a fraction change at once.
 
 use std::rc::Rc;
 
 use gpui::{
-    AbsoluteLength, App, Context, DefiniteLength, Entity, FocusHandle, Focusable, Hsla, IntoElement, KeyDownEvent,
-    ParentElement, Pixels, Render, SharedString, Styled, Window, div, prelude::*, px, relative, rgb,
+    AbsoluteLength, AnyElement, App, Context, DefiniteLength, Entity, FocusHandle, Focusable, Hsla, IntoElement,
+    KeyDownEvent, ParentElement, Pixels, Render, SharedString, Styled, Window, div, prelude::*, px, relative, rgb,
 };
 
 use crate::focus::{is_focus_visible, outline};
@@ -156,6 +157,17 @@ const CLEAR: Tween = Tween::new(0.15, Easing::EASE_OUT);
 type TextHandler = Rc<dyn Fn(&str, &mut Window, &mut App) + 'static>;
 type ClearHandler = Rc<dyn Fn(&mut Window, &mut App) + 'static>;
 
+type Filled = Rc<dyn Fn(&App) -> bool>;
+type FieldBuild = Rc<dyn Fn(&mut Window, &mut App) -> AnyElement>;
+
+/// The field of the app's own, as [`IOSSearchBar::field`] takes it.
+#[derive(Clone)]
+struct OwnField {
+    focus: FocusHandle,
+    filled: Filled,
+    build: FieldBuild,
+}
+
 /// A search pill in the style of iOS.
 pub struct IOSSearchBar {
     input: Entity<TextInput>,
@@ -174,6 +186,8 @@ pub struct IOSSearchBar {
     on_clear: Option<ClearHandler>,
     hint: bool,
     escape_clears: bool,
+    field: Option<OwnField>,
+    clear_focusable: bool,
     metrics: Option<MetricsEdit>,
     colors: Option<ColorsEdit>,
 }
@@ -198,6 +212,8 @@ impl IOSSearchBar {
             on_clear: None,
             hint: true,
             escape_clears: false,
+            field: None,
+            clear_focusable: true,
             metrics: None,
             colors: None,
         }
@@ -271,6 +287,33 @@ impl IOSSearchBar {
         self
     }
 
+    /// Draws what `build` returns in place of the bar's own field, for an app that keeps a text input of its own.
+    /// `focus` is that input's focus handle (the bar lights and widens while it has the focus), and `filled` tells
+    /// whether it holds text (the clear button shows). The bar then draws the box, the magnifier and the clear button:
+    /// the text, the keys and the focus stay with the app. The clear button runs [`IOSSearchBar::on_clear`] and nothing
+    /// else (see [`IOSSearchBar::clear_focusable`] too). [`IOSSearchBar::value`], [`IOSSearchBar::set_value`] and the
+    /// builder's methods about the text and its keys are about the bar's own field, which is not drawn.
+    pub fn field<E: IntoElement>(
+        mut self,
+        focus: &FocusHandle,
+        filled: impl Fn(&App) -> bool + 'static,
+        build: impl Fn(&mut Window, &mut App) -> E + 'static,
+    ) -> Self {
+        self.field = Some(OwnField {
+            focus: focus.clone(),
+            filled: Rc::new(filled),
+            build: Rc::new(move |window, cx| build(window, cx).into_any_element()),
+        });
+        self
+    }
+
+    /// Whether the clear button takes the focus, from Tab or a click (it does by default). Without it, a click on the
+    /// button does not move the focus to it, and Tab does not stop at it.
+    pub fn clear_focusable(mut self, focusable: bool) -> Self {
+        self.clear_focusable = focusable;
+        self
+    }
+
     /// Changes the bar's sizes.
     pub fn metrics(mut self, edit: impl Fn(&mut IOSSearchBarMetrics) + 'static) -> Self {
         self.metrics = Some(Box::new(edit));
@@ -331,22 +374,31 @@ impl IOSSearchBar {
     }
 
     fn clear(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.input.update(cx, |input, cx| input.clear(cx));
+        // A field of the app's own is the app's to empty and to focus.
+        let own = self.field.is_none();
         self.clear_hovered = false;
-        if let Some(on_change) = self.on_change.clone() {
-            on_change("", window, cx);
+        if own {
+            self.input.update(cx, |input, cx| input.clear(cx));
+            if let Some(on_change) = self.on_change.clone() {
+                on_change("", window, cx);
+            }
         }
         if let Some(on_clear) = self.on_clear.clone() {
             on_clear(window, cx);
         }
-        self.input.update(cx, |input, cx| input.focus(window, cx));
+        if own {
+            self.input.update(cx, |input, cx| input.focus(window, cx));
+        }
         cx.notify();
     }
 }
 
 impl Focusable for IOSSearchBar {
     fn focus_handle(&self, cx: &App) -> FocusHandle {
-        self.input.focus_handle(cx)
+        match &self.field {
+            Some(field) => field.focus.clone(),
+            None => self.input.focus_handle(cx),
+        }
     }
 }
 
@@ -407,9 +459,13 @@ impl Render for IOSSearchBar {
         }
         self.input
             .update(cx, |input, _| input.set_placeholder_color(colors.placeholder));
-        let (focused, has_value) = {
-            let input = self.input.read(cx);
-            (input.is_focused(window), !input.value().is_empty())
+        let field = self.field.clone();
+        let (focused, has_value) = match &field {
+            Some(field) => (field.focus.is_focused(window), (field.filled)(cx)),
+            None => {
+                let input = self.input.read(cx);
+                (input.is_focused(window), !input.value().is_empty())
+            }
         };
         let expanded = focused || has_value;
         let open = motion::animate(
@@ -516,7 +572,10 @@ impl Render for IOSSearchBar {
                         .line_height(px(metrics.line_height))
                         .text_color(colors.text)
                         .when(self.disabled, |field| field.opacity(0.4).cursor_not_allowed())
-                        .child(self.input.clone())
+                        .child(match &field {
+                            Some(field) => (field.build)(window, cx),
+                            None => self.input.clone().into_any_element(),
+                        })
                         // `focus-visible:ring-2 focus-visible:ring-[var(--indicator-active)]`, which wins over
                         // `focus:ring-0`, around the field only.
                         .when(focused, |field| {
@@ -556,7 +615,7 @@ impl Render for IOSSearchBar {
                                         this.clear_hovered = *hovered;
                                         cx.notify();
                                     }))
-                                    .track_focus(&self.clear)
+                                    .when(self.clear_focusable, |button| button.track_focus(&self.clear))
                                     .on_click(cx.listener(|this, _, window, cx| this.clear(window, cx)))
                                     .child(Icon::new(IconName::X).size(px(12.) * scale).color(motion::mix_css(
                                         colors.clear_icon,
