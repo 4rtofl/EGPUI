@@ -386,7 +386,7 @@ pub use spotlight_search::{SpotlightSearch, SpotlightSearchItem};
 pub use spring_select::{SpringSelect, SpringSelectOption};
 pub use stack_unfold_panel::{StackUnfoldPanel, StackUnfoldVariant};
 pub use stacked_cards::{StackedCard, StackedCards};
-pub use stat_card::{GoodWhen, StatCard, StatGrid};
+pub use stat_card::{GoodWhen, StatCard, StatCardColors, StatCardMetrics, StatCardMotion, StatGrid};
 pub use stepper::{Step, StepPanels, Stepper, StepperColors, StepperMetrics, StepperOrientation};
 pub use sticky_pages::{StickyPage, StickyPageItem, StickyPages};
 pub use story_card::{StoryCard, StoryCards};
