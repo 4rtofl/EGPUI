@@ -114,6 +114,15 @@ pub struct OTPInputMetrics {
     pub line_height: f32,
     /// The family of the character and the separator. `None` is the parents'.
     pub font_family: Option<SharedString>,
+    /// The width of the cursor of an empty box that has the focus, in px. `None` is the text field's own, 1px. Read when
+    /// the boxes are first drawn.
+    pub caret_width: Option<f32>,
+    /// The height of that cursor, in px. `None` is the text field's own, about as tall as the font (1.2 times its size).
+    /// Read when the boxes are first drawn.
+    pub caret_height: Option<f32>,
+    /// Whether the character is put at a whole pixel, as the layout puts the box of a character of its own (a
+    /// browser puts it where the centering says, between pixels). Read when the boxes are first drawn.
+    pub snap_text: bool,
 }
 
 impl OTPInputMetrics {
@@ -127,6 +136,9 @@ impl OTPInputMetrics {
             font_size: 18.,
             line_height: 28.,
             font_family: None,
+            caret_width: None,
+            caret_height: None,
+            snap_text: false,
         }
     }
 }
@@ -305,7 +317,8 @@ impl OTPInput {
     /// that it can be called before the row is first drawn.
     pub fn focus(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let colors = self.resolve_colors(cx);
-        self.ensure_boxes(&colors, window, cx);
+        let metrics = self.resolve_metrics();
+        self.ensure_boxes(&colors, &metrics, window, cx);
         self.sync_tab_stops(cx);
         let index = self.filled().min(self.length.saturating_sub(1));
         self.focus_box(index, window, cx);
@@ -323,6 +336,15 @@ impl OTPInput {
             edit(&mut colors);
         }
         colors
+    }
+
+    /// The sizes of the boxes: EasyUI's, as [`OTPInput::metrics`] changes them.
+    fn resolve_metrics(&self) -> OTPInputMetrics {
+        let mut metrics = OTPInputMetrics::of();
+        if let Some(edit) = &self.metrics {
+            edit(&mut metrics);
+        }
+        metrics
     }
 
     /// Replaces the code, running no handler.
@@ -350,7 +372,13 @@ impl OTPInput {
     }
 
     /// Makes a box for each digit the first time the row is drawn, or when the length has changed.
-    fn ensure_boxes(&mut self, colors: &OTPInputColors, window: &mut Window, cx: &mut Context<Self>) {
+    fn ensure_boxes(
+        &mut self,
+        colors: &OTPInputColors,
+        metrics: &OTPInputMetrics,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if self.boxes.len() == self.length {
             return;
         }
@@ -361,6 +389,8 @@ impl OTPInput {
             let disabled = self.disabled;
             let digit = self.digits[index].clone();
             let (caret, selection) = (colors.caret, colors.selection);
+            let caret_size = (metrics.caret_width.map(px), metrics.caret_height.map(px));
+            let snap_text = metrics.snap_text;
             let input = cx.new(|cx| {
                 let mut input = TextInput::new(window, cx)
                     .max_length(1)
@@ -368,6 +398,8 @@ impl OTPInput {
                     .text_align(TextAlign::Center)
                     .arrow_keys_to_owner(true)
                     .paste_to_owner(true)
+                    .cursor_size(caret_size.0, caret_size.1)
+                    .snap_centered_text(snap_text)
                     .disabled(disabled);
                 if let Some(caret) = caret {
                     input = input.cursor_color(caret);
@@ -394,9 +426,15 @@ impl OTPInput {
         }
     }
 
+    /// Moves the focus to the box, selecting its character as an `<input>` does on `focus` (so that what is typed
+    /// replaces it). The selection is made here and not left to the box's focus event, which a window that is not the
+    /// active one never sends.
     fn focus_box(&self, index: usize, window: &mut Window, cx: &mut App) {
         if let Some(input) = self.boxes.get(index) {
-            input.update(cx, |input, cx| input.focus(window, cx));
+            input.update(cx, |input, cx| {
+                input.focus(window, cx);
+                input.select_all(cx);
+            });
         }
     }
 
@@ -544,15 +582,12 @@ impl Render for OTPInput {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme().clone();
         let colors = self.resolve_colors(cx);
-        let mut metrics = OTPInputMetrics::of();
-        if let Some(edit) = &self.metrics {
-            edit(&mut metrics);
-        }
+        let metrics = self.resolve_metrics();
         let mut selectors = OTPInputSelectors::default();
         if let Some(edit) = &self.selectors {
             edit(&mut selectors);
         }
-        self.ensure_boxes(&colors, window, cx);
+        self.ensure_boxes(&colors, &metrics, window, cx);
         self.sync_tab_stops(cx);
         if std::mem::take(&mut self.auto_focus) {
             let first = self.boxes.first().cloned();
@@ -968,5 +1003,40 @@ mod tests {
                 assert_eq!(focused_box(&input, cx), Some(3));
             }
         }
+    }
+
+    // Coming to a box that has a character, by ← or by a click, selects it, so that what is typed replaces it.
+    #[gpui::test]
+    fn a_box_with_a_character_has_it_selected_when_the_focus_comes_to_it(cx: &mut TestAppContext) {
+        let (input, cx) = cx.add_window_view(|window, cx| {
+            OTPInput::new(window, cx)
+                .groups([2, 3])
+                .accept(|text| {
+                    text.to_uppercase()
+                        .chars()
+                        .filter(char::is_ascii_alphanumeric)
+                        .collect()
+                })
+                .contiguous(true)
+                .selectors(|s| s.boxes = Some("box".into()))
+        });
+        cx.run_until_parked();
+        let selected = |input: &Entity<OTPInput>, at: usize, cx: &mut VisualTestContext| {
+            input.read_with(cx, |input, cx| {
+                input.boxes[at].read(cx).selected_text().map(str::to_owned)
+            })
+        };
+        click_box(cx, 0);
+        cx.simulate_input("abcd");
+        assert_eq!(focused_box(&input, cx), Some(4));
+        cx.simulate_keystrokes("left");
+        assert_eq!(focused_box(&input, cx), Some(3));
+        cx.update(|window, _| window.refresh());
+        cx.run_until_parked();
+        assert_eq!(selected(&input, 3, cx).as_deref(), Some("D"), "by ←");
+        cx.simulate_keystrokes("left");
+        assert_eq!(selected(&input, 2, cx).as_deref(), Some("C"), "by ← again");
+        cx.simulate_keystrokes("right");
+        assert_eq!(selected(&input, 3, cx).as_deref(), Some("D"), "by →");
     }
 }
