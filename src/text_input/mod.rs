@@ -153,6 +153,7 @@ pub struct TextInput {
     disabled: bool,
     submit_on_enter: bool,
     tab_navigation: bool,
+    tab_stop: bool,
     arrow_keys_to_owner: bool,
     paste_to_owner: bool,
     keep_focus: bool,
@@ -164,6 +165,8 @@ pub struct TextInput {
     text_color: Option<Hsla>,
     placeholder_color: Option<Hsla>,
     cursor_color: Option<Hsla>,
+    cursor_size: (Option<Pixels>, Option<Pixels>),
+    snap_centered_text: bool,
     selection_color: Option<Hsla>,
     max_height: Option<Pixels>,
     /// The text as last painted, to find a place in it by the mouse or for the IME.
@@ -233,6 +236,7 @@ impl TextInput {
             disabled: false,
             submit_on_enter: false,
             tab_navigation: true,
+            tab_stop: true,
             arrow_keys_to_owner: false,
             paste_to_owner: false,
             keep_focus: false,
@@ -244,6 +248,8 @@ impl TextInput {
             text_color: None,
             placeholder_color: None,
             cursor_color: None,
+            cursor_size: (None, None),
+            snap_centered_text: false,
             selection_color: None,
             max_height: None,
             layout: None,
@@ -379,6 +385,20 @@ impl TextInput {
         self
     }
 
+    /// The size of the cursor: `width` (1px by default) and `height` (by default about as tall as the font, 1.2 times
+    /// its size, and no taller than the line), centered on the line.
+    pub fn cursor_size(mut self, width: Option<Pixels>, height: Option<Pixels>) -> Self {
+        self.cursor_size = (width, height);
+        self
+    }
+
+    /// Puts a centered text that fits at a whole pixel, as the layout puts a box of its own: a browser puts the text where
+    /// the centering says, between pixels.
+    pub fn snap_centered_text(mut self, snap: bool) -> Self {
+        self.snap_centered_text = snap;
+        self
+    }
+
     /// The ground of the selected text (CSS's `::selection`).
     pub fn selection_color(mut self, color: impl Into<Hsla>) -> Self {
         self.selection_color = Some(color.into());
@@ -436,9 +456,19 @@ impl TextInput {
         cx.notify();
     }
 
+    /// Whether Tab stops at the field (it does by default; a disabled field is not one either way). A field that is not
+    /// one still takes the focus from a click and from [`TextInput::focus`].
+    pub fn set_tab_stop(&mut self, tab_stop: bool, cx: &mut Context<Self>) {
+        if self.tab_stop != tab_stop {
+            self.tab_stop = tab_stop;
+            self.focus = self.focus.clone().tab_stop(!self.disabled && tab_stop);
+            cx.notify();
+        }
+    }
+
     fn set_disabled_inner(&mut self, disabled: bool) {
         self.disabled = disabled;
-        self.focus = self.focus.clone().tab_stop(!disabled);
+        self.focus = self.focus.clone().tab_stop(!disabled && self.tab_stop);
         if disabled {
             self.selecting = false;
         }
@@ -487,6 +517,11 @@ impl TextInput {
         if !self.disabled {
             window.focus(&self.focus, cx);
         }
+    }
+
+    /// The text selected, as copying would take it: `None` with only a cursor.
+    pub fn selected_text(&self) -> Option<&str> {
+        self.buffer.selected_text()
     }
 
     /// Selects the whole text (an `<input>`'s `select()`).

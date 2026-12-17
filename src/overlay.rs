@@ -343,6 +343,113 @@ pub(crate) struct SpringValue {
     velocity: f32,
     started: Instant,
     spring: Option<Spring>,
+    glide: Option<Glide>,
+}
+
+/// framer-motion's `inertia` as a drag lets it go (`VisualElementDragControls.startAnimation`): the value glides on by
+/// a part of the speed it was let go at, slowing down, and once out of its constraints is sprung back to the nearer
+/// end. Let go still within them, it stays.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Glide {
+    from: f32,
+    /// How far it glides, unless it is sprung back first.
+    glide: f32,
+    /// When it is sprung back (seconds), where from, where to, and how fast it goes then.
+    bounce: Option<(f32, f32, f32, f32)>,
+    /// Where it comes to rest, and when (seconds; without a bounce).
+    end: f32,
+    duration: f32,
+}
+
+/// `power`: a part of the speed it is let go at that it glides on by.
+const GLIDE_POWER: f32 = 0.8;
+/// `timeConstant` (750ms): how long the glide takes to slow by a factor of e.
+const GLIDE_TIME: f32 = 0.75;
+/// The spring back to the end (`bounceStiffness: 200`, `bounceDamping: 40`).
+const GLIDE_BOUNCE: Spring = Spring::new(200., 40., 1.);
+/// What counts as at rest: pixels, and pixels a second (`restDelta`, `restSpeed`).
+const GLIDE_REST: (f32, f32) = (1., 10.);
+
+impl Glide {
+    /// The value let go at `from`, going `velocity` a second, between `min` and `max`.
+    pub(crate) fn new(from: f32, velocity: f32, min: f32, max: f32) -> Self {
+        let glide = GLIDE_POWER * velocity;
+        let target = from + glide;
+        let out = |value: f32| value < min || value > max;
+        let nearer = |value: f32| {
+            if (min - value).abs() < (max - value).abs() {
+                min
+            } else {
+                max
+            }
+        };
+        // The glide's speed `secs` in.
+        let speed = |secs: f32| glide / GLIDE_TIME * (-secs / GLIDE_TIME).exp();
+        if out(from) {
+            let to = nearer(from);
+            return Self {
+                from,
+                glide,
+                bounce: Some((0., from, to, speed(0.))),
+                end: to,
+                duration: f32::INFINITY,
+            };
+        }
+        if out(target) && (target - nearer(target)).abs() > GLIDE_REST.0 {
+            // It glides out where it passes the end: the glide's way left there is how far it would go beyond it.
+            let edge = nearer(target);
+            let secs = GLIDE_TIME * (glide / (target - edge)).ln();
+            return Self {
+                from,
+                glide,
+                bounce: Some((secs, edge, edge, speed(secs))),
+                end: edge,
+                duration: f32::INFINITY,
+            };
+        }
+        // A glide ends where its way left is under the measure of rest.
+        let duration = if glide.abs() > GLIDE_REST.0 {
+            GLIDE_TIME * (glide.abs() / GLIDE_REST.0).ln()
+        } else {
+            0.
+        };
+        Self {
+            from,
+            glide,
+            bounce: None,
+            end: target.clamp(min, max),
+            duration,
+        }
+    }
+
+    /// Where it is `secs` seconds after it was let go, and how fast it goes.
+    pub(crate) fn sample(&self, secs: f32) -> (f32, f32) {
+        match self.bounce {
+            Some((at, edge, to, speed)) if secs >= at => GLIDE_BOUNCE.at(edge, to, speed, secs - at),
+            _ if secs >= self.duration => (self.end, 0.),
+            _ => {
+                let slow = (-secs / GLIDE_TIME).exp();
+                (self.from + self.glide * (1. - slow), self.glide / GLIDE_TIME * slow)
+            }
+        }
+    }
+
+    /// Whether it still moves `secs` seconds after it was let go, and where it comes to rest.
+    pub(crate) fn moving(&self, secs: f32) -> bool {
+        match self.bounce {
+            Some((at, _, to, _)) if secs >= at => {
+                let (value, velocity) = self.sample(secs);
+                (value - to).abs() > 0.5 || velocity.abs() > 2.
+            }
+            Some(_) => true,
+            None => secs < self.duration,
+        }
+    }
+
+    /// Where it comes to rest.
+    pub(crate) fn end(&self) -> f32 {
+        self.end
+    }
 }
 
 impl SpringValue {
@@ -354,6 +461,7 @@ impl SpringValue {
             velocity: 0.,
             started: Instant::now(),
             spring: None,
+            glide: None,
         }
     }
 
@@ -371,11 +479,29 @@ impl SpringValue {
             velocity,
             started: Instant::now(),
             spring: Some(spring),
+            glide: None,
+        };
+    }
+
+    /// Throws it from where it is at `velocity` a second, between `min` and `max`, as framer-motion's drag throws the
+    /// value let go.
+    pub(crate) fn throw(&mut self, velocity: f32, min: f32, max: f32) {
+        let (value, _) = self.sample();
+        *self = Self {
+            from: value,
+            to: value,
+            velocity: 0.,
+            started: Instant::now(),
+            spring: None,
+            glide: Some(Glide::new(value, velocity, min, max)),
         };
     }
 
     /// Its value and its velocity now.
     pub(crate) fn sample(&self) -> (f32, f32) {
+        if let Some(glide) = &self.glide {
+            return glide.sample(self.started.elapsed().as_secs_f32());
+        }
         match self.spring {
             Some(spring) => spring.at(self.from, self.to, self.velocity, self.started.elapsed().as_secs_f32()),
             None => (self.to, 0.),
@@ -384,6 +510,14 @@ impl SpringValue {
 
     /// Its value now, and whether it is still moving (by framer-motion's thresholds for a move in pixels).
     pub(crate) fn value(&self) -> (f32, bool) {
+        if let Some(glide) = &self.glide {
+            let secs = self.started.elapsed().as_secs_f32();
+            return if glide.moving(secs) {
+                (glide.sample(secs).0, true)
+            } else {
+                (glide.end(), false)
+            };
+        }
         let (value, velocity) = self.sample();
         let moving = self.spring.is_some() && ((value - self.to).abs() > 0.5 || velocity.abs() > 2.);
         (if moving { value } else { self.to }, moving)
@@ -416,5 +550,31 @@ mod tests {
     fn a_delayed_cycle_lags_behind_by_its_delay() {
         assert!((delayed(0.5, 2., 0.5) - 0.25).abs() < 1e-6);
         assert!((delayed(0.1, 2., 0.5) - 0.85).abs() < 1e-6);
+    }
+
+    // framer-motion's `inertia`: let go still within its constraints, it stays; let go fast, it glides on by 80% of its
+    // speed over 0.75s and stops short of the end; let go past the constraints, it springs back to the nearer end.
+    #[test]
+    fn a_value_let_go_glides_on_and_springs_back_from_beyond_its_constraints() {
+        let still = Glide::new(40., 0., 0., 100.);
+        assert!(!still.moving(0.));
+        assert_eq!(still.end(), 40.);
+        // 100px a second: it glides 80px on, to 120, beyond 100: it is sprung back, and rests at 100.
+        let fast = Glide::new(40., 100., 0., 100.);
+        assert_eq!(fast.sample(0.), (40., 100. * GLIDE_POWER / GLIDE_TIME));
+        assert_eq!(fast.end(), 100.);
+        assert!(fast.moving(0.1));
+        assert!(!fast.moving(10.));
+        // 20px a second: it glides 16px on, and rests there.
+        let slow = Glide::new(40., 20., 0., 100.);
+        assert!((slow.end() - 56.).abs() < 1e-4);
+        assert!(slow.moving(0.1) && !slow.moving(10.));
+        let (at, _) = slow.sample(0.75);
+        assert!((at - (40. + 16. * (1. - (-1f32).exp()))).abs() < 1e-3);
+        // Let go beyond the left end, it springs back to 0 at once.
+        let beyond = Glide::new(-30., 0., 0., 100.);
+        assert!(beyond.moving(0.));
+        assert_eq!(beyond.end(), 0.);
+        assert!((beyond.sample(0.).0 + 30.).abs() < 1e-3);
     }
 }

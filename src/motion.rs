@@ -129,18 +129,25 @@ impl Spring {
         (value - to).abs() <= rest_delta && velocity.abs() <= rest_speed
     }
 
-    /// How long a motion from 0 to 1 at rest takes to come to rest.
-    pub fn duration(&self) -> Duration {
-        let step = 1. / 240.;
-        let mut t = 0.;
-        while t < 10. {
-            let (x, v) = self.at(0., 1., 0., t);
-            if Self::at_rest(0., 1., x, v) {
+    /// How long a motion from `from` to `to` set off at `velocity` runs: framer-motion looks for rest at every 50ms
+    /// after the start (`calcGeneratorDuration`) and ends the motion, at its target, at the first one found, so a
+    /// motion that came to rest between two of them goes on to the later.
+    pub(crate) fn settle_time(&self, from: f32, to: f32, velocity: f32) -> f32 {
+        const LONGEST_STEPS: u32 = 400;
+        let mut steps = 0;
+        while steps < LONGEST_STEPS {
+            let (x, v) = self.at(from, to, velocity, steps as f32 * 0.05);
+            if Self::at_rest(from, to, x, v) {
                 break;
             }
-            t += step;
+            steps += 1;
         }
-        Duration::from_secs_f32(t)
+        steps as f32 * 0.05
+    }
+
+    /// How long a motion from 0 to 1 at rest takes to come to rest ([`Spring::settle_time`]).
+    pub fn duration(&self) -> Duration {
+        Duration::from_secs_f32(self.settle_time(0., 1., 0.))
     }
 }
 
@@ -406,9 +413,26 @@ struct Motion {
     to: f32,
     started: Instant,
     transition: Transition,
+    /// Seconds a spring runs for, from its start ([`Spring::settle_time`]).
+    settle: f32,
 }
 
 impl Motion {
+    fn new(from: f32, velocity: f32, to: f32, started: Instant, transition: Transition) -> Self {
+        let settle = match transition.kind {
+            TransitionKind::Spring(spring) => spring.settle_time(from, to, velocity),
+            TransitionKind::Tween(_) => 0.,
+        };
+        Self {
+            from,
+            velocity,
+            to,
+            started,
+            transition,
+            settle,
+        }
+    }
+
     /// The value and the velocity at `now`, and whether the motion has ended.
     fn sample(&self, now: Instant) -> (f32, f32, bool) {
         if self.from == self.to && self.velocity == 0. {
@@ -421,7 +445,7 @@ impl Motion {
         match self.transition.kind {
             TransitionKind::Spring(spring) => {
                 let (value, velocity) = spring.at(self.from, self.to, self.velocity, t);
-                if Spring::at_rest(self.from, self.to, value, velocity) {
+                if t >= self.settle {
                     (self.to, 0., true)
                 } else {
                     (value, velocity, false)
@@ -481,23 +505,11 @@ pub(crate) fn animate_at(
     now: Instant,
 ) -> f32 {
     let transition = transition.into();
-    let state = window.use_keyed_state(key, cx, |_, _| Motion {
-        from: initial,
-        velocity: 0.,
-        to: target,
-        started: now,
-        transition,
-    });
+    let state = window.use_keyed_state(key, cx, |_, _| Motion::new(initial, 0., target, now, transition));
     let (value, done) = state.update(cx, |motion, _| {
         if motion.to != target {
             let (value, velocity, _) = motion.sample(now);
-            *motion = Motion {
-                from: value,
-                velocity,
-                to: target,
-                started: now,
-                transition,
-            };
+            *motion = Motion::new(value, velocity, target, now, transition);
         }
         let (value, _, done) = motion.sample(now);
         (value, done)
@@ -659,6 +671,19 @@ mod tests {
     }
 
     // The springs are solved in closed form for three regimes; a sign wrong in one of them still type-checks.
+    // framer-motion looks for rest at every 50ms of a spring and ends it, at its target, at the first one found.
+    #[test]
+    fn a_spring_ends_at_the_first_50ms_it_is_at_rest_by() {
+        for (spring, millis) in [(Spring::GENTLE, 800), (Spring::RESPONSIVE, 450), (Spring::SNAPPY, 450)] {
+            let lasts = spring.duration().as_secs_f32();
+            assert!((lasts - millis as f32 / 1000.).abs() < 1e-4, "{spring:?}: {lasts}s");
+            // Rest is not yet found at the step before.
+            let before = (millis - 50) as f32 / 1000.;
+            let (x, v) = spring.at(0., 1., 0., before);
+            assert!(!Spring::at_rest(0., 1., x, v), "{spring:?} at {before}s");
+        }
+    }
+
     #[test]
     fn springs_start_where_asked_and_come_to_rest_at_the_target() {
         for spring in [

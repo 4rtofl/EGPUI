@@ -345,7 +345,7 @@ impl Element for TextElement {
         let mut scroll_x = input.scroll_x;
         if !multiline {
             // Scroll sideways as little as keeps the cursor in view, and never past the end of the text.
-            let caret = px(1.);
+            let caret = input.cursor_size.0.unwrap_or(px(1.));
             let x = layout.position(cursor_at).x;
             let width = bounds.size.width;
             if x + caret - scroll_x > width {
@@ -356,10 +356,17 @@ impl Element for TextElement {
             }
             let text_width = layout.lines.first().map(|line| line.width()).unwrap_or_default();
             scroll_x = scroll_x.min((text_width + caret - width).max(px(0.))).max(px(0.));
-            // A text that fits is put where the field aligns it.
-            let room = width - text_width - caret;
+            // A text that fits is put where the field aligns it. A browser centers the text itself, and keeps room for
+            // the cursor only at the right.
+            let room = match input.text_align {
+                TextAlign::Center => width - text_width,
+                _ => width - text_width - caret,
+            };
             if room > px(0.) {
                 match input.text_align {
+                    TextAlign::Center if input.snap_centered_text => {
+                        scroll_x = bounds.origin.x - (bounds.origin.x + room / 2.).round();
+                    }
                     TextAlign::Center => scroll_x = -room / 2.,
                     TextAlign::Right => scroll_x = -room,
                     _ => {}
@@ -370,10 +377,16 @@ impl Element for TextElement {
         let cursor = (input.buffer.selected_range().is_empty() && focused && input.cursor_visible).then(|| {
             let at = layout.position_with_row(cursor_at, input.visual_line).0;
             // A browser's caret is about as tall as the font, centered on the line.
-            let height = (font_size * 1.2).min(line_height);
+            let height = input
+                .cursor_size
+                .1
+                .unwrap_or_else(|| (font_size * 1.2).min(line_height));
             let top = (line_height - height) / 2.;
             fill(
-                Bounds::new(layout.origin + at + point(px(0.), top), size(px(1.), height)),
+                Bounds::new(
+                    layout.origin + at + point(px(0.), top),
+                    size(input.cursor_size.0.unwrap_or(px(1.)), height),
+                ),
                 input.cursor_color.unwrap_or(colors.text),
             )
         });
