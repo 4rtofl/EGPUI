@@ -678,7 +678,7 @@ impl RenderOnce for Sidebar {
             tween(animated, Tween::FRAMER_DEFAULT),
         );
         let drawer = (!md && (drawer.is_some() || backdrop.is_some())).then(|| {
-            let now = Instant::now();
+            let now = cx.background_executor().now();
             let offset = state.update(cx, |state, _| {
                 if shown && !state.was_open {
                     state.exit_offset = 0.;
@@ -714,7 +714,7 @@ impl RenderOnce for Sidebar {
                 let on_move = move |event: &MouseMoveEvent, _: &mut Window, cx: &mut App| {
                     moved.update(cx, |state, cx| {
                         if let Some(drag) = &mut state.drag {
-                            let now = Instant::now();
+                            let now = cx.background_executor().now();
                             drag.dx = f32::from(event.position.x - drag.origin);
                             drag.active |= drag.dx.abs() >= 3.;
                             drag.samples.push((now, drag.dx));
@@ -737,7 +737,7 @@ impl RenderOnce for Sidebar {
                             state.exit_offset = offset;
                             Some(true)
                         } else {
-                            state.released = Some((offset, Instant::now()));
+                            state.released = Some((offset, cx.background_executor().now()));
                             Some(false)
                         }
                     });
@@ -821,7 +821,7 @@ impl RenderOnce for Sidebar {
                                             origin: event.position.x,
                                             dx: 0.,
                                             active: false,
-                                            samples: vec![(Instant::now(), 0.)],
+                                            samples: vec![(cx.background_executor().now(), 0.)],
                                         });
                                         state.released = None;
                                         cx.notify();
@@ -2202,11 +2202,10 @@ mod tests {
         }
     }
 
-    /// Draws, lets `millis` pass (a motion goes by the clock of the machine, and starts in the first frame that sees
-    /// its target change), then draws.
+    /// Draws, moves the clock of the test on by `millis` (the motions go by it), then draws.
     fn wait(cx: &mut VisualTestContext, millis: u64) {
         settle(cx);
-        std::thread::sleep(Duration::from_millis(millis));
+        cx.executor().advance_clock(Duration::from_millis(millis));
         settle(cx);
     }
 
