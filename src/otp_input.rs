@@ -438,7 +438,9 @@ impl OTPInput {
         }
     }
 
-    fn set_digit_at(&mut self, index: usize, digit: &str, window: &mut Window, cx: &mut Context<Self>) {
+    /// Puts `digit` in the box at `index` (emptying it, with [`OTPInput::contiguous`], moves the ones after it back),
+    /// running no handler.
+    fn put_digit_at(&mut self, index: usize, digit: &str, cx: &mut Context<Self>) {
         if self.contiguous && digit.is_empty() {
             // The code is a string: what was after the box is one box nearer.
             self.digits.remove(index);
@@ -447,6 +449,10 @@ impl OTPInput {
             self.digits[index] = digit.to_owned();
         }
         self.sync_boxes(cx);
+    }
+
+    fn set_digit_at(&mut self, index: usize, digit: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.put_digit_at(index, digit, cx);
         self.emit(window, cx);
         cx.notify();
     }
@@ -473,10 +479,14 @@ impl OTPInput {
                     return;
                 }
                 let filled = !digit.is_empty();
-                self.set_digit_at(index, &digit, window, cx);
+                self.put_digit_at(index, &digit, cx);
+                // The focus moves before the handlers run, so that one that moves it elsewhere (when the code is
+                // complete) has the last word.
                 if filled && index + 1 < self.length {
                     self.focus_box(index + 1, window, cx);
                 }
+                self.emit(window, cx);
+                cx.notify();
             }
             TextInputEvent::BackspaceAtStart => {
                 if !self.digits[index].is_empty() {
@@ -500,9 +510,11 @@ impl OTPInput {
                 }
                 self.digits = Self::split(&pasted, self.length);
                 self.sync_boxes(cx);
+                // The focus moves before the handlers run, so that one that moves it elsewhere (when the code is
+                // complete) has the last word.
+                self.focus_box(pasted.chars().count().min(self.length - 1), window, cx);
                 self.emit(window, cx);
                 cx.notify();
-                self.focus_box(pasted.chars().count().min(self.length - 1), window, cx);
             }
             TextInputEvent::Enter => {
                 if let Some(on_submit) = self.on_submit.clone() {
@@ -853,5 +865,108 @@ mod tests {
         assert_eq!(*submitted.borrow(), ["AB", "ABCD"]);
         // Nothing else is run by it: the code is as it was.
         assert_eq!(input.read_with(cx, |input, _| input.code()), "ABCD");
+    }
+
+    /// An `OTPInput` of 2 + 2 boxes next to an element that takes the focus, which `on_complete` moves the focus to when
+    /// `to_other` (as a page does to its next field).
+    struct Pair {
+        input: Entity<OTPInput>,
+        other: FocusHandle,
+    }
+
+    impl Render for Pair {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div()
+                .child(self.input.clone())
+                .child(div().id("other").size_6().track_focus(&self.other))
+        }
+    }
+
+    fn pair_window<'a>(
+        cx: &'a mut TestAppContext,
+        to_other: bool,
+        contiguous: bool,
+        value: &'static str,
+    ) -> (Entity<OTPInput>, FocusHandle, &'a mut VisualTestContext) {
+        let mut made = None;
+        let (_, cx) = cx.add_window_view(|window, cx| {
+            let other = cx.focus_handle();
+            let moved_to = other.clone();
+            let input = cx.new(|cx| {
+                let input = OTPInput::new(window, cx)
+                    .groups([2, 2])
+                    .accept(|text| {
+                        text.to_uppercase()
+                            .chars()
+                            .filter(char::is_ascii_alphanumeric)
+                            .collect()
+                    })
+                    .contiguous(contiguous)
+                    .value(value)
+                    .selectors(|s| s.boxes = Some("box".into()));
+                if to_other {
+                    input.on_complete(move |_, window, cx| window.focus(&moved_to, cx))
+                } else {
+                    input
+                }
+            });
+            made = Some((input.clone(), other.clone()));
+            Pair { input, other }
+        });
+        cx.run_until_parked();
+        let (input, other) = made.expect("made");
+        (input, other, cx)
+    }
+
+    // The focus goes to the next box before the handlers run: a page that moves it when the code is complete has the
+    // last word, and one that does not leaves it where it has always been.
+    #[gpui::test]
+    fn what_on_complete_does_with_the_focus_stays_after_a_character_is_typed(cx: &mut TestAppContext) {
+        for (to_other, value, typed) in [
+            (false, "", "abcd"),
+            (true, "", "abcd"),
+            (false, "ABCD", "x"),
+            (true, "ABCD", "x"),
+        ] {
+            let (input, other, cx) = pair_window(cx, to_other, false, value);
+            if value.is_empty() {
+                click_box(cx, 0);
+            } else {
+                // The character of a box taken out and typed again.
+                click_box(cx, 1);
+                cx.simulate_keystrokes("backspace");
+            }
+            cx.simulate_input(typed);
+            assert!(input.read_with(cx, |input, _| input.digits.iter().all(|d| !d.is_empty())));
+            if to_other {
+                assert!(
+                    cx.update(|window, _| other.is_focused(window)),
+                    "{value:?}: the page's element has it"
+                );
+                assert_eq!(focused_box(&input, cx), None, "{value:?}");
+            } else {
+                // The last box when the last was typed; the one after the box retyped otherwise.
+                let at = if value.is_empty() { 3 } else { 2 };
+                assert_eq!(focused_box(&input, cx), Some(at), "{value:?}");
+            }
+        }
+    }
+
+    // The same for a paste.
+    #[gpui::test]
+    fn what_on_complete_does_with_the_focus_stays_after_a_paste(cx: &mut TestAppContext) {
+        for to_other in [false, true] {
+            let (input, other, cx) = pair_window(cx, to_other, true, "");
+            cx.write_to_clipboard(gpui::ClipboardItem::new_string("abcd".into()));
+            click_box(cx, 0);
+            cx.simulate_keystrokes("secondary-v");
+            assert_eq!(input.read_with(cx, |input, _| input.code()), "ABCD");
+            if to_other {
+                assert!(cx.update(|window, _| other.is_focused(window)));
+                assert_eq!(focused_box(&input, cx), None);
+            } else {
+                assert_eq!(focused_box(&input, cx), Some(3));
+            }
+        }
     }
 }
