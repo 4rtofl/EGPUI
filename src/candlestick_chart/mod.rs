@@ -12,9 +12,10 @@
 //! - Left out of lightweight-charts: kinetic scrolling, touch and pinch, moving overlapping axis labels apart
 //!   (`alignLabels`), and the error state for a chart that fails to start (nothing here can fail that way).
 //! - `theme: Auto` follows `cx.theme().is_dark()`: GPUI has no `.dark` class to look for.
-//! - There is no `locale`: prices, volumes and dates are written as `en-US` writes them.
+//! - `locale` is `en-US` or `ja-JP` ([`CandlestickLocale`]), written as `Intl` and lightweight-charts write them.
 //! - A time that is a string is read when it is `YYYY-MM-DD` or an ISO 8601 date and time; `Date.parse` reads more.
-//! - The sizes are those from the `sm:` breakpoint up (`px-5`, the 28px price, the volume in the readout).
+//! - The sizes are those from the `sm:` breakpoint up (`px-5`, the 28px price, the volume in the readout), or those
+//!   under it with [`CandlestickChart::compact`]: GPUI has no breakpoints.
 //! - The letter spacing of the price (`-0.03em`), the ticker mark (`0.04em`) and the exchange (`0.08em`): GPUI has no letter spacing, so it is drawn by `text::TrackedText`, which paints each glyph after the spacing of the characters before it.
 //!   So is the symbol's `-0.01em`, cut with "…" at its box's width. The price and its change are put on one baseline with
 //!   top margins: GPUI's text gives taffy no baseline.
@@ -38,7 +39,8 @@ use gpui::{
 
 use data::Prepared;
 pub use data::{
-    CandlestickBar, CandlestickTime, CandlestickTimeframe, default_candlestick_timeframes, sample_candlestick_data,
+    CandlestickBar, CandlestickLocale, CandlestickTime, CandlestickTimeframe, default_candlestick_timeframes,
+    sample_candlestick_data,
 };
 use scale::{PriceScale, RIGHT_OFFSET, TIME_LABEL_WIDTH, TimeScale, weight};
 
@@ -72,6 +74,69 @@ pub enum CandlestickChartTheme {
     /// The app's theme.
     #[default]
     Auto,
+}
+
+/// The words of a [`CandlestickChart`]. See [`CandlestickChart::labels`].
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
+pub struct CandlestickChartLabels {
+    /// Beside the price when there are no bars.
+    pub no_data: SharedString,
+    /// Under the price: `{date}` is the last bar's date.
+    pub as_of: SharedString,
+    /// After [`Self::as_of`] when the last bar has a volume: `{volume}` is its volume.
+    pub as_of_volume: SharedString,
+    /// Under the price when there are no bars.
+    pub waiting: SharedString,
+    /// The readout when there is no bar to read.
+    pub no_readout: SharedString,
+    /// The tooltip's open price.
+    pub open: SharedString,
+    /// The tooltip's high price.
+    pub high: SharedString,
+    /// The tooltip's low price.
+    pub low: SharedString,
+    /// The tooltip's close price.
+    pub close: SharedString,
+    /// The tooltip's volume.
+    pub volume: SharedString,
+    /// The loading state.
+    pub loading: SharedString,
+    /// The error state's title.
+    pub error: SharedString,
+    /// The error state's button.
+    pub retry: SharedString,
+    /// The empty state's title.
+    pub empty: SharedString,
+    /// The empty state's message.
+    pub empty_message: SharedString,
+    /// The footer's hints: the wheel zooms, dragging pans, a double click resets.
+    pub hints: [SharedString; 3],
+}
+
+impl Default for CandlestickChartLabels {
+    fn default() -> Self {
+        Self {
+            no_data: "No data".into(),
+            as_of: "As of {date}".into(),
+            as_of_volume: " · Vol {volume}".into(),
+            waiting: "Waiting for market data".into(),
+            no_readout: "No OHLCV data".into(),
+            open: "Open".into(),
+            high: "High".into(),
+            low: "Low".into(),
+            close: "Close".into(),
+            volume: "Volume".into(),
+            loading: "Loading market data…".into(),
+            error: "Chart unavailable".into(),
+            retry: "Try again".into(),
+            empty: "No market data".into(),
+            empty_message:
+                "There are no candles for this symbol and range yet. Add OHLCV rows to the data prop to render the chart."
+                    .into(),
+            hints: ["Scroll to zoom".into(), "Drag to pan".into(), "Double-click to reset".into()],
+        }
+    }
 }
 
 type Format = Rc<dyn Fn(f64) -> String>;
@@ -112,6 +177,10 @@ pub struct CandlestickChart {
     on_crosshair_move: Option<CrosshairHandler>,
     format_price: Option<Format>,
     format_volume: Option<Format>,
+    locale: CandlestickLocale,
+    labels: CandlestickChartLabels,
+    compact: bool,
+    background: Option<Hsla>,
 }
 
 impl CandlestickChart {
@@ -141,6 +210,10 @@ impl CandlestickChart {
             on_crosshair_move: None,
             format_price: None,
             format_volume: None,
+            locale: CandlestickLocale::default(),
+            labels: CandlestickChartLabels::default(),
+            compact: false,
+            background: None,
         }
     }
 
@@ -277,6 +350,33 @@ impl CandlestickChart {
     /// Writes the volumes.
     pub fn format_volume(mut self, format: impl Fn(f64) -> String + 'static) -> Self {
         self.format_volume = Some(Rc::new(format));
+        self
+    }
+
+    /// How the dates are written, and the prices and volumes without [`Self::format_price`] and
+    /// [`Self::format_volume`] (`en-US` by default).
+    pub fn locale(mut self, locale: CandlestickLocale) -> Self {
+        self.locale = locale;
+        self
+    }
+
+    /// Changes the words of the summary, readout, tooltip, states and footer.
+    pub fn labels(mut self, edit: impl FnOnce(&mut CandlestickChartLabels)) -> Self {
+        edit(&mut self.labels);
+        self
+    }
+
+    /// The sizes under EasyUI's `sm:` breakpoint, for a narrow window: `px-4 pt-4`, the 26px price, the readout
+    /// without the volume and the footer without its last hint.
+    pub fn compact(mut self, compact: bool) -> Self {
+        self.compact = compact;
+        self
+    }
+
+    /// The surface of the card, of the states over the plot and of the plot itself (by default the theme's: `#0b0b0c`
+    /// dark, white light).
+    pub fn background(mut self, color: impl Into<Hsla>) -> Self {
+        self.background = Some(color.into());
         self
     }
 }
@@ -446,13 +546,17 @@ struct Scene {
     cross: Option<CrossScene>,
 }
 
-/// The label of a time mark of `weight` on the bar at `ms`.
-fn time_label(ms: f64, weight: u8, time_visible: bool) -> String {
+/// The label of a time mark of `weight` on the bar at `ms`, as lightweight-charts' `defaultTickMarkFormatter` writes
+/// it in `locale`.
+fn time_label(ms: f64, weight: u8, time_visible: bool, locale: CandlestickLocale) -> String {
     let (y, m, d, _, h, min) = data::civil(ms);
+    let ja = locale == CandlestickLocale::JaJp;
     match weight {
+        weight::YEAR if ja => format!("{y}年"),
         weight::YEAR => y.to_string(),
-        weight::MONTH => chart::MONTHS[m as usize - 1].to_string(),
+        weight::MONTH => data::month(m, locale),
         w if w < weight::DAY && time_visible => format!("{h:02}:{min:02}"),
+        _ if ja => format!("{d}日"),
         _ => d.to_string(),
     }
 }
@@ -568,17 +672,24 @@ impl RenderOnce for CandlestickChart {
             CandlestickChartTheme::Dark => true,
             _ => theme.is_dark(),
         };
-        let pal = palette(dark, self.bullish_color, self.bearish_color);
+        let mut pal = palette(dark, self.bullish_color, self.bearish_color);
+        if let Some(ground) = self.background {
+            pal.surface = ground;
+        }
+        let locale = self.locale;
+        let labels = self.labels.clone();
+        // `px-4 pt-4 sm:px-5 sm:pt-5`, `text-[26px] sm:text-[28px]`.
+        let (pad, price_size) = if self.compact { (px(16.), 26.) } else { (px(20.), 28.) };
         let id = self.id.clone();
         let precision = self.price_precision.min(8) as usize;
         let price: Format = self.format_price.clone().unwrap_or_else(|| {
             let code = self.currency.clone();
-            Rc::new(move |v| chart::currency(v, &code, precision, precision))
+            Rc::new(move |v| data::price(v, &code, precision, locale))
         });
         let volume: Format = self
             .format_volume
             .clone()
-            .unwrap_or_else(|| Rc::new(|v| chart::compact(v, 1)));
+            .unwrap_or_else(|| Rc::new(move |v| data::volume(v, locale)));
         let bars: Rc<Vec<Prepared>> = Rc::new(data::prepare(&self.data));
         let n = bars.len();
         let timeframes: Rc<Vec<CandlestickTimeframe>> = Rc::new(self.timeframes.clone());
@@ -772,7 +883,7 @@ impl RenderOnce for CandlestickChart {
                 .map(|&(index, w)| {
                     (
                         scale.x(index as f32),
-                        time_label(bars[index].time_ms, w, self.time_visible),
+                        time_label(bars[index].time_ms, w, self.time_visible, locale),
                         w == max_weight,
                     )
                 })
@@ -788,7 +899,8 @@ impl RenderOnce for CandlestickChart {
                 CrossScene {
                     x: snap(x),
                     y: snap(y),
-                    time: in_data.then(|| data::crosshair_date(bars[c.index as usize].time_ms, self.time_visible)),
+                    time: in_data
+                        .then(|| data::crosshair_date(bars[c.index as usize].time_ms, self.time_visible, locale)),
                     price: price(prices.price(y)),
                 }
             });
@@ -857,7 +969,8 @@ impl RenderOnce for CandlestickChart {
             .collect::<String>()
             .to_uppercase();
         let ticker = if ticker.is_empty() { "—".to_string() } else { ticker };
-        let price_margins = text::baseline_margins([text::baseline(28., 28.), text::baseline(11.5, 17.25)]);
+        let price_margins =
+            text::baseline_margins([text::baseline(price_size, price_size), text::baseline(11.5, 17.25)]);
         // `ring-1` as a line around the box: a GPUI box shadow would also paint under it.
         let ring = |radius: Pixels, color: Hsla| focus::outline(radius, 1., 0., color);
         let timeframe = state.read(cx).timeframe.clone();
@@ -977,8 +1090,8 @@ impl RenderOnce for CandlestickChart {
             .justify_between()
             .gap_x_4()
             .gap_y_3()
-            .px_5()
-            .pt_5()
+            .px(pad)
+            .pt(pad)
             .child(
                 div()
                     .flex()
@@ -1067,17 +1180,17 @@ impl RenderOnce for CandlestickChart {
                 chart::to_fixed(change_pct.abs(), 2)
             )
         } else {
-            "No data".to_string()
+            labels.no_data.to_string()
         };
         let as_of = match last_bar {
             Some(bar) => {
-                let mut text = format!("As of {}", data::short_date(bar.time_ms));
+                let mut text = labels.as_of.replace("{date}", &data::short_date(bar.time_ms, locale));
                 if bar.volume > 0. {
-                    text.push_str(&format!(" · Vol {}", volume(bar.volume)));
+                    text.push_str(&labels.as_of_volume.replace("{volume}", &volume(bar.volume)));
                 }
                 text
             }
-            None => "Waiting for market data".to_string(),
+            None => labels.waiting.to_string(),
         };
         let item = |letter: &'static str, value: String, color: Hsla| {
             div()
@@ -1092,7 +1205,8 @@ impl RenderOnce for CandlestickChart {
             .justify_between()
             .gap_x_5()
             .gap_y_2()
-            .px_5()
+            // `px-4 sm:px-5`
+            .px(pad)
             .pb_3()
             .pt_3()
             .child(
@@ -1109,13 +1223,13 @@ impl RenderOnce for CandlestickChart {
                                 div()
                                     .tw_tabular_nums()
                                     .mt(price_margins[0])
-                                    .text_size(px(28.))
+                                    .text_size(px(price_size))
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .line_height(relative(1.))
                                     // `tracking-[-0.03em]`
                                     .child(text::tracked(
                                         &last_bar.map_or("—".to_string(), |bar| price(bar.close)),
-                                        28.,
+                                        price_size,
                                         -0.03,
                                     )),
                             )
@@ -1149,14 +1263,20 @@ impl RenderOnce for CandlestickChart {
                     .text_size(px(10.))
                     .text_color(pal.muted)
                     .children(match readout {
-                        Some(bar) => vec![
-                            item("O", price(bar.open), pal.text),
-                            item("H", price(bar.high), pal.text),
-                            item("L", price(bar.low), pal.text),
-                            item("C", price(bar.close), direction(Some(bar))),
-                            item("V", volume(bar.volume), pal.text),
-                        ],
-                        None => vec![div().child("No OHLCV data")],
+                        Some(bar) => {
+                            let mut items = vec![
+                                item("O", price(bar.open), pal.text),
+                                item("H", price(bar.high), pal.text),
+                                item("L", price(bar.low), pal.text),
+                                item("C", price(bar.close), direction(Some(bar))),
+                            ];
+                            // `hidden sm:block`
+                            if !self.compact {
+                                items.push(item("V", volume(bar.volume), pal.text));
+                            }
+                            items
+                        }
+                        None => vec![div().child(labels.no_readout.clone())],
                     }),
             );
 
@@ -1185,7 +1305,7 @@ impl RenderOnce for CandlestickChart {
                 let bar = &bars[index];
                 let change = (index > 0 && bars[index - 1].close != 0.)
                     .then(|| (bar.close - bars[index - 1].close) / bars[index - 1].close * 100.);
-                let row = |label: &'static str, value: String| {
+                let row = |label: SharedString, value: String| {
                     div()
                         .flex()
                         .items_baseline()
@@ -1207,7 +1327,7 @@ impl RenderOnce for CandlestickChart {
                                     .text_size(px(10.))
                                     .font_weight(FontWeight::MEDIUM)
                                     .text_color(pal.muted)
-                                    .child(data::tooltip_date(bar.time_ms, self.time_visible)),
+                                    .child(data::tooltip_date(bar.time_ms, self.time_visible, locale)),
                             )
                             .children(change.map(|change| {
                                 let color = if change >= 0. { pal.up } else { pal.down };
@@ -1235,10 +1355,10 @@ impl RenderOnce for CandlestickChart {
                             .gap_x_3()
                             .gap_y_1()
                             .text_size(px(10.5))
-                            .child(row("Open", price(bar.open)))
-                            .child(row("High", price(bar.high)))
-                            .child(row("Low", price(bar.low)))
-                            .child(row("Close", price(bar.close))),
+                            .child(row(labels.open.clone(), price(bar.open)))
+                            .child(row(labels.high.clone(), price(bar.high)))
+                            .child(row(labels.low.clone(), price(bar.low)))
+                            .child(row(labels.close.clone(), price(bar.close))),
                     )
                     .child(
                         div()
@@ -1252,7 +1372,7 @@ impl RenderOnce for CandlestickChart {
                             .border_color(pal.border)
                             .pt_1p5()
                             .text_size(px(10.5))
-                            .child(div().text_color(pal.muted).child("Volume"))
+                            .child(div().text_color(pal.muted).child(labels.volume.clone()))
                             .child(
                                 div()
                                     .font_weight(FontWeight::MEDIUM)
@@ -1554,7 +1674,7 @@ impl RenderOnce for CandlestickChart {
                 .bg(pal.surface)
                 .occlude()
         };
-        let notice = |glyph_kind: Glyph, title: &'static str, message: SharedString| {
+        let notice = |glyph_kind: Glyph, title: SharedString, message: SharedString| {
             overlay()
                 .gap_2()
                 .px_6()
@@ -1613,7 +1733,7 @@ impl RenderOnce for CandlestickChart {
                         .text_size(px(11.))
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(pal.muted)
-                        .child("Loading market data…"),
+                        .child(labels.loading.clone()),
                 )
         });
         let error = (!self.loading).then(|| self.error.clone()).flatten().map(|message| {
@@ -1638,7 +1758,7 @@ impl RenderOnce for CandlestickChart {
                     .text_color(pal.text)
                     .hover(move |style| style.bg(hover_ground))
                     .child(glyph(Glyph::Refresh, 14., pal.text))
-                    .child("Try again")
+                    .child(labels.retry.clone())
                     // `ring-1`, which `focus-visible:ring-2` takes the place of.
                     .children((!retry_visible).then(|| ring(theme.rounded_md(), pal.border)))
                     .children(chart::focus_outlines(
@@ -1650,16 +1770,10 @@ impl RenderOnce for CandlestickChart {
                     ))
                     .on_click(move |_, window, cx| handler(window, cx))
             });
-            notice(Glyph::Alert, "Chart unavailable", message).children(retry)
+            notice(Glyph::Alert, labels.error.clone(), message).children(retry)
         });
-        let empty = (!self.loading && self.error.is_none() && n == 0).then(|| {
-            notice(
-                Glyph::Chart,
-                "No market data",
-                "There are no candles for this symbol and range yet. Add OHLCV rows to the data prop to render the chart."
-                    .into(),
-            )
-        });
+        let empty = (!self.loading && self.error.is_none() && n == 0)
+            .then(|| notice(Glyph::Chart, labels.empty.clone(), labels.empty_message.clone()));
 
         let key_state = state.clone();
         let (key_bars, key_cross) = (bars.clone(), on_cross.clone());
@@ -1749,7 +1863,7 @@ impl RenderOnce for CandlestickChart {
             .gap_y_1()
             .border_t_1()
             .border_color(pal.border)
-            .px_5()
+            .px(pad)
             .py_2()
             .text_size(px(9.5))
             .text_color(pal.muted)
@@ -1759,11 +1873,12 @@ impl RenderOnce for CandlestickChart {
                     .flex_wrap()
                     .items_center()
                     .gap_x_1p5()
-                    .child("Scroll to zoom")
+                    .child(labels.hints[0].clone())
                     .child("·")
-                    .child("Drag to pan")
+                    .child(labels.hints[1].clone())
                     .child("·")
-                    .child("Double-click to reset"),
+                    // `hidden sm:inline`, after a dot that stays.
+                    .children((!self.compact).then(|| labels.hints[2].clone())),
             )
             .child(
                 // An `<a href>`: a tab stop, opened by Enter (Space does not follow a link).
@@ -1809,9 +1924,14 @@ mod tests {
     #[test]
     fn time_labels_name_the_step() {
         let ms = chart::days_from_civil(2026, 9, 1) as f64 * 86_400_000.;
-        assert_eq!(time_label(ms, weight::YEAR, false), "2026");
-        assert_eq!(time_label(ms, weight::MONTH, false), "Sep");
-        assert_eq!(time_label(ms, weight::DAY, false), "1");
+        let (en, ja) = (CandlestickLocale::EnUs, CandlestickLocale::JaJp);
+        assert_eq!(time_label(ms, weight::YEAR, false, en), "2026");
+        assert_eq!(time_label(ms, weight::MONTH, false, en), "Sep");
+        assert_eq!(time_label(ms, weight::DAY, false, en), "1");
+        assert_eq!(time_label(ms, weight::YEAR, false, ja), "2026年");
+        assert_eq!(time_label(ms, weight::MONTH, false, ja), "9月");
+        assert_eq!(time_label(ms, weight::DAY, false, ja), "1日");
+        assert_eq!(time_label(ms + 9.5 * 3_600_000., 0, true, ja), "09:30");
     }
 
     #[test]

@@ -264,7 +264,8 @@ pub use butterfly::{AsciiSide, Butterfly, ButterflyBehavior, ButterflyVariant};
 pub use button::{Button, ButtonSize, ButtonVariant};
 pub use calendar::{Calendar, CalendarDate, CalendarMode, CalendarOptions, DateRange, WeekStart};
 pub use candlestick_chart::{
-    CandlestickBar, CandlestickChart, CandlestickChartTheme, CandlestickTime, CandlestickTimeframe,
+    CandlestickBar, CandlestickChart, CandlestickChartLabels, CandlestickChartTheme, CandlestickLocale,
+    CandlestickTime, CandlestickTimeframe,
 };
 pub use car_smoke_page_transition::{CarDirection, CarSize, CarSmokePageTransition, CarVerticalPosition, SmokeDensity};
 pub use chat::{
