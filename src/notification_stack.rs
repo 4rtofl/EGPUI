@@ -559,9 +559,7 @@ const VELOCITY_SPAN: std::time::Duration = std::time::Duration::from_millis(100)
 #[derive(Clone)]
 struct Drawn {
     item: NotificationItem,
-    /// Where the card's own layout put it (the top of the list while stacked).
-    flow: f32,
-    /// Where its `y` was going, from `flow`.
+    /// Where the card was going, from the top of the list.
     y: f32,
     order: usize,
 }
@@ -796,18 +794,19 @@ impl RenderOnce for NotificationStack {
             let key =
                 |name: &'static str| ElementId::NamedChild(Arc::new(child_id(&id, "card")), item.id.clone()).pipe(name);
             let (target_y, target_scale) = target(index, &heights, expanded, metrics.spread_gap);
+            // Where the card's own layout puts it (the top of the list while stacked): a card is moved there with
+            // `layout`, by the same spring as its `y`, so the two move as one, from where it was to where it goes.
             let flow: f32 = if expanded { heights[..index].iter().sum() } else { 0. };
             let opacity = motion::presence(window, cx, key("presence"), true, SPRING).unwrap_or(0.);
-            let y = motion::animate_from(window, cx, key("y"), -20., target_y - flow, SPRING);
+            let y = motion::animate_from(window, cx, key("y"), flow - 20., target_y, SPRING);
             let scale = motion::animate_from(window, cx, key("scale"), 0.95, target_scale, SPRING);
             let order = count - index;
             drawn.push(Drawn {
                 item: item.clone(),
-                flow,
-                y: target_y - flow,
+                y: target_y,
                 order,
             });
-            cards.push((item.clone(), flow + y, scale, opacity, order, false));
+            cards.push((item.clone(), y, scale, opacity, order, false));
         }
         let leaving: Vec<Drawn> = state.read(cx).leaving.clone();
         let mut left = Vec::new();
@@ -822,14 +821,7 @@ impl RenderOnce for NotificationStack {
             // The motions of `y` keep going; `scale` and `x` move to where it leaves to.
             let y = motion::animate(window, cx, key("y"), leaving_card.y, SPRING);
             let scale = motion::animate(window, cx, key("scale"), 0.9, SPRING);
-            cards.push((
-                item.clone(),
-                leaving_card.flow + y,
-                scale,
-                opacity,
-                leaving_card.order,
-                true,
-            ));
+            cards.push((item.clone(), y, scale, opacity, leaving_card.order, true));
         }
 
         let mut moving = false;
@@ -1067,6 +1059,9 @@ impl RenderOnce for NotificationStack {
                     } else {
                         CursorStyle::OpenHand
                     })
+                    // Where cards overlap, the one drawn over the others takes the pointer, as the topmost element does in a
+                    // browser: the hover (the border), the press and the click are its alone.
+                    .when(!leaving, |card| card.occlude())
                     .when(!leaving, |card| card.on_mouse_down(MouseButton::Left, start_drag))
                     .when(!leaving, |card| match &on_select {
                         Some(on_select) => {
@@ -1566,6 +1561,48 @@ mod tests {
         }
     }
 
+    // Where the cards overlap, only the one drawn over the others takes the press: the drag, the click and the hover are
+    // its alone, as the topmost element's in a browser.
+    #[gpui::test]
+    fn only_the_card_over_the_others_takes_the_press_where_they_overlap(cx: &mut TestAppContext) {
+        for layout in [StackLayout::EasyUI, StackLayout::FirstCard] {
+            // A card let go stays where it was, so each drag is in a window of its own.
+            for (by, dismissed) in [(60., 0), (70., 1)] {
+                let told = Rc::new(Told::default());
+                let cx = stack_window(cx, &told, move |stack| {
+                    stack.metrics(move |m| {
+                        m.stack_layout = layout;
+                        m.drag_distance = 3.;
+                    })
+                });
+                // The middle of the first card, which the second and the third are behind, as tall as it or not.
+                let card = cx.debug_bounds("card-a").expect("drawn");
+                let from = point(card.left() + px(40.), card.top() + card.size.height / 2.);
+                cx.simulate_mouse_down(from, MouseButton::Left, Modifiers::none());
+                cx.update(|window, _| window.refresh());
+                cx.run_until_parked();
+                cx.simulate_mouse_move(from + point(px(by), px(0.)), MouseButton::Left, Modifiers::none());
+                cx.update(|window, _| window.refresh());
+                cx.run_until_parked();
+                cx.simulate_mouse_up(from + point(px(by), px(0.)), MouseButton::Left, Modifiers::none());
+                cx.run_until_parked();
+                // 60px is not more than the 60px that dismisses, as framer-motion's `offset.x > 60`.
+                assert_eq!(told.dismissed.borrow().len(), dismissed, "{layout:?} dragged {by}px");
+                if dismissed == 1 {
+                    assert_eq!(*told.dismissed.borrow(), ["a"], "{layout:?}");
+                }
+            }
+            let told = Rc::new(Told::default());
+            let cx = stack_window(cx, &told, move |stack| stack.metrics(move |m| m.stack_layout = layout));
+            let card = cx.debug_bounds("card-a").expect("drawn");
+            cx.simulate_click(
+                point(card.left() + px(40.), card.top() + card.size.height / 2.),
+                Modifiers::none(),
+            );
+            assert_eq!(*told.selected.borrow(), ["a"], "{layout:?}");
+        }
+    }
+
     // Behind the first card, each is as tall as the first in its layout, and shorter by its scale in EasyUI's.
     #[gpui::test]
     fn the_cards_behind_the_first_are_as_tall_as_it_only_in_the_first_cards_layout(cx: &mut TestAppContext) {
@@ -1710,5 +1747,53 @@ mod tests {
                 "{kind:?} with its color and the size of the sheets'"
             );
         }
+    }
+
+    fn top_of(cx: &mut VisualTestContext, name: &'static str) -> f32 {
+        f32::from(
+            cx.debug_bounds(name)
+                .unwrap_or_else(|| panic!("{name} is drawn"))
+                .origin
+                .y,
+        )
+    }
+
+    fn draw_again(cx: &mut VisualTestContext) {
+        cx.update(|window, _| window.refresh());
+        cx.run_until_parked();
+    }
+
+    // Expanded, a card goes from where it was to its place in the list with the spring, in all of the way (framer-motion's
+    // `layout` moves the box with the same spring as the `y`): it does not jump to the place of the list's flow at once.
+    #[gpui::test]
+    fn the_cards_spread_from_where_they_were_with_the_spring(cx: &mut TestAppContext) {
+        let told = Rc::new(Told::default());
+        let cx = stack_window(cx, &told, |stack| stack);
+        let stacked = top_of(cx, "card-c");
+        let toggle = center(cx, "toggle");
+        cx.simulate_click(toggle, Modifiers::default());
+        draw_again(cx);
+        let at_first = top_of(cx, "card-c");
+        assert!(
+            at_first - stacked < 10.,
+            "the third card has not gone far ({stacked} to {at_first}) in the first frame"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(1500));
+        draw_again(cx);
+        let spread = top_of(cx, "card-c");
+        assert!(
+            spread - stacked > 60.,
+            "and it comes to its place ({stacked} to {spread})"
+        );
+        // It takes its time: more than 100ms to open, as a spring of 320, 24 and 0.7 does.
+        let toggle = center(cx, "toggle");
+        cx.simulate_click(toggle, Modifiers::default());
+        draw_again(cx);
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        draw_again(cx);
+        assert!(
+            top_of(cx, "card-c") - stacked > 10.,
+            "still on its way back after 100ms"
+        );
     }
 }
