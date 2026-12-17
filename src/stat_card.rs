@@ -968,8 +968,8 @@ mod tests {
             });
             let redraw = |cx: &mut gpui::VisualTestContext| {
                 for _ in 0..2 {
-                    // The number goes to its value by the clock of the machine, not the test's.
-                    std::thread::sleep(std::time::Duration::from_millis(250));
+                    // The number goes to its value by the clock of the test.
+                    cx.executor().advance_clock(std::time::Duration::from_millis(250));
                     cx.update(|window, _| window.refresh());
                     cx.run_until_parked();
                 }
