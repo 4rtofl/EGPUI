@@ -5,7 +5,6 @@
 //! arc turns ([`PromptSendButton::ring`]), whether it can be pressed ([`PromptSendButton::ready`]).
 
 use std::rc::Rc;
-use std::time::Instant;
 
 use gpui::{
     AnyElement, App, ClickEvent, ElementId, FocusHandle, Hsla, InteractiveElement, IntoElement, ParentElement, Pixels,
@@ -358,12 +357,13 @@ impl RenderOnce for PromptSendButton {
         }
 
         // The arc: `strokeDasharray="34 98"` on a circle of radius 21, turning once each 1.1s while it turns.
-        let started = window.use_keyed_state(child_id(&id, "spin"), cx, |_, _| Instant::now());
+        let now = cx.background_executor().now();
+        let started = window.use_keyed_state(child_id(&id, "spin"), cx, |_, cx| cx.background_executor().now());
         let seconds = if ring_on {
             window.request_animation_frame();
-            started.read(cx).elapsed().as_secs_f32()
+            now.saturating_duration_since(*started.read(cx)).as_secs_f32()
         } else {
-            started.update(cx, |started, _| *started = Instant::now());
+            started.update(cx, |started, _| *started = now);
             0.
         };
         let turn = (seconds / 1.1).fract() * std::f32::consts::TAU;

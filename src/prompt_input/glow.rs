@@ -198,7 +198,7 @@ impl RenderOnce for PromptGlow {
         if let Some(edit) = &self.metrics {
             edit(&mut metrics);
         }
-        let now = Instant::now();
+        let now = cx.background_executor().now();
         let state = window.use_keyed_state(child_id(&self.id, "state"), cx, |_, _| None::<State>);
         let current = state.update(cx, |state, _| {
             // The first time it is drawn, it rests where it is set and does not breathe.
