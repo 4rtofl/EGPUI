@@ -377,7 +377,9 @@ pub use small_floating_dock::{
     SmallFloatingDockVariant,
 };
 pub use smart_comparison::{ComparisonCategory, ComparisonFeature, ComparisonPlan, ComparisonValue, SmartComparison};
-pub use smooth_accordion::SmoothAccordion;
+pub use smooth_accordion::{
+    SmoothAccordion, SmoothAccordionColors, SmoothAccordionItem, SmoothAccordionMetrics, SmoothAccordionSelectors,
+};
 pub use sparkles_core::{SparkleCursorMode, SparkleDirection, SparkleShape, Sparkles, SparklesCore};
 pub use speed_warp::SpeedWarp;
 pub use split_button::{
