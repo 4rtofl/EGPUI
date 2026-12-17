@@ -263,3 +263,29 @@ impl RenderOnce for PromptGlow {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn stops() -> [Hsla; 4] {
+        [gpui::red(), gpui::green(), gpui::blue(), gpui::black()]
+    }
+
+    // `conic-gradient(from 180deg, …)` starts at the bottom and turns through the left, the top and the right.
+    #[test]
+    fn the_gradient_starts_at_the_bottom_and_turns_through_the_left() {
+        let at = |x: f32, y: f32| color_at(stops(), x, y);
+        assert_eq!(at(0., 1.), gpui::red());
+        assert_eq!(at(-1., 0.), gpui::green());
+        assert_eq!(at(0., -1.), gpui::blue());
+        assert_eq!(at(1., 0.), gpui::black());
+    }
+
+    #[test]
+    fn a_breath_rises_to_its_high_and_comes_back() {
+        assert_eq!(breathing(0.35, 0.7, 0.), 0.35);
+        assert!((breathing(0.35, 0.7, 0.5) - 0.7).abs() < 1e-5);
+        assert!((breathing(0.35, 0.7, 1.) - 0.35).abs() < 1e-5);
+    }
+}

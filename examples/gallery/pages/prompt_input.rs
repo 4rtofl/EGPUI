@@ -24,11 +24,6 @@ pub fn build(window: &mut Window, cx: &mut App) -> AnyView {
                     stop_page.update(cx, |page, cx| page.stop(cx)).ok();
                 })
         });
-        // A debugging knob: `EGPUI_ATTACH=a.png,b.pdf` attaches the files at first (the file dialog cannot be scripted).
-        if let Ok(files) = std::env::var("EGPUI_ATTACH") {
-            let paths: Vec<std::path::PathBuf> = files.split(',').map(Into::into).collect();
-            input.update(cx, |input, cx| input.attach(paths, window, cx));
-        }
         PromptInputPage {
             input,
             messages: Vec::new(),

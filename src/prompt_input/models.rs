@@ -614,3 +614,64 @@ impl RenderOnce for PromptModelList {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use std::cell::RefCell;
+
+    use gpui::FocusHandle;
+
+    use super::*;
+    use crate::focus::Holder;
+
+    // The list takes no key of its own: those that go down while it has the focus are the caller's.
+    #[gpui::test]
+    fn keys_reach_the_caller_while_the_list_has_the_focus(cx: &mut gpui::TestAppContext) {
+        let keys: Rc<RefCell<Vec<String>>> = Default::default();
+        let outer: Rc<RefCell<Vec<String>>> = Default::default();
+        let handle: Rc<RefCell<Option<FocusHandle>>> = Default::default();
+        let (_, cx) = cx.add_window_view({
+            let (keys, outer, handle) = (keys.clone(), outer.clone(), handle.clone());
+            move |_, cx| {
+                *handle.borrow_mut() = Some(cx.focus_handle());
+                Holder {
+                    draw: Rc::new({
+                        let keys = keys.clone();
+                        let handle = handle.clone();
+                        move || {
+                            let keys = keys.clone();
+                            PromptModelList::new("models")
+                                .shown(true)
+                                .rows([PromptModelRow::new("Fast"), PromptModelRow::new("Balanced")])
+                                .focus_handle(handle.borrow().as_ref().unwrap())
+                                .metrics(|m| m.placement = PromptModelListPlacement::Above)
+                                .on_key_down(move |event, _, _| keys.borrow_mut().push(event.keystroke.key.clone()))
+                                .into_any_element()
+                        }
+                    }),
+                    keys: outer,
+                }
+            }
+        });
+        for _ in 0..3 {
+            cx.update(|window, _| window.refresh());
+            cx.run_until_parked();
+        }
+        let focus = handle.borrow().clone().unwrap();
+        cx.update(|window, cx| window.focus(&focus, cx));
+        cx.simulate_keystrokes("down enter escape");
+        assert_eq!(*keys.borrow(), ["down", "enter", "escape"]);
+    }
+
+    #[test]
+    fn a_row_tells_what_it_shows() {
+        let row = PromptModelRow::new("Fast")
+            .description("Quick")
+            .badge("いま")
+            .picked(true);
+        assert_eq!(row.name, "Fast");
+        assert_eq!(row.description.as_deref(), Some("Quick"));
+        assert_eq!(row.badge.as_deref(), Some("いま"));
+        assert!(row.picked);
+    }
+}

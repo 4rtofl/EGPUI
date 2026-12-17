@@ -320,6 +320,46 @@ fn js_len(text: &str) -> usize {
     text.encode_utf16().count()
 }
 
+type Say = Rc<dyn Fn(&str) -> String>;
+type SayLimit = Rc<dyn Fn(&str, f64) -> String>;
+
+/// The words the view says itself, which the caller can put in its own language. Each is EasyUI's English by default.
+#[derive(Clone)]
+#[non_exhaustive]
+pub struct PromptStrings {
+    /// What the overlay says while files are dragged over the box.
+    pub drop_label: SharedString,
+    /// What the footer says when the send handler does not take the message.
+    pub send_failed: SharedString,
+    /// The word after the Enter key in the footer's hint, when Enter sends.
+    pub hint_send: SharedString,
+    /// The word after Shift+Enter in the footer's hint.
+    pub hint_new_line: SharedString,
+    /// What the footer says of a file the limits do not take, from its name.
+    pub unsupported: Say,
+    /// … a file that is too large, from its name and the most it may be in MB.
+    pub too_large: SayLimit,
+    /// … that there are too many files, from the most there may be.
+    pub too_many: Rc<dyn Fn(usize) -> String>,
+    /// What follows the first of several of those, from the number of the rest (" (+2 more)").
+    pub more: Rc<dyn Fn(usize) -> String>,
+}
+
+impl Default for PromptStrings {
+    fn default() -> Self {
+        Self {
+            drop_label: "Drop files to attach".into(),
+            send_failed: "Couldn't send. Your message is back in the box.".into(),
+            hint_send: "to send".into(),
+            hint_new_line: "new line".into(),
+            unsupported: Rc::new(|name| format!("{name}: this file type isn't supported")),
+            too_large: Rc::new(|name, mb| format!("{name} is over {mb} MB")),
+            too_many: Rc::new(|max| format!("You can attach up to {max} files")),
+            more: Rc::new(|rest| format!(" (+{rest} more)")),
+        }
+    }
+}
+
 /// What the footer shows on the right (`hint`).
 #[derive(Clone)]
 enum Hint {
@@ -359,6 +399,7 @@ pub struct PromptInput {
     auto_focus: bool,
     actions: Option<ElementBuilder>,
     hint: Hint,
+    strings: PromptStrings,
     safe_area: bool,
 
     attachments: Vec<Attachment>,
@@ -410,6 +451,7 @@ impl PromptInput {
             auto_focus: false,
             actions: None,
             hint: Hint::Keys,
+            strings: PromptStrings::default(),
             safe_area: false,
             attachments: Vec::new(),
             next_id: 0,
@@ -576,6 +618,12 @@ impl PromptInput {
         self
     }
 
+    /// Changes the words the view says itself.
+    pub fn strings(mut self, edit: impl FnOnce(&mut PromptStrings)) -> Self {
+        edit(&mut self.strings);
+        self
+    }
+
     /// The footer's line under the box, in place of the keys to send, built each frame.
     pub fn hint(mut self, build: impl Fn(&mut Window, &mut App) -> AnyElement + 'static) -> Self {
         self.hint = Hint::Custom(Rc::new(build));
@@ -679,9 +727,9 @@ impl PromptInput {
             let modified = metadata.and_then(|metadata| metadata.modified().ok());
             let mime = mime_of(&name).to_owned();
             if !matches_accept(&name, &mime, self.accept.as_ref().map(|accept| accept.as_ref())) {
-                problems.push(format!("{name}: this file type isn't supported"));
+                problems.push((self.strings.unsupported)(&name));
             } else if size as f64 > self.max_file_size_mb * 1024. * 1024. {
-                problems.push(format!("{name} is over {} MB", self.max_file_size_mb));
+                problems.push((self.strings.too_large)(&name, self.max_file_size_mb));
             } else if self
                 .attachments
                 .iter()
@@ -689,7 +737,7 @@ impl PromptInput {
             {
                 continue;
             } else if self.attachments.len() >= self.max_files {
-                problems.push(format!("You can attach up to {} files", self.max_files));
+                problems.push((self.strings.too_many)(self.max_files));
             } else {
                 self.next_id += 1;
                 self.attachments.push(Attachment {
@@ -710,7 +758,7 @@ impl PromptInput {
         }
         if let Some(first) = unique.first() {
             let more = if unique.len() > 1 {
-                format!(" (+{} more)", unique.len() - 1)
+                (self.strings.more)(unique.len() - 1)
             } else {
                 String::new()
             };
@@ -786,7 +834,8 @@ impl PromptInput {
                 if this.attachments.is_empty() {
                     this.attachments = snapshot.1.clone();
                 }
-                this.flash_error("Couldn't send. Your message is back in the box.", window, cx);
+                let message = this.strings.send_failed.clone();
+                this.flash_error(message, window, cx);
             })
             .ok();
         });
@@ -1291,6 +1340,7 @@ impl Render for PromptInput {
 
         let card = PromptFrame::new(self.key("card"))
             .disabled(disabled)
+            .drop_label(self.strings.drop_label.clone())
             .when(self.allow_attachments, |card| {
                 card.on_drop(cx.listener(|this, paths: &ExternalPaths, window, cx| {
                     this.add_files(paths.paths().to_vec(), window, cx);
@@ -1310,10 +1360,10 @@ impl Render for PromptInput {
                         .items_center()
                         .gap_1()
                         .child(kbd("\u{21b5}", dark))
-                        .child("to send \u{b7}")
+                        .child(format!("{} \u{b7}", self.strings.hint_send))
                         .child(kbd("\u{21e7}", dark))
                         .child(kbd("\u{21b5}", dark))
-                        .child("new line")
+                        .child(self.strings.hint_new_line.clone())
                 } else {
                     let modifier = if cfg!(target_os = "macos") { "\u{2318}" } else { "Ctrl" };
                     div()
@@ -1322,7 +1372,7 @@ impl Render for PromptInput {
                         .gap_1()
                         .child(kbd(modifier, dark))
                         .child(kbd("\u{21b5}", dark))
-                        .child("to send")
+                        .child(self.strings.hint_send.clone())
                 };
                 Some(line.into_any_element())
             }
@@ -1382,5 +1432,23 @@ mod tests {
         assert!(matches_accept("a.json", "application/json", Some("application/json")));
         assert_eq!(kind_of("data.CSV", "text/csv"), Kind::Data);
         assert_eq!(kind_of("notes", "text/plain"), Kind::Code);
+    }
+
+    // The words the view says itself are EasyUI's until the caller changes them.
+    #[test]
+    fn strings_default_to_easyuis_english_and_can_be_replaced() {
+        let strings = PromptStrings::default();
+        assert_eq!(strings.drop_label, "Drop files to attach");
+        assert_eq!((strings.unsupported)("a.exe"), "a.exe: this file type isn't supported");
+        assert_eq!((strings.too_large)("a.zip", 10.), "a.zip is over 10 MB");
+        assert_eq!((strings.too_many)(4), "You can attach up to 4 files");
+        assert_eq!((strings.more)(2), " (+2 more)");
+        let custom = PromptStrings {
+            hint_send: "で送信".into(),
+            too_many: Rc::new(|max| format!("{max} 件まで")),
+            ..PromptStrings::default()
+        };
+        assert_eq!(custom.hint_send, "で送信");
+        assert_eq!((custom.too_many)(4), "4 件まで");
     }
 }
