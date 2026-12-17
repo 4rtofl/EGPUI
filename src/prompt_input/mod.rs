@@ -54,8 +54,10 @@
 //! - The `aria-*`, `role` and `id` attributes, the screen reader hint and `className` are left out; the
 //!   reduced-motion settings are not read.
 
+mod send_button;
 mod tool_button;
 
+pub use send_button::{PromptSendButton, PromptSendButtonColors, PromptSendButtonMetrics, PromptSendButtonSelectors};
 pub use tool_button::{
     PromptToolButton, PromptToolButtonColors, PromptToolButtonMetrics, PromptToolButtonSelectors, PromptToolState,
 };
@@ -68,18 +70,18 @@ use std::time::{Duration, Instant, SystemTime};
 
 use gpui::{
     AnyElement, App, Bounds, ClickEvent, Context, ElementId, Entity, ExternalPaths, FocusHandle, FontWeight, Hsla,
-    IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, ObjectFit, ParentElement, PathBuilder, PathPromptOptions,
-    Pixels, Render, ScrollHandle, SharedString, Styled, StyledImage, Subscription, Task, Window, canvas, div, img,
-    prelude::*, px, relative, rgb,
+    IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, ObjectFit, ParentElement, PathPromptOptions, Pixels,
+    Render, ScrollHandle, SharedString, Styled, StyledImage, Subscription, Task, Window, div, img, prelude::*, px,
+    relative, rgb,
 };
 
-use crate::focus::{self, accepts_click, focus_visible, is_focus_visible, outline};
+use crate::focus::{self, focus_visible, is_focus_visible, outline};
 use crate::icon::{Icon, IconName};
 use crate::layout;
 use crate::layout::auto_height;
 use crate::motion::Spring;
 use crate::motion::{self, Easing, Tween};
-use crate::overlay::{arc_points, overlay};
+use crate::overlay::overlay;
 use crate::path_icon::PathIcon;
 use crate::scrollbar::{self, Scrollbar};
 use crate::tailwind::{
@@ -371,7 +373,6 @@ pub struct PromptInput {
     draft: String,
     measured: Option<Pixels>,
     glow: Glow,
-    hovered: Option<String>,
     focus: HashMap<String, FocusHandle>,
     focused_once: bool,
 
@@ -426,7 +427,6 @@ impl PromptInput {
             draft: String::new(),
             measured: None,
             glow: Glow::Off,
-            hovered: None,
             focus: HashMap::new(),
             focused_once: false,
             picker_open: false,
@@ -1020,35 +1020,6 @@ impl PromptInput {
         cx.notify();
         cx.stop_propagation();
     }
-
-    /// The handlers of a `softBtn`: hover, and `press` (given whether a key pressed it) on a click. [`accepts_click`]
-    /// keeps the Enter that picks a model, which comes up on the model button, from opening the list again.
-    fn soft_button<E: InteractiveElement + StatefulInteractiveElement + Styled>(
-        &mut self,
-        element: E,
-        name: &str,
-        handle: &FocusHandle,
-        press: impl Fn(&mut Self, bool, &mut Window, &mut Context<Self>) + 'static,
-        cx: &mut Context<Self>,
-    ) -> E {
-        let hover_name = name.to_owned();
-        let click_handle = handle.clone();
-        element
-            .track_focus(handle)
-            .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
-                if *hovered {
-                    this.hovered = Some(hover_name.clone());
-                } else if this.hovered.as_deref() == Some(hover_name.as_str()) {
-                    this.hovered = None;
-                }
-                cx.notify();
-            }))
-            .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
-                if accepts_click(&click_handle, event, cx) {
-                    press(this, event.is_keyboard(), window, cx);
-                }
-            }))
-    }
 }
 
 /// `light` in the light palette, `dark` in the dark one.
@@ -1066,15 +1037,6 @@ fn focus_rings(radius: Pixels, ring: Hsla, outline_color: Option<Hsla>) -> Vec<g
     let mut rings = vec![outline(radius, 2., 0., ring)];
     rings.extend(outline_color.map(|color| focus_visible(radius, color)));
     rings
-}
-
-/// [`focus_rings`] as the buttons of EasyUI's composer draw them.
-fn focus_rings_of(radius: Pixels, dark: bool, indicator: Hsla) -> Vec<gpui::Div> {
-    focus_rings(
-        radius,
-        tone(dark, hex(NEUTRAL_400).opacity(0.7), gpui::white().opacity(0.4)),
-        Some(indicator),
-    )
 }
 
 /// `Kbd`.
@@ -1509,161 +1471,21 @@ impl PromptInput {
     }
 
     /// The send button, which turns into a stop button inside a turning arc while a reply streams.
-    fn send_button(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
-        let theme = cx.theme().clone();
-        let dark = theme.is_dark();
+    fn send_button(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let streaming = self.streaming;
         let ready = streaming || self.can_send(cx);
-        let target = if streaming { 1. } else { 0. };
-        let ring = motion::animate(
-            window,
-            cx,
-            self.key("send-ring"),
-            target,
-            Tween::new(0.2, Easing::EASE_IN_OUT),
-        );
-        let radius = motion::animate(
-            window,
-            cx,
-            self.key("send-radius"),
-            if streaming { 14. } else { 20. },
-            Spring::from_duration(0.35, 0.25),
-        );
-        let arrow = motion::animate(
-            window,
-            cx,
-            self.key("send-arrow"),
-            target,
-            Spring::from_duration(0.35, 0.2),
-        );
-        let square = motion::animate(
-            window,
-            cx,
-            self.key("send-square"),
-            target,
-            Spring::from_duration(0.35, 0.3),
-        );
-        let tint = motion::animate(
-            window,
-            cx,
-            self.key("send-tint"),
-            if ready { 1. } else { 0. },
-            Tween::tailwind(0.2),
-        );
-        let (ready_ground, ready_ink) = if dark {
-            (gpui::white(), hex(NEUTRAL_900))
-        } else {
-            (hex(NEUTRAL_900), gpui::white())
-        };
-        let (rest_ground, rest_ink) = if dark {
-            (gpui::white().opacity(0.08), hex(NEUTRAL_500))
-        } else {
-            (gpui::black().opacity(0.06), hex(NEUTRAL_400))
-        };
-        let ink = motion::mix_css(rest_ink, ready_ink, tint);
-
-        // The arc: `strokeDasharray="34 98"` on a circle of radius 21, turning once each 1.1s while streaming.
-        let started = window.use_keyed_state(self.key("send-spin"), cx, |_, _| Instant::now());
-        let turn = if streaming {
-            window.request_animation_frame();
-            (started.read(cx).elapsed().as_secs_f32() / 1.1).fract() * std::f32::consts::TAU
-        } else {
-            started.update(cx, |started, _| *started = Instant::now());
-            0.
-        };
-        let ring_color = hex(NEUTRAL_400).opacity(ring.clamp(0., 1.));
-        let ring_scale = motion::lerp(0.85, 1., ring);
-        let arc = canvas(
-            |_, _, _| {},
-            move |bounds, _, window, _| {
-                if ring_color.a <= 0. {
-                    return;
-                }
-                let center = bounds.center();
-                let radius = px(21. * ring_scale);
-                let width = 2. * ring_scale;
-                let points = arc_points(center, radius, turn, 34. / 21.);
-                let mut builder = PathBuilder::stroke(px(width));
-                builder.add_polygon(&points, false);
-                if let Ok(path) = builder.build() {
-                    window.paint_path(path, ring_color);
-                }
-                for end in [points.first(), points.last()].into_iter().flatten() {
-                    crate::canvas_2d::circle(window, *end, width / 2., ring_color);
-                }
-            },
-        )
-        .absolute()
-        .top(px(-3.))
-        .left(px(-3.))
-        .size(px(46.));
-
-        let arrow_scale = motion::lerp(1., 0.4, arrow);
-        let square_scale = motion::lerp(0.3, 1., square);
         let handle = self.focus_handle("send", cx);
-        let ground = motion::mix_css(rest_ground, ready_ground, tint);
-        let button = div()
-            .id(self.key("send-button"))
-            .relative()
-            .size_10()
-            .flex()
-            .items_center()
-            .justify_center()
-            .overflow_hidden()
-            .rounded(px(radius))
-            .bg(ground)
-            .map(|button| {
-                if ready {
-                    button.cursor_pointer()
+        PromptSendButton::new(self.key("send-button"))
+            .stop(streaming)
+            .ready(ready)
+            .focus_handle(&handle)
+            .on_click(cx.listener(|this, _, window, cx| {
+                if this.streaming {
+                    this.stop(window, cx);
                 } else {
-                    button.cursor_not_allowed()
+                    this.submit(window, cx);
                 }
-            })
-            .child(
-                div()
-                    .absolute()
-                    .top(px(20. - 9. * arrow_scale + 8. * arrow))
-                    .left(px(20. - 9. * arrow_scale))
-                    .opacity((1. - arrow).clamp(0., 1.))
-                    .child(PathIcon::stroked(UP, 2.2, px(18. * arrow_scale.max(0.01)), ink)),
-            )
-            .child(
-                div()
-                    .absolute()
-                    .top(px(20. - 6. * square_scale))
-                    .left(px(20. - 6. * square_scale))
-                    .size(px(12. * square_scale.max(0.)))
-                    .rounded(px(3. * square_scale.max(0.)))
-                    .bg(ink)
-                    .opacity(square.clamp(0., 1.)),
-            )
-            .when(is_focus_visible(&handle, window, cx), |button| {
-                button.children(focus_rings_of(px(radius), dark, theme.indicator_active))
-            });
-        let button = if ready {
-            self.soft_button(
-                button,
-                "send",
-                &handle,
-                |this, _, window, cx| {
-                    if this.streaming {
-                        this.stop(window, cx);
-                    } else {
-                        this.submit(window, cx);
-                    }
-                },
-                cx,
-            )
-            .into_any_element()
-        } else {
-            button.into_any_element()
-        };
-        div()
-            .relative()
-            .size_10()
-            .flex_none()
-            .child(arc)
-            .child(button)
+            }))
             .into_any_element()
     }
 }
@@ -1798,7 +1620,7 @@ impl Render for PromptInput {
                 .text_color(if over { hex(ROSE_500) } else { hex(NEUTRAL_500) })
                 .child(format!("{length}/{}", self.field.max_length))
         });
-        let send = self.send_button(window, cx);
+        let send = self.send_button(cx);
         let toolbar = div()
             .mt_1()
             .flex()

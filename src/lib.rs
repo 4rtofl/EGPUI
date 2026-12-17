@@ -357,7 +357,8 @@ pub use pricing::{Pricing, PricingColumns, PricingFeature, PricingTier};
 pub use product_tour::{ProductTour, TourCloseReason, TourPlacement, TourStep, TourTarget};
 pub use profile_card::ProfileCard;
 pub use prompt_input::{
-    PromptInput, PromptModel, PromptSubmit, PromptToolButton, PromptToolButtonColors, PromptToolButtonMetrics,
+    PromptInput, PromptModel, PromptSendButton, PromptSendButtonColors, PromptSendButtonMetrics,
+    PromptSendButtonSelectors, PromptSubmit, PromptToolButton, PromptToolButtonColors, PromptToolButtonMetrics,
     PromptToolButtonSelectors, PromptToolState,
 };
 pub use pull_to_refresh::{
