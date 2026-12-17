@@ -54,6 +54,12 @@
 //! - The `aria-*`, `role` and `id` attributes, the screen reader hint and `className` are left out; the
 //!   reduced-motion settings are not read.
 
+mod tool_button;
+
+pub use tool_button::{
+    PromptToolButton, PromptToolButtonColors, PromptToolButtonMetrics, PromptToolButtonSelectors, PromptToolState,
+};
+
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -1054,17 +1060,21 @@ fn hex(color: u32) -> Hsla {
     rgb(color).into()
 }
 
-/// `focusRing`'s ring and the page's `:focus-visible` outline around a focused button.
-fn focus_rings(radius: Pixels, dark: bool, indicator: Hsla) -> [gpui::Div; 2] {
-    [
-        outline(
-            radius,
-            2.,
-            0.,
-            tone(dark, hex(NEUTRAL_400).opacity(0.7), gpui::white().opacity(0.4)),
-        ),
-        focus_visible(radius, indicator),
-    ]
+/// `focusRing`'s ring (`ring`) and, around it, the page's `:focus-visible` outline (`outline`, where there is one),
+/// around a focused button.
+fn focus_rings(radius: Pixels, ring: Hsla, outline_color: Option<Hsla>) -> Vec<gpui::Div> {
+    let mut rings = vec![outline(radius, 2., 0., ring)];
+    rings.extend(outline_color.map(|color| focus_visible(radius, color)));
+    rings
+}
+
+/// [`focus_rings`] as the buttons of EasyUI's composer draw them.
+fn focus_rings_of(radius: Pixels, dark: bool, indicator: Hsla) -> Vec<gpui::Div> {
+    focus_rings(
+        radius,
+        tone(dark, hex(NEUTRAL_400).opacity(0.7), gpui::white().opacity(0.4)),
+        Some(indicator),
+    )
 }
 
 /// `Kbd`.
@@ -1085,24 +1095,6 @@ fn kbd(text: &'static str, dark: bool) -> impl IntoElement {
 }
 
 impl PromptInput {
-    /// The `softBtn` colors of `name`: `text-neutral-500`, and on hover a ground and a darker text, over 150ms.
-    fn soft_colors(&self, name: &str, window: &mut Window, cx: &mut Context<Self>) -> (Hsla, Hsla) {
-        let dark = cx.theme().is_dark();
-        let hovered = self.hovered.as_deref() == Some(name);
-        let t = motion::animate(
-            window,
-            cx,
-            self.key(format!("soft-{name}")),
-            if hovered { 1. } else { 0. },
-            Tween::TAILWIND,
-        );
-        let ground = tone(dark, gpui::black().opacity(0.05), gpui::white().opacity(0.07));
-        (
-            ground.opacity(t),
-            motion::mix_css(hex(NEUTRAL_500), tone(dark, rgb(NEUTRAL_900), rgb(NEUTRAL_100)), t),
-        )
-    }
-
     /// The chips of the attached files, unfolding as a row (`spring` 0.35s, no bounce).
     fn chips(&mut self, wide: bool, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
         let row = motion::presence(
@@ -1146,7 +1138,7 @@ impl PromptInput {
                 gone.push(chip.id);
                 continue;
             }
-            chips.push(self.chip(&chip, opacity, wide, window, cx));
+            chips.push(self.chip(&chip, opacity, wide, cx));
         }
         self.leaving.retain(|chip| !gone.contains(&chip.id));
         let content = div().flex().flex_wrap().gap_2().px_1().pb_1().children(chips);
@@ -1157,14 +1149,7 @@ impl PromptInput {
         )
     }
 
-    fn chip(
-        &mut self,
-        chip: &Attachment,
-        opacity: f32,
-        wide: bool,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
+    fn chip(&mut self, chip: &Attachment, opacity: f32, wide: bool, cx: &mut Context<Self>) -> AnyElement {
         let theme = cx.theme().clone();
         let dark = theme.is_dark();
         let kind = kind_of(&chip.name, &chip.mime);
@@ -1193,30 +1178,26 @@ impl PromptInput {
             });
         let name = format!("remove-{}", chip.id);
         let handle = self.focus_handle(&name, cx);
-        let (ground, ink) = self.soft_colors(&name, window, cx);
         let id = chip.id;
-        let remove = div()
-            .id(self.key(name.clone()))
-            .relative()
-            .size(px(if wide { 32. } else { 36. }))
-            .flex_none()
-            .flex()
-            .items_center()
-            .justify_center()
-            .rounded(theme.rounded_lg())
-            .bg(ground)
-            .cursor_pointer()
-            .child(Icon::new(IconName::X).size(px(14.)).stroke_width(2.).color(ink))
-            .when(is_focus_visible(&handle, window, cx), |button| {
-                button.children(focus_rings(theme.rounded_lg(), dark, theme.indicator_active))
+        let side = if wide { 32. } else { 36. };
+        let radius = theme.rounded_lg();
+        let remove = PromptToolButton::new(self.key(name))
+            .focus_handle(&handle)
+            .on_click(cx.listener(move |this, _, _, cx| this.remove_attachment(id, cx)))
+            .metrics(move |m| {
+                m.height = px(side);
+                m.width = Some(px(side));
+                m.radius = Some(radius);
+            })
+            .content(|state| {
+                vec![
+                    Icon::new(IconName::X)
+                        .size(px(14.))
+                        .stroke_width(2.)
+                        .color(state.ink)
+                        .into_any_element(),
+                ]
             });
-        let remove = self.soft_button(
-            remove,
-            &name,
-            &handle,
-            move |this, _, _, cx| this.remove_attachment(id, cx),
-            cx,
-        );
         div()
             .relative()
             .flex()
@@ -1266,11 +1247,9 @@ impl PromptInput {
     /// The model picker's button, and its list while it is open (the toolbar's `ModelPicker`).
     fn picker(&mut self, wide: bool, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let theme = cx.theme().clone();
-        let dark = theme.is_dark();
         let disabled = self.field.disabled;
         let current = self.current_model();
         let handle = self.focus_handle("picker", cx);
-        let (ground, ink) = self.soft_colors("picker", window, cx);
         let turn = motion::animate(
             window,
             cx,
@@ -1282,63 +1261,50 @@ impl PromptInput {
         let measure = layout::on_bounds(move |bounds, _, cx| {
             this.update(cx, |this, _| this.picker_bounds = bounds).ok();
         });
-        let button = div()
-            .id(self.key("picker-button"))
-            .relative()
-            .flex()
-            .h(px(if wide { 36. } else { 40. }))
-            .items_center()
-            .gap_1p5()
-            .rounded(theme.rounded_xl())
-            .pl_3()
-            .pr_2()
-            .text_size(px(13.))
-            .font_weight(FontWeight::MEDIUM)
-            .bg(ground)
-            .text_color(ink)
+        let height = if wide { 36. } else { 40. };
+        let radius = theme.rounded_xl();
+        let name = current.map(|model| model.name).unwrap_or_default();
+        let button = PromptToolButton::new(self.key("picker-button"))
+            .disabled(disabled)
+            .focus_handle(&handle)
             .child(measure)
-            .child(
-                div()
-                    .max_w(px(152.))
-                    .truncate()
-                    .child(TruncatedText::new(current.map(|model| model.name).unwrap_or_default())),
-            )
-            .child(
-                Icon::new(IconName::ChevronDown)
-                    .size(px(14.))
-                    .stroke_width(2.)
-                    .color(ink)
-                    .rotate(gpui::radians(turn)),
-            )
-            .when(is_focus_visible(&handle, window, cx), |button| {
-                button.children(focus_rings(theme.rounded_xl(), dark, theme.indicator_active))
+            .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
+                if matches!(event.keystroke.key.as_str(), "down" | "up") && !event.keystroke.modifiers.modified() {
+                    this.picker_show(true, window, cx);
+                    cx.stop_propagation();
+                }
+            }))
+            .on_click(cx.listener(|this, event: &ClickEvent, window, cx| {
+                if this.picker_open {
+                    this.picker_hide(false, false, window, cx);
+                } else {
+                    this.picker_show(event.is_keyboard(), window, cx);
+                }
+            }))
+            .metrics(move |m| {
+                m.height = px(height);
+                m.radius = Some(radius);
+                m.gap = px(6.);
+                m.padding_left = px(12.);
+                m.padding_right = px(8.);
+                m.text_size = Some(px(13.));
+                m.font_weight = Some(FontWeight::MEDIUM);
+            })
+            .content(move |state| {
+                vec![
+                    div()
+                        .max_w(px(152.))
+                        .truncate()
+                        .child(TruncatedText::new(name))
+                        .into_any_element(),
+                    Icon::new(IconName::ChevronDown)
+                        .size(px(14.))
+                        .stroke_width(2.)
+                        .color(state.ink)
+                        .rotate(gpui::radians(turn))
+                        .into_any_element(),
+                ]
             });
-        let button = if disabled {
-            button.opacity(0.4).into_any_element()
-        } else {
-            let button = button
-                .cursor_pointer()
-                .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
-                    if matches!(event.keystroke.key.as_str(), "down" | "up") && !event.keystroke.modifiers.modified() {
-                        this.picker_show(true, window, cx);
-                        cx.stop_propagation();
-                    }
-                }));
-            self.soft_button(
-                button,
-                "picker",
-                &handle,
-                |this, by_key, window, cx| {
-                    if this.picker_open {
-                        this.picker_hide(false, false, window, cx);
-                    } else {
-                        this.picker_show(by_key, window, cx);
-                    }
-                },
-                cx,
-            )
-            .into_any_element()
-        };
         let list = self.picker_list(window, cx);
         div().relative().child(button).children(list).into_any_element()
     }
@@ -1672,7 +1638,7 @@ impl PromptInput {
                     .opacity(square.clamp(0., 1.)),
             )
             .when(is_focus_visible(&handle, window, cx), |button| {
-                button.children(focus_rings(px(radius), dark, theme.indicator_active))
+                button.children(focus_rings_of(px(radius), dark, theme.indicator_active))
             });
         let button = if ready {
             self.soft_button(
@@ -1809,32 +1775,16 @@ impl Render for PromptInput {
         let attach = self.allow_attachments.then(|| {
             let off = disabled || self.attachments.len() >= self.max_files;
             let handle = self.focus_handle("attach", cx);
-            let (ground, ink) = self.soft_colors("attach", window, cx);
-            let button = div()
-                .id(self.key("attach"))
-                .relative()
-                .size(px(if wide { 36. } else { 40. }))
-                .flex()
-                .items_center()
-                .justify_center()
-                .rounded(theme.rounded_xl())
-                .bg(ground)
-                .child(PathIcon::stroked(CLIP, 1.8, px(18.), ink))
-                .when(is_focus_visible(&handle, window, cx), |button| {
-                    button.children(focus_rings(theme.rounded_xl(), dark, theme.indicator_active))
-                });
-            if off {
-                button.opacity(0.4).into_any_element()
-            } else {
-                self.soft_button(
-                    button.cursor_pointer(),
-                    "attach",
-                    &handle,
-                    |this, _, window, cx| this.pick_files(window, cx),
-                    cx,
-                )
-                .into_any_element()
-            }
+            let side = if wide { 36. } else { 40. };
+            PromptToolButton::new(self.key("attach"))
+                .disabled(off)
+                .focus_handle(&handle)
+                .on_click(cx.listener(|this, _, window, cx| this.pick_files(window, cx)))
+                .metrics(move |m| {
+                    m.height = px(side);
+                    m.width = Some(px(side));
+                })
+                .content(|state| vec![PathIcon::stroked(CLIP, 1.8, px(18.), state.ink).into_any_element()])
         });
         let picker = (!self.models.is_empty()).then(|| self.picker(wide, window, cx));
         let actions = self.actions.clone().map(|build| build(window, cx));
