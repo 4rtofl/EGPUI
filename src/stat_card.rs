@@ -2,6 +2,7 @@
 //!
 //! # EasyUI との違い
 //!
+//! - A caller may omit the period and the space reserved for a missing sparkline.
 //! - The sparkline is drawn on GPUI's `canvas`; its `pathLength` entrance draws the first part of the line by length.
 //! - The number's `tracking-[-0.035em]`: GPUI has no letter spacing, so it is drawn by `text::TrackedText`, which paints each glyph after the spacing of the characters before it.
 //! - The card's `overflow-hidden` clips the sparkline to the card's round corners. GPUI clips to a square, so the area
@@ -156,7 +157,8 @@ pub struct StatCard {
     previous: Option<f64>,
     delta: Option<f64>,
     good_when: GoodWhen,
-    period: SharedString,
+    period: Option<SharedString>,
+    reserve_sparkline: bool,
     format: Format,
     color: Hsla,
     animated: bool,
@@ -188,7 +190,8 @@ impl StatCard {
             previous: None,
             delta: None,
             good_when: GoodWhen::default(),
-            period: "vs previous period".into(),
+            period: Some("vs previous period".into()),
+            reserve_sparkline: true,
             format: Rc::new(chart::full_format),
             color: chart_color(0),
             animated: true,
@@ -241,7 +244,19 @@ impl StatCard {
 
     /// The line under the number (`vs previous period` by default).
     pub fn period(mut self, period: impl Into<SharedString>) -> Self {
-        self.period = period.into();
+        self.period = Some(period.into());
+        self
+    }
+
+    /// Omit the line under the number except when a trend point is selected.
+    pub fn without_period(mut self) -> Self {
+        self.period = None;
+        self
+    }
+
+    /// Keep room for a missing sparkline (the default). A supplied footer still takes its place.
+    pub fn reserve_sparkline(mut self, reserve: bool) -> Self {
+        self.reserve_sparkline = reserve;
         self
     }
 
@@ -528,11 +543,12 @@ impl RenderOnce for StatCard {
 
         let sub = match active {
             None => self.period.clone(),
-            Some(a) => self
-                .trend_labels
-                .as_ref()
-                .and_then(|labels| labels.get(a).cloned())
-                .unwrap_or_else(|| format!("Point {}", a + 1).into()),
+            Some(a) => Some(
+                self.trend_labels
+                    .as_ref()
+                    .and_then(|labels| labels.get(a).cloned())
+                    .unwrap_or_else(|| format!("Point {}", a + 1).into()),
+            ),
         };
 
         // The sparkline's motion.
@@ -772,20 +788,21 @@ impl RenderOnce for StatCard {
                     // `tracking-[-0.035em]`
                     .child(text::tracked(&(self.format)(shown as f64), metrics.value_size, -0.035)),
             )
-            .child(
+            .children(sub.map(|sub| {
                 div()
                     .mt_1p5()
                     .px_4()
                     .truncate()
                     .text_size(px(12.))
                     .text_color(colors.sub)
-                    .child(TruncatedText::new(sub)),
-            );
+                    .child(TruncatedText::new(sub))
+            }));
         let card = card.when(fill, |card| card.flex().flex_col().flex_grow(1.).w_full());
         let card = match self.footer.filter(|_| n < 2) {
             Some(footer) => card
                 .pb_4()
                 .child(div().when(fill, |foot| foot.mt_auto()).pt_3().px_4().child(footer)),
+            None if n < 2 && !self.reserve_sparkline => card.pb_4(),
             None => {
                 let chart = div().relative().h(px(H)).child(size_state.probe()).children(spark);
                 // The chart sits at the foot of a card taller than its content.
@@ -886,6 +903,17 @@ mod tests {
         assert_eq!(auto_fit_columns(700., 210., 16., 4), 3);
         assert_eq!(auto_fit_columns(400., 210., 16., 4), 1);
         assert_eq!(auto_fit_columns(150., 210., 16., 4), 1);
+    }
+
+    #[test]
+    fn empty_rows_are_reserved_unless_omitted() {
+        let card = StatCard::new("t", "T", 1.);
+        assert_eq!(card.period.as_deref(), Some("vs previous period"));
+        assert!(card.reserve_sparkline);
+        let card = card.without_period().reserve_sparkline(false);
+        assert!(card.period.is_none());
+        assert!(!card.reserve_sparkline);
+        assert_eq!(card.period("today").period.as_deref(), Some("today"));
     }
 
     #[test]
