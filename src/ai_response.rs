@@ -3034,7 +3034,7 @@ fn icon_button(
     ctx: &Ctx,
     window: &mut Window,
     cx: &mut App,
-    icon: impl FnOnce(f32, Hsla) -> AnyElement,
+    icon: impl FnOnce(f32, f32, Hsla) -> AnyElement,
 ) -> Stateful<Div> {
     let colors = &ctx.colors;
     let theme = cx.theme().clone();
@@ -3084,7 +3084,7 @@ fn icon_button(
         .h(size)
         .min_w(size)
         .when(!enabled, |button| button.opacity(0.3))
-        .child(div().relative().child(icon(ctx.metrics.icon_size * scale, color)))
+        .child(div().relative().child(icon(ctx.metrics.icon_size, scale, color)))
 }
 
 fn actions(part: AIResponseActions, ctx: &Ctx, key: ElementId, window: &mut Window, cx: &mut App) -> AnyElement {
@@ -3109,10 +3109,10 @@ fn actions(part: AIResponseActions, ctx: &Ctx, key: ElementId, window: &mut Wind
         ctx,
         window,
         cx,
-        move |size, color| match &copy_icon {
-            Some(icon) => icon(copied, size, if copied { emerald } else { color }),
-            None if copied => ico(CHECK, size, 2.2, emerald).into_any_element(),
-            None => ico(COPY, size, 1.7, color).into_any_element(),
+        move |size, press, color| match &copy_icon {
+            Some(icon) => icon(copied, size * press, if copied { emerald } else { color }),
+            None if copied => ico(CHECK, size, 2.2, emerald).pressed(press).into_any_element(),
+            None => ico(COPY, size, 1.7, color).pressed(press).into_any_element(),
         },
     )
     .on_click(move |_, window, cx| {
@@ -3146,9 +3146,9 @@ fn actions(part: AIResponseActions, ctx: &Ctx, key: ElementId, window: &mut Wind
             ctx,
             window,
             cx,
-            move |size, color| {
+            move |size, press, color| {
                 if let Some(icon) = &regenerate_icon {
-                    icon(busy, size, color)
+                    icon(busy, size * press, color)
                 } else if busy {
                     // `animate-spin`: a turn a second.
                     div()
@@ -3157,7 +3157,7 @@ fn actions(part: AIResponseActions, ctx: &Ctx, key: ElementId, window: &mut Wind
                         })
                         .into_any_element()
                 } else {
-                    ico(RETRY, size, 1.7, color).into_any_element()
+                    ico(RETRY, size, 1.7, color).pressed(press).into_any_element()
                 }
             },
         );
@@ -3190,8 +3190,9 @@ fn actions(part: AIResponseActions, ctx: &Ctx, key: ElementId, window: &mut Wind
             ctx,
             window,
             cx,
-            move |size, color| {
+            move |size, press, color| {
                 ico(THUMB, size, 1.7, color)
+                    .pressed(press)
                     .flip(choice == Feedback::Dislike)
                     .into_any_element()
             },

@@ -152,6 +152,8 @@ pub(crate) struct PathIcon {
     layers: Vec<Layer>,
     /// Radians clockwise about the view box's center.
     rotation: f32,
+    /// The scale a pressed button shrinks the icon to (1 for none): see [`PathIcon::pressed`].
+    pressed: f32,
 }
 
 impl PathIcon {
@@ -162,7 +164,52 @@ impl PathIcon {
             size: (px(16.), px(16.)),
             layers: Vec::new(),
             rotation: 0.,
+            pressed: 1.,
         }
+    }
+
+    /// Draws the icon at `scale` of its size, as a browser draws an icon inside a button that `active:scale-[…]` shrinks:
+    /// the icon is drawn at its own size and the result is scaled (an SVG GPUI draws at its size and then scales), where
+    /// the paths drawn at the smaller size would have lines of another weight. Only an icon of one color without a
+    /// partly drawn path is scaled so; any other is drawn at the smaller size.
+    pub(crate) fn pressed(mut self, scale: f32) -> Self {
+        self.pressed = scale;
+        self
+    }
+
+    /// The icon as SVG data in the one color it is drawn in, when it is.
+    fn svg_data(&self) -> Option<(String, Hsla)> {
+        let color = match self.layers.first()? {
+            Layer::Stroke { color, .. } | Layer::Fill { color, .. } => *color,
+        };
+        let mut paths = String::new();
+        for layer in &self.layers {
+            match layer {
+                Layer::Stroke {
+                    data,
+                    width,
+                    color: layer_color,
+                    length,
+                } if *layer_color == color && *length >= 1. => paths.push_str(&format!(
+                    r##"<path d="{data}" fill="none" stroke="#000" stroke-width="{width}" stroke-linecap="round" stroke-linejoin="round"/>"##
+                )),
+                Layer::Fill {
+                    data,
+                    color: layer_color,
+                } if *layer_color == color => paths.push_str(&format!(r##"<path d="{data}" fill="#000"/>"##)),
+                _ => return None,
+            }
+        }
+        let (width, height) = self.view;
+        let degrees = self.rotation.to_degrees();
+        Some((
+            format!(
+                r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}"><g transform="rotate({degrees} {} {})">{paths}</g></svg>"#,
+                width / 2.,
+                height / 2.,
+            ),
+            color,
+        ))
     }
 
     /// The width and the height of its box.
@@ -210,6 +257,19 @@ impl PathIcon {
 
 impl RenderOnce for PathIcon {
     fn render(self, _window: &mut Window, _cx: &mut App) -> impl IntoElement {
+        if self.pressed != 1.
+            && let Some((data, color)) = self.svg_data()
+        {
+            let scale = self.pressed;
+            return gpui::svg()
+                .data(data.as_bytes())
+                .w(self.size.0)
+                .h(self.size.1)
+                .flex_none()
+                .text_color(color)
+                .with_transformation(gpui::Transformation::scale(gpui::size(scale, scale)))
+                .into_any_element();
+        }
         let (view, size) = (self.view, self.size);
         let (sin, cos) = self.rotation.sin_cos();
         let layers = self.layers;
@@ -260,6 +320,7 @@ impl RenderOnce for PathIcon {
         .flex_none()
         .w(size.0)
         .h(size.1)
+        .into_any_element()
     }
 }
 
@@ -855,5 +916,45 @@ impl RenderOnce for NativeSelect {
                     })
             })
             .children(list)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use gpui::white;
+
+    use super::*;
+
+    // Which icons are drawn as an SVG that is scaled while their button is pressed is not seen in an image.
+    #[test]
+    fn an_icon_of_one_color_is_the_svg_that_a_pressed_button_scales() {
+        let icon = PathIcon::new(24., 24.)
+            .stroke("M9 9h10v10H9z", 1.7, white())
+            .stroke("M5 15V5h10", 1.7, white());
+        let (data, color) = icon.svg_data().expect("one color");
+        assert_eq!(color, white());
+        assert_eq!(data.matches("<path ").count(), 2);
+        assert!(data.contains(r#"stroke-width="1.7""#) && data.contains(r#"stroke-linecap="round""#));
+        assert!(data.contains(r#"viewBox="0 0 24 24""#), "{data}");
+    }
+
+    #[test]
+    fn an_icon_of_two_colors_or_a_part_of_a_path_is_drawn_at_the_smaller_size() {
+        let colors = PathIcon::new(24., 24.)
+            .stroke("M0 0h1", 1., white())
+            .stroke("M0 0h1", 1., gpui::black());
+        assert!(colors.svg_data().is_none());
+        let part = PathIcon::new(24., 24.).stroke_part("M0 0h1", 1., white(), 0.5);
+        assert!(part.svg_data().is_none());
+    }
+
+    #[test]
+    fn a_turned_icon_is_turned_in_the_svg() {
+        let (data, _) = PathIcon::new(24., 24.)
+            .stroke("M0 0h1", 1., white())
+            .flip(true)
+            .svg_data()
+            .unwrap();
+        assert!(data.contains("rotate(180 12 12)"), "{data}");
     }
 }
