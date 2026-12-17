@@ -889,8 +889,8 @@ mod tests {
             cx.run_until_parked();
             let settle = |cx: &mut gpui::VisualTestContext| {
                 cx.executor().advance_clock(Duration::from_millis(300));
-                // The card's course runs by the clock of the machine, not the test's.
-                std::thread::sleep(Duration::from_millis(400));
+                // The card's course runs by the clock of the test.
+                cx.executor().advance_clock(Duration::from_millis(400));
                 for _ in 0..2 {
                     cx.update(|window, _| window.refresh());
                     cx.run_until_parked();
@@ -929,11 +929,11 @@ mod tests {
         cx.run_until_parked();
         cx.simulate_mouse_move(point(px(320.), px(310.)), None, Modifiers::default());
         cx.executor().advance_clock(Duration::from_millis(300));
-        // It comes in by the clock of the machine, not the test's.
+        // It comes in by the clock of the test.
         for _ in 0..3 {
             cx.update(|window, _| window.refresh());
             cx.run_until_parked();
-            std::thread::sleep(Duration::from_millis(400));
+            cx.executor().advance_clock(Duration::from_millis(400));
         }
         cx.update(|window, _| window.refresh());
         cx.run_until_parked();

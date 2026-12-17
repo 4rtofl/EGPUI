@@ -1778,7 +1778,7 @@ mod tests {
             at_first - stacked < 10.,
             "the third card has not gone far ({stacked} to {at_first}) in the first frame"
         );
-        std::thread::sleep(std::time::Duration::from_millis(1500));
+        cx.executor().advance_clock(std::time::Duration::from_millis(1500));
         draw_again(cx);
         let spread = top_of(cx, "card-c");
         assert!(
@@ -1789,7 +1789,7 @@ mod tests {
         let toggle = center(cx, "toggle");
         cx.simulate_click(toggle, Modifiers::default());
         draw_again(cx);
-        std::thread::sleep(std::time::Duration::from_millis(100));
+        cx.executor().advance_clock(std::time::Duration::from_millis(100));
         draw_again(cx);
         assert!(
             top_of(cx, "card-c") - stacked > 10.,
