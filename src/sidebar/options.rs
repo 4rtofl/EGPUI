@@ -208,6 +208,11 @@ pub struct SidebarSelectors {
     pub backdrop: Option<SharedString>,
     /// The shadow that falls on the list scrolled under the pinned sections.
     pub scroll_edge: Option<SharedString>,
+    /// The ground that glides to the item under the pointer: its name is this, then `-pinned` or `-list`, by the part
+    /// it is in.
+    pub hover: Option<SharedString>,
+    /// The ground of the open item or row.
+    pub active: Option<SharedString>,
 }
 
 /// Which part of the sidebar a section is in: the part that stays, or the list that scrolls under it.
@@ -234,6 +239,7 @@ pub struct SidebarLook {
     pub animated: bool,
     pub(crate) colors: Rc<SidebarColors>,
     pub(crate) metrics: Rc<SidebarMetrics>,
+    pub(crate) selectors: Rc<SidebarSelectors>,
     pub(crate) radius: gpui::Pixels,
     pub(crate) rows: SidebarRows,
 }

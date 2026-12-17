@@ -7,7 +7,6 @@
 //! came over them, and the sidebar reads that in its next frame and moves the grounds.
 
 use std::cell::RefCell;
-use std::collections::HashMap;
 use std::rc::Rc;
 
 use gpui::{
@@ -18,9 +17,8 @@ use gpui::{
 
 use super::options::{SidebarLook, SidebarPart};
 use crate::focus;
-use crate::motion;
+use crate::motion::{self, Tween};
 use crate::nav_layout::{key, key_n, ring};
-use crate::pointer::Hover;
 use crate::tailwind::TailwindText;
 use crate::theme::ActiveTheme;
 
@@ -32,41 +30,86 @@ pub struct SidebarRows {
 
 #[derive(Default)]
 struct RowsState {
-    /// Where the rows were laid out in this frame, and in the last one.
-    laying: HashMap<SharedString, (SidebarPart, Bounds<Pixels>)>,
-    laid: HashMap<SharedString, (SidebarPart, Bounds<Pixels>)>,
+    /// Where the rows were laid out in this frame, and in the last one, in the order they are drawn: a row after
+    /// another is over it. Each has the part it is in, its bounds, and the part of them that shows (not clipped by what
+    /// scrolls it).
+    laying: Vec<Laid>,
+    laid: Vec<Laid>,
     /// The row the pointer came over last, and how many times a row has been come over.
     hovered: Option<SharedString>,
     hover_seq: u64,
     /// What the row came over tells in the tooltip, and how many times that was set.
     tip: Option<(SharedString, SharedString)>,
+    /// The row under the pointer while the pointer is over the sidebar's list, which the sidebar sets each frame.
+    lit: Option<SharedString>,
     /// The row that is open, and how far the ground of the open row is from the place it is drawn at.
     active: Option<SharedString>,
     pill: Point<Pixels>,
+}
+
+#[derive(Clone)]
+struct Laid {
+    id: SharedString,
+    part: SidebarPart,
+    bounds: Bounds<Pixels>,
+    visible: Bounds<Pixels>,
 }
 
 impl SidebarRows {
     /// Starts a frame: what was laid out in the last one is where the rows are now.
     pub(crate) fn next_frame(&self) {
         let mut state = self.inner.borrow_mut();
-        state.laid = std::mem::take(&mut state.laying);
+        // A frame that laid no row keeps what the last one did.
+        if !state.laying.is_empty() {
+            state.laid = std::mem::take(&mut state.laying);
+        }
     }
 
-    pub(crate) fn lay(&self, id: SharedString, part: SidebarPart, bounds: Bounds<Pixels>) {
-        self.inner.borrow_mut().laying.insert(id, (part, bounds));
+    pub(crate) fn lay(&self, id: SharedString, part: SidebarPart, bounds: Bounds<Pixels>, visible: Bounds<Pixels>) {
+        self.inner.borrow_mut().laying.push(Laid {
+            id,
+            part,
+            bounds,
+            visible,
+        });
     }
 
     /// Where the row `id` was laid out in the last frame, in the window, and the part it is in.
     pub(crate) fn laid(&self, id: &str) -> Option<(SidebarPart, Bounds<Pixels>)> {
-        self.inner.borrow().laid.get(id).copied()
+        let state = self.inner.borrow();
+        let row = state.laid.iter().rev().find(|row| row.id == id)?;
+        Some((row.part, row.bounds))
+    }
+
+    /// Whether `id` takes the pointer at `position`: it is the row drawn over the others there, or no row was laid out
+    /// there yet.
+    pub(crate) fn is_topmost(&self, id: &str, position: Point<Pixels>) -> bool {
+        self.topmost_at(position).is_none_or(|top| top == id)
+    }
+
+    /// The row drawn over the others at `position`, in the last frame: the one that takes the pointer there, as the
+    /// topmost element does in a browser. A row clipped at `position` (scrolled out of its list) is not there.
+    pub(crate) fn topmost_at(&self, position: Point<Pixels>) -> Option<SharedString> {
+        let state = self.inner.borrow();
+        state
+            .laid
+            .iter()
+            .rev()
+            .find(|row| row.visible.contains(&position))
+            .map(|row| row.id.clone())
     }
 
     /// The pointer came over the row `id`, which tells `tip` beside it.
-    fn hover(&self, id: SharedString, tip: Option<SharedString>) {
+    /// Whether that is news: the pointer was not over this row before.
+    fn hover(&self, id: &SharedString, tip: Option<SharedString>) -> bool {
         let mut state = self.inner.borrow_mut();
+        if state.hovered.as_ref() == Some(id) && state.lit.as_ref() == Some(id) {
+            return false;
+        }
         state.tip = tip.map(|tip| (id.clone(), tip));
-        state.hovered = Some(id);
+        state.hovered = Some(id.clone());
         state.hover_seq += 1;
+        true
     }
 
     /// The row the pointer came over last and how many times a row was come over, for the sidebar to tell a new one.
@@ -85,6 +128,15 @@ impl SidebarRows {
         let mut state = self.inner.borrow_mut();
         state.active = active;
         state.pill = pill;
+    }
+
+    /// The sidebar sets which row is under the pointer.
+    pub(crate) fn set_lit(&self, lit: Option<SharedString>) {
+        self.inner.borrow_mut().lit = lit;
+    }
+
+    fn lit(&self) -> Option<SharedString> {
+        self.inner.borrow().lit.clone()
     }
 
     fn active(&self) -> (Option<SharedString>, Point<Pixels>) {
@@ -111,6 +163,7 @@ pub struct SidebarRow {
     look: SidebarLook,
     id: SharedString,
     tip: Option<SharedString>,
+    selector: Option<SharedString>,
     held: bool,
     focusable: bool,
     focus_handle: Option<FocusHandle>,
@@ -129,6 +182,7 @@ impl SidebarRow {
             look: look.clone(),
             id: id.into(),
             tip: None,
+            selector: None,
             held: false,
             focusable: true,
             focus_handle: None,
@@ -148,14 +202,21 @@ impl SidebarRow {
         self
     }
 
+    /// Names the row for a window test to find it by.
+    pub fn selector(mut self, name: impl Into<SharedString>) -> Self {
+        self.selector = Some(name.into());
+        self
+    }
+
     /// Whether the row has the ground of the hovered row, as a row does whose menu is open.
     pub fn held(mut self, held: bool) -> Self {
         self.held = held;
         self
     }
 
-    /// Whether Tab stops at the row, as it does at a `<button>` (true), or the row takes no focus (false), as for an
-    /// app whose root keeps the focus and handles the keys.
+    /// Whether Tab stops at the row, as it does at a `<button>` (true), or the row takes no focus of its own (false), as
+    /// for an app whose root keeps the focus and handles the keys. A [`focus_handle`](Self::focus_handle) the caller gives
+    /// is tracked either way.
     pub fn focusable(mut self, focusable: bool) -> Self {
         self.focusable = focusable;
         self
@@ -219,24 +280,42 @@ impl RenderOnce for SidebarRow {
         let theme = cx.theme().clone();
         let radius = look.radius;
         let element_id = ElementId::Name(self.id.clone());
-        let hover = Hover::new(window, cx, key(&element_id, "hover"), metrics.color_fade);
+        // The text lights up as the ground comes to the row, and goes out as it leaves.
+        let lit = rows.lit().as_ref() == Some(&self.id);
+        let lit = motion::animate(
+            window,
+            cx,
+            key(&element_id, "lit"),
+            f32::from(u8::from(lit)),
+            if look.animated {
+                metrics.color_fade
+            } else {
+                Tween::tailwind(0.001)
+            },
+        );
         let (active, pill_offset) = rows.active();
         let active = active.as_ref() == Some(&self.id);
         let color = if active {
             colors.primary
         } else {
-            hover.mix(colors.muted, colors.primary)
+            motion::mix_css(colors.muted, colors.primary, lit)
         };
-        let focus = self.focusable.then(|| {
-            self.focus_handle
-                .clone()
-                .unwrap_or_else(|| focus::keyed_focus(window, cx, key_n(&element_id, "focus", 0), true))
-        });
+        // The handle the caller gives is the row's focus, whether or not the row is a tab stop of its own.
+        let focus = match self.focus_handle.clone() {
+            Some(handle) => Some(handle),
+            None => self
+                .focusable
+                .then(|| focus::keyed_focus(window, cx, key_n(&element_id, "focus", 0), true)),
+        };
         let focus_visible = focus
             .as_ref()
             .is_some_and(|focus| focus::is_focus_visible(focus, window, cx));
         let pill = active.then(|| {
             div()
+                .when_some(
+                    look.selectors.active.as_ref().map(|name| name.to_string()),
+                    |el, name| el.debug_selector(move || name),
+                )
                 .absolute()
                 .left(pill_offset.x)
                 .top(pill_offset.y)
@@ -247,9 +326,11 @@ impl RenderOnce for SidebarRow {
         let id = self.id.clone();
         let tip = self.tip.clone();
         let (part, laid_rows) = (look.part, rows.clone());
-        let on_hover = hover.listener();
         let mut row: Stateful<gpui::Div> = div()
             .id(element_id)
+            .when_some(self.selector.clone(), |el, name| {
+                el.debug_selector(move || name.to_string())
+            })
             .relative()
             .flex()
             .items_center()
@@ -265,7 +346,10 @@ impl RenderOnce for SidebarRow {
                 canvas(
                     {
                         let id = id.clone();
-                        move |bounds, _, _| laid_rows.lay(id, part, bounds)
+                        move |bounds, window, _| {
+                            let visible = bounds.intersect(&window.content_mask().bounds);
+                            laid_rows.lay(id, part, bounds, visible)
+                        }
                     },
                     |_, _, _, _| {},
                 )
@@ -273,13 +357,12 @@ impl RenderOnce for SidebarRow {
                 .inset_0(),
             )
             .children(pill)
-            .on_hover({
-                let rows = rows.clone();
-                move |hovered, window, cx| {
-                    on_hover(hovered, window, cx);
-                    // Not while something is dragged, as a row of a list being reordered is not hovered.
-                    if *hovered && !cx.has_active_drag() {
-                        rows.hover(id.clone(), tip.clone());
+            .on_mouse_move({
+                let (rows, id) = (rows.clone(), id.clone());
+                move |event, window, cx| {
+                    // Where rows overlap, the one drawn over the others is the one under the pointer. Not while
+                    // something is dragged, as a row of a list being reordered is not hovered.
+                    if rows.is_topmost(&id, event.position) && !cx.has_active_drag() && rows.hover(&id, tip.clone()) {
                         window.refresh();
                     }
                 }
@@ -288,10 +371,21 @@ impl RenderOnce for SidebarRow {
             row = row.track_focus(focus);
         }
         if let Some(on_click) = self.on_click {
-            row = row.on_click(move |event, window, cx| on_click(event, window, cx));
+            let (rows, id) = (rows.clone(), id.clone());
+            row = row.on_click(move |event, window, cx| {
+                // A click by a key has no place; one by the pointer goes to the row drawn over the others there.
+                if event.mouse_position().is_none_or(|at| rows.is_topmost(&id, at)) {
+                    on_click(event, window, cx);
+                }
+            });
         }
         for (button, handler) in self.on_press {
-            row = row.on_mouse_down(button, move |event, window, cx| handler(event, window, cx));
+            let (rows, id) = (rows.clone(), id.clone());
+            row = row.on_mouse_down(button, move |event, window, cx| {
+                if rows.is_topmost(&id, event.position) {
+                    handler(event, window, cx);
+                }
+            });
         }
         if let Some(on_key_down) = self.on_key_down {
             row = row.on_key_down(move |event, window, cx| on_key_down(event, window, cx));

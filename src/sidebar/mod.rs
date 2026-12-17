@@ -799,7 +799,8 @@ impl RenderOnce for Sidebar {
         } else {
             metrics.expanded_width
         };
-        let width = motion::animate(
+        // The motion is kept at where the width is, so that it moves on from there once the edge is let go.
+        let moving = motion::animate(
             window,
             cx,
             key(&id, "width"),
@@ -810,6 +811,7 @@ impl RenderOnce for Sidebar {
                 spring(animated)
             },
         );
+        let width = if self.width_follows { target_width } else { moving };
         let on_toggle: Action = Rc::new(move |window, cx| set_collapsed(!collapsed, window, cx));
         let panel = panel(
             &key(&id, "panel"),
@@ -1032,6 +1034,10 @@ fn panel(id: &ElementId, content: &Content, props: PanelProps, window: &mut Wind
         )
     };
 
+    rows.set_lit(match (&hovered, hovering) {
+        (Some(HoverTarget::Row(row)), true) => Some(row.clone()),
+        _ => None,
+    });
     // Where the ground that glides to the open row is drawn at, from its place in the row.
     let owner = match active_slot {
         Some(slot) => Some(Owner::Slot(slot)),
@@ -1102,6 +1108,10 @@ fn panel(id: &ElementId, content: &Content, props: PanelProps, window: &mut Wind
         );
         Some(
             div()
+                .when_some(
+                    selector_name(&selectors.hover, if index == 0 { "-pinned" } else { "-list" }),
+                    |el, name| el.debug_selector(move || name),
+                )
                 .absolute()
                 .left_2()
                 .right_2()
@@ -1127,6 +1137,7 @@ fn panel(id: &ElementId, content: &Content, props: PanelProps, window: &mut Wind
         animated,
         colors: colors.clone(),
         metrics: metrics.clone(),
+        selectors: selectors.clone(),
         radius,
         rows: rows.clone(),
     };
@@ -1562,6 +1573,9 @@ fn render_item(
 
     let pill = pill.filter(|_| is_active).map(|offset| {
         div()
+            .when_some(selector_name(&selectors.active, ""), |el, name| {
+                el.debug_selector(move || name)
+            })
             .absolute()
             .left(offset.x)
             .top(offset.y)
@@ -1983,7 +1997,10 @@ impl RenderOnce for SidebarTrigger {
 
 #[cfg(test)]
 mod tests {
+    use std::cell::{Cell, RefCell};
     use std::time::Duration;
+
+    use gpui::{Bounds, Modifiers, TestAppContext, VisualTestContext, size};
 
     use super::*;
 
@@ -2001,5 +2018,453 @@ mod tests {
         assert!((drag.velocity() + 50. / 0.15).abs() < 0.01);
         assert_eq!(elastic(-60.), -30.);
         assert_eq!(elastic(40.), 0.);
+    }
+
+    // The drawer is as wide as the metric says, and at most its share of the window.
+    #[test]
+    fn the_drawer_is_as_wide_as_the_metric_within_its_share_of_the_window() {
+        let mut metrics = SidebarMetrics::of();
+        assert_eq!(drawer_width(px(1000.), &metrics), px(272.));
+        assert_eq!(drawer_width(px(300.), &metrics), px(255.));
+        metrics.drawer_width = 400.;
+        metrics.drawer_share = 0.5;
+        assert_eq!(drawer_width(px(1000.), &metrics), px(400.));
+        assert_eq!(drawer_width(px(600.), &metrics), px(300.));
+    }
+
+    // The part that stays and the list scroll as one once the list has less than its least room under the part
+    // that stays, and not before the parts are measured or when the least room is not set.
+    #[test]
+    fn the_parts_scroll_together_when_the_list_has_too_little_room() {
+        assert!(!scrolls_together(Some(400.), Some(200.), Some(144.)));
+        assert!(scrolls_together(Some(300.), Some(200.), Some(144.)));
+        assert!(!scrolls_together(Some(344.), Some(200.), Some(144.)));
+        assert!(!scrolls_together(None, Some(200.), Some(144.)));
+        assert!(!scrolls_together(Some(300.), None, Some(144.)));
+        assert!(!scrolls_together(Some(100.), Some(200.), None));
+    }
+
+    // The shadow of the part that stays: the line over the shadow, each as clear as the part shown.
+    #[test]
+    fn the_shadow_the_pinned_part_casts_comes_in_with_its_opacity() {
+        let colors = SidebarColors::of(true);
+        let half = scrolled_shadows(0.5, &colors);
+        assert_eq!(half.len(), 2);
+        assert_eq!((half[0].offset.y, half[0].blur_radius), (px(8.), px(8.)));
+        assert_eq!(half[1].offset.y, px(1.));
+        assert!((half[0].color.a - colors.scroll_edge_shadow.a * 0.5).abs() < 1e-6);
+        assert!((half[1].color.a - colors.scroll_edge_line.a * 0.5).abs() < 1e-6);
+        assert_eq!(scrolled_shadows(0., &colors)[0].color.a, 0.);
+    }
+
+    #[derive(Default)]
+    struct Told {
+        clicked: RefCell<Vec<String>>,
+        keys: RefCell<Vec<String>>,
+        active_changed: RefCell<Vec<String>>,
+        collapsed_changed: Cell<usize>,
+        focus: RefCell<Option<gpui::FocusHandle>>,
+    }
+
+    fn sidebar(told: &Rc<Told>, active: &'static str, rows: usize) -> Sidebar {
+        let (clicked, keys, changed, collapsed) = (told.clone(), told.clone(), told.clone(), told.clone());
+        Sidebar::new("sb")
+            .sections([
+                SidebarSection::new([
+                    SidebarItem::new("home", "Home").icon(IconName::House),
+                    SidebarItem::new("inbox", "Inbox").icon(IconName::Inbox).badge(4),
+                ])
+                .pinned(true),
+                SidebarSection::new([]).title("list").content(move |look| {
+                    let (clicked, keys) = (clicked.clone(), keys.clone());
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap(px(2.))
+                        .children((0..rows).map(|n| {
+                            let (clicked, keys) = (clicked.clone(), keys.clone());
+                            let focus = clicked.focus.borrow().clone().filter(|_| n == 2);
+                            SidebarRow::new(look, format!("row-{n}"))
+                                .when_some(focus, |row, focus| row.focus_handle(&focus))
+                                .tip((n == 3).then(|| "tip 3".to_string()))
+                                .selector(format!("row-{n}"))
+                                .focusable(false)
+                                .on_click(move |_, _, _| clicked.clicked.borrow_mut().push(format!("row-{n}")))
+                                .on_key_down(move |event, _, _| {
+                                    keys.keys.borrow_mut().push(event.keystroke.key.clone())
+                                })
+                                .child(format!("Row {n}"))
+                        }))
+                        .into_any_element()
+                }),
+            ])
+            .active_id(active)
+            .on_active_change(move |id, _, _| changed.active_changed.borrow_mut().push(id.to_string()))
+            .on_collapsed_change(move |_, _, _| collapsed.collapsed_changed.set(collapsed.collapsed_changed.get() + 1))
+            .selectors(|s| {
+                s.root = Some("root".into());
+                s.pinned = Some("pinned".into());
+                s.list = Some("list".into());
+                s.item = Some("item".into());
+                s.hover = Some("hover".into());
+                s.active = Some("active".into());
+                s.scroll_edge = Some("edge".into());
+                s.drawer = Some("drawer".into());
+                s.tip = Some("tip".into());
+            })
+    }
+
+    /// A window with a sidebar of two pinned items and a list of `rows` rows, 600px tall at the top left. `edit`
+    /// changes the sidebar; `scroll` is the list's.
+    fn window<'a>(
+        cx: &'a mut TestAppContext,
+        told: &Rc<Told>,
+        active: &'static str,
+        rows: usize,
+        edit: impl Fn(Sidebar) -> Sidebar + 'static,
+    ) -> &'a mut VisualTestContext {
+        let told = told.clone();
+        let (_, cx) = cx.add_window_view(move |_, _| crate::focus::Holder {
+            draw: Rc::new(move || {
+                div()
+                    .h(px(600.))
+                    .flex()
+                    .child(edit(sidebar(&told, active, rows)))
+                    .into_any_element()
+            }),
+            keys: Default::default(),
+        });
+        settle(cx);
+        cx
+    }
+
+    fn settle(cx: &mut VisualTestContext) {
+        cx.run_until_parked();
+        for _ in 0..3 {
+            cx.update(|window, _| window.refresh());
+            cx.run_until_parked();
+        }
+    }
+
+    /// Draws, lets `millis` pass (a motion goes by the clock of the machine, and starts in the first frame that sees
+    /// its target change), then draws.
+    fn wait(cx: &mut VisualTestContext, millis: u64) {
+        settle(cx);
+        std::thread::sleep(Duration::from_millis(millis));
+        settle(cx);
+    }
+
+    fn bounds(cx: &mut VisualTestContext, name: &'static str) -> Bounds<Pixels> {
+        cx.debug_bounds(name).unwrap_or_else(|| panic!("{name} is drawn"))
+    }
+
+    fn over(cx: &mut VisualTestContext, name: &'static str) {
+        let at = bounds(cx, name).center();
+        cx.simulate_mouse_move(at, None, Modifiers::none());
+        settle(cx);
+    }
+
+    // The pinned part is drawn first and stays; the list is under it, and each has the ground of its own.
+    #[gpui::test]
+    fn the_pinned_part_is_above_the_list_and_the_ground_under_the_pointer_goes_to_each_part(cx: &mut TestAppContext) {
+        let told = Rc::new(Told::default());
+        let cx = window(cx, &told, "home", 4, |sidebar| sidebar);
+        let (pinned, list) = (bounds(cx, "pinned"), bounds(cx, "list"));
+        assert!(pinned.bottom() <= list.top(), "{pinned:?} over {list:?}");
+        assert!(bounds(cx, "item-home").bottom() <= pinned.bottom());
+        assert!(bounds(cx, "row-0").top() >= list.top());
+
+        // Over a row of the list: the ground is in the list, level with the row.
+        over(cx, "row-2");
+        let row = bounds(cx, "row-2");
+        let ground = bounds(cx, "hover-list");
+        assert_eq!(ground.origin.y, row.origin.y);
+        assert_eq!(ground.size.height, row.size.height);
+        assert_eq!(ground.size.width, row.size.width);
+        assert!(
+            cx.debug_bounds("hover-pinned").is_none(),
+            "none for the pinned part yet"
+        );
+
+        // Over an item of the pinned part: it goes there, and the list's stays where it was to fade.
+        over(cx, "item-inbox");
+        let item = bounds(cx, "item-inbox");
+        let ground = bounds(cx, "hover-pinned");
+        assert_eq!(ground.origin.y, item.origin.y);
+        assert_eq!(ground.size.height, item.size.height);
+        assert_eq!(bounds(cx, "hover-list").origin.y, row.origin.y);
+    }
+
+    // The ground of the open row is drawn in it, level with it; an item that is open has the ground too.
+    #[gpui::test]
+    fn the_ground_of_the_open_row_is_the_rows(cx: &mut TestAppContext) {
+        let told = Rc::new(Told::default());
+        let cx = window(cx, &told, "row-1", 4, |sidebar| sidebar);
+        assert_eq!(bounds(cx, "active"), bounds(cx, "row-1"));
+    }
+
+    #[gpui::test]
+    fn the_ground_of_the_open_item_is_the_items(cx: &mut TestAppContext) {
+        let told = Rc::new(Told::default());
+        let cx = window(cx, &told, "inbox", 4, |sidebar| sidebar);
+        assert_eq!(bounds(cx, "active"), bounds(cx, "item-inbox"));
+    }
+
+    // A row the caller lays in is clicked as any element, and its focus and keys are the caller's: with no focus of its
+    // own it is no tab stop, and the keys of the handle it is given reach its handler.
+    #[gpui::test]
+    fn a_row_takes_the_clicks_and_the_keys_the_caller_gives_it(cx: &mut TestAppContext) {
+        let told = Rc::new(Told::default());
+        let cx = window(cx, &told, "home", 4, |sidebar| sidebar);
+        let at = bounds(cx, "row-2").center();
+        cx.simulate_click(at, Modifiers::none());
+        assert_eq!(*told.clicked.borrow(), ["row-2"]);
+
+        let handle = cx.update(|_, cx| cx.focus_handle());
+        *told.focus.borrow_mut() = Some(handle.clone());
+        settle(cx);
+        cx.update(|window, cx| window.focus(&handle, cx));
+        cx.simulate_keystrokes("enter down");
+        assert_eq!(*told.keys.borrow(), ["enter", "down"]);
+        // Nothing of the sidebar took the keys: the row moves no focus and opens nothing itself.
+        assert!(told.active_changed.borrow().is_empty());
+    }
+
+    // While the list is scrolled under the pinned part, a shadow falls on it; at the top, none.
+    #[gpui::test]
+    fn the_pinned_part_casts_a_shadow_once_the_list_is_scrolled(cx: &mut TestAppContext) {
+        let told = Rc::new(Told::default());
+        let scroll = ScrollHandle::new();
+        let cx = window(cx, &told, "home", 40, {
+            let scroll = scroll.clone();
+            move |sidebar| {
+                sidebar.scroll_handle(&scroll).metrics(|m| {
+                    m.scroll_edge = true;
+                    m.list_min_height = Some(100.);
+                })
+            }
+        });
+        assert!(cx.debug_bounds("edge").is_none());
+        scroll.set_offset(point(px(0.), px(-60.)));
+        // The shadow is eased in over 150ms.
+        wait(cx, 800);
+        let edge = bounds(cx, "edge");
+        let list = bounds(cx, "list");
+        assert_eq!(edge.origin.x, list.origin.x);
+        assert_eq!(edge.size.width, list.size.width);
+        assert_eq!(edge.bottom(), list.top());
+        scroll.set_offset(point(px(0.), px(0.)));
+        wait(cx, 800);
+        assert!(cx.debug_bounds("edge").is_none());
+    }
+
+    // With too little room for the list, the pinned part and the list scroll as one by the caller's handle.
+    #[gpui::test]
+    fn with_too_little_room_the_pinned_part_scrolls_with_the_list(cx: &mut TestAppContext) {
+        let told = Rc::new(Told::default());
+        let scroll = ScrollHandle::new();
+        let cx = window(cx, &told, "home", 40, {
+            let scroll = scroll.clone();
+            move |sidebar| {
+                sidebar
+                    .scroll_handle(&scroll)
+                    .metrics(|m| m.list_min_height = Some(10_000.))
+            }
+        });
+        let top = bounds(cx, "pinned").origin.y;
+        scroll.set_offset(point(px(0.), px(-50.)));
+        settle(cx);
+        assert_eq!(bounds(cx, "pinned").origin.y, top - px(50.));
+    }
+
+    // With room, the pinned part stays and the list scrolls under it.
+    #[gpui::test]
+    fn with_room_the_pinned_part_stays_while_the_list_scrolls(cx: &mut TestAppContext) {
+        let told = Rc::new(Told::default());
+        let scroll = ScrollHandle::new();
+        let cx = window(cx, &told, "home", 40, {
+            let scroll = scroll.clone();
+            move |sidebar| {
+                sidebar
+                    .scroll_handle(&scroll)
+                    .metrics(|m| m.list_min_height = Some(100.))
+            }
+        });
+        let top = bounds(cx, "pinned").origin.y;
+        scroll.set_offset(point(px(0.), px(-50.)));
+        settle(cx);
+        assert_eq!(bounds(cx, "pinned").origin.y, top);
+    }
+
+    // The width follows the metric at once while the caller drags the edge, and by the spring otherwise.
+    #[gpui::test]
+    fn the_width_follows_the_metric_at_once_while_it_is_dragged(cx: &mut TestAppContext) {
+        let told = Rc::new(Told::default());
+        let width = Rc::new(Cell::new(248.));
+        let follows = Rc::new(Cell::new(true));
+        let cx = window(cx, &told, "home", 2, {
+            let (width, follows) = (width.clone(), follows.clone());
+            move |sidebar| {
+                let width = width.get();
+                sidebar
+                    .width_follows(follows.get())
+                    .metrics(move |m| m.expanded_width = width)
+            }
+        });
+        assert_eq!(bounds(cx, "root").size.width, px(248.));
+        width.set(300.);
+        settle(cx);
+        assert_eq!(bounds(cx, "root").size.width, px(300.));
+        // Not dragged: the spring takes it there over time, so it is not there in the next frame.
+        follows.set(false);
+        width.set(200.);
+        cx.update(|window, _| window.refresh());
+        cx.run_until_parked();
+        assert!(bounds(cx, "root").size.width > px(200.));
+    }
+
+    // The keys of the window fold the sidebar unless the metric turns them off.
+    #[gpui::test]
+    fn the_window_keys_fold_the_sidebar_unless_they_are_turned_off(cx: &mut TestAppContext) {
+        let told = Rc::new(Told::default());
+        let cx = window(cx, &told, "home", 2, |sidebar| sidebar);
+        cx.simulate_keystrokes("cmd-b");
+        assert_eq!(told.collapsed_changed.get(), 1);
+    }
+
+    #[gpui::test]
+    fn the_window_keys_can_be_turned_off(cx: &mut TestAppContext) {
+        let told = Rc::new(Told::default());
+        let cx = window(cx, &told, "home", 2, |sidebar| {
+            sidebar.metrics(|m| m.window_keys = false)
+        });
+        cx.simulate_keystrokes("cmd-b");
+        assert_eq!(told.collapsed_changed.get(), 0);
+    }
+
+    // The collapse button is in the foot unless the metric takes it away.
+    #[gpui::test]
+    fn the_collapse_button_is_in_the_foot_unless_the_metric_takes_it_away(cx: &mut TestAppContext) {
+        let told = Rc::new(Told::default());
+        let cx = window(cx, &told, "home", 2, |sidebar| {
+            sidebar.selectors(|s| s.toggle = Some("toggle".into()))
+        });
+        assert!(cx.debug_bounds("toggle").is_some());
+    }
+
+    #[gpui::test]
+    fn the_collapse_button_can_be_taken_away(cx: &mut TestAppContext) {
+        let told = Rc::new(Told::default());
+        let cx = window(cx, &told, "home", 2, |sidebar| {
+            sidebar
+                .selectors(|s| s.toggle = Some("toggle".into()))
+                .metrics(|m| m.collapse_button = false)
+        });
+        assert!(cx.debug_bounds("toggle").is_none());
+    }
+
+    // A narrow window shows the drawer, as wide as the metric says.
+    #[gpui::test]
+    fn a_narrow_window_shows_the_drawer_as_wide_as_the_metric_says(cx: &mut TestAppContext) {
+        let told = Rc::new(Told::default());
+        let cx = window(cx, &told, "home", 2, |sidebar| sidebar.mobile_open(true));
+        cx.simulate_resize(size(px(500.), px(600.)));
+        wait(cx, 800);
+        assert_eq!(bounds(cx, "drawer").size.width, px(272.));
+    }
+
+    #[gpui::test]
+    fn the_drawer_is_as_wide_as_the_metric(cx: &mut TestAppContext) {
+        let told = Rc::new(Told::default());
+        let cx = window(cx, &told, "home", 2, |sidebar| {
+            sidebar.mobile_open(true).metrics(|m| m.drawer_width = 400.)
+        });
+        cx.simulate_resize(size(px(500.), px(600.)));
+        wait(cx, 800);
+        assert_eq!(bounds(cx, "drawer").size.width, px(400.));
+    }
+
+    // The tooltip is the caller's face, at the right of the row it tells of, level with its middle; a row that tells
+    // nothing has none.
+    #[gpui::test]
+    fn the_tooltip_is_the_callers_face_beside_the_row(cx: &mut TestAppContext) {
+        let told = Rc::new(Told::default());
+        let cx = window(cx, &told, "home", 4, |sidebar| {
+            sidebar.tip_face(|label| div().w(px(40.)).h(px(20.)).child(label.clone()).into_any_element())
+        });
+        over(cx, "row-1");
+        assert!(cx.debug_bounds("tip").is_none());
+        over(cx, "row-3");
+        wait(cx, 800);
+        let (row, tip) = (bounds(cx, "row-3"), bounds(cx, "tip"));
+        assert_eq!(tip.origin.x, row.right() + px(10.));
+        assert_eq!(tip.center().y, row.center().y);
+        assert_eq!(tip.size, size(px(40.), px(20.)));
+        // Gone with the pointer.
+        cx.simulate_mouse_move(point(px(900.), px(300.)), None, Modifiers::none());
+        wait(cx, 800);
+        assert!(cx.debug_bounds("tip").is_none());
+    }
+
+    // Where two rows overlap, only the one drawn over the other takes the pointer: its click, its press, and the ground
+    // that glides to it.
+    #[gpui::test]
+    fn where_rows_overlap_only_the_one_on_top_takes_the_pointer(cx: &mut TestAppContext) {
+        let told = Rc::new(Told::default());
+        let cx = window(cx, &told, "home", 2, {
+            let told = told.clone();
+            move |sidebar| {
+                let told = told.clone();
+                sidebar.sections([SidebarSection::new([]).content(move |look| {
+                    let (a, b, c) = (told.clone(), told.clone(), told.clone());
+                    div()
+                        .child(
+                            SidebarRow::new(look, "under")
+                                .selector("under")
+                                .focusable(false)
+                                .on_click(move |_, _, _| a.clicked.borrow_mut().push("under".into()))
+                                .on_mouse_down(MouseButton::Right, move |_, _, _| {
+                                    b.keys.borrow_mut().push("under-press".into())
+                                })
+                                .child("Under"),
+                        )
+                        // 18px up, over the lower half of the row above.
+                        .child(
+                            div().mt(px(-18.)).child(
+                                SidebarRow::new(look, "over")
+                                    .selector("over")
+                                    .focusable(false)
+                                    .on_click(move |_, _, _| c.clicked.borrow_mut().push("over".into()))
+                                    .child("Over"),
+                            ),
+                        )
+                        .into_any_element()
+                })])
+            }
+        });
+        let (under, over_row) = (bounds(cx, "under"), bounds(cx, "over"));
+        assert!(over_row.top() < under.bottom(), "they overlap");
+        // In both, near the bottom of the row under.
+        let at = point(under.center().x, under.bottom() - px(4.));
+        cx.simulate_mouse_move(at, None, Modifiers::none());
+        settle(cx);
+        let ground = bounds(cx, "hover-list");
+        assert_eq!(ground.origin.y, over_row.origin.y, "the ground is the row on top's");
+        cx.simulate_click(at, Modifiers::none());
+        cx.simulate_event(gpui::MouseDownEvent {
+            position: at,
+            modifiers: Modifiers::none(),
+            button: MouseButton::Right,
+            click_count: 1,
+            first_mouse: false,
+        });
+        assert_eq!(*told.clicked.borrow(), ["over"]);
+        assert!(told.keys.borrow().is_empty(), "the press is not the row under's");
+        // Above the row on top, only the row under is there.
+        let at = point(under.center().x, under.top() + px(4.));
+        cx.simulate_mouse_move(at, None, Modifiers::none());
+        // The ground glides there by the spring.
+        wait(cx, 1000);
+        assert_eq!(bounds(cx, "hover-list").origin.y, under.origin.y);
     }
 }
