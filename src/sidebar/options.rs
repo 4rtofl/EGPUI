@@ -6,7 +6,7 @@ use std::rc::Rc;
 use gpui::{Hsla, SharedString, rgb};
 
 use super::rows::SidebarRows;
-use crate::motion::Tween;
+use crate::motion::{Easing, Tween};
 use crate::tailwind::{
     NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500, NEUTRAL_600, NEUTRAL_800, NEUTRAL_900, NEUTRAL_950,
 };
@@ -127,8 +127,17 @@ pub struct SidebarMetrics {
     pub tip: Tween,
     /// How far the tooltip is from the item it tells of, in px.
     pub tip_gap: f32,
+    /// None (the default): the tooltip's opacity and its 4px slide in from the left go along the one curve of
+    /// [`tip`](Self::tip). Some: the opacity goes along `tip`'s easing, the slide along this easing, over the same
+    /// time, and leaving the tooltip only fades.
+    pub tip_slide: Option<Easing>,
     /// Whether the drawer is closed by dragging it to the left (framer-motion's `drag`).
     pub drawer_drag: bool,
+    /// Whether the backdrop closes the drawer as it is pressed (true), not once the press is let go over it (false).
+    pub drawer_closes_on_press: bool,
+    /// Whether the badges have digits as wide as each other (OpenType `tnum`, Tailwind's `tabular-nums`), so that a
+    /// number keeps its place as it changes.
+    pub tabular_nums: bool,
     /// Whether the foot of the drawer shows what [`Sidebar::footer`](super::Sidebar::footer) makes. The collapse
     /// button is never in it.
     pub drawer_footer: bool,
@@ -165,7 +174,10 @@ impl SidebarMetrics {
             fade: super::FADE,
             tip: super::TIP,
             tip_gap: 10.,
+            tip_slide: None,
             drawer_drag: true,
+            drawer_closes_on_press: false,
+            tabular_nums: false,
             drawer_footer: true,
             window_keys: true,
             collapse_button: true,

@@ -15,7 +15,7 @@
 //!   `backdrop-blur-[2px]` は無い。引き出しはウィンドウの最後に描くので、Tab で引き出しの項目へ移る順も、ページの
 //!   ほかの要素の後になる（EasyUI は `aside` のすぐ後）。
 //! - ⌘B / Ctrl+B と Esc は、フォーカスの場所によらず受け取る（GPUI の `observe_keystrokes`）。
-//! - `tabular-nums`・`aria-*` は無い。
+//! - `aria-*` は無い。`tabular-nums` は `SidebarMetrics` の `tabular_nums` で付けられる（既定では付けない）。
 //!
 //! ## 選択肢（Gasho.GPUI のサイドバーのために足したもの。既定は EasyUI のまま）
 //!
@@ -26,6 +26,9 @@
 //! - [`Sidebar::tip_face`]・[`Sidebar::toggle_icon`]・[`Sidebar::chevron_icon`]・[`SidebarItem::icon_with`]: 呼ぶ側の要素で置き換える所。
 //! - [`Sidebar::width_follows`] は、幅を端のドラッグで変えている間、幅がばねを通さずに付いてくる指定。
 //! - [`Sidebar::scroll_handle`]: 一覧の `ScrollHandle` を呼ぶ側が持つ。
+//! - `SidebarMetrics` の `tip_slide`: tooltip が出るときの 4px の動きを、透明度と別の曲線にする。
+//! - `SidebarMetrics` の `drawer_closes_on_press`: 引き出しの背景を、押した瞬間に閉じる（既定は、押して離したときに閉じる）。
+//! - `SidebarMetrics` の `tabular_nums`: 数の印の数字を同じ幅にする（OpenType の `tnum`）。
 //!
 //! EasyUI との違い（下の選択肢で変えたときも残るもの）:
 //!
@@ -444,6 +447,24 @@ fn tween(animated: bool, tween: Tween) -> Tween {
     if animated { tween } else { NO_MOTION }
 }
 
+/// The opacity and the slide in from the left (px) of the tooltip at `progress` of the presence that `tip_tween` runs
+/// as the tooltip comes (`entering`) or goes.
+fn tip_look(metrics: &SidebarMetrics, entering: bool, progress: f32) -> (f32, f32) {
+    match metrics.tip_slide {
+        Some(slide) if entering => (
+            metrics.tip.easing.apply(progress),
+            motion::lerp(-4., 0., slide.apply(progress)),
+        ),
+        Some(_) => (1. - metrics.tip.easing.apply(1. - progress), 0.),
+        None => (progress, if entering { motion::lerp(-4., 0., progress) } else { 0. }),
+    }
+}
+
+/// OpenType `tnum`: every digit as wide as the others.
+fn tabular_nums() -> gpui::FontFeatures {
+    gpui::FontFeatures(std::sync::Arc::new(vec![("tnum".into(), 1)]))
+}
+
 /// The sidebar's spring, or a transition ending in the same frame without motion.
 fn spring(animated: bool) -> Transition {
     if animated { SPRING.into() } else { NO_MOTION.into() }
@@ -728,6 +749,8 @@ impl RenderOnce for Sidebar {
             );
             let start_drag = state.clone();
             let drag_enabled = metrics.drawer_drag;
+            let close_on_press = metrics.drawer_closes_on_press;
+            let close_on_down = set_mobile_open.clone();
             fixed(
                 point(px(0.), px(0.)),
                 div()
@@ -745,7 +768,14 @@ impl RenderOnce for Sidebar {
                             .bg(colors.scrim)
                             .opacity(backdrop.unwrap_or(0.).clamp(0., 1.))
                             .occlude()
-                            .on_click(move |_, window, cx| close(false, window, cx)),
+                            .when(close_on_press, |backdrop| {
+                                backdrop.on_mouse_down(MouseButton::Left, move |_, window, cx| {
+                                    close_on_down(false, window, cx)
+                                })
+                            })
+                            .when(!close_on_press, |backdrop| {
+                                backdrop.on_click(move |_, window, cx| close(false, window, cx))
+                            }),
                     )
                     .child(
                         div()
@@ -1411,9 +1441,14 @@ fn panel(id: &ElementId, content: &Content, props: PanelProps, window: &mut Wind
     });
 
     let tip_shown = tip.as_ref().is_some_and(|tip| tip.collapsed == collapsed);
-    let tip = motion::presence(window, cx, key(id, "tip"), tip_shown, tween(animated, metrics.tip)).and_then(|shown| {
+    // With its own curve for the slide, the progress goes straight and each of the two takes its curve from it.
+    let tip_tween = match metrics.tip_slide {
+        Some(_) => Tween::new(metrics.tip.duration, Easing::Linear),
+        None => metrics.tip,
+    };
+    let tip = motion::presence(window, cx, key(id, "tip"), tip_shown, tween(animated, tip_tween)).and_then(|shown| {
         let tip = last_tip?;
-        let offset = if tip_shown { motion::lerp(-4., 0., shown) } else { 0. };
+        let (shown, offset) = tip_look(&metrics, tip_shown, shown);
         if let Some(face) = &content.tip_face {
             return Some(
                 deferred(
@@ -1602,6 +1637,7 @@ fn render_item(
             .px_1p5()
             .text_size(px(11.))
             .text_color(colors.badge_text)
+            .when(metrics.tabular_nums, |badge| badge.font_features(tabular_nums()))
             .opacity(shown.clamp(0., 1.))
             .child(badge)
     });
@@ -1794,12 +1830,13 @@ fn render_item(
                             .truncate()
                             .child(TruncatedText::new(child.label.clone())),
                     )
-                    .children(
-                        child
-                            .badge
-                            .clone()
-                            .map(|badge| div().text_size(px(11.)).text_color(colors.faint).child(badge)),
-                    )
+                    .children(child.badge.clone().map(|badge| {
+                        div()
+                            .text_size(px(11.))
+                            .text_color(colors.faint)
+                            .when(metrics.tabular_nums, |badge| badge.font_features(tabular_nums()))
+                            .child(badge)
+                    }))
                     .on_hover(move |hovered, window, cx| {
                         on_hover(hovered, window, cx);
                         if *hovered {
@@ -2067,6 +2104,7 @@ mod tests {
         active_changed: RefCell<Vec<String>>,
         collapsed_changed: Cell<usize>,
         focus: RefCell<Option<gpui::FocusHandle>>,
+        mobile: RefCell<Vec<bool>>,
     }
 
     fn sidebar(told: &Rc<Told>, active: &'static str, rows: usize) -> Sidebar {
@@ -2472,5 +2510,93 @@ mod tests {
         // The ground glides there by the spring.
         wait(cx, 1000);
         assert_eq!(bounds(cx, "hover-list").origin.y, under.origin.y);
+    }
+
+    // The tooltip with its own curve for the slide: the opacity goes along the tip's easing, the slide along the other
+    // one, and leaving only fades.
+    #[test]
+    fn the_tooltip_slides_along_a_curve_of_its_own_when_it_is_given_one() {
+        let mut metrics = SidebarMetrics::of();
+        // By default, one curve (the presence's progress) for both.
+        assert_eq!(tip_look(&metrics, true, 0.5), (0.5, -2.));
+        assert_eq!(tip_look(&metrics, false, 0.5), (0.5, 0.));
+        metrics.tip = Tween::new(0.12, Easing::EASE_OUT);
+        metrics.tip_slide = Some(Easing::EASE_IN_OUT);
+        let (opacity, offset) = tip_look(&metrics, true, 0.25);
+        assert_eq!(opacity, Easing::EASE_OUT.apply(0.25));
+        assert_eq!(offset, -4. * (1. - Easing::EASE_IN_OUT.apply(0.25)));
+        assert!(opacity > 0.25 && offset < -3., "the opacity is ahead of the slide");
+        assert_eq!(tip_look(&metrics, true, 1.), (1., 0.));
+        // Leaving: `1 - easeOut(t)` of the time that went, with no slide.
+        let (opacity, offset) = tip_look(&metrics, false, 0.75);
+        assert_eq!(opacity, 1. - Easing::EASE_OUT.apply(0.25));
+        assert_eq!(offset, 0.);
+        assert_eq!(tip_look(&metrics, false, 0.).0, 0.);
+    }
+
+    // The badges' digits are as wide as each other by OpenType's `tnum`.
+    #[test]
+    fn the_badges_digits_are_of_the_tnum_feature() {
+        assert_eq!(tabular_nums().tag_value_list(), [("tnum".to_string(), 1)]);
+    }
+
+    // The backdrop of the drawer closes it as the press lands when the metric says so, and otherwise once the press
+    // is let go over it.
+    #[gpui::test]
+    fn the_backdrop_closes_the_drawer_as_it_is_pressed_if_the_metric_says_so(cx: &mut TestAppContext) {
+        for on_press in [false, true] {
+            let told = Rc::new(Told::default());
+            let cx = window(cx, &told, "home", 2, {
+                let told = told.clone();
+                move |sidebar| {
+                    let told = told.clone();
+                    sidebar
+                        .mobile_open(true)
+                        .on_mobile_open_change(move |open, _, _| told.mobile.borrow_mut().push(*open))
+                        .metrics(move |m| m.drawer_closes_on_press = on_press)
+                        .selectors(|s| {
+                            s.backdrop = Some("backdrop".into());
+                            s.drawer = Some("drawer".into());
+                        })
+                }
+            });
+            cx.simulate_resize(size(px(500.), px(600.)));
+            wait(cx, 800);
+            let at = point(px(450.), px(300.));
+            assert!(!bounds(cx, "drawer").contains(&at));
+            cx.simulate_event(gpui::MouseDownEvent {
+                position: at,
+                modifiers: Modifiers::none(),
+                button: MouseButton::Left,
+                click_count: 1,
+                first_mouse: false,
+            });
+            settle(cx);
+            assert_eq!(
+                told.mobile.borrow().len(),
+                usize::from(on_press),
+                "on press: {on_press}"
+            );
+            cx.simulate_event(gpui::MouseUpEvent {
+                position: at,
+                modifiers: Modifiers::none(),
+                button: MouseButton::Left,
+                click_count: 1,
+            });
+            settle(cx);
+            // Once pressed, closed once: the click after the press does not close it again.
+            assert_eq!(*told.mobile.borrow(), [false; 1], "on press: {on_press}");
+        }
+    }
+
+    // The drawer's spring moves the part of it in the window, 0 to 1. framer-motion would take it over px (finer
+    // thresholds of rest for a move of 5 or more), but it comes to rest at the same step, 50ms, for every width the
+    // drawer can have, so the part and the px are the same motion.
+    #[test]
+    fn the_drawers_spring_comes_to_rest_at_the_same_time_over_its_part_and_over_its_px() {
+        let by_part = SPRING.settle_time(0., 1., 0.);
+        for width in (180..=360).step_by(4) {
+            assert_eq!(SPRING.settle_time(0., width as f32, 0.), by_part, "{width}");
+        }
     }
 }
