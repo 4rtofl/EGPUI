@@ -54,9 +54,15 @@
 //! - The `aria-*`, `role` and `id` attributes, the screen reader hint and `className` are left out; the
 //!   reduced-motion settings are not read.
 
+mod field;
+mod frame;
+mod glow;
 mod send_button;
 mod tool_button;
 
+pub use field::PromptField;
+pub use frame::{PromptFrame, PromptFrameColors, PromptFrameMetrics, PromptFrameSelectors};
+pub use glow::{PromptGlow, PromptGlowColors, PromptGlowMetrics, PromptGlowStyle};
 pub use send_button::{PromptSendButton, PromptSendButtonColors, PromptSendButtonMetrics, PromptSendButtonSelectors};
 pub use tool_button::{
     PromptToolButton, PromptToolButtonColors, PromptToolButtonMetrics, PromptToolButtonSelectors, PromptToolState,
@@ -66,7 +72,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
-use std::time::{Duration, Instant, SystemTime};
+use std::time::{Duration, SystemTime};
 
 use gpui::{
     AnyElement, App, Bounds, ClickEvent, Context, ElementId, Entity, ExternalPaths, FocusHandle, FontWeight, Hsla,
@@ -85,12 +91,12 @@ use crate::overlay::overlay;
 use crate::path_icon::PathIcon;
 use crate::scrollbar::{self, Scrollbar};
 use crate::tailwind::{
-    BREAKPOINT_SM, NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500, NEUTRAL_600, NEUTRAL_700,
-    NEUTRAL_800, NEUTRAL_900, ROSE_500,
+    BREAKPOINT_SM, NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500, NEUTRAL_600, NEUTRAL_800,
+    NEUTRAL_900, ROSE_500,
 };
 use crate::tailwind::{TailwindShadow, TailwindText};
 use crate::text_input::{TextInput, TextInputEvent};
-use crate::theme::{ActiveTheme, gaussian_shadow, shadow};
+use crate::theme::ActiveTheme;
 use crate::truncate::TruncatedText;
 
 /// `EASE_OUT`: `[0.23, 1, 0.32, 1]`.
@@ -313,14 +319,6 @@ fn js_len(text: &str) -> usize {
     text.encode_utf16().count()
 }
 
-/// The streaming glow's opacity: breathing while a reply streams, then fading out.
-#[derive(Clone, Copy)]
-enum Glow {
-    Off,
-    Breathing(Instant),
-    Fading { from: f32, since: Instant },
-}
-
 /// What the footer shows on the right (`hint`).
 #[derive(Clone)]
 enum Hint {
@@ -367,12 +365,9 @@ pub struct PromptInput {
     next_id: usize,
     error: Option<SharedString>,
     error_reset: Option<Task<()>>,
-    dragging: bool,
     history: Vec<String>,
     history_index: Option<usize>,
     draft: String,
-    measured: Option<Pixels>,
-    glow: Glow,
     focus: HashMap<String, FocusHandle>,
     focused_once: bool,
 
@@ -421,12 +416,9 @@ impl PromptInput {
             next_id: 0,
             error: None,
             error_reset: None,
-            dragging: false,
             history: Vec::new(),
             history_index: None,
             draft: String::new(),
-            measured: None,
-            glow: Glow::Off,
             focus: HashMap::new(),
             focused_once: false,
             picker_open: false,
@@ -891,40 +883,6 @@ impl PromptInput {
         if focused {
             let input = self.input.clone();
             window.on_next_frame(move |window, cx| input.update(cx, |input, cx| input.focus(window, cx)));
-        }
-    }
-
-    /// The glow's opacity now: `[0.35, 0.7, 0.35]` over 2.4s, again and again, while streaming; then 0.3s to 0.
-    fn glow(&mut self, window: &mut Window) -> f32 {
-        let now = Instant::now();
-        let breathing = |since: Instant| {
-            let t = (now.duration_since(since).as_secs_f32() / 2.4).fract();
-            motion::keyframes(&[0.35, 0.7, 0.35], t, Easing::EASE_IN_OUT)
-        };
-        self.glow = match (self.glow, self.streaming) {
-            (Glow::Breathing(since), true) => Glow::Breathing(since),
-            (_, true) => Glow::Breathing(now),
-            (Glow::Breathing(since), false) => Glow::Fading {
-                from: breathing(since),
-                since: now,
-            },
-            (glow, false) => glow,
-        };
-        match self.glow {
-            Glow::Off => 0.,
-            Glow::Breathing(since) => {
-                window.request_animation_frame();
-                breathing(since)
-            }
-            Glow::Fading { from, since } => {
-                let t = now.duration_since(since).as_secs_f32() / 0.3;
-                if t >= 1. {
-                    self.glow = Glow::Off;
-                    return 0.;
-                }
-                window.request_animation_frame();
-                motion::lerp(from, 0., Easing::EASE_IN_OUT.apply(t))
-            }
         }
     }
 
@@ -1498,9 +1456,6 @@ impl Render for PromptInput {
             let input = self.input.clone();
             window.on_next_frame(move |window, cx| input.update(cx, |input, cx| input.focus(window, cx)));
         }
-        if self.dragging && !cx.has_active_drag() {
-            self.dragging = false;
-        }
         let theme = cx.theme().clone();
         let dark = theme.is_dark();
         let wide = window.viewport_size().width >= BREAKPOINT_SM;
@@ -1512,67 +1467,13 @@ impl Render for PromptInput {
             input.set_placeholder_color(tone(dark, rgb(NEUTRAL_400), rgb(NEUTRAL_500)));
         });
 
-        let glow = self.glow(window);
-        let glow = div()
-            .absolute()
-            .top(px(-4.))
-            .left(px(-4.))
-            .right(px(-4.))
-            .bottom(px(-4.))
-            .rounded(px(28.))
-            .opacity(glow)
-            // `conic-gradient(from 180deg, #6d7cff55, #34d1bf55, #ffb44c44, #ff6b8b44)` under `blur-xl`: the bottom
-            // blue, the left teal, the top amber, the right pink.
-            .shadow(vec![
-                gaussian_shadow(0., 10., 24., -2., Hsla::from(rgb(0x6d7cff)).opacity(0x55 as f32 / 255.)),
-                gaussian_shadow(
-                    -10.,
-                    0.,
-                    24.,
-                    -2.,
-                    Hsla::from(rgb(0x34d1bf)).opacity(0x55 as f32 / 255.),
-                ),
-                gaussian_shadow(
-                    0.,
-                    -10.,
-                    24.,
-                    -2.,
-                    Hsla::from(rgb(0xffb44c)).opacity(0x44 as f32 / 255.),
-                ),
-                gaussian_shadow(10., 0., 24., -2., Hsla::from(rgb(0xff6b8b)).opacity(0x44 as f32 / 255.)),
-            ]);
+        let glow = PromptGlow::new(self.key("glow")).active(self.streaming);
 
         let chips = self.chips(wide, window, cx);
 
         // The field glides to the height of its text (`spring` 0.34s, no bounce), from the first height it had.
-        let field_height = match self.measured {
-            Some(measured) => {
-                let target = f32::from(measured).min(self.field.max_height);
-                px(motion::animate(
-                    window,
-                    cx,
-                    self.key("height"),
-                    target,
-                    Spring::from_duration(0.34, 0.),
-                ))
-            }
-            None => px(40.),
-        };
-        let this = cx.entity().downgrade();
-        let measure = layout::on_bounds(move |bounds, window, cx| {
-            this.update(cx, |this, _| {
-                if this.measured != Some(bounds.size.height) {
-                    this.measured = Some(bounds.size.height);
-                    window.request_animation_frame();
-                }
-            })
-            .ok();
-        });
         let input = self.input.clone();
         let field = div()
-            .relative()
-            .overflow_hidden()
-            .h(field_height)
             .cursor_text()
             .on_mouse_down(MouseButton::Left, move |_, window, cx| {
                 input.update(cx, |input, cx| input.focus(window, cx))
@@ -1580,18 +1481,17 @@ impl Render for PromptInput {
             // The field moves its caret on ↑ and ↓ before it tells its owner: the history sees the keys first.
             .capture_key_down(cx.listener(Self::on_history_key))
             .child(
-                div()
-                    .absolute()
-                    .top_0()
-                    .left_0()
-                    .right_0()
-                    .px_3()
-                    .py_2()
-                    .text_size(px(if wide { 15. } else { 16. }))
-                    .line_height(px(24.))
-                    .text_color(tone(dark, rgb(NEUTRAL_900), rgb(NEUTRAL_100)))
-                    .child(measure)
-                    .child(self.input.clone()),
+                PromptField::new(
+                    self.key("field"),
+                    div()
+                        .px_3()
+                        .py_2()
+                        .text_size(px(if wide { 15. } else { 16. }))
+                        .line_height(px(24.))
+                        .text_color(tone(dark, rgb(NEUTRAL_900), rgb(NEUTRAL_100)))
+                        .child(self.input.clone()),
+                )
+                .max_height(px(self.field.max_height)),
             );
 
         let attach = self.allow_attachments.then(|| {
@@ -1647,78 +1547,16 @@ impl Render for PromptInput {
                     .child(send),
             );
 
-        let drop = motion::presence(
-            window,
-            cx,
-            self.key("drop"),
-            self.dragging,
-            Tween::new(0.12, Easing::EASE_IN_OUT),
-        )
-        .map(|shown| {
-            div()
-                .absolute()
-                .inset_0()
-                .flex()
-                .items_center()
-                .justify_center()
-                .rounded(px(24.))
-                .bg(tone(dark, gpui::white().opacity(0.85), gpui::black().opacity(0.75)))
-                .opacity(shown.clamp(0., 1.))
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap_2()
-                        .text_size(px(13.5))
-                        .font_weight(FontWeight::MEDIUM)
-                        .text_color(tone(dark, rgb(NEUTRAL_700), rgb(NEUTRAL_200)))
-                        .child(PathIcon::stroked(
-                            CLIP,
-                            1.8,
-                            px(18.),
-                            tone(dark, rgb(NEUTRAL_700), rgb(NEUTRAL_200)),
-                        ))
-                        .child("Drop files to attach"),
-                )
-                .child(outline(
-                    px(24.),
-                    2.,
-                    0.,
-                    tone(dark, rgb(NEUTRAL_400), gpui::white().opacity(0.4)),
-                ))
-        });
-
-        let card = div()
-            .id(self.key("card"))
-            .relative()
-            .rounded(px(24.))
-            .bg(tone(dark, gpui::white(), hex(0x0f0f10)))
-            .p_2()
-            // The inline `boxShadow` takes the place of the `ring-1` and of the `focus-within` ring.
-            .shadow(vec![
-                shadow(0., 1., 2., 0., gpui::black().opacity(0.04)),
-                shadow(0., 18., 40., -24., gpui::black().opacity(0.25)),
-            ])
-            .when(disabled, |card| card.opacity(0.6))
+        let card = PromptFrame::new(self.key("card"))
+            .disabled(disabled)
             .when(self.allow_attachments, |card| {
-                card.on_drag_move::<ExternalPaths>(cx.listener(
-                    |this, event: &gpui::DragMoveEvent<ExternalPaths>, _, cx| {
-                        let inside = event.bounds.contains(&event.event.position);
-                        if this.dragging != inside {
-                            this.dragging = inside;
-                            cx.notify();
-                        }
-                    },
-                ))
-                .on_drop(cx.listener(|this, paths: &ExternalPaths, window, cx| {
-                    this.dragging = false;
+                card.on_drop(cx.listener(|this, paths: &ExternalPaths, window, cx| {
                     this.add_files(paths.paths().to_vec(), window, cx);
                 }))
             })
             .children(chips)
             .child(field)
-            .child(toolbar)
-            .children(drop);
+            .child(toolbar);
 
         let hint = match (&self.hint, &self.error) {
             (_, Some(_)) | (Hint::Hidden, _) => None,
