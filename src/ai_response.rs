@@ -16,6 +16,12 @@
 //! [`AIResponse::child`] it shows the parts given, in that order: [`AIResponseHeader`], [`AIResponseContent`],
 //! [`AIResponseSources`], [`AIResponseToolsSummary`], [`AIResponseActions`], or any element.
 //!
+//! An app that draws the body of a response itself, or has its own icons and focus handles, can start from the parts:
+//! [`AIResponse::colors`] and [`AIResponse::metrics`] change what the response is drawn in and its sizes,
+//! [`AIResponseHeader::without_icon`], [`AIResponseHeader::state`] and [`AIResponseHeader::timestamp_always`] change
+//! what the header shows, and [`AIResponseActions`] takes the buttons' focus handles, tooltips and icons, the text
+//! [`AIResponse::copy_text`] copies, and [`AIResponse::on_copy`]. [`AIResponse::animated`] stops its motion.
+//!
 //! Every link, in the Markdown and in the sources' URLs, goes through [`safe_href`]: only `http`, `https` and
 //! `mailto` links (and relative ones) become links; the rest show as plain text.
 //!
@@ -54,13 +60,13 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use gpui::{
-    Animation, AnimationExt, AnyElement, App, BoxShadow, ClipboardItem, Div, ElementId, Entity, FontWeight,
-    HighlightStyle, Hsla, IntoElement, KeyDownEvent, KeyboardButton, ParentElement, RenderOnce, ScrollHandle,
-    SharedString, Stateful, StyledText, Window, canvas, div, prelude::*, px, relative,
+    Animation, AnimationExt, AnyElement, AnyView, App, BoxShadow, ClipboardItem, Div, ElementId, Entity, FocusHandle,
+    FontWeight, HighlightStyle, Hsla, IntoElement, KeyDownEvent, KeyboardButton, ParentElement, RenderOnce,
+    ScrollHandle, SharedString, Stateful, StyledText, Window, canvas, div, prelude::*, px, relative,
 };
 
 use crate::canvas_2d::{Mix, gradient_at};
-use crate::data::{self, ButtonLook, Ground, PathIcon, child_id};
+use crate::data::{self, ButtonFocus, ButtonLook, Ground, PathIcon, child_id};
 use crate::motion::{self, Easing, Spring, Tween, transition_color};
 use crate::tailwind::{
     AMBER_400, EMERALD_500, NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500, NEUTRAL_600, NEUTRAL_700,
@@ -937,6 +943,8 @@ impl AIResponseTool {
 }
 
 type Handler = Rc<dyn Fn(&mut Window, &mut App)>;
+type ColorsEdit = Box<dyn Fn(&mut AIResponseColors)>;
+type MetricsEdit = Box<dyn Fn(&mut AIResponseMetrics)>;
 type FeedbackHandler = Rc<dyn Fn(&Feedback, &mut Window, &mut App)>;
 
 /// What the parts read from their response (EasyUI's `AIResponseContext`).
@@ -954,8 +962,26 @@ struct Ctx {
     ink: Ink,
     colors: AIResponseColors,
     metrics: AIResponseMetrics,
+    /// What the copy button copies, in place of `content`.
+    copy_text: Option<CopyText>,
+    on_copy: Option<Handler>,
+    animated: bool,
     /// The window is at least `metrics.wide_from` wide (Tailwind's `sm:`).
     sm: bool,
+}
+
+impl Ctx {
+    /// `tween`, or a tween that ends at once without [`AIResponse::animated`].
+    fn tween(&self, tween: Tween) -> Tween {
+        if self.animated { tween } else { Tween::tailwind(0.001) }
+    }
+}
+
+/// What [`AIResponse::copy_text`] and [`AIResponse::copy_text_with`] give.
+#[derive(Clone)]
+enum CopyText {
+    Text(SharedString),
+    With(Rc<dyn Fn() -> String>),
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -1026,8 +1052,11 @@ pub struct AIResponse {
     on_regenerate: Option<Handler>,
     on_feedback: Option<FeedbackHandler>,
     parts: Option<Vec<AIResponsePart>>,
-    colors: Option<Box<dyn Fn(&mut AIResponseColors)>>,
-    metrics: Option<Box<dyn Fn(&mut AIResponseMetrics)>>,
+    colors: Option<ColorsEdit>,
+    metrics: Option<MetricsEdit>,
+    copy_text: Option<CopyText>,
+    on_copy: Option<Handler>,
+    animated: bool,
 }
 
 impl AIResponse {
@@ -1045,6 +1074,9 @@ impl AIResponse {
             parts: None,
             colors: None,
             metrics: None,
+            copy_text: None,
+            on_copy: None,
+            animated: true,
         }
     }
 
@@ -1108,6 +1140,33 @@ impl AIResponse {
         self
     }
 
+    /// What the copy button copies, in place of the content.
+    pub fn copy_text(mut self, text: impl Into<SharedString>) -> Self {
+        self.copy_text = Some(CopyText::Text(text.into()));
+        self
+    }
+
+    /// What the copy button copies, made when it is pressed (for a text that takes work to make).
+    pub fn copy_text_with(mut self, text: impl Fn() -> String + 'static) -> Self {
+        self.copy_text = Some(CopyText::With(Rc::new(text)));
+        self
+    }
+
+    /// Runs after the copy button has copied.
+    pub fn on_copy(mut self, handler: impl Fn(&mut Window, &mut App) + 'static) -> Self {
+        self.on_copy = Some(Rc::new(handler));
+        self
+    }
+
+    /// Whether the orb turns, the "Thinking" shimmer runs, the buttons' ground, color and press change over time, the
+    /// blocks of the Markdown come in, and the lists of sources and tools open and close with motion (they do by
+    /// default). Without it, they are where they end at once, as for a person who asked for less motion. The pulsing
+    /// dot, the spinning arrow of a busy regenerate button, and the caret still move.
+    pub fn animated(mut self, animated: bool) -> Self {
+        self.animated = animated;
+        self
+    }
+
     /// Adds parts.
     pub fn children(mut self, parts: impl IntoIterator<Item = impl Into<AIResponsePart>>) -> Self {
         self.parts
@@ -1147,6 +1206,9 @@ impl RenderOnce for AIResponse {
             ink,
             colors,
             metrics,
+            copy_text: self.copy_text,
+            on_copy: self.on_copy,
+            animated: self.animated,
             sm,
         };
         let parts = self.parts.unwrap_or_else(|| {
@@ -1167,7 +1229,7 @@ impl RenderOnce for AIResponse {
                     AIResponsePart::Content(_) => Some(content(&ctx, key, window, cx)),
                     AIResponsePart::Sources(part) => part.render(&ctx, key, window, cx),
                     AIResponsePart::ToolsSummary(part) => part.render(&ctx, key, window, cx),
-                    AIResponsePart::Actions(_) => Some(actions(&ctx, key, window, cx)),
+                    AIResponsePart::Actions(part) => Some(actions(part, &ctx, key, window, cx)),
                     AIResponsePart::Element(element) => Some(element),
                 }
             })
@@ -1286,7 +1348,16 @@ impl AIResponseHeader {
         let icon = match self.icon {
             Some(icon) => Some(icon),
             None if self.no_icon => None,
-            None => Some(orb(child_id(&key, "orb"), ctx.status.busy(), ctx.accent, window, cx).into_any_element()),
+            None => Some(
+                orb(
+                    child_id(&key, "orb"),
+                    ctx.status.busy() && ctx.animated,
+                    ctx.accent,
+                    window,
+                    cx,
+                )
+                .into_any_element(),
+            ),
         };
         let title = div()
             .min_w_0()
@@ -1325,7 +1396,9 @@ impl AIResponseHeader {
                     .child("Streaming")
                     .into_any_element(),
             ),
-            AIResponseStatus::Generating => Some(shimmer("Thinking", child_id(&key, "shimmer")).into_any_element()),
+            AIResponseStatus::Generating => {
+                Some(shimmer("Thinking", child_id(&key, "shimmer"), ctx.animated).into_any_element())
+            }
             AIResponseStatus::Cancelled => Some(div().child("Stopped").into_any_element()),
             _ => None,
         });
@@ -1467,31 +1540,36 @@ fn shimmer_gray(x: f32, t: f32) -> f32 {
     level / 255.
 }
 
-fn shimmer(text: &'static str, id: ElementId) -> impl IntoElement {
-    div().with_animation(
-        id,
-        Animation::new(Duration::from_secs_f32(1.8)).repeat(),
-        move |element, t| {
-            let count = text.chars().count() as f32;
-            let highlights = text.char_indices().enumerate().map(|(i, (start, c))| {
-                let gray = shimmer_gray((i as f32 + 0.5) / count, t);
-                let color = gpui::Rgba {
-                    r: gray,
-                    g: gray,
-                    b: gray,
-                    a: 1.,
-                };
-                (
-                    start..start + c.len_utf8(),
-                    HighlightStyle {
-                        color: Some(color.into()),
-                        ..Default::default()
-                    },
-                )
-            });
-            element.child(StyledText::new(text).with_highlights(highlights))
-        },
-    )
+/// "Thinking", its gray band `t` (0 to 1) into its round: it keeps running with `animated`, and stays where it starts
+/// without.
+fn shimmer(text: &'static str, id: ElementId, animated: bool) -> AnyElement {
+    let draw = move |element: Div, t: f32| {
+        let count = text.chars().count() as f32;
+        let highlights = text.char_indices().enumerate().map(|(i, (start, c))| {
+            let gray = shimmer_gray((i as f32 + 0.5) / count, t);
+            let color = gpui::Rgba {
+                r: gray,
+                g: gray,
+                b: gray,
+                a: 1.,
+            };
+            (
+                start..start + c.len_utf8(),
+                HighlightStyle {
+                    color: Some(color.into()),
+                    ..Default::default()
+                },
+            )
+        });
+        element.child(StyledText::new(text).with_highlights(highlights))
+    };
+    if animated {
+        div()
+            .with_animation(id, Animation::new(Duration::from_secs_f32(1.8)).repeat(), draw)
+            .into_any_element()
+    } else {
+        draw(div(), 0.).into_any_element()
+    }
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -2016,7 +2094,7 @@ fn content(ctx: &Ctx, key: ElementId, window: &mut Window, cx: &mut App) -> AnyE
             window,
             cx,
             child_id(&block_key, "enter"),
-            if streaming { 0. } else { 1. },
+            if streaming && ctx.animated { 0. } else { 1. },
             1.,
             Tween::new(0.28, data::EASE_OUT),
         );
@@ -2409,14 +2487,14 @@ impl AIResponseSources {
             cx,
             child_id(&key, "toggle-color"),
             if pointer.hovered { ink.strong() } else { ink.muted() },
-            Tween::tailwind(0.15),
+            ctx.tween(Tween::tailwind(0.15)),
         );
         let angle = motion::animate(
             window,
             cx,
             child_id(&key, "chevron"),
             if open { 180. } else { 0. },
-            Tween::tailwind(0.2),
+            ctx.tween(Tween::tailwind(0.2)),
         );
         let toggle = button
             .h_8()
@@ -2439,7 +2517,7 @@ impl AIResponseSources {
                     cx.notify();
                 })
             });
-        let progress = shown(window, cx, child_id(&key, "list"), open);
+        let progress = shown(ctx, window, cx, child_id(&key, "list"), open);
         let list = progress.map(|progress| {
             let rows: Vec<AnyElement> = sources
                 .iter()
@@ -2478,9 +2556,14 @@ impl AIResponseSources {
 
 /// `AnimatePresence initial={false}` around a list that grows from `height: 0` on a 0.4s spring: its progress while
 /// shown or leaving.
-fn shown(window: &mut Window, cx: &mut App, key: ElementId, open: bool) -> Option<f32> {
+fn shown(ctx: &Ctx, window: &mut Window, cx: &mut App, key: ElementId, open: bool) -> Option<f32> {
     let target = if open { 1. } else { 0. };
-    let progress = motion::animate_from(window, cx, key, target, target, Spring::from_duration(0.4, 0.));
+    let transition: motion::Transition = if ctx.animated {
+        Spring::from_duration(0.4, 0.).into()
+    } else {
+        ctx.tween(Tween::tailwind(0.)).into()
+    };
+    let progress = motion::animate_from(window, cx, key, target, target, transition);
     (open || progress > 0.).then_some(progress)
 }
 
@@ -2649,14 +2732,14 @@ impl AIResponseToolsSummary {
             cx,
             child_id(&button_id, "color"),
             if pointer.hovered { ink.strong() } else { ink.muted() },
-            Tween::tailwind(0.15),
+            ctx.tween(Tween::tailwind(0.15)),
         );
         let angle = motion::animate(
             window,
             cx,
             child_id(&key, "chevron"),
             if open { 180. } else { 0. },
-            Tween::tailwind(0.2),
+            ctx.tween(Tween::tailwind(0.2)),
         );
         let count = self.tool_count;
         let on_toggle = self.on_toggle_details.clone();
@@ -2683,7 +2766,7 @@ impl AIResponseToolsSummary {
                     on_toggle(window, cx);
                 }
             });
-        let progress = shown(window, cx, child_id(&key, "list"), open && !self.tools.is_empty());
+        let progress = shown(ctx, window, cx, child_id(&key, "list"), open && !self.tools.is_empty());
         let list = progress.map(|progress| {
             let rows: Vec<AnyElement> = self
                 .tools
@@ -2759,14 +2842,95 @@ impl AIResponseContent {
     }
 }
 
+type TooltipBuilder = Rc<dyn Fn(&mut Window, &mut App) -> AnyView>;
+type CopyIcon = Rc<dyn Fn(bool, f32, Hsla) -> AnyElement>;
+type RegenerateIcon = Rc<dyn Fn(bool, f32, Hsla) -> AnyElement>;
+
 /// The buttons under a response: copy, regenerate (with [`AIResponse::on_regenerate`]), good and poor.
-#[derive(Default)]
-pub struct AIResponseActions;
+pub struct AIResponseActions {
+    feedback: bool,
+    focusable: bool,
+    copy_focus: Option<FocusHandle>,
+    regenerate_focus: Option<FocusHandle>,
+    copy_tooltip: Option<TooltipBuilder>,
+    regenerate_tooltip: Option<TooltipBuilder>,
+    copy_icon: Option<CopyIcon>,
+    regenerate_icon: Option<RegenerateIcon>,
+}
+
+impl Default for AIResponseActions {
+    fn default() -> Self {
+        Self::new()
+    }
+}
 
 impl AIResponseActions {
     /// The response's actions.
     pub fn new() -> Self {
-        Self
+        Self {
+            feedback: true,
+            focusable: true,
+            copy_focus: None,
+            regenerate_focus: None,
+            copy_tooltip: None,
+            regenerate_tooltip: None,
+            copy_icon: None,
+            regenerate_icon: None,
+        }
+    }
+
+    /// Whether the good and poor buttons show (they do by default). Without them, the line between them and the
+    /// regenerate button goes too.
+    pub fn feedback(mut self, feedback: bool) -> Self {
+        self.feedback = feedback;
+        self
+    }
+
+    /// Whether the buttons take the focus: by Tab, and by a press (`true` by default). Without it, the focus stays
+    /// where it is, and the handles of [`AIResponseActions::copy_focus_handle`] and
+    /// [`AIResponseActions::regenerate_focus_handle`] are not used.
+    pub fn focusable(mut self, focusable: bool) -> Self {
+        self.focusable = focusable;
+        self
+    }
+
+    /// The focus handle of the copy button, in place of one of its own.
+    pub fn copy_focus_handle(mut self, handle: &FocusHandle) -> Self {
+        self.copy_focus = Some(handle.clone());
+        self
+    }
+
+    /// The focus handle of the regenerate button, in place of one of its own. It is a tab stop only while the button
+    /// is enabled.
+    pub fn regenerate_focus_handle(mut self, handle: &FocusHandle) -> Self {
+        self.regenerate_focus = Some(handle.clone());
+        self
+    }
+
+    /// The tooltip of the copy button, which the pointer rests on.
+    pub fn copy_tooltip(mut self, tooltip: impl Fn(&mut Window, &mut App) -> AnyView + 'static) -> Self {
+        self.copy_tooltip = Some(Rc::new(tooltip));
+        self
+    }
+
+    /// The tooltip of the regenerate button.
+    pub fn regenerate_tooltip(mut self, tooltip: impl Fn(&mut Window, &mut App) -> AnyView + 'static) -> Self {
+        self.regenerate_tooltip = Some(Rc::new(tooltip));
+        self
+    }
+
+    /// The copy button's icon, in place of the sheets: `icon(copied, size, color)` draws it `size` px wide in `color`
+    /// (the check's color once it has copied).
+    pub fn copy_icon(mut self, icon: impl Fn(bool, f32, Hsla) -> AnyElement + 'static) -> Self {
+        self.copy_icon = Some(Rc::new(icon));
+        self
+    }
+
+    /// The regenerate button's icon: `icon(busy, size, color)` draws it. While busy, it is the icon that turns in
+    /// place of the arrow EasyUI turns, so it is for the caller to turn it.
+    pub fn regenerate_icon(mut self, icon: impl Fn(bool, f32, Hsla) -> AnyElement + 'static) -> Self {
+        self.regenerate_icon = Some(Rc::new(icon));
+        self
     }
 }
 
@@ -2777,6 +2941,7 @@ fn icon_button(
     id: ElementId,
     enabled: bool,
     pressed: bool,
+    focus: ButtonFocus,
     ctx: &Ctx,
     window: &mut Window,
     cx: &mut App,
@@ -2796,7 +2961,7 @@ fn icon_button(
         } else {
             colors.button_hover_background.opacity(0.)
         },
-        Tween::tailwind(0.15),
+        ctx.tween(Tween::tailwind(0.15)),
     );
     let color = transition_color(
         window,
@@ -2809,18 +2974,18 @@ fn icon_button(
         } else {
             colors.button_text
         },
-        Tween::tailwind(0.15),
+        ctx.tween(Tween::tailwind(0.15)),
     );
     let (button, _, scale) = ButtonLook {
         enabled,
         radius: ctx.metrics.button_radius.map_or(theme.rounded_lg(), px),
         press_scale: 0.94,
-        press: Tween::tailwind(0.15).into(),
+        press: ctx.tween(Tween::tailwind(0.15)).into(),
         ring: Some(colors.focus_ring),
         outline: true,
         shadow: crate::tailwind::ShadowSize::None,
     }
-    .build_scaled(window, cx, id, |_| Ground::from(bg));
+    .build_focused(window, cx, id, focus, |_| Ground::from(bg));
     let size = px(if ctx.sm {
         ctx.metrics.button_size
     } else {
@@ -2833,31 +2998,62 @@ fn icon_button(
         .child(div().relative().child(icon(ctx.metrics.icon_size * scale, color)))
 }
 
-fn actions(ctx: &Ctx, key: ElementId, window: &mut Window, cx: &mut App) -> AnyElement {
+fn actions(part: AIResponseActions, ctx: &Ctx, key: ElementId, window: &mut Window, cx: &mut App) -> AnyElement {
     let busy = ctx.status.busy();
     let copied = ctx.copied.read(cx).copied;
     let emerald = ctx.colors.copied;
+    let focus_of = |handle: Option<FocusHandle>| match (part.focusable, handle) {
+        (false, _) => ButtonFocus::None,
+        (true, Some(handle)) => ButtonFocus::Handle(handle),
+        (true, None) => ButtonFocus::Own,
+    };
     let state = ctx.copied.clone();
-    let text = ctx.content.to_string();
-    let copy_button = icon_button(child_id(&key, "copy"), true, false, ctx, window, cx, |size, color| {
-        if copied {
-            ico(CHECK, size, 2.2, emerald).into_any_element()
-        } else {
-            ico(COPY, size, 1.7, color).into_any_element()
+    let text = ctx.copy_text.clone().unwrap_or(CopyText::Text(ctx.content.clone()));
+    let on_copy = ctx.on_copy.clone();
+    let copy_icon = part.copy_icon.clone();
+    let copy_button = icon_button(
+        child_id(&key, "copy"),
+        true,
+        false,
+        focus_of(part.copy_focus.clone()),
+        ctx,
+        window,
+        cx,
+        move |size, color| match &copy_icon {
+            Some(icon) => icon(copied, size, if copied { emerald } else { color }),
+            None if copied => ico(CHECK, size, 2.2, emerald).into_any_element(),
+            None => ico(COPY, size, 1.7, color).into_any_element(),
+        },
+    )
+    .on_click(move |_, window, cx| {
+        let text = match &text {
+            CopyText::Text(text) => text.to_string(),
+            CopyText::With(make) => make(),
+        };
+        copy(&state, text, cx);
+        if let Some(on_copy) = &on_copy {
+            on_copy(window, cx);
         }
-    })
-    .on_click(move |_, _, cx| copy(&state, text.clone(), cx));
+    });
+    let copy_button = match part.copy_tooltip.clone() {
+        Some(tooltip) => copy_button.tooltip(move |window, cx| tooltip(window, cx)),
+        None => copy_button,
+    };
     let regenerate = ctx.on_regenerate.clone().map(|regenerate| {
         let spin = child_id(&key, "spin");
+        let regenerate_icon = part.regenerate_icon.clone();
         let button = icon_button(
             child_id(&key, "regenerate"),
             !busy,
             false,
+            focus_of(part.regenerate_focus.clone()),
             ctx,
             window,
             cx,
             move |size, color| {
-                if busy {
+                if let Some(icon) = &regenerate_icon {
+                    icon(busy, size, color)
+                } else if busy {
                     // `animate-spin`: a turn a second.
                     div()
                         .with_animation(spin, Animation::new(Duration::from_secs(1)).repeat(), move |icon, t| {
@@ -2869,6 +3065,10 @@ fn actions(ctx: &Ctx, key: ElementId, window: &mut Window, cx: &mut App) -> AnyE
                 }
             },
         );
+        let button = match part.regenerate_tooltip.clone() {
+            Some(tooltip) => button.tooltip(move |window, cx| tooltip(window, cx)),
+            None => button,
+        };
         if busy {
             button
         } else {
@@ -2884,6 +3084,7 @@ fn actions(ctx: &Ctx, key: ElementId, window: &mut Window, cx: &mut App) -> AnyE
             child_id(&key, name),
             true,
             feedback == Some(choice),
+            focus_of(None),
             ctx,
             window,
             cx,
@@ -2903,8 +3104,11 @@ fn actions(ctx: &Ctx, key: ElementId, window: &mut Window, cx: &mut App) -> AnyE
             }
         })
     };
-    let like = rate(Feedback::Like, window, cx);
-    let dislike = rate(Feedback::Dislike, window, cx);
+    let rating = part.feedback.then(|| {
+        let like = rate(Feedback::Like, window, cx);
+        let dislike = rate(Feedback::Dislike, window, cx);
+        (like, dislike)
+    });
     div()
         .ml(px(-8.))
         .flex()
@@ -2913,9 +3117,15 @@ fn actions(ctx: &Ctx, key: ElementId, window: &mut Window, cx: &mut App) -> AnyE
         .pt_3()
         .child(copy_button)
         .children(regenerate)
-        .child(div().mx_1().h_4().w(px(1.)).bg(ctx.colors.divider))
-        .child(like)
-        .child(dislike)
+        .children(rating.map(|(like, dislike)| {
+            div()
+                .flex()
+                .items_center()
+                .gap(px(2.))
+                .child(div().mx_1().h_4().w(px(1.)).bg(ctx.colors.divider))
+                .child(like)
+                .child(dislike)
+        }))
         .into_any_element()
 }
 
@@ -3066,5 +3276,88 @@ mod tests {
             (metrics.radius, metrics.padding, metrics.line_height),
             (20., 24., Some(1.5))
         );
+    }
+
+    /// A window with the response `make` makes, drawn at the top left.
+    fn response_window(
+        cx: &mut gpui::TestAppContext,
+        make: impl Fn() -> AIResponse + 'static,
+    ) -> &mut gpui::VisualTestContext {
+        let (_, cx) = cx.add_window_view(move |_, _| crate::focus::Holder {
+            draw: Rc::new(move || make().into_any_element()),
+            keys: Default::default(),
+        });
+        cx.run_until_parked();
+        cx
+    }
+
+    /// The center of the copy button of a response of the actions only: 24px of padding, the 8px the row moves left,
+    /// 12px above the buttons, and half of a 32px button.
+    fn copy_button() -> gpui::Point<gpui::Pixels> {
+        gpui::point(px(24. - 8. + 16.), px(24. + 12. + 16.))
+    }
+
+    // What the button copies is made when it is pressed, and the response says when it has copied.
+    #[gpui::test]
+    fn the_copy_button_copies_the_text_it_is_given_when_pressed(cx: &mut gpui::TestAppContext) {
+        let made = Rc::new(std::cell::Cell::new(0));
+        let copied = Rc::new(std::cell::Cell::new(0));
+        let cx = response_window(cx, {
+            let (made, copied) = (made.clone(), copied.clone());
+            move || {
+                let (made, copied) = (made.clone(), copied.clone());
+                AIResponse::new("r")
+                    .content("the content")
+                    .copy_text_with(move || {
+                        made.set(made.get() + 1);
+                        "made when pressed".to_string()
+                    })
+                    .on_copy(move |_, _| copied.set(copied.get() + 1))
+                    .child(AIResponseActions::new())
+            }
+        });
+        assert_eq!(made.get(), 0);
+        cx.simulate_click(copy_button(), gpui::Modifiers::default());
+        assert_eq!((made.get(), copied.get()), (1, 1));
+        let text = cx.read_from_clipboard().and_then(|item| item.text());
+        assert_eq!(text.as_deref(), Some("made when pressed"));
+    }
+
+    // Without a copy text the button copies the content; a given text takes its place.
+    #[gpui::test]
+    fn the_copy_button_copies_the_content_without_a_text_of_its_own(cx: &mut gpui::TestAppContext) {
+        for text in [None, Some("given")] {
+            let cx = response_window(cx, move || {
+                let response = AIResponse::new("r").content("the content");
+                match text {
+                    Some(text) => response.copy_text(text),
+                    None => response,
+                }
+                .child(AIResponseActions::new())
+            });
+            cx.simulate_click(copy_button(), gpui::Modifiers::default());
+            let copied = cx.read_from_clipboard().and_then(|item| item.text());
+            assert_eq!(copied.as_deref(), Some(text.unwrap_or("the content")));
+        }
+    }
+
+    // Which handle a press focuses does not show in a picture.
+    #[gpui::test]
+    fn the_copy_button_takes_the_focus_handle_it_is_given_unless_it_may_not_be_focused(cx: &mut gpui::TestAppContext) {
+        for focusable in [true, false] {
+            let handle = cx.update(|cx| cx.focus_handle());
+            let window = response_window(cx, {
+                let handle = handle.clone();
+                move || {
+                    AIResponse::new("r")
+                        .content("x")
+                        .child(AIResponseActions::new().focusable(focusable).copy_focus_handle(&handle))
+                }
+            });
+            window.simulate_click(copy_button(), gpui::Modifiers::default());
+            assert_eq!(window.update(|window, _| handle.is_focused(window)), focusable);
+            // The press focused something only when it could.
+            assert_eq!(window.update(|window, cx| window.focused(cx).is_some()), focusable);
+        }
     }
 }

@@ -372,6 +372,16 @@ pub(crate) struct ButtonLook {
     pub shadow: ShadowSize,
 }
 
+/// Which focus handle a [`ButtonLook`] button takes.
+pub(crate) enum ButtonFocus {
+    /// One of its own, kept by the button's id.
+    Own,
+    /// The caller's.
+    Handle(FocusHandle),
+    /// None.
+    None,
+}
+
 impl ButtonLook {
     /// A button of `radius` without a ring of its own, which shrinks to `press_scale` on framer-motion's spring for
     /// `scale` when pressed (`whileTap={{ scale }}`).
@@ -408,10 +418,30 @@ impl ButtonLook {
         id: ElementId,
         ground: impl FnOnce(Pointer) -> Ground,
     ) -> (Stateful<Div>, Pointer, f32) {
+        self.build_focused(window, cx, id, ButtonFocus::Own, ground)
+    }
+
+    /// [`ButtonLook::build_scaled`] with the focus `focus` says: the button's own, a handle the caller gives (a tab stop
+    /// while the button is enabled), or none (a press does not focus it, and Tab skips it).
+    pub(crate) fn build_focused(
+        self,
+        window: &mut Window,
+        cx: &mut App,
+        id: ElementId,
+        focus: ButtonFocus,
+        ground: impl FnOnce(Pointer) -> Ground,
+    ) -> (Stateful<Div>, Pointer, f32) {
         let state = Pointer::of(window, cx, &id);
         let pointer = state.clone();
-        let focus = keyed_focus(window, cx, child_id(&id, "focus"), self.enabled);
-        let focused = self.enabled && crate::focus::is_focus_visible(&focus, window, cx);
+        let focus = match focus {
+            ButtonFocus::Own => Some(keyed_focus(window, cx, child_id(&id, "focus"), self.enabled)),
+            ButtonFocus::Handle(handle) => Some(handle.tab_stop(self.enabled)),
+            ButtonFocus::None => None,
+        };
+        let focused = self.enabled
+            && focus
+                .as_ref()
+                .is_some_and(|focus| crate::focus::is_focus_visible(focus, window, cx));
         let scale = crate::motion::animate(
             window,
             cx,
@@ -463,10 +493,9 @@ impl ButtonLook {
             });
         let element = state.track(element);
         // A disabled button takes no focus, from Tab or from a press.
-        let element = if self.enabled {
-            tab_button(element, &focus)
-        } else {
-            element
+        let element = match focus {
+            Some(focus) if self.enabled => tab_button(element, &focus),
+            _ => element,
         };
         (element, pointer, scale)
     }
