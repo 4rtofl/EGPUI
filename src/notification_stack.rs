@@ -13,14 +13,21 @@
 //!   (framer-motion's `dragMomentum`) after it.
 //! - The stack is as wide as `max-w-sm` (384px) lets it, also while the cards are stacked; on easyui.site it is then
 //!   as wide as its header.
+//!
+//! A page that keeps its notifications itself (Gasho's home) gives them with [`NotificationStack::notifications`]
+//! and hears of a card read or opened by [`NotificationStack::on_dismiss`] and [`NotificationStack::on_select`];
+//! [`NotificationStack::colors`], [`metrics`](NotificationStack::metrics), [`labels`](NotificationStack::labels) and
+//! [`selectors`](NotificationStack::selectors) change how it looks and is named, and start as EasyUI's.
 
 use std::collections::HashMap;
+use std::rc::Rc;
 use std::sync::Arc;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use gpui::{
-    App, CursorStyle, ElementId, Entity, FocusHandle, FontWeight, Hsla, IntoElement, MouseButton, ParentElement,
-    Pixels, Refineable, RenderOnce, SharedString, StyleRefinement, Styled, Window, div, prelude::*, px, relative, rgb,
+    App, ClickEvent, CursorStyle, ElementId, Entity, FocusHandle, FontWeight, Hsla, InteractiveElement, IntoElement,
+    MouseButton, ParentElement, Pixels, Point, Refineable, RenderOnce, SharedString, StyleRefinement, Styled, Window,
+    div, prelude::*, px, relative, rgb,
 };
 
 use crate::focus::{is_focus_visible, keyed_focus};
@@ -112,6 +119,225 @@ pub fn sample_notifications() -> Vec<NotificationItem> {
     ]
 }
 
+/// How the cards lie while stacked, and how tall the list is.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum StackLayout {
+    /// EasyUI's: each card behind is narrower and shorter by its `scale`, about its middle, and the list is as tall
+    /// as [`NotificationStackMetrics::list_min_height`].
+    #[default]
+    EasyUI,
+    /// Each card behind is narrower only, and as tall as the first card, cut there; the list is as tall as the first
+    /// card and the cards' offsets behind it.
+    FirstCard,
+}
+
+/// The colors of a [`NotificationStack`], as [`NotificationStack::colors`] changes them. They start as EasyUI's.
+#[derive(Clone, Debug)]
+#[non_exhaustive]
+pub struct NotificationStackColors {
+    /// The ground of a card, and of the empty list's box.
+    pub card_background: Hsla,
+    /// The border of a card, and of the empty list's box.
+    pub card_border: Hsla,
+    /// The border of a card under the pointer.
+    pub card_border_hover: Hsla,
+    /// The heading of a card.
+    pub title: Hsla,
+    /// The time next to it.
+    pub time: Hsla,
+    /// The text under the heading.
+    pub description: Hsla,
+    /// The icon of a [`NotificationKind::Success`] notification.
+    pub success_icon: Hsla,
+    /// The icon of a [`NotificationKind::Info`] notification, and of one with no kind.
+    pub info_icon: Hsla,
+    /// The icon of a [`NotificationKind::Warning`] notification.
+    pub warning_icon: Hsla,
+    /// The × of a card.
+    pub dismiss: Hsla,
+    /// The × of a card under the pointer.
+    pub dismiss_hover: Hsla,
+    /// The title of the list ("Notifications (3)").
+    pub heading: Hsla,
+    /// The bell before it.
+    pub heading_icon: Hsla,
+    /// The "Expand" or "Stack" button, and the "Mark all read" one.
+    pub action: Hsla,
+    /// The same under the pointer.
+    pub action_hover: Hsla,
+    /// The "+ Simulate" button.
+    pub simulate: Hsla,
+    /// The same under the pointer.
+    pub simulate_hover: Hsla,
+    /// The text of the empty list's box.
+    pub empty: Hsla,
+    /// The ring (or border, with [`NotificationStackMetrics::focus_as_border`]) of what a key has the focus on.
+    pub focus_ring: Hsla,
+}
+
+impl NotificationStackColors {
+    fn of(theme: &Theme) -> Self {
+        Self {
+            card_background: theme.surface,
+            card_border: theme.border,
+            card_border_hover: theme.border_hover,
+            title: theme.text_primary,
+            time: theme.text_subtle,
+            description: theme.text_secondary,
+            success_icon: hex(0xffffff),
+            info_icon: hex(0xececec),
+            warning_icon: theme.text_secondary,
+            dismiss: theme.text_subtle,
+            dismiss_hover: theme.text_primary,
+            heading: theme.text_secondary,
+            heading_icon: theme.text_subtle,
+            action: theme.text_subtle,
+            action_hover: theme.text_secondary,
+            simulate: theme.text_primary,
+            simulate_hover: hex(0xffffff),
+            empty: theme.text_subtle,
+            focus_ring: theme.indicator_active,
+        }
+    }
+}
+
+/// The sizes and ways of a [`NotificationStack`], as [`NotificationStack::metrics`] changes them. They start as
+/// EasyUI's.
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
+pub struct NotificationStackMetrics {
+    /// The widest the stack goes, in px. `None` leaves it as wide as its parent.
+    pub max_width: Option<f32>,
+    /// How tall the list of cards is at the least, in px (`min-h-[140px]`); while stacked, with
+    /// [`StackLayout::EasyUI`], also how tall it is.
+    pub list_min_height: f32,
+    /// How the cards behind lie while stacked.
+    pub stack_layout: StackLayout,
+    /// The space between the cards spread one under another, in px. `None` is EasyUI's: each card 74px lower for each
+    /// before it, on top of its place in the list.
+    pub spread_gap: Option<f32>,
+    /// How far a card is dragged to the right with the pointer following it freely, in px (`dragConstraints`).
+    pub drag_limit: f32,
+    /// How far a card follows the pointer past its constraints, as a part of that distance (`dragElastic`).
+    pub drag_elastic: f32,
+    /// How far to the right the pointer goes, from where it was pressed, to dismiss the card, in px.
+    pub dismiss_distance: f32,
+    /// How far the pointer goes before a press becomes a drag, in px (framer-motion's `distanceThreshold`); 0 makes
+    /// it one at once.
+    pub drag_distance: f32,
+    /// Whether a card let go is thrown on by the speed of the pointer, and one pressed stops where it is (framer-motion's
+    /// `dragMomentum`). By default it stays where it was let go, inside its constraints.
+    pub drag_throw: bool,
+    /// The space between a card's icon and its text, in px.
+    pub icon_gap: f32,
+    /// The line height of the text under the heading, as a multiple of its size. `None` leaves it as the parents give
+    /// it.
+    pub description_line_height: Option<f32>,
+    /// How many lines the text under the heading takes at the most, cut with an ellipsis. `None` takes all it needs.
+    pub description_lines: Option<usize>,
+    /// Whether the heading of a card stays on one line, cut with an ellipsis, with the time after it at its own width.
+    pub title_ellipsis: bool,
+    /// Whether the buttons of the heading and the cards are boxes of a 1px border that takes the color of the focus
+    /// ring while a key has the focus, in place of a ring drawn outside them.
+    pub focus_as_border: bool,
+    /// The space between the buttons at the right of the heading, in px.
+    pub actions_gap: f32,
+    /// The "Expand" or "Stack" button shows from this many notifications (0: always).
+    pub toggle_from: usize,
+}
+
+impl NotificationStackMetrics {
+    fn of() -> Self {
+        Self {
+            max_width: Some(384.),
+            list_min_height: 140.,
+            stack_layout: StackLayout::EasyUI,
+            spread_gap: None,
+            drag_limit: DRAG_MAX,
+            drag_elastic: ELASTIC,
+            dismiss_distance: DISMISS_OFFSET,
+            drag_distance: 0.,
+            drag_throw: false,
+            icon_gap: 10.,
+            description_line_height: Some(1.375),
+            description_lines: None,
+            title_ellipsis: false,
+            focus_as_border: false,
+            actions_gap: 8.,
+            toggle_from: 0,
+        }
+    }
+}
+
+/// The words of a [`NotificationStack`], as [`NotificationStack::labels`] changes them. They start as EasyUI's.
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
+pub struct NotificationStackLabels {
+    /// The title of the list, before the count.
+    pub heading: SharedString,
+    /// What comes before the count, and after it.
+    pub count_brackets: (SharedString, SharedString),
+    /// The button that adds a sample notification, if [`NotificationStack::simulate`] shows it.
+    pub simulate: SharedString,
+    /// The button that spreads the cards.
+    pub expand: SharedString,
+    /// The button that stacks them again.
+    pub stack: SharedString,
+    /// The button that dismisses every notification, if [`NotificationStack::on_dismiss_all`] shows it.
+    pub read_all: SharedString,
+    /// What the box of an empty list says.
+    pub empty: SharedString,
+}
+
+impl NotificationStackLabels {
+    fn of() -> Self {
+        Self {
+            heading: "Notifications".into(),
+            count_brackets: (" (".into(), ")".into()),
+            simulate: "+ Simulate".into(),
+            expand: "Expand".into(),
+            stack: "Stack".into(),
+            read_all: "Mark all read".into(),
+            empty: "No pending notifications".into(),
+        }
+    }
+}
+
+/// The names a window test finds the parts of a [`NotificationStack`] by (GPUI's `debug_selector`), as
+/// [`NotificationStack::selectors`] sets them. None has a name by default.
+#[derive(Clone, Debug, Default, PartialEq)]
+#[non_exhaustive]
+pub struct NotificationStackSelectors {
+    /// The stack itself.
+    pub root: Option<SharedString>,
+    /// The "Mark all read" button.
+    pub read_all: Option<SharedString>,
+    /// The "Expand" or "Stack" button.
+    pub toggle: Option<SharedString>,
+    /// The empty list's box.
+    pub empty: Option<SharedString>,
+    /// A card: its name is this, then its id.
+    pub card: Option<SharedString>,
+    /// The × of a card: its name is this, then its id.
+    pub dismiss: Option<SharedString>,
+}
+
+type Edit<T> = Box<dyn Fn(&mut T)>;
+type IdHandler = Rc<dyn Fn(&SharedString, &mut Window, &mut App) + 'static>;
+type Handler = Rc<dyn Fn(&mut Window, &mut App) + 'static>;
+
+/// `element` named `prefix` and `id`, if there is a `prefix`.
+fn named<T: InteractiveElement>(element: T, prefix: &Option<SharedString>, id: &str) -> T {
+    match prefix {
+        Some(prefix) => {
+            let name = format!("{prefix}{id}");
+            element.debug_selector(move || name.clone())
+        }
+        None => element,
+    }
+}
+
 /// A stack of notification cards. See the [module](self).
 ///
 /// ```no_run
@@ -124,7 +350,16 @@ pub fn sample_notifications() -> Vec<NotificationItem> {
 pub struct NotificationStack {
     id: ElementId,
     initial_notifications: Vec<NotificationItem>,
+    controlled: bool,
     max_visible: usize,
+    simulate: bool,
+    on_dismiss: Option<IdHandler>,
+    on_select: Option<IdHandler>,
+    on_dismiss_all: Option<Handler>,
+    colors: Option<Edit<NotificationStackColors>>,
+    metrics: Option<Edit<NotificationStackMetrics>>,
+    labels: Option<Edit<NotificationStackLabels>>,
+    selectors: Option<Edit<NotificationStackSelectors>>,
     style: StyleRefinement,
 }
 
@@ -134,9 +369,77 @@ impl NotificationStack {
         Self {
             id: id.into(),
             initial_notifications: sample_notifications(),
+            controlled: false,
             max_visible: 3,
+            simulate: true,
+            on_dismiss: None,
+            on_select: None,
+            on_dismiss_all: None,
+            colors: None,
+            metrics: None,
+            labels: None,
+            selectors: None,
             style: StyleRefinement::default(),
         }
+    }
+
+    /// The notifications, which the page keeps: the stack shows these at each frame, and a card dismissed is not
+    /// taken out of them but told to [`NotificationStack::on_dismiss`], which takes it out of what it passes next.
+    /// A card that is no longer listed leaves. In place of [`NotificationStack::initial_notifications`].
+    pub fn notifications(mut self, notifications: Vec<NotificationItem>) -> Self {
+        self.initial_notifications = notifications;
+        self.controlled = true;
+        self
+    }
+
+    /// Whether the heading has "+ Simulate", which adds a sample notification (it has by default).
+    pub fn simulate(mut self, simulate: bool) -> Self {
+        self.simulate = simulate;
+        self
+    }
+
+    /// Runs, with the id, when a card is dismissed: by its ×, or by dragging it far enough to the right.
+    pub fn on_dismiss(mut self, handler: impl Fn(&SharedString, &mut Window, &mut App) + 'static) -> Self {
+        self.on_dismiss = Some(Rc::new(handler));
+        self
+    }
+
+    /// Runs, with the id, when a card is clicked (not dragged) or reached with Tab and pressed with Enter or Space. A
+    /// card with it is a tab stop, before its ×.
+    pub fn on_select(mut self, handler: impl Fn(&SharedString, &mut Window, &mut App) + 'static) -> Self {
+        self.on_select = Some(Rc::new(handler));
+        self
+    }
+
+    /// Adds a "Mark all read" button to the heading, while there are notifications, that runs `handler`. In a
+    /// [controlled](NotificationStack::notifications) stack the handler dismisses them.
+    pub fn on_dismiss_all(mut self, handler: impl Fn(&mut Window, &mut App) + 'static) -> Self {
+        self.on_dismiss_all = Some(Rc::new(handler));
+        self
+    }
+
+    /// Changes the theme's colors of the stack.
+    pub fn colors(mut self, edit: impl Fn(&mut NotificationStackColors) + 'static) -> Self {
+        self.colors = Some(Box::new(edit));
+        self
+    }
+
+    /// Changes the sizes and ways of the stack.
+    pub fn metrics(mut self, edit: impl Fn(&mut NotificationStackMetrics) + 'static) -> Self {
+        self.metrics = Some(Box::new(edit));
+        self
+    }
+
+    /// Changes the words of the stack.
+    pub fn labels(mut self, edit: impl Fn(&mut NotificationStackLabels) + 'static) -> Self {
+        self.labels = Some(Box::new(edit));
+        self
+    }
+
+    /// Names the stack's parts for a window test to find them by.
+    pub fn selectors(mut self, edit: impl Fn(&mut NotificationStackSelectors) + 'static) -> Self {
+        self.selectors = Some(Box::new(edit));
+        self
     }
 
     /// The notifications the stack starts with (read the first frame it is drawn).
@@ -169,6 +472,12 @@ const DISMISS_OFFSET: f32 = 60.;
 const BOUNCE: Spring = Spring::new(200., 40., 1.);
 // The height of a card before it is measured.
 const CARD_HEIGHT: f32 = 63.;
+// How much lower each card behind lies while stacked.
+const STACK_OFFSET: f32 = 12.;
+// How far the pointer goes between a press and its release for the click to be a drag's end and not a click.
+const CLICK_SLOP: f32 = 3.;
+// framer-motion measures the speed a drag is let go at over the pointer's last 100ms (`getVelocity(history, 0.1)`).
+const VELOCITY_SPAN: std::time::Duration = std::time::Duration::from_millis(100);
 
 /// A card drawn last frame, or leaving.
 #[derive(Clone)]
@@ -194,32 +503,60 @@ struct StackState {
     drag: Option<Drag>,
 }
 
+/// A press on a card, followed while the button is held.
 struct Drag {
     id: SharedString,
-    start: Pixels,
+    start: Point<Pixels>,
     from: f32,
     offset: f32,
+    /// The pointer went far enough from the press for it to be a drag, which it stays until let go.
+    started: bool,
+    /// Where across the pointer was, and when: pressed, then at each move of the drag.
+    trail: Vec<(Instant, f32)>,
 }
 
-/// The card's `x` for a drag that would put it at `x`: free from 0 to 100px, half as far past them.
-fn elastic(x: f32) -> f32 {
+impl Drag {
+    /// How fast the pointer went across when it last moved, a second, as framer-motion measures it: from the last
+    /// place back to the first more than 100ms before it, or to the press. A press held long before it moved is
+    /// passed over for the first move.
+    fn velocity(&self) -> f32 {
+        let Some(&(last_at, last_x)) = self.trail.last() else {
+            return 0.;
+        };
+        let mut back = self
+            .trail
+            .iter()
+            .rposition(|&(at, _)| last_at.duration_since(at) > VELOCITY_SPAN)
+            .unwrap_or(0);
+        if back == 0 && self.trail.len() > 2 && last_at.duration_since(self.trail[0].0) > 2 * VELOCITY_SPAN {
+            back = 1;
+        }
+        let (at, x) = self.trail[back];
+        let secs = last_at.duration_since(at).as_secs_f32();
+        if secs == 0. { 0. } else { (last_x - x) / secs }
+    }
+}
+
+/// The card's `x` for a drag that would put it at `x`: free from 0 to `limit`, `elastic` as far past them.
+fn elastic(x: f32, limit: f32, elastic: f32) -> f32 {
     if x < 0. {
-        x * ELASTIC
-    } else if x > DRAG_MAX {
-        DRAG_MAX + (x - DRAG_MAX) * ELASTIC
+        x * elastic
+    } else if x > limit {
+        limit + (x - limit) * elastic
     } else {
         x
     }
 }
 
-/// Where each card goes: `y` and `scale` of the card at `index` of `heights`' cards.
-fn target(index: usize, heights: &[f32], expanded: bool) -> (f32, f32) {
+/// Where each card goes: `y` and `scale` of the card at `index` of `heights`' cards. Spread, `spread_gap` is the
+/// space between the cards (`None`: EasyUI's 74px more for each card before it).
+fn target(index: usize, heights: &[f32], expanded: bool, spread_gap: Option<f32>) -> (f32, f32) {
     if expanded {
         // Expanded, the cards are in the list's flow and moved down 74px more for each before them.
         let flow: f32 = heights[..index].iter().sum();
-        (flow + index as f32 * 74., 1.)
+        (flow + index as f32 * spread_gap.unwrap_or(74.), 1.)
     } else {
-        (index as f32 * 12., 1. - index as f32 * 0.04)
+        (index as f32 * STACK_OFFSET, 1. - index as f32 * 0.04)
     }
 }
 
@@ -227,11 +564,11 @@ fn hex(color: u32) -> Hsla {
     rgb(color).into()
 }
 
-fn kind_icon(kind: Option<NotificationKind>, theme: &Theme) -> Icon {
+fn kind_icon(kind: Option<NotificationKind>, colors: &NotificationStackColors) -> Icon {
     match kind {
-        Some(NotificationKind::Success) => Icon::new(IconName::CircleCheck).color(hex(0xffffff)),
-        Some(NotificationKind::Warning) => Icon::new(IconName::CircleAlert).color(theme.text_secondary),
-        _ => Icon::new(IconName::Info).color(hex(0xececec)),
+        Some(NotificationKind::Success) => Icon::new(IconName::CircleCheck).color(colors.success_icon),
+        Some(NotificationKind::Warning) => Icon::new(IconName::CircleAlert).color(colors.warning_icon),
+        _ => Icon::new(IconName::Info).color(colors.info_icon),
     }
 }
 
@@ -255,12 +592,63 @@ fn simulated() -> NotificationItem {
     .time("Just now")
 }
 
+/// What the stack looks like and does, as the page gave it.
+struct Look {
+    colors: NotificationStackColors,
+    metrics: NotificationStackMetrics,
+    labels: NotificationStackLabels,
+    selectors: NotificationStackSelectors,
+    controlled: bool,
+    on_dismiss: Option<IdHandler>,
+}
+
+/// Dismisses the card `id`: out of the stack's own list unless the page keeps it, and told to the page.
+fn dismiss(state: &Entity<StackState>, look: &Look, id: &SharedString, window: &mut Window, cx: &mut App) {
+    if !look.controlled {
+        state.update(cx, |state, cx| {
+            state.items.retain(|item| &item.id != id);
+            cx.notify();
+        });
+    }
+    if let Some(on_dismiss) = &look.on_dismiss {
+        on_dismiss(id, window, cx);
+    }
+}
+
 impl RenderOnce for NotificationStack {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let id = self.id.clone();
+        let theme = cx.theme().clone();
+        let mut colors = NotificationStackColors::of(&theme);
+        if let Some(edit) = &self.colors {
+            edit(&mut colors);
+        }
+        let mut metrics = NotificationStackMetrics::of();
+        if let Some(edit) = &self.metrics {
+            edit(&mut metrics);
+        }
+        let mut labels = NotificationStackLabels::of();
+        if let Some(edit) = &self.labels {
+            edit(&mut labels);
+        }
+        let mut selectors = NotificationStackSelectors::default();
+        if let Some(edit) = &self.selectors {
+            edit(&mut selectors);
+        }
+        let look = Rc::new(Look {
+            colors,
+            metrics,
+            labels,
+            selectors,
+            controlled: self.controlled,
+            on_dismiss: self.on_dismiss.clone(),
+        });
+        let (colors, metrics, labels, selectors) = (&look.colors, &look.metrics, &look.labels, &look.selectors);
+        let on_select = self.on_select.clone();
+        let on_dismiss_all = self.on_dismiss_all.clone();
         let initial = self.initial_notifications;
         let state = window.use_keyed_state(child_id(&id, "state"), cx, |_, _| StackState {
-            items: initial,
+            items: initial.clone(),
             expanded: false,
             drawn: Vec::new(),
             leaving: Vec::new(),
@@ -269,7 +657,13 @@ impl RenderOnce for NotificationStack {
             width: 384.,
             drag: None,
         });
-        let theme = cx.theme().clone();
+        if look.controlled {
+            state.update(cx, |state, _| {
+                if state.items != initial {
+                    state.items = initial;
+                }
+            });
+        }
 
         // The cards shown now; those drawn before but not shown now start leaving.
         let (shown, expanded, count, width) = state.update(cx, |state, _| {
@@ -308,13 +702,13 @@ impl RenderOnce for NotificationStack {
                 .collect()
         };
 
-        // Each card, with where it is now: (item, y, scale, opacity, x, order, leaving).
+        // Each card, with where it is now: (item, y, scale, opacity, order, leaving).
         let mut cards = Vec::new();
         let mut drawn = Vec::new();
         for (index, item) in shown.iter().enumerate() {
             let key =
                 |name: &'static str| ElementId::NamedChild(Arc::new(child_id(&id, "card")), item.id.clone()).pipe(name);
-            let (target_y, target_scale) = target(index, &heights, expanded);
+            let (target_y, target_scale) = target(index, &heights, expanded, metrics.spread_gap);
             let flow: f32 = if expanded { heights[..index].iter().sum() } else { 0. };
             let opacity = motion::presence(window, cx, key("presence"), true, SPRING).unwrap_or(0.);
             let y = motion::animate_from(window, cx, key("y"), -20., target_y - flow, SPRING);
@@ -352,7 +746,13 @@ impl RenderOnce for NotificationStack {
         }
 
         let mut moving = false;
-        let dragging = state.read(cx).drag.as_ref().map(|drag| drag.id.clone());
+        let pressed = state.read(cx).drag.is_some();
+        let dragging = state
+            .read(cx)
+            .drag
+            .as_ref()
+            .filter(|drag| drag.started)
+            .map(|drag| drag.id.clone());
         let card_x: HashMap<SharedString, f32> = state.update(cx, |state, _| {
             state.leaving.retain(|leaving| !left.contains(&leaving.item.id));
             for id in &left {
@@ -364,7 +764,9 @@ impl RenderOnce for NotificationStack {
                 .iter()
                 .map(|(item, ..)| {
                     let x = match &state.drag {
-                        Some(drag) if drag.id == item.id => elastic(drag.from + drag.offset),
+                        Some(drag) if drag.id == item.id && drag.started => {
+                            elastic(drag.from + drag.offset, metrics.drag_limit, metrics.drag_elastic)
+                        }
                         _ => {
                             let (x, still) = state.x.get(&item.id).map(SpringValue::value).unwrap_or((0., false));
                             moving |= still;
@@ -382,15 +784,23 @@ impl RenderOnce for NotificationStack {
         // The first card is drawn over the second, and so on; a leaving card stays at its place among them.
         cards.sort_by_key(|card| card.4);
         let flow_height: f32 = heights.iter().sum();
+        let first_height = heights.first().copied().unwrap_or(CARD_HEIGHT);
 
         let natural_heights = state.read(cx).heights.clone();
         let card_elements: Vec<_> = cards
             .into_iter()
-            .map(|(item, y, scale, opacity, _, leaving)| {
+            .map(|(item, y, scale, opacity, order, leaving)| {
                 let natural = natural_heights.get(&item.id).copied().unwrap_or(CARD_HEIGHT);
                 let x = card_x.get(&item.id).copied().unwrap_or(0.);
                 let inset_x = (1. - scale) * width / 2.;
-                let inset_y = (1. - scale) * natural / 2.;
+                // A card behind the first is, in the first card's layout, as tall as the first and cut there.
+                let first_card = metrics.stack_layout == StackLayout::FirstCard;
+                let behind = !leaving && !expanded && count - order > 0;
+                let (inset_y, card_height) = if first_card {
+                    (0., if behind { first_height } else { natural })
+                } else {
+                    ((1. - scale) * natural / 2., natural * scale)
+                };
                 let grabbed = dragging.as_ref() == Some(&item.id);
                 let item_id = item.id.clone();
                 let card_key = ElementId::NamedChild(Arc::new(child_id(&id, "card")), item.id.clone());
@@ -406,35 +816,79 @@ impl RenderOnce for NotificationStack {
 
                 let dismiss_group = SharedString::from(format!("notification-stack-dismiss-{}", item.id));
                 let dismiss_focus = keyed_focus(window, cx, card_key.clone().pipe("dismiss-focus"), true);
-                let dismiss = {
+                let dismiss_visible = !leaving && is_focus_visible(&dismiss_focus, window, cx);
+                let select_focus = keyed_focus(window, cx, card_key.clone().pipe("select-focus"), true);
+                let select_visible = !leaving && on_select.is_some() && is_focus_visible(&select_focus, window, cx);
+                let ring = |visible: bool, radius: Pixels| -> Vec<gpui::Div> {
+                    if metrics.focus_as_border {
+                        Vec::new()
+                    } else {
+                        focus_rings(visible, radius, 0., &[Ring::page(&theme).color(colors.focus_ring)])
+                    }
+                };
+                let dismiss_button = {
                     let state = state.clone();
+                    let look = look.clone();
                     let item_id = item.id.clone();
-                    div()
+                    let button = div()
                         .id("dismiss")
                         .group(dismiss_group.clone())
                         .flex_none()
-                        .p_0p5()
-                        .rounded(theme.rounded())
+                        .map(|button| {
+                            if metrics.focus_as_border {
+                                button
+                                    .p(px(1.))
+                                    .rounded(px(4.))
+                                    .border_1()
+                                    .border_color(if dismiss_visible {
+                                        colors.focus_ring
+                                    } else {
+                                        gpui::transparent_black()
+                                    })
+                            } else {
+                                button.p_0p5().rounded(theme.rounded())
+                            }
+                        })
                         .cursor_pointer()
-                        .on_click(move |_, _, cx| {
-                            state.update(cx, |state, cx| {
-                                state.items.retain(|item| item.id != item_id);
-                                cx.notify();
-                            })
+                        .on_click(move |_, window, cx| {
+                            dismiss(&state, &look, &item_id, window, cx);
+                            // The card under it is not clicked.
+                            cx.stop_propagation();
                         })
                         .child(
                             Icon::new(IconName::X)
                                 .size(px(14.))
-                                .color(theme.text_subtle)
-                                .group_hover_color(dismiss_group, theme.text_primary),
+                                .color(colors.dismiss)
+                                .group_hover_color(dismiss_group, colors.dismiss_hover),
                         )
-                        .children(focus_rings(
-                            is_focus_visible(&dismiss_focus, window, cx),
-                            theme.rounded(),
-                            0.,
-                            &[Ring::page(&theme)],
-                        ))
+                        .children(ring(dismiss_visible, theme.rounded()));
+                    named(button, &selectors.dismiss, &item.id)
                 };
+
+                let title = div()
+                    .min_w_0()
+                    .tw_text_xs()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(colors.title)
+                    .when(metrics.title_ellipsis, |title| title.flex_1().truncate())
+                    .child(item.title.clone());
+                let time = item.time.clone().map(|time| {
+                    div()
+                        .when(metrics.title_ellipsis, |time| time.flex_none())
+                        .when(!metrics.title_ellipsis, |time| time.min_w_0())
+                        .text_size(px(10.))
+                        .text_color(colors.time)
+                        .child(time)
+                });
+                let description = div()
+                    .mt_0p5()
+                    .text_size(px(11.))
+                    .when_some(metrics.description_line_height, |text, height| {
+                        text.line_height(relative(height))
+                    })
+                    .text_color(colors.description)
+                    .when_some(metrics.description_lines, |text, lines| text.line_clamp(lines))
+                    .child(item.description.clone());
 
                 let content = div()
                     .absolute()
@@ -454,77 +908,68 @@ impl RenderOnce for NotificationStack {
                             .child(
                                 div()
                                     .min_w_0()
+                                    .when(metrics.title_ellipsis, |group| group.flex_1())
                                     .flex()
                                     .items_start()
-                                    .gap_2p5()
-                                    .child(div().mt_0p5().flex_none().child(kind_icon(item.kind, &theme)))
+                                    .gap(px(metrics.icon_gap))
+                                    .child(div().mt_0p5().flex_none().child(kind_icon(item.kind, colors)))
                                     .child(
                                         div()
                                             .min_w_0()
-                                            .child(
-                                                div()
-                                                    .flex()
-                                                    .items_center()
-                                                    .gap_2()
-                                                    .child(
-                                                        div()
-                                                            .min_w_0()
-                                                            .tw_text_xs()
-                                                            .font_weight(FontWeight::SEMIBOLD)
-                                                            .text_color(theme.text_primary)
-                                                            .child(item.title.clone()),
-                                                    )
-                                                    .children(item.time.clone().map(|time| {
-                                                        div()
-                                                            .min_w_0()
-                                                            .text_size(px(10.))
-                                                            .text_color(theme.text_subtle)
-                                                            .child(time)
-                                                    })),
-                                            )
-                                            .child(
-                                                div()
-                                                    .mt_0p5()
-                                                    .text_size(px(11.))
-                                                    .line_height(relative(1.375))
-                                                    .text_color(theme.text_secondary)
-                                                    .child(item.description.clone()),
-                                            ),
+                                            .when(metrics.title_ellipsis, |text| text.flex_1())
+                                            .child(div().flex().items_center().gap_2().child(title).children(time))
+                                            .child(description),
                                     ),
                             )
-                            .child(dismiss),
+                            .child(dismiss_button),
                     );
 
                 let start_drag = {
                     let state = state.clone();
+                    let throw = metrics.drag_throw;
+                    let started = metrics.drag_distance <= 0.;
                     move |event: &gpui::MouseDownEvent, _: &mut Window, cx: &mut App| {
                         state.update(cx, |state, cx| {
                             let from = state.x.get(&item_id).map(|x| x.value().0).unwrap_or(0.);
+                            if throw {
+                                // A card pressed stops where it is.
+                                state
+                                    .x
+                                    .entry(item_id.clone())
+                                    .or_insert_with(|| SpringValue::new(0.))
+                                    .set(from);
+                            }
                             state.drag = Some(Drag {
                                 id: item_id.clone(),
-                                start: event.position.x,
+                                start: event.position,
                                 from,
                                 offset: 0.,
+                                started,
+                                trail: vec![(Instant::now(), f32::from(event.position.x))],
                             });
                             cx.notify();
                         })
                     }
                 };
 
-                div()
+                let card = div()
                     .id(card_key)
                     .absolute()
                     .top(px(y + inset_y))
                     .left(px(inset_x + x))
                     .w(px(width * scale))
-                    .h(px(natural * scale))
+                    .h(px(card_height))
                     .opacity(opacity.clamp(0., 1.))
                     .overflow_hidden()
                     .rounded(theme.rounded_xl())
                     .border_1()
-                    .border_color(theme.border)
-                    .hover(|style| style.border_color(theme.border_hover))
-                    .bg(theme.surface)
+                    .border_color(if select_visible {
+                        colors.focus_ring
+                    } else {
+                        colors.card_border
+                    })
+                    .hover(|style| style.border_color(colors.card_border_hover))
+                    .bg(colors.card_background)
                     .tw_shadow_md()
                     .cursor(if grabbed {
                         CursorStyle::ClosedHand
@@ -532,38 +977,84 @@ impl RenderOnce for NotificationStack {
                         CursorStyle::OpenHand
                     })
                     .when(!leaving, |card| card.on_mouse_down(MouseButton::Left, start_drag))
-                    .child(content)
+                    .when(!leaving, |card| match &on_select {
+                        Some(on_select) => {
+                            let on_select = on_select.clone();
+                            let id = item.id.clone();
+                            card.on_click(move |event, window, cx| {
+                                // The click that ends a drag opens nothing.
+                                if let ClickEvent::Mouse(click) = event {
+                                    let (dx, dy) = (
+                                        f32::from(click.up.position.x - click.down.position.x),
+                                        f32::from(click.up.position.y - click.down.position.y),
+                                    );
+                                    if dx.hypot(dy) >= CLICK_SLOP {
+                                        return;
+                                    }
+                                }
+                                on_select(&id, window, cx)
+                            })
+                        }
+                        None => card,
+                    })
+                    .child(content);
+                named(card, &selectors.card, &item.id)
             })
             .collect();
 
-        let drag_tracker = dragging.is_some().then(|| {
+        let drag_tracker = pressed.then(|| {
             let moved = state.clone();
             let released = state.clone();
+            let distance = metrics.drag_distance;
             pointer::follow(
                 move |event, _, cx| {
                     moved.update(cx, |state, cx| {
                         if let Some(drag) = &mut state.drag {
-                            drag.offset = f32::from(event.position.x - drag.start);
+                            drag.offset = f32::from(event.position.x - drag.start.x);
+                            let (dx, dy) = (drag.offset, f32::from(event.position.y - drag.start.y));
+                            drag.started |= dx.hypot(dy) >= distance;
+                            if drag.started {
+                                drag.trail.push((Instant::now(), f32::from(event.position.x)));
+                            }
                             cx.notify();
                         }
                     })
                 },
-                move |event, _, cx| {
-                    released.update(cx, |state, cx| {
-                        let Some(drag) = state.drag.take() else { return };
-                        let offset = f32::from(event.position.x - drag.start);
-                        let x = elastic(drag.from + offset);
-                        let value = state.x.entry(drag.id.clone()).or_insert_with(|| SpringValue::new(0.));
-                        value.set(x);
-                        if offset > DISMISS_OFFSET {
-                            state.items.retain(|item| item.id != drag.id);
-                        } else if x > DRAG_MAX {
-                            value.spring_to(DRAG_MAX, BOUNCE);
-                        } else if x < 0. {
-                            value.spring_to(0., BOUNCE);
+                {
+                    let look = look.clone();
+                    move |event, window, cx| {
+                        let metrics = &look.metrics;
+                        let mut dismissed = None;
+                        released.update(cx, |state, cx| {
+                            let Some(drag) = state.drag.take() else { return };
+                            let offset = if drag.started {
+                                f32::from(event.position.x - drag.start.x)
+                            } else {
+                                0.
+                            };
+                            let x = elastic(drag.from + offset, metrics.drag_limit, metrics.drag_elastic);
+                            let dismissing = drag.started && offset > metrics.dismiss_distance;
+                            let velocity = if drag.started { drag.velocity() } else { 0. };
+                            let value = state.x.entry(drag.id.clone()).or_insert_with(|| SpringValue::new(0.));
+                            value.set(x);
+                            if metrics.drag_throw {
+                                value.throw(velocity, 0., metrics.drag_limit);
+                            } else if dismissing && !look.controlled {
+                                // It leaves.
+                            } else if x > metrics.drag_limit {
+                                value.spring_to(metrics.drag_limit, BOUNCE);
+                            } else if x < 0. {
+                                value.spring_to(0., BOUNCE);
+                            }
+                            if dismissing {
+                                dismissed = Some(drag.id.clone());
+                            }
+                            cx.notify();
+                        });
+                        if let Some(id) = dismissed {
+                            dismiss(&released, &look, &id, window, cx);
                         }
-                        cx.notify();
-                    })
+                    }
                 },
             )
         });
@@ -574,128 +1065,204 @@ impl RenderOnce for NotificationStack {
 
         let empty = (count == 0).then(|| {
             let opacity = motion::animate_from(window, cx, child_id(&id, "empty"), 0., 1., Tween::FRAMER_DEFAULT);
-            div()
+            let empty = div()
                 .opacity(opacity)
                 .p_6()
                 .rounded(theme.rounded_xl())
                 .border_1()
-                .border_color(theme.border)
-                .bg(theme.surface)
+                .border_color(colors.card_border)
+                .bg(colors.card_background)
                 .flex()
                 .justify_center()
                 .tw_text_xs()
-                .text_color(theme.text_subtle)
-                .child("No pending notifications")
+                .text_color(colors.empty)
+                .child(labels.empty.clone());
+            named(empty, &selectors.empty, "")
         });
 
-        // The dismiss buttons take Tab in the cards' order, the first card's first, as in EasyUI's DOM. The cards are
-        // drawn the other way round (the first over the second), so each button's focus is held by an empty element
-        // drawn here, before them, which clicks the button for Enter and Space.
-        let dismiss_stops: Vec<_> = shown
+        // The dismiss buttons take Tab in the cards' order, the first card's first, as in EasyUI's DOM (a card with
+        // `on_select` before its ×). The cards are drawn the other way round (the first over the second), so each
+        // stop's focus is held by an empty element drawn here, before them, which clicks for Enter and Space.
+        let stops: Vec<_> = shown
             .iter()
-            .map(|item| {
+            .flat_map(|item| {
                 let card_key = ElementId::NamedChild(Arc::new(child_id(&id, "card")), item.id.clone());
+                let mut stops = Vec::new();
+                if let Some(on_select) = &on_select {
+                    let focus = keyed_focus(window, cx, card_key.clone().pipe("select-focus"), true);
+                    let on_select = on_select.clone();
+                    let item_id = item.id.clone();
+                    stops.push(
+                        div()
+                            .id(card_key.clone().pipe("select-stop"))
+                            .absolute()
+                            .size_0()
+                            .track_focus(&focus)
+                            .on_click(move |_, window, cx| on_select(&item_id, window, cx)),
+                    );
+                }
                 let focus = keyed_focus(window, cx, card_key.clone().pipe("dismiss-focus"), true);
                 let state = state.clone();
+                let look = look.clone();
                 let item_id = item.id.clone();
-                div()
-                    .id(card_key.pipe("dismiss-stop"))
-                    .absolute()
-                    .size_0()
-                    .track_focus(&focus)
-                    .on_click(move |_, _, cx| {
-                        state.update(cx, |state, cx| {
-                            state.items.retain(|item| item.id != item_id);
-                            cx.notify();
-                        })
-                    })
+                stops.push(
+                    div()
+                        .id(card_key.pipe("dismiss-stop"))
+                        .absolute()
+                        .size_0()
+                        .track_focus(&focus)
+                        .on_click(move |_, window, cx| dismiss(&state, &look, &item_id, window, cx)),
+                );
+                stops
             })
             .collect();
 
         let simulate_focus = keyed_focus(window, cx, child_id(&id, "simulate-focus"), true);
         let expand_focus = keyed_focus(window, cx, child_id(&id, "expand-focus"), true);
+        let read_all_focus = keyed_focus(window, cx, child_id(&id, "read-all-focus"), true);
         let header = header(
             &id,
             &state,
             count,
             expanded,
             &theme,
+            &look,
+            self.simulate,
+            on_dismiss_all,
             [
                 (simulate_focus.clone(), is_focus_visible(&simulate_focus, window, cx)),
                 (expand_focus.clone(), is_focus_visible(&expand_focus, window, cx)),
+                (read_all_focus.clone(), is_focus_visible(&read_all_focus, window, cx)),
             ],
         );
-        let list_height = if expanded { flow_height.max(140.) } else { 140. };
+        let list_height = if expanded {
+            let gaps = shown.len().saturating_sub(1) as f32;
+            match metrics.spread_gap {
+                Some(gap) => flow_height + gap * gaps,
+                None => flow_height,
+            }
+            .max(metrics.list_min_height)
+        } else {
+            match metrics.stack_layout {
+                StackLayout::EasyUI => metrics.list_min_height,
+                StackLayout::FirstCard => first_height + shown.len().saturating_sub(1) as f32 * STACK_OFFSET,
+            }
+        };
 
         let mut root = div()
             .flex()
             .flex_col()
             .gap_3()
-            .max_w(px(384.))
+            .when_some(metrics.max_width, |root, max| root.max_w(px(max)))
             .w_full()
             .child(header)
             .child(
                 div()
                     .relative()
-                    .min_h(px(140.))
+                    .min_h(px(metrics.list_min_height))
                     .when(count > 0, |list| list.h(px(list_height)))
                     .child(measure_width)
                     .children(empty)
-                    .children(dismiss_stops)
+                    .children(stops)
                     .children(card_elements)
                     .children(drag_tracker),
             );
         root.style().refine(&self.style);
-        root
+        match &selectors.root {
+            Some(name) => {
+                let name = name.to_string();
+                root.debug_selector(move || name.clone())
+            }
+            None => root,
+        }
     }
 }
 
-/// The row over the cards: their count, "+ Simulate" and "Expand" or "Stack".
+/// The row over the cards: their count, "+ Simulate", "Mark all read" and "Expand" or "Stack".
+#[allow(clippy::too_many_arguments)]
 fn header(
     id: &ElementId,
     state: &Entity<StackState>,
     count: usize,
     expanded: bool,
     theme: &Theme,
-    [(simulate_focus, simulate_visible), (expand_focus, expand_visible)]: [(FocusHandle, bool); 2],
+    look: &Rc<Look>,
+    simulate_shown: bool,
+    on_dismiss_all: Option<Handler>,
+    [
+        (simulate_focus, simulate_visible),
+        (expand_focus, expand_visible),
+        (read_all_focus, read_all_visible),
+    ]: [(FocusHandle, bool); 3],
 ) -> impl IntoElement {
-    let simulate = {
-        let state = state.clone();
-        div()
-            .id(child_id(id, "simulate"))
-            .track_focus(&simulate_focus)
+    let (colors, metrics, labels, selectors) = (&look.colors, &look.metrics, &look.labels, &look.selectors);
+    // A button of the heading: 11px text; with `focus_as_border`, a box with a 1px border that takes the ring's color.
+    let button = |name: &'static str, focus: &FocusHandle, visible: bool| {
+        let button = div()
+            .id(child_id(id, name))
+            .track_focus(focus)
             .text_size(px(11.))
+            .cursor_pointer();
+        if metrics.focus_as_border {
+            button.px_1().rounded(px(4.)).border_1().border_color(if visible {
+                colors.focus_ring
+            } else {
+                gpui::transparent_black()
+            })
+        } else {
+            button
+        }
+    };
+    let ring = |visible: bool| -> Vec<gpui::Div> {
+        if metrics.focus_as_border {
+            Vec::new()
+        } else {
+            focus_rings(visible, px(0.), 0., &[Ring::page(theme).color(colors.focus_ring)])
+        }
+    };
+    let simulate = simulate_shown.then(|| {
+        let state = state.clone();
+        button("simulate", &simulate_focus, simulate_visible)
             .font_weight(FontWeight::MEDIUM)
-            .text_color(theme.text_primary)
-            .hover(|style| style.text_color(hex(0xffffff)))
-            .cursor_pointer()
+            .text_color(colors.simulate)
+            .hover(|style| style.text_color(colors.simulate_hover))
             .on_click(move |_, _, cx| {
                 state.update(cx, |state, cx| {
                     state.items.insert(0, simulated());
                     cx.notify();
                 })
             })
-            .child("+ Simulate")
-            .children(focus_rings(simulate_visible, px(0.), 0., &[Ring::page(theme)]))
-    };
-    let toggle = {
+            .child(labels.simulate.clone())
+            .children(ring(simulate_visible))
+    });
+    let read_all = on_dismiss_all.filter(|_| count > 0).map(|on_dismiss_all| {
+        let read_all = button("read-all", &read_all_focus, read_all_visible)
+            .text_color(colors.action)
+            .hover(|style| style.text_color(colors.action_hover))
+            .on_click(move |_, window, cx| on_dismiss_all(window, cx))
+            .child(labels.read_all.clone())
+            .children(ring(read_all_visible));
+        named(read_all, &selectors.read_all, "")
+    });
+    let toggle = (count >= metrics.toggle_from).then(|| {
         let state = state.clone();
-        div()
-            .id(child_id(id, "expand"))
-            .track_focus(&expand_focus)
-            .text_size(px(11.))
-            .text_color(theme.text_subtle)
-            .hover(|style| style.text_color(theme.text_secondary))
-            .cursor_pointer()
+        let toggle = button("expand", &expand_focus, expand_visible)
+            .text_color(colors.action)
+            .hover(|style| style.text_color(colors.action_hover))
             .on_click(move |_, _, cx| {
                 state.update(cx, |state, cx| {
                     state.expanded = !state.expanded;
                     cx.notify();
                 })
             })
-            .child(if expanded { "Stack" } else { "Expand" })
-            .children(focus_rings(expand_visible, px(0.), 0., &[Ring::page(theme)]))
-    };
+            .child(if expanded {
+                labels.stack.clone()
+            } else {
+                labels.expand.clone()
+            })
+            .children(ring(expand_visible));
+        named(toggle, &selectors.toggle, "")
+    });
     div()
         .flex()
         .items_center()
@@ -708,11 +1275,22 @@ fn header(
                 .gap_2()
                 .tw_text_xs()
                 .font_weight(FontWeight::MEDIUM)
-                .text_color(theme.text_secondary)
-                .child(Icon::new(IconName::Bell).size(px(14.)).color(theme.text_subtle))
-                .child(format!("Notifications ({count})")),
+                .text_color(colors.heading)
+                .child(Icon::new(IconName::Bell).size(px(14.)).color(colors.heading_icon))
+                .child(format!(
+                    "{}{}{}{}",
+                    labels.heading, labels.count_brackets.0, count, labels.count_brackets.1
+                )),
         )
-        .child(div().flex().items_center().gap_2().child(simulate).child(toggle))
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .gap(px(metrics.actions_gap))
+                .children(simulate)
+                .children(read_all)
+                .children(toggle),
+        )
 }
 
 trait Pipe {
@@ -727,21 +1305,207 @@ impl Pipe for ElementId {
 
 #[cfg(test)]
 mod tests {
-    use super::{elastic, target};
+    use super::*;
+    use gpui::{Modifiers, MouseButton, TestAppContext, VisualTestContext, point};
+    use std::cell::{Cell, RefCell};
 
     // Expanded cards are moved down 74px more for each card before them, on top of their place in the list.
     #[test]
     fn cards_stack_and_expand_where_easyui_puts_them() {
         let heights = [63., 63., 80.];
-        assert_eq!(target(2, &heights, false), (24., 1. - 2. * 0.04));
-        assert_eq!(target(0, &heights, true), (0., 1.));
-        assert_eq!(target(2, &heights, true), (63. + 63. + 148., 1.));
+        assert_eq!(target(2, &heights, false, None), (24., 1. - 2. * 0.04));
+        assert_eq!(target(0, &heights, true, None), (0., 1.));
+        assert_eq!(target(2, &heights, true, None), (63. + 63. + 148., 1.));
     }
 
     #[test]
     fn a_drag_follows_freely_inside_its_constraints_and_half_as_far_past_them() {
-        assert_eq!(elastic(50.), 50.);
-        assert_eq!(elastic(-20.), -10.);
-        assert_eq!(elastic(140.), 120.);
+        assert_eq!(elastic(50., 100., 0.5), 50.);
+        assert_eq!(elastic(-20., 100., 0.5), -10.);
+        assert_eq!(elastic(140., 100., 0.5), 120.);
+    }
+
+    #[test]
+    fn spread_cards_lie_a_gap_apart_when_the_gap_is_given() {
+        let heights = [63., 63., 80.];
+        assert_eq!(target(0, &heights, true, Some(8.)), (0., 1.));
+        assert_eq!(target(2, &heights, true, Some(8.)), (63. + 63. + 16., 1.));
+    }
+
+    #[test]
+    fn what_the_gallery_page_shows_is_easyuis_own_look() {
+        let metrics = NotificationStackMetrics::of();
+        assert_eq!(metrics.drag_distance, 0.);
+        assert!(!metrics.drag_throw);
+        assert_eq!(metrics.drag_elastic, 0.5);
+        assert_eq!(metrics.spread_gap, None);
+        assert_eq!(metrics.stack_layout, StackLayout::EasyUI);
+    }
+
+    /// What a page's handlers were told.
+    #[derive(Default)]
+    struct Told {
+        dismissed: RefCell<Vec<String>>,
+        selected: RefCell<Vec<String>>,
+        all: Cell<usize>,
+    }
+
+    /// A window with a stack of three notifications the page keeps (the first of three lines of text, the others of
+    /// one), 384px wide at the top left. `edit` changes the stack.
+    fn stack_window<'a>(
+        cx: &'a mut TestAppContext,
+        told: &Rc<Told>,
+        edit: impl Fn(NotificationStack) -> NotificationStack + 'static,
+    ) -> &'a mut VisualTestContext {
+        let told = told.clone();
+        let (_, cx) = cx.add_window_view(move |_, _| crate::focus::Holder {
+            draw: Rc::new(move || {
+                let items = vec![
+                    NotificationItem::new(
+                        "a",
+                        "First",
+                        "Three lines of text, one after the other, and a third one.\nTwo.\nThree.",
+                    ),
+                    NotificationItem::new("b", "Second", "One.").kind(NotificationKind::Warning),
+                    NotificationItem::new("c", "Third", "One.").kind(NotificationKind::Success),
+                ];
+                let (dismissed, selected, all) = (told.clone(), told.clone(), told.clone());
+                let stack = NotificationStack::new("stack")
+                    .notifications(items)
+                    .simulate(false)
+                    .on_dismiss(move |id, _, _| dismissed.dismissed.borrow_mut().push(id.to_string()))
+                    .on_select(move |id, _, _| selected.selected.borrow_mut().push(id.to_string()))
+                    .on_dismiss_all(move |_, _| all.all.set(all.all.get() + 1))
+                    .selectors(|s| {
+                        s.root = Some("stack".into());
+                        s.read_all = Some("read-all".into());
+                        s.toggle = Some("toggle".into());
+                        s.card = Some("card-".into());
+                        s.dismiss = Some("x-".into());
+                    });
+                div().w(px(384.)).child(edit(stack)).into_any_element()
+            }),
+            keys: Default::default(),
+        });
+        cx.run_until_parked();
+        for _ in 0..3 {
+            cx.update(|window, _| window.refresh());
+            cx.run_until_parked();
+        }
+        cx
+    }
+
+    fn center(cx: &mut VisualTestContext, name: &'static str) -> gpui::Point<gpui::Pixels> {
+        cx.debug_bounds(name)
+            .unwrap_or_else(|| panic!("{name} is drawn"))
+            .center()
+    }
+
+    // The page keeps its notifications: a card dismissed is told to the page, and stays until the page drops it.
+    #[gpui::test]
+    fn a_dismissed_card_is_told_to_the_page_that_keeps_the_notifications(cx: &mut TestAppContext) {
+        let told = Rc::new(Told::default());
+        let cx = stack_window(cx, &told, |stack| stack);
+        let at = center(cx, "x-a");
+        cx.simulate_click(at, Modifiers::none());
+        assert_eq!(*told.dismissed.borrow(), ["a"]);
+        // The × is not a click on the card under it.
+        assert!(told.selected.borrow().is_empty());
+        assert!(cx.debug_bounds("card-a").is_some());
+        // "Mark all read" and the buttons the metrics hide.
+        let at = center(cx, "read-all");
+        cx.simulate_click(at, Modifiers::none());
+        assert_eq!(told.all.get(), 1);
+    }
+
+    // A card clicked is opened, and one dragged is not.
+    #[gpui::test]
+    fn a_card_is_selected_by_a_click_and_not_by_the_end_of_a_drag(cx: &mut TestAppContext) {
+        let told = Rc::new(Told::default());
+        let cx = stack_window(cx, &told, |stack| stack.metrics(|m| m.drag_distance = 3.));
+        // Below the × and the text of the first card, which is over the others.
+        let card = cx.debug_bounds("card-a").expect("drawn");
+        let from = point(card.left() + px(40.), card.bottom() - px(6.));
+        cx.simulate_click(from, Modifiers::none());
+        assert_eq!(*told.selected.borrow(), ["a"]);
+        cx.simulate_mouse_down(from, MouseButton::Left, Modifiers::none());
+        cx.simulate_mouse_move(from + point(px(10.), px(0.)), MouseButton::Left, Modifiers::none());
+        cx.simulate_mouse_up(from + point(px(10.), px(0.)), MouseButton::Left, Modifiers::none());
+        cx.run_until_parked();
+        assert_eq!(*told.selected.borrow(), ["a"]);
+        assert!(told.dismissed.borrow().is_empty());
+    }
+
+    // The distance that makes a press a drag, and the one that reads the card.
+    #[gpui::test]
+    fn a_card_dragged_far_enough_to_the_right_is_dismissed_and_one_dragged_less_is_not(cx: &mut TestAppContext) {
+        // A card let go stays where it was, so each drag is in a window of its own.
+        for (by, dismissed) in [(50., 0), (80., 1)] {
+            let told = Rc::new(Told::default());
+            let cx = stack_window(cx, &told, |stack| stack.metrics(|m| m.drag_distance = 3.));
+            let card = cx.debug_bounds("card-a").expect("drawn");
+            let from = point(card.left() + px(40.), card.bottom() - px(6.));
+            cx.simulate_mouse_down(from, MouseButton::Left, Modifiers::none());
+            // The window is drawn between the events: the stack follows the pointer from the frame after the press.
+            cx.update(|window, _| window.refresh());
+            cx.run_until_parked();
+            cx.simulate_mouse_move(from + point(px(by), px(0.)), MouseButton::Left, Modifiers::none());
+            cx.update(|window, _| window.refresh());
+            cx.run_until_parked();
+            cx.simulate_mouse_up(from + point(px(by), px(0.)), MouseButton::Left, Modifiers::none());
+            cx.run_until_parked();
+            assert_eq!(told.dismissed.borrow().len(), dismissed, "dragged {by}px");
+            if dismissed == 1 {
+                assert_eq!(*told.dismissed.borrow(), ["a"]);
+            }
+        }
+    }
+
+    // Behind the first card, each is as tall as the first in its layout, and shorter by its scale in EasyUI's.
+    #[gpui::test]
+    fn the_cards_behind_the_first_are_as_tall_as_it_only_in_the_first_cards_layout(cx: &mut TestAppContext) {
+        for (layout, as_tall) in [(StackLayout::EasyUI, false), (StackLayout::FirstCard, true)] {
+            let told = Rc::new(Told::default());
+            let cx = stack_window(cx, &told, move |stack| stack.metrics(move |m| m.stack_layout = layout));
+            let first = cx.debug_bounds("card-a").expect("drawn").size.height;
+            let second = cx.debug_bounds("card-b").expect("drawn").size.height;
+            assert_eq!(second == first, as_tall, "{layout:?}: {first:?} and {second:?}");
+        }
+    }
+
+    // The words, and the button that spreads the cards from the number of them.
+    #[gpui::test]
+    fn the_buttons_show_by_the_words_and_numbers_they_are_given(cx: &mut TestAppContext) {
+        let told = Rc::new(Told::default());
+        let cx = stack_window(cx, &told, |stack| {
+            stack
+                .labels(|l| l.read_all = "Read".into())
+                .metrics(|m| m.toggle_from = 4)
+        });
+        assert!(cx.debug_bounds("toggle").is_none());
+        assert!(cx.debug_bounds("read-all").is_some());
+        let told = Rc::new(Told::default());
+        let cx = stack_window(cx, &told, |stack| stack.metrics(|m| m.toggle_from = 2));
+        assert!(cx.debug_bounds("toggle").is_some());
+    }
+
+    // framer-motion's speed of a drag let go: from the last place back to the first more than 100ms before it.
+    #[test]
+    fn the_speed_a_card_is_let_go_at_is_measured_over_the_last_100ms() {
+        let start = Instant::now();
+        let at = |ms: u64| start + std::time::Duration::from_millis(ms);
+        let drag = |trail: Vec<(Instant, f32)>| Drag {
+            id: "a".into(),
+            start: point(px(0.), px(0.)),
+            from: 0.,
+            offset: 0.,
+            started: true,
+            trail,
+        };
+        // Still: no speed.
+        assert_eq!(drag(vec![(at(0), 10.)]).velocity(), 0.);
+        // 100px over 200ms, the last 50px of it in the last 100ms: measured from the move more than 100ms before.
+        let trail = vec![(at(0), 0.), (at(50), 20.), (at(100), 50.), (at(200), 100.)];
+        assert!((drag(trail).velocity() - (100. - 20.) / 0.15).abs() < 1.);
     }
 }

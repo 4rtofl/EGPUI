@@ -335,10 +335,13 @@ pub use neon_edge_button::NeonEdgeButton;
 pub use nimbu_mirchi::NimbuMirchi;
 pub use not_found::{NotFound, NotFoundIllustration, NotFoundSuggestion};
 pub use notification_bell::NotificationBell;
-pub use notification_stack::NotificationStack;
+pub use notification_stack::{
+    NotificationStack, NotificationStackColors, NotificationStackLabels, NotificationStackMetrics,
+    NotificationStackSelectors, StackLayout,
+};
 pub use orbital_loading_ring::{OrbitalLoadingRing, OrbitalVariant};
 pub use origin_dropdown::{DropdownSide, OriginDropdown, OriginDropdownItem};
-pub use otp_input::OTPInput;
+pub use otp_input::{OTPInput, OTPInputColors, OTPInputMetrics, OTPInputSelectors};
 pub use package_box::{PackageBox, PackageBoxColors, PackageSlip, PackageSlipItem};
 pub use particle_delete::{
     DissolveDirection, ParticleDelete, ParticleDeleteContainer, ParticleDeleteHandle, ParticleDeleteIcon,
