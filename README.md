@@ -11,7 +11,7 @@ cargo run --example gallery -- smooth-accordion # 1 つの部品から開く
 
 ```toml
 [dependencies]
-egpui = "0.2"
+egpui = "0.3"
 gpui = "0.3.0" # EGPUI と同じ版にする
 # アプリを起動する crate。font-kit は macOS で文字を描き、wayland と x11 は Linux の窓を開きます
 gpui_platform = { version = "0.3.0", features = ["font-kit", "wayland", "x11"] }
@@ -221,6 +221,10 @@ fn main() {
 <!-- components:end -->
 
 </details>
+
+## 版
+
+- 0.3.0: `ai_response::AIResponseActions` が中身の無い構造体から欄を持つ構造体に変わりました。`AIResponseActions` だけを値として書いていた使い方は動かなくなります。`AIResponseActions::new()` に変えてください。
 
 ## 開発
 
