@@ -19,7 +19,7 @@
 //! An app that draws the body of a response itself, or has its own icons and focus handles, can start from the parts:
 //! [`AIResponse::colors`] and [`AIResponse::metrics`] change what the response is drawn in and its sizes,
 //! [`AIResponseHeader::without_icon`], [`AIResponseHeader::state`] and [`AIResponseHeader::timestamp_always`] change
-//! what the header shows, and [`AIResponseActions`] takes the buttons' focus handles, tooltips and icons, the text
+//! what the header shows, and [`AIResponseActions`] takes the buttons' focus handles, scroll handles, tooltips and icons, the text
 //! [`AIResponse::copy_text`] copies, and [`AIResponse::on_copy`]. [`AIResponse::animated`] stops its motion, and [`AIResponse::selectors`] names the
 //! parts for a window test.
 //!
@@ -1014,7 +1014,7 @@ impl Ctx {
 #[derive(Clone)]
 enum CopyText {
     Text(SharedString),
-    With(Rc<dyn Fn() -> String>),
+    With(Rc<dyn Fn(&App) -> String>),
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -1188,7 +1188,7 @@ impl AIResponse {
     }
 
     /// What the copy button copies, made when it is pressed (for a text that takes work to make).
-    pub fn copy_text_with(mut self, text: impl Fn() -> String + 'static) -> Self {
+    pub fn copy_text_with(mut self, text: impl Fn(&App) -> String + 'static) -> Self {
         self.copy_text = Some(CopyText::With(Rc::new(text)));
         self
     }
@@ -2904,6 +2904,8 @@ pub struct AIResponseActions {
     focusable: bool,
     copy_focus: Option<FocusHandle>,
     regenerate_focus: Option<FocusHandle>,
+    copy_scroll: Option<ScrollHandle>,
+    regenerate_scroll: Option<ScrollHandle>,
     copy_tooltip: Option<TooltipBuilder>,
     regenerate_tooltip: Option<TooltipBuilder>,
     copy_icon: Option<CopyIcon>,
@@ -2924,6 +2926,8 @@ impl AIResponseActions {
             focusable: true,
             copy_focus: None,
             regenerate_focus: None,
+            copy_scroll: None,
+            regenerate_scroll: None,
             copy_tooltip: None,
             regenerate_tooltip: None,
             copy_icon: None,
@@ -2956,6 +2960,20 @@ impl AIResponseActions {
     /// is enabled.
     pub fn regenerate_focus_handle(mut self, handle: &FocusHandle) -> Self {
         self.regenerate_focus = Some(handle.clone());
+        self
+    }
+
+    /// A scroll handle that follows the copy button (GPUI's `track_scroll`): its `bounds()` are where the button was
+    /// drawn last, for an app that scrolls the button into view when Tab reaches it.
+    pub fn copy_scroll_handle(mut self, handle: &ScrollHandle) -> Self {
+        self.copy_scroll = Some(handle.clone());
+        self
+    }
+
+    /// A scroll handle that follows the regenerate button, as [`AIResponseActions::copy_scroll_handle`] does the copy
+    /// button.
+    pub fn regenerate_scroll_handle(mut self, handle: &ScrollHandle) -> Self {
+        self.regenerate_scroll = Some(handle.clone());
         self
     }
 
@@ -3080,7 +3098,7 @@ fn actions(part: AIResponseActions, ctx: &Ctx, key: ElementId, window: &mut Wind
     .on_click(move |_, window, cx| {
         let text = match &text {
             CopyText::Text(text) => text.to_string(),
-            CopyText::With(make) => make(),
+            CopyText::With(make) => make(cx),
         };
         copy(&state, text, cx);
         if let Some(on_copy) = &on_copy {
@@ -3088,6 +3106,10 @@ fn actions(part: AIResponseActions, ctx: &Ctx, key: ElementId, window: &mut Wind
         }
     });
     let copy_button = selected(copy_button, &ctx.selectors.copy);
+    let copy_button = match &part.copy_scroll {
+        Some(handle) => copy_button.track_scroll(handle),
+        None => copy_button,
+    };
     let copy_button = match part.copy_tooltip.clone() {
         Some(tooltip) => copy_button.tooltip(move |window, cx| tooltip(window, cx)),
         None => copy_button,
@@ -3119,6 +3141,10 @@ fn actions(part: AIResponseActions, ctx: &Ctx, key: ElementId, window: &mut Wind
             },
         );
         let button = selected(button, &ctx.selectors.regenerate);
+        let button = match &part.regenerate_scroll {
+            Some(handle) => button.track_scroll(handle),
+            None => button,
+        };
         let button = match part.regenerate_tooltip.clone() {
             Some(tooltip) => button.tooltip(move |window, cx| tooltip(window, cx)),
             None => button,
@@ -3362,7 +3388,7 @@ mod tests {
                 let (made, copied) = (made.clone(), copied.clone());
                 AIResponse::new("r")
                     .content("the content")
-                    .copy_text_with(move || {
+                    .copy_text_with(move |_| {
                         made.set(made.get() + 1);
                         "made when pressed".to_string()
                     })
@@ -3440,5 +3466,31 @@ mod tests {
         }
         // The copy button is the first of the buttons, and the regenerate button the next.
         assert!(cx.debug_bounds("copy").unwrap().origin.x < cx.debug_bounds("regenerate").unwrap().origin.x);
+    }
+
+    // A scroll handle given to a button follows it: its bounds are where the button is drawn.
+    #[gpui::test]
+    fn a_scroll_handle_given_to_a_button_follows_where_it_is_drawn(cx: &mut gpui::TestAppContext) {
+        let copy = ScrollHandle::new();
+        let regenerate = ScrollHandle::new();
+        let cx = response_window(cx, {
+            let (copy, regenerate) = (copy.clone(), regenerate.clone());
+            move || {
+                AIResponse::new("r")
+                    .on_regenerate(|_, _| {})
+                    .selectors(|s| {
+                        s.copy = Some("copy".into());
+                        s.regenerate = Some("regenerate".into());
+                    })
+                    .child(
+                        AIResponseActions::new()
+                            .copy_scroll_handle(&copy)
+                            .regenerate_scroll_handle(&regenerate),
+                    )
+            }
+        });
+        assert_eq!(Some(copy.bounds()), cx.debug_bounds("copy"));
+        assert_eq!(Some(regenerate.bounds()), cx.debug_bounds("regenerate"));
+        assert_ne!(copy.bounds(), regenerate.bounds());
     }
 }
