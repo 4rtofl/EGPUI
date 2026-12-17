@@ -291,6 +291,31 @@ impl OTPInput {
         self.digits.concat()
     }
 
+    /// Moves the focus to the first empty box, or to the last when every box is filled (with
+    /// [`OTPInput::contiguous`] that is the last box a click reaches). The boxes are made here when they are not yet, so
+    /// that it can be called before the row is first drawn.
+    pub fn focus(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let colors = self.resolve_colors(cx);
+        self.ensure_boxes(&colors, window, cx);
+        self.sync_tab_stops(cx);
+        let index = self.filled().min(self.length.saturating_sub(1));
+        self.focus_box(index, window, cx);
+    }
+
+    /// Whether any of the boxes has the focus.
+    pub fn is_focused(&self, window: &Window, cx: &App) -> bool {
+        self.boxes.iter().any(|input| input.read(cx).is_focused(window))
+    }
+
+    /// The colors of the boxes: the theme's, as [`OTPInput::colors`] changes them.
+    fn resolve_colors(&self, cx: &App) -> OTPInputColors {
+        let mut colors = OTPInputColors::of(cx.theme());
+        if let Some(edit) = &self.colors {
+            edit(&mut colors);
+        }
+        colors
+    }
+
     /// Replaces the code, running no handler.
     pub fn set_value(&mut self, value: impl AsRef<str>, cx: &mut Context<Self>) {
         self.digits = Self::split(value.as_ref(), self.length);
@@ -492,10 +517,7 @@ fn hex(color: u32) -> Hsla {
 impl Render for OTPInput {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme().clone();
-        let mut colors = OTPInputColors::of(&theme);
-        if let Some(edit) = &self.colors {
-            edit(&mut colors);
-        }
+        let colors = self.resolve_colors(cx);
         let mut metrics = OTPInputMetrics::of();
         if let Some(edit) = &self.metrics {
             edit(&mut metrics);
@@ -722,5 +744,65 @@ mod tests {
         assert_eq!(focused_box(&input, cx), Some(3));
         cx.simulate_input("z");
         assert_eq!(input.read_with(cx, |input, _| input.digits.clone()), ["", "", "", "Z"]);
+    }
+
+    /// A window that draws its `OTPInput` only once `show` is set, to call it before its first draw.
+    struct Host {
+        input: Entity<OTPInput>,
+        show: bool,
+    }
+
+    impl Render for Host {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div().when(self.show, |host| host.child(self.input.clone()))
+        }
+    }
+
+    fn host_window<'a>(
+        cx: &'a mut TestAppContext,
+        value: &'static str,
+    ) -> (Entity<OTPInput>, Entity<Host>, &'a mut VisualTestContext) {
+        let mut made = None;
+        let (host, cx) = cx.add_window_view(|window, cx| {
+            let input = cx.new(|cx| OTPInput::new(window, cx).groups([2, 2]).contiguous(true).value(value));
+            made = Some(input.clone());
+            Host { input, show: false }
+        });
+        cx.run_until_parked();
+        (made.expect("made"), host, cx)
+    }
+
+    // The boxes are made at the first draw: before it, `focus` makes them and puts the focus where the next
+    // character goes.
+    #[gpui::test]
+    fn the_focus_goes_to_the_first_empty_box_even_before_the_row_is_drawn(cx: &mut TestAppContext) {
+        for (value, at) in [("", 0), ("AB", 2), ("ABC", 3), ("ABCD", 3)] {
+            let (input, host, cx) = host_window(cx, value);
+            assert!(input.read_with(cx, |input, _| input.boxes.is_empty()), "not drawn yet");
+            input.update_in(cx, |input, window, cx| input.focus(window, cx));
+            cx.run_until_parked();
+            assert_eq!(input.read_with(cx, |input, _| input.boxes.len()), 4, "{value:?}");
+            assert_eq!(focused_box(&input, cx), Some(at), "{value:?}");
+            assert!(cx.update(|window, cx| input.read(cx).is_focused(window, cx)));
+            // It stays so once the row is drawn.
+            host.update(cx, |host, cx| {
+                host.show = true;
+                cx.notify();
+            });
+            cx.run_until_parked();
+            assert_eq!(focused_box(&input, cx), Some(at), "{value:?} after the draw");
+        }
+    }
+
+    // Whether any box has the focus: none before, one after it moves, none once something else has it.
+    #[gpui::test]
+    fn the_row_is_focused_while_one_of_its_boxes_is(cx: &mut TestAppContext) {
+        let (input, _host, cx) = host_window(cx, "");
+        assert!(!cx.update(|window, cx| input.read(cx).is_focused(window, cx)));
+        input.update_in(cx, |input, window, cx| input.focus(window, cx));
+        assert!(cx.update(|window, cx| input.read(cx).is_focused(window, cx)));
+        let other = cx.update(|_, cx| cx.focus_handle());
+        cx.update(|window, cx| window.focus(&other, cx));
+        assert!(!cx.update(|window, cx| input.read(cx).is_focused(window, cx)));
     }
 }
