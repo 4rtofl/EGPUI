@@ -249,7 +249,10 @@ pub use alert::{Alert, AlertDescription, AlertTitle, AlertTone};
 pub use animated_file_upload::AnimatedFileUpload;
 pub use animated_number::AnimatedNumber;
 pub use animated_tabs::{AnimatedTabs, AnimatedTabsColors, AnimatedTabsMetrics, AnimatedTabsVariant, TabItem};
-pub use avatar_stack::{AvatarStack, AvatarStackItem, AvatarStackOverlap, AvatarStackSize};
+pub use avatar_stack::{
+    AvatarStack, AvatarStackColors, AvatarStackItem, AvatarStackMetrics, AvatarStackOverlap, AvatarStackSize,
+    AvatarStackTooltipMotion,
+};
 pub use badge::{Badge, BadgeColors, BadgeTone, BadgeVariant};
 pub use bar_chart::{BarChart, BarChartVariant, BarDatum, BarSeries};
 pub use batch_gesture_tray::{BatchAction, BatchActionColor, BatchGestureTray, BatchItem};
@@ -382,7 +385,13 @@ pub use split_button::{
     SplitButtonSize, SplitButtonVariant,
 };
 pub use spotlight_card::{SpotlightCard, SpotlightCardColors, SpotlightCardMetrics};
-pub use spotlight_search::{SpotlightSearch, SpotlightSearchItem};
+pub use spotlight_search::{
+    SpotlightSearch, SpotlightSearchBar, SpotlightSearchBarColors, SpotlightSearchBarMetrics, SpotlightSearchHeading,
+    SpotlightSearchHeadingColors, SpotlightSearchHeadingMetrics, SpotlightSearchHighlight,
+    SpotlightSearchHighlightColors, SpotlightSearchHighlightMetrics, SpotlightSearchItem, SpotlightSearchKeys,
+    SpotlightSearchKeysColors, SpotlightSearchMark, SpotlightSearchRow, SpotlightSearchRowColors,
+    SpotlightSearchRowMetrics, SpotlightSearchSpot,
+};
 pub use spring_select::{SpringSelect, SpringSelectOption};
 pub use stack_unfold_panel::{StackUnfoldPanel, StackUnfoldVariant};
 pub use stacked_cards::{StackedCard, StackedCards};
