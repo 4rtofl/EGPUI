@@ -81,7 +81,9 @@ pub use models::{
     PromptModelList, PromptModelListColors, PromptModelListMetrics, PromptModelListPlacement, PromptModelListSelectors,
     PromptModelRow,
 };
-pub use send_button::{PromptSendButton, PromptSendButtonColors, PromptSendButtonMetrics, PromptSendButtonSelectors};
+pub use send_button::{
+    PromptRingState, PromptSendButton, PromptSendButtonColors, PromptSendButtonMetrics, PromptSendButtonSelectors,
+};
 pub use suggestions::{
     PromptSuggestionRow, PromptSuggestions, PromptSuggestionsColors, PromptSuggestionsMetrics,
     PromptSuggestionsSelectors,

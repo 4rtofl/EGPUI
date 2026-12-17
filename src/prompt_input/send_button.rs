@@ -75,6 +75,10 @@ pub struct PromptSendButtonMetrics {
     pub square_spring: Spring,
     /// The time the colors, and the arc, take to change.
     pub transition: Tween,
+    /// How the arc's opacity changes as it comes and goes; none is `transition`'s time, eased in and out.
+    pub ring_opacity: Option<Tween>,
+    /// How the arc's size changes (from 85%) as it comes and goes; none is `transition`'s time, eased in and out.
+    pub ring_scale: Option<Tween>,
 }
 
 /// The names a window test finds the parts of a [`PromptSendButton`] by (GPUI's `debug_selector`). None has a name by
@@ -89,6 +93,28 @@ pub struct PromptSendButtonSelectors {
 type Edit<T> = Box<dyn Fn(&mut T)>;
 type ClickHandler = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>;
 type ArrowBuilder = Box<dyn FnOnce(Hsla, f32) -> AnyElement>;
+type RingBuilder = Box<dyn FnOnce(&PromptRingState) -> AnyElement>;
+
+/// What the caller draws the turning ring from ([`PromptSendButton::ring_element`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
+pub struct PromptRingState {
+    /// The ring's opacity, 0 to 1: it follows [`PromptSendButtonMetrics::ring_opacity`] as the ring comes and goes.
+    pub opacity: f32,
+    /// The ring's size as a multiple of its full size: from 0.85 to 1 as it comes (about its middle), times the growing
+    /// under the pointer. Follows [`PromptSendButtonMetrics::ring_scale`].
+    pub scale: f32,
+    /// How far it has turned, as a fraction of a turn (0 to 1), clockwise from where it starts; 0 while it does not
+    /// turn.
+    pub turn: f32,
+    /// How long it has turned, in seconds; 0 while it does not turn.
+    pub seconds: f32,
+    /// The ring's color ([`PromptSendButtonColors::ring`]), at full opacity.
+    pub color: Hsla,
+    /// The box the element is laid out in: the button's size and 3px each side. The ring's own circle has a radius of
+    /// 21px when the button is 40px, as it has 3px of room outside it.
+    pub size: Pixels,
+}
 
 /// The send button. See the [module](self).
 #[derive(IntoElement)]
@@ -101,6 +127,7 @@ pub struct PromptSendButton {
     focus: Option<FocusHandle>,
     not_allowed: bool,
     arrow: Option<ArrowBuilder>,
+    ring_element: Option<RingBuilder>,
     on_click: Option<ClickHandler>,
     colors: Option<Edit<PromptSendButtonColors>>,
     metrics: Option<Edit<PromptSendButtonMetrics>>,
@@ -119,6 +146,7 @@ impl PromptSendButton {
             focus: None,
             not_allowed: true,
             arrow: None,
+            ring_element: None,
             on_click: None,
             colors: None,
             metrics: None,
@@ -168,6 +196,15 @@ impl PromptSendButton {
     /// that the icon keeps the size it has and is not drawn again at another one. The default is EasyUI's arrow.
     pub fn arrow(mut self, build: impl FnOnce(Hsla, f32) -> AnyElement + 'static) -> Self {
         self.arrow = Some(Box::new(build));
+        self
+    }
+
+    /// Draws the turning ring from the caller's element (its own svg, say) in place of egpui's arc. `build` is given how
+    /// far the ring has come ([`PromptRingState::opacity`], [`PromptRingState::scale`]) and how far it has turned, and
+    /// is not called while the ring's opacity is 0. The element is laid out over the button's box and 3px each side,
+    /// behind the button.
+    pub fn ring_element(mut self, build: impl FnOnce(&PromptRingState) -> AnyElement + 'static) -> Self {
+        self.ring_element = Some(Box::new(build));
         self
     }
 
@@ -237,6 +274,8 @@ impl RenderOnce for PromptSendButton {
             arrow_spring: Spring::from_duration(0.35, 0.2),
             square_spring: Spring::from_duration(0.35, 0.3),
             transition: Tween::tailwind(0.2),
+            ring_opacity: None,
+            ring_scale: None,
         };
         if let Some(edit) = &self.metrics {
             edit(&mut metrics);
@@ -251,12 +290,20 @@ impl RenderOnce for PromptSendButton {
         let ready = stop || self.ready;
         let id = self.id.clone();
         let target = if stop { 1. } else { 0. };
+        let eased = Tween::new(metrics.transition.duration, Easing::EASE_IN_OUT);
         let ring = motion::animate(
             window,
             cx,
             child_id(&id, "ring"),
             if ring_on { 1. } else { 0. },
-            Tween::new(metrics.transition.duration, Easing::EASE_IN_OUT),
+            metrics.ring_opacity.unwrap_or(eased),
+        );
+        let ring_grown = motion::animate(
+            window,
+            cx,
+            child_id(&id, "ring-scale"),
+            if ring_on { 1. } else { 0. },
+            metrics.ring_scale.unwrap_or(eased),
         );
         let radius = motion::animate(
             window,
@@ -312,39 +359,60 @@ impl RenderOnce for PromptSendButton {
 
         // The arc: `strokeDasharray="34 98"` on a circle of radius 21, turning once each 1.1s while it turns.
         let started = window.use_keyed_state(child_id(&id, "spin"), cx, |_, _| Instant::now());
-        let turn = if ring_on {
+        let seconds = if ring_on {
             window.request_animation_frame();
-            (started.read(cx).elapsed().as_secs_f32() / 1.1).fract() * std::f32::consts::TAU
+            started.read(cx).elapsed().as_secs_f32()
         } else {
             started.update(cx, |started, _| *started = Instant::now());
             0.
         };
+        let turn = (seconds / 1.1).fract() * std::f32::consts::TAU;
         let ring_color = colors.ring.opacity(ring.clamp(0., 1.));
-        let ring_scale = motion::lerp(0.85, 1., ring) * hover;
-        let arc = canvas(
-            |_, _, _| {},
-            move |bounds, _, window, _| {
-                if ring_color.a <= 0. {
-                    return;
-                }
-                let center = bounds.center();
-                let radius = px(21. * ring_scale);
-                let width = 2. * ring_scale;
-                let points = arc_points(center, radius, turn, 34. / 21.);
-                let mut builder = gpui::PathBuilder::stroke(px(width));
-                builder.add_polygon(&points, false);
-                if let Ok(path) = builder.build() {
-                    window.paint_path(path, ring_color);
-                }
-                for end in [points.first(), points.last()].into_iter().flatten() {
-                    crate::canvas_2d::circle(window, *end, width / 2., ring_color);
-                }
-            },
-        )
-        .absolute()
-        .top(px(-3.))
-        .left(px(-3.))
-        .size(metrics.size + px(6.));
+        let ring_scale = motion::lerp(0.85, 1., ring_grown) * hover;
+        let arc = match self.ring_element {
+            Some(build) => {
+                let state = PromptRingState {
+                    opacity: ring.clamp(0., 1.),
+                    scale: ring_scale,
+                    turn: turn / std::f32::consts::TAU,
+                    seconds,
+                    color: colors.ring,
+                    size: metrics.size + px(6.),
+                };
+                div()
+                    .absolute()
+                    .top(px(-3.))
+                    .left(px(-3.))
+                    .size(metrics.size + px(6.))
+                    .when(state.opacity > 0., |ring| ring.child(build(&state)))
+                    .into_any_element()
+            }
+            None => canvas(
+                |_, _, _| {},
+                move |bounds, _, window, _| {
+                    if ring_color.a <= 0. {
+                        return;
+                    }
+                    let center = bounds.center();
+                    let radius = px(21. * ring_scale);
+                    let width = 2. * ring_scale;
+                    let points = arc_points(center, radius, turn, 34. / 21.);
+                    let mut builder = gpui::PathBuilder::stroke(px(width));
+                    builder.add_polygon(&points, false);
+                    if let Ok(path) = builder.build() {
+                        window.paint_path(path, ring_color);
+                    }
+                    for end in [points.first(), points.last()].into_iter().flatten() {
+                        crate::canvas_2d::circle(window, *end, width / 2., ring_color);
+                    }
+                },
+            )
+            .absolute()
+            .top(px(-3.))
+            .left(px(-3.))
+            .size(metrics.size + px(6.))
+            .into_any_element(),
+        };
 
         let arrow_scale = motion::lerp(1., 0.4, arrow) * scale;
         let square_scale = motion::lerp(0.3, 1., square) * scale;
@@ -441,5 +509,57 @@ impl RenderOnce for PromptSendButton {
             pointer.track(button).into_any_element()
         };
         div().relative().size(metrics.size).flex_none().child(arc).child(button)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::RefCell;
+
+    use super::*;
+    use crate::focus::Holder;
+
+    // The ring the caller draws is given how far it has come and turned, and is not asked for while it is out.
+    #[gpui::test]
+    fn the_callers_ring_is_given_its_state_while_the_ring_is_in(cx: &mut gpui::TestAppContext) {
+        let states: Rc<RefCell<Vec<PromptRingState>>> = Default::default();
+        let on = Rc::new(std::cell::Cell::new(false));
+        let (_, cx) = cx.add_window_view({
+            let (states, on) = (states.clone(), on.clone());
+            move |_, _| Holder {
+                draw: Rc::new(move || {
+                    let states = states.clone();
+                    PromptSendButton::new("send")
+                        .stop(on.get())
+                        .metrics(|m| {
+                            m.ring_opacity = Some(Tween::new(0.2, Easing::EASE_OUT));
+                            m.ring_scale = Some(Tween::new(0.2, Easing::EASE_IN_OUT));
+                        })
+                        .ring_element(move |state| {
+                            states.borrow_mut().push(*state);
+                            gpui::div().into_any_element()
+                        })
+                        .into_any_element()
+                }),
+                keys: Default::default(),
+            }
+        });
+        for _ in 0..3 {
+            cx.update(|window, _| window.refresh());
+            cx.run_until_parked();
+        }
+        assert!(states.borrow().is_empty(), "the ring is out");
+        on.set(true);
+        for _ in 0..6 {
+            cx.update(|window, _| window.refresh());
+            cx.run_until_parked();
+            cx.executor().advance_clock(std::time::Duration::from_millis(60));
+        }
+        let states = states.borrow();
+        let last = states.last().expect("the ring is asked for");
+        assert!(last.opacity > 0. && last.opacity <= 1.);
+        assert!((0.85..=1.001).contains(&last.scale), "{}", last.scale);
+        assert_eq!(last.size, px(46.));
+        assert!((0. ..1.).contains(&last.turn));
     }
 }
