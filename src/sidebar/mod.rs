@@ -87,7 +87,7 @@ type IconFn = Rc<dyn Fn(Pixels, Hsla) -> AnyElement + 'static>;
 type ChevronFn = Rc<dyn Fn(Pixels, Hsla, f32) -> AnyElement + 'static>;
 type TipFace = Rc<dyn Fn(&SharedString) -> AnyElement + 'static>;
 type Edit<T> = Box<dyn Fn(&mut T)>;
-type SectionContent = Rc<dyn Fn(&SidebarLook) -> AnyElement + 'static>;
+type SectionContent = Rc<dyn Fn(&SidebarLook, &mut Window, &mut App) -> AnyElement + 'static>;
 
 /// A link under a [`SidebarItem`].
 #[derive(Clone)]
@@ -207,8 +207,9 @@ impl SidebarSection {
     }
 
     /// What the caller draws under the items: rows of its own ([`SidebarRow`]), made from the [`SidebarLook`] of the
-    /// frame. It is made each frame the sidebar is drawn.
-    pub fn content(mut self, content: impl Fn(&SidebarLook) -> AnyElement + 'static) -> Self {
+    /// frame, with the window and the app (to read what the caller keeps, and to keep the state of a row of its own
+    /// by `window.use_keyed_state`). It is made each frame the sidebar is drawn.
+    pub fn content(mut self, content: impl Fn(&SidebarLook, &mut Window, &mut App) -> AnyElement + 'static) -> Self {
         self.content = Some(Rc::new(content));
         self
     }
@@ -216,6 +217,7 @@ impl SidebarSection {
 
 type Handler<T> = Rc<dyn Fn(&T, &mut Window, &mut App) + 'static>;
 type Slot = Box<dyn FnOnce(bool) -> AnyElement + 'static>;
+type FootSlot = Box<dyn FnOnce(&SidebarLook, &mut Window, &mut App) -> AnyElement + 'static>;
 type Action = Rc<dyn Fn(&mut Window, &mut App) + 'static>;
 type Setter = Rc<dyn Fn(bool, &mut Window, &mut App) + 'static>;
 
@@ -240,7 +242,7 @@ pub struct Sidebar {
     active_id: SharedString,
     on_active_change: Option<Handler<SharedString>>,
     header: Option<Slot>,
-    footer: Option<Slot>,
+    footer: Option<FootSlot>,
     collapsed: Option<bool>,
     default_collapsed: bool,
     on_collapsed_change: Option<Handler<bool>>,
@@ -313,7 +315,19 @@ impl Sidebar {
 
     /// The element at the bottom, above the collapse button, made from whether the sidebar is collapsed.
     pub fn footer<E: IntoElement>(mut self, footer: impl FnOnce(bool) -> E + 'static) -> Self {
-        self.footer = Some(Box::new(move |collapsed| footer(collapsed).into_any_element()));
+        self.footer = Some(Box::new(move |look, _, _| footer(look.collapsed).into_any_element()));
+        self
+    }
+
+    /// [`footer`](Self::footer) made from the [`SidebarLook`] of the frame (its colors, sizes, whether the labels show),
+    /// with the window and the app (to read what the caller keeps, and to keep the state of a button of its own by
+    /// `window.use_keyed_state`). The foot is not a part that rows ([`SidebarRow`]) glide in: a button there has
+    /// the ground of its own.
+    pub fn footer_with(
+        mut self,
+        footer: impl FnOnce(&SidebarLook, &mut Window, &mut App) -> AnyElement + 'static,
+    ) -> Self {
+        self.footer = Some(Box::new(footer));
         self
     }
 
@@ -894,7 +908,7 @@ struct Content {
 
 struct PanelProps {
     header: Option<Slot>,
-    footer: Option<Slot>,
+    footer: Option<FootSlot>,
     collapsed: bool,
     on_toggle: Option<Action>,
     show_toggle: bool,
@@ -1236,7 +1250,7 @@ fn panel(id: &ElementId, content: &Content, props: PanelProps, window: &mut Wind
             slot += 1;
             child_slot += item.children.len();
         }
-        group = group.children(section.content.as_ref().map(|content| content(&look(part))));
+        group = group.children(section.content.as_ref().map(|content| content(&look(part), window, cx)));
         if part == SidebarPart::Pinned {
             pinned_list = pinned_list.map(|pinned| pinned.child(group));
         } else {
@@ -1423,7 +1437,7 @@ fn panel(id: &ElementId, content: &Content, props: PanelProps, window: &mut Wind
                 });
         focus_outline(toggle, focus_visible, radius, &colors, cx)
     });
-    let footer = props.footer.map(|footer| footer(collapsed));
+    let footer = props.footer.map(|footer| footer(&look(SidebarPart::List), window, cx));
     let footer = (footer.is_some() || toggle.is_some()).then(|| {
         div()
             .when_some(selector_name(&selectors.footer, ""), |el, name| {
@@ -2116,7 +2130,7 @@ mod tests {
                     SidebarItem::new("inbox", "Inbox").icon(IconName::Inbox).badge(4),
                 ])
                 .pinned(true),
-                SidebarSection::new([]).title("list").content(move |look| {
+                SidebarSection::new([]).title("list").content(move |look, _, _| {
                     let (clicked, keys) = (clicked.clone(), keys.clone());
                     div()
                         .flex()
@@ -2459,7 +2473,7 @@ mod tests {
             let told = told.clone();
             move |sidebar| {
                 let told = told.clone();
-                sidebar.sections([SidebarSection::new([]).content(move |look| {
+                sidebar.sections([SidebarSection::new([]).content(move |look, _, _| {
                     let (a, b, c) = (told.clone(), told.clone(), told.clone());
                     div()
                         .child(
@@ -2598,5 +2612,41 @@ mod tests {
         for width in (180..=360).step_by(4) {
             assert_eq!(SPRING.settle_time(0., width as f32, 0.), by_part, "{width}");
         }
+    }
+
+    // What the caller draws in a section and in the foot is made with the window and the app: from state the caller
+    // keeps in the app, and from state of its own in the window; the foot also gets the look of the frame.
+    #[gpui::test]
+    fn the_content_and_the_foot_are_made_with_the_window_and_the_app(cx: &mut TestAppContext) {
+        struct Mine(&'static str);
+        impl gpui::Global for Mine {}
+        let told = Rc::new(Told::default());
+        cx.update(|cx| cx.set_global(Mine("hello")));
+        let cx = window(cx, &told, "home", 2, |sidebar| {
+            sidebar
+                .sections([SidebarSection::new([]).content(|_, window, cx| {
+                    let word = cx.global::<Mine>().0;
+                    let frames = window.use_keyed_state("mine-frames", cx, |_, _| 0usize);
+                    frames.update(cx, |frames, _| *frames += 1);
+                    div()
+                        .id("mine")
+                        .debug_selector(|| "mine".into())
+                        .child(word)
+                        .into_any_element()
+                })])
+                .footer_with(|look, window, cx| {
+                    let word = cx.global::<Mine>().0;
+                    let _ = window.use_keyed_state("mine-foot", cx, |_, _| 0usize);
+                    div()
+                        .debug_selector(|| "mine-foot".into())
+                        .w(px(if look.collapsed { 10. } else { 30. }))
+                        .h(px(10.))
+                        .child(word)
+                        .into_any_element()
+                })
+        });
+        settle(cx);
+        assert_eq!(bounds(cx, "mine-foot").size.width, px(30.));
+        assert!(cx.debug_bounds("mine").is_some());
     }
 }
