@@ -371,7 +371,10 @@ pub use selection_basket::{SelectionAction, SelectionActionVariant, SelectionBas
 pub use settle_modal::{SettleModal, SettleModalSize};
 pub use sheet::{Sheet, SheetColors, SheetMotion, SheetSide};
 pub use shooting_stars::{MeteorShower, ShootingStars, SpaceBackground};
-pub use sidebar::{Sidebar, SidebarChild, SidebarItem, SidebarSection, SidebarTrigger};
+pub use sidebar::{
+    Sidebar, SidebarChild, SidebarColors, SidebarItem, SidebarLook, SidebarMetrics, SidebarPart, SidebarRow,
+    SidebarRows, SidebarSection, SidebarSelectors, SidebarTrigger, SidebarTriggerColors,
+};
 pub use sign_up::{SignUp, SignUpFormData};
 pub use skeleton::{Skeleton, SkeletonAvatar, SkeletonReveal, SkeletonText};
 pub use slide_pagination::SlidePagination;
