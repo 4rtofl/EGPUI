@@ -29,6 +29,7 @@ pub struct PromptSuggestionRow {
     id: ElementId,
     content: Content,
     note: bool,
+    selector: Option<SharedString>,
     on_click: Option<ClickHandler>,
     on_mouse_move: Option<MoveHandler>,
 }
@@ -40,6 +41,7 @@ impl PromptSuggestionRow {
             id: id.into(),
             content: Rc::new(content),
             note: false,
+            selector: None,
             on_click: None,
             on_mouse_move: None,
         }
@@ -52,6 +54,12 @@ impl PromptSuggestionRow {
             note: true,
             ..Self::new(id, content)
         }
+    }
+
+    /// Names the row for a window test.
+    pub fn selector(mut self, name: impl Into<SharedString>) -> Self {
+        self.selector = Some(name.into());
+        self
     }
 
     /// Runs `handler` when the row is clicked.
@@ -87,13 +95,13 @@ pub struct PromptSuggestionsMetrics {
     pub radius: f32,
     /// The room round the rows.
     pub padding: f32,
-    /// A row's height, and its corners.
+    /// A row's height.
     pub row_height: f32,
     /// A row's corners.
     pub row_radius: f32,
     /// The room between what a row holds.
     pub gap: f32,
-    /// The room at a row's sides, and over and under what it holds.
+    /// The room at a row's sides.
     pub row_padding_x: f32,
     /// The room over and under what a row holds.
     pub row_padding_y: f32,
@@ -101,7 +109,7 @@ pub struct PromptSuggestionsMetrics {
     pub offset: f32,
     /// The tallest the list is before it scrolls.
     pub max_height: f32,
-    /// How far below its place the list is as it comes in, and as it goes.
+    /// How far below its place the list is as it comes in.
     pub rise: f32,
     /// How far below its place it is as it goes.
     pub fall: f32,
@@ -297,9 +305,11 @@ impl RenderOnce for PromptSuggestions {
                 let content = (row.content)();
                 if row.note {
                     return div()
+                        .id(row.id)
                         .m(px(-metrics.padding))
                         .px_4()
                         .py_3()
+                        .when_some(row.selector, |note, name| note.debug_selector(move || name.to_string()))
                         .child(content)
                         .into_any_element();
                 }
@@ -313,6 +323,9 @@ impl RenderOnce for PromptSuggestions {
                     .py(px(metrics.row_padding_y))
                     .rounded(px(metrics.row_radius))
                     .cursor_pointer()
+                    .when_some(row.selector, |element, name| {
+                        element.debug_selector(move || name.to_string())
+                    })
                     .when_some(row.on_mouse_move, |element, handler| {
                         element.on_mouse_move(move |event, window, cx| handler(event, window, cx))
                     })

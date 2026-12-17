@@ -53,6 +53,16 @@
 //! - GPUI clicks a focused button when Enter comes up, where a browser clicks on its press.
 //! - The `aria-*`, `role` and `id` attributes, the screen reader hint and `className` are left out; the
 //!   reduced-motion settings are not read.
+//!
+//! # The parts
+//!
+//! The view draws itself from parts that an app with its own text field and state can use alone: [`PromptFrame`] (the
+//! card, its drop overlay and a slot above it), [`PromptGlow`], [`PromptField`] (the box that grows to what it holds),
+//! [`PromptToolButton`], [`PromptSendButton`], [`PromptChips`], [`PromptSuggestions`] (the list of the skills after a
+//! "/") and [`PromptModelList`]. Each takes its state from the caller, and the focus and the keys (Tab, Enter, Escape,
+//! the arrows) are the caller's: a button takes `focusable(false)` or `focus_handle` and `on_key_down`, a list takes
+//! `on_key_down` and `focus_handle`. Their `colors`, `metrics` and `selectors` change what the theme gives; none adds a
+//! field to [`Theme`](crate::Theme). [`PromptStrings`] holds the words the view says itself.
 
 mod chips;
 mod field;
