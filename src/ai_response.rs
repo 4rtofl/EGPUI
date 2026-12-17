@@ -1313,7 +1313,8 @@ impl AIResponseHeader {
         self
     }
 
-    /// Shows the timestamp in a narrow window too (it shows from `metrics.wide_from` by default).
+    /// Shows the timestamp in a narrow window too (it shows from `metrics.wide_from` by default), and keeps it on one
+    /// line.
     pub fn timestamp_always(mut self, always: bool) -> Self {
         self.timestamp_always = always;
         self
@@ -1413,7 +1414,12 @@ impl AIResponseHeader {
             .children(
                 self.timestamp
                     .filter(|_| ctx.sm || self.timestamp_always)
-                    .map(|timestamp| div().child(timestamp).tw_tabular_nums()),
+                    .map(|timestamp| {
+                        div()
+                            .child(timestamp)
+                            .tw_tabular_nums()
+                            .when(self.timestamp_always, |timestamp| timestamp.whitespace_nowrap())
+                    }),
             );
         div()
             .flex()
