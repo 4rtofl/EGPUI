@@ -323,6 +323,60 @@ pub struct NotificationStackSelectors {
     pub dismiss: Option<SharedString>,
 }
 
+/// The places Tab stops at in a [`NotificationStack`], in the order Tab goes through them, for a page that moves the
+/// focus into the stack from outside (Shift+Tab from the first tile under it goes to the last stop). Make one, give it
+/// to [`NotificationStack::stops`], and keep it with the page: the stack fills it at each frame.
+#[derive(Clone, Default)]
+pub struct NotificationFocus {
+    stops: Rc<std::cell::RefCell<Vec<FocusHandle>>>,
+}
+
+impl NotificationFocus {
+    /// A set with no stops, until a stack that has it is drawn.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Moves the focus to the first stop, as a key does (a ring shows on it): the "Mark all read", "+ Simulate" or
+    /// "Expand" button, or the first card. Tells whether there was a stop to move it to; with none (no stack drawn, or
+    /// one with no buttons and no cards showing) it does nothing.
+    pub fn focus_first(&self, window: &mut Window, cx: &mut App) -> bool {
+        self.focus_at(window, cx, |stops| stops.first())
+    }
+
+    /// Moves the focus to the last stop, as a key does: the × of the last card showing, or the last button when there
+    /// is no card. Tells whether there was a stop to move it to.
+    pub fn focus_last(&self, window: &mut Window, cx: &mut App) -> bool {
+        self.focus_at(window, cx, |stops| stops.last())
+    }
+
+    /// How many stops there are now.
+    pub fn len(&self) -> usize {
+        self.stops.borrow().len()
+    }
+
+    /// Whether there are none.
+    pub fn is_empty(&self) -> bool {
+        self.stops.borrow().is_empty()
+    }
+
+    fn focus_at(
+        &self,
+        window: &mut Window,
+        cx: &mut App,
+        pick: impl FnOnce(&[FocusHandle]) -> Option<&FocusHandle>,
+    ) -> bool {
+        let handle = pick(&self.stops.borrow()).cloned();
+        match handle {
+            Some(handle) => {
+                crate::focus::focus_from_key(&handle, window, cx);
+                true
+            }
+            None => false,
+        }
+    }
+}
+
 type Edit<T> = Box<dyn Fn(&mut T)>;
 type IdHandler = Rc<dyn Fn(&SharedString, &mut Window, &mut App) + 'static>;
 type Handler = Rc<dyn Fn(&mut Window, &mut App) + 'static>;
@@ -356,6 +410,7 @@ pub struct NotificationStack {
     on_dismiss: Option<IdHandler>,
     on_select: Option<IdHandler>,
     on_dismiss_all: Option<Handler>,
+    stops: Option<NotificationFocus>,
     colors: Option<Edit<NotificationStackColors>>,
     metrics: Option<Edit<NotificationStackMetrics>>,
     labels: Option<Edit<NotificationStackLabels>>,
@@ -375,6 +430,7 @@ impl NotificationStack {
             on_dismiss: None,
             on_select: None,
             on_dismiss_all: None,
+            stops: None,
             colors: None,
             metrics: None,
             labels: None,
@@ -415,6 +471,13 @@ impl NotificationStack {
     /// [controlled](NotificationStack::notifications) stack the handler dismisses them.
     pub fn on_dismiss_all(mut self, handler: impl Fn(&mut Window, &mut App) + 'static) -> Self {
         self.on_dismiss_all = Some(Rc::new(handler));
+        self
+    }
+
+    /// Fills `stops` with the places Tab stops at in this stack, at each frame, so that the page can move the focus to the
+    /// first or the last of them.
+    pub fn stops(mut self, stops: &NotificationFocus) -> Self {
+        self.stops = Some(stops.clone());
         self
     }
 
@@ -1083,43 +1146,57 @@ impl RenderOnce for NotificationStack {
         // The dismiss buttons take Tab in the cards' order, the first card's first, as in EasyUI's DOM (a card with
         // `on_select` before its ×). The cards are drawn the other way round (the first over the second), so each
         // stop's focus is held by an empty element drawn here, before them, which clicks for Enter and Space.
-        let stops: Vec<_> = shown
-            .iter()
-            .flat_map(|item| {
-                let card_key = ElementId::NamedChild(Arc::new(child_id(&id, "card")), item.id.clone());
-                let mut stops = Vec::new();
-                if let Some(on_select) = &on_select {
-                    let focus = keyed_focus(window, cx, card_key.clone().pipe("select-focus"), true);
-                    let on_select = on_select.clone();
-                    let item_id = item.id.clone();
-                    stops.push(
-                        div()
-                            .id(card_key.clone().pipe("select-stop"))
-                            .absolute()
-                            .size_0()
-                            .track_focus(&focus)
-                            .on_click(move |_, window, cx| on_select(&item_id, window, cx)),
-                    );
-                }
-                let focus = keyed_focus(window, cx, card_key.clone().pipe("dismiss-focus"), true);
-                let state = state.clone();
-                let look = look.clone();
+        let mut card_stops = Vec::new();
+        let mut stops = Vec::new();
+        for item in &shown {
+            let card_key = ElementId::NamedChild(Arc::new(child_id(&id, "card")), item.id.clone());
+            if let Some(on_select) = &on_select {
+                let focus = keyed_focus(window, cx, card_key.clone().pipe("select-focus"), true);
+                let on_select = on_select.clone();
                 let item_id = item.id.clone();
                 stops.push(
                     div()
-                        .id(card_key.pipe("dismiss-stop"))
+                        .id(card_key.clone().pipe("select-stop"))
                         .absolute()
                         .size_0()
                         .track_focus(&focus)
-                        .on_click(move |_, window, cx| dismiss(&state, &look, &item_id, window, cx)),
+                        .on_click(move |_, window, cx| on_select(&item_id, window, cx)),
                 );
-                stops
-            })
-            .collect();
+                card_stops.push(focus);
+            }
+            let focus = keyed_focus(window, cx, card_key.clone().pipe("dismiss-focus"), true);
+            let state = state.clone();
+            let look = look.clone();
+            let item_id = item.id.clone();
+            stops.push(
+                div()
+                    .id(card_key.pipe("dismiss-stop"))
+                    .absolute()
+                    .size_0()
+                    .track_focus(&focus)
+                    .on_click(move |_, window, cx| dismiss(&state, &look, &item_id, window, cx)),
+            );
+            card_stops.push(focus);
+        }
 
         let simulate_focus = keyed_focus(window, cx, child_id(&id, "simulate-focus"), true);
         let expand_focus = keyed_focus(window, cx, child_id(&id, "expand-focus"), true);
         let read_all_focus = keyed_focus(window, cx, child_id(&id, "read-all-focus"), true);
+        if let Some(registry) = &self.stops {
+            // The buttons of the heading, then the cards, as the tab order goes through them.
+            let mut all = Vec::new();
+            if self.simulate {
+                all.push(simulate_focus.clone());
+            }
+            if on_dismiss_all.is_some() && count > 0 {
+                all.push(read_all_focus.clone());
+            }
+            if count >= metrics.toggle_from {
+                all.push(expand_focus.clone());
+            }
+            all.extend(card_stops);
+            *registry.stops.borrow_mut() = all;
+        }
         let header = header(
             &id,
             &state,
@@ -1507,5 +1584,63 @@ mod tests {
         // 100px over 200ms, the last 50px of it in the last 100ms: measured from the move more than 100ms before.
         let trail = vec![(at(0), 0.), (at(50), 20.), (at(100), 50.), (at(200), 100.)];
         assert!((drag(trail).velocity() - (100. - 20.) / 0.15).abs() < 1.);
+    }
+
+    // A page moves the focus to the first or the last place Tab stops at in the stack, which are the ones Tab goes
+    // through, in its order.
+    #[gpui::test]
+    fn the_first_and_the_last_stop_are_the_ends_of_the_tab_order(cx: &mut TestAppContext) {
+        let told = Rc::new(Told::default());
+        let stops = NotificationFocus::new();
+        // Not drawn yet: nothing to move the focus to.
+        assert!(stops.is_empty());
+        let cx = stack_window(cx, &told, {
+            let stops = stops.clone();
+            move |stack| stack.stops(&stops)
+        });
+        // The "Mark all read" and the expand buttons, then a select and a dismiss stop for each of the three cards.
+        assert_eq!(stops.len(), 2 + 3 * 2);
+        let handles = stops.stops.borrow().clone();
+        assert!(cx.update(|window, cx| stops.focus_first(window, cx)));
+        for (at, handle) in handles.iter().enumerate() {
+            assert!(cx.update(|window, _| handle.is_focused(window)), "stop {at}");
+            cx.update(|window, cx| window.focus_next(cx));
+        }
+        assert!(cx.update(|window, cx| stops.focus_last(window, cx)));
+        assert!(cx.update(|window, _| handles.last().unwrap().is_focused(window)));
+        cx.update(|window, cx| window.focus_prev(cx));
+        assert!(cx.update(|window, _| handles[handles.len() - 2].is_focused(window)));
+        // A ring shows on it, as on one a key moved the focus to.
+        assert!(cx.update(|window, cx| {
+            stops.focus_last(window, cx);
+            crate::focus::is_focus_visible(handles.last().unwrap(), window, cx)
+        }));
+    }
+
+    // A stack with nothing to show has no stop: the page is told, and keeps the focus.
+    #[gpui::test]
+    fn a_stack_with_no_stop_leaves_the_focus_where_it_is(cx: &mut TestAppContext) {
+        let stops = NotificationFocus::new();
+        let (_, cx) = cx.add_window_view({
+            let stops = stops.clone();
+            move |_, _| crate::focus::Holder {
+                draw: Rc::new(move || {
+                    NotificationStack::new("empty")
+                        .notifications(Vec::new())
+                        .simulate(false)
+                        .metrics(|m| m.toggle_from = 1)
+                        .stops(&stops)
+                        .into_any_element()
+                }),
+                keys: Default::default(),
+            }
+        });
+        cx.run_until_parked();
+        let other = cx.update(|_, cx| cx.focus_handle());
+        cx.update(|window, cx| window.focus(&other, cx));
+        assert!(stops.is_empty());
+        assert!(!cx.update(|window, cx| stops.focus_first(window, cx)));
+        assert!(!cx.update(|window, cx| stops.focus_last(window, cx)));
+        assert!(cx.update(|window, _| other.is_focused(window)));
     }
 }

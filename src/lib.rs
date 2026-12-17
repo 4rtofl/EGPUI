@@ -336,7 +336,7 @@ pub use nimbu_mirchi::NimbuMirchi;
 pub use not_found::{NotFound, NotFoundIllustration, NotFoundSuggestion};
 pub use notification_bell::NotificationBell;
 pub use notification_stack::{
-    NotificationStack, NotificationStackColors, NotificationStackLabels, NotificationStackMetrics,
+    NotificationFocus, NotificationStack, NotificationStackColors, NotificationStackLabels, NotificationStackMetrics,
     NotificationStackSelectors, StackLayout,
 };
 pub use orbital_loading_ring::{OrbitalLoadingRing, OrbitalVariant};
