@@ -20,7 +20,8 @@
 //! [`AIResponse::colors`] and [`AIResponse::metrics`] change what the response is drawn in and its sizes,
 //! [`AIResponseHeader::without_icon`], [`AIResponseHeader::state`] and [`AIResponseHeader::timestamp_always`] change
 //! what the header shows, and [`AIResponseActions`] takes the buttons' focus handles, tooltips and icons, the text
-//! [`AIResponse::copy_text`] copies, and [`AIResponse::on_copy`]. [`AIResponse::animated`] stops its motion.
+//! [`AIResponse::copy_text`] copies, and [`AIResponse::on_copy`]. [`AIResponse::animated`] stops its motion, and [`AIResponse::selectors`] names the
+//! parts for a window test.
 //!
 //! Every link, in the Markdown and in the sources' URLs, goes through [`safe_href`]: only `http`, `https` and
 //! `mailto` links (and relative ones) become links; the rest show as plain text.
@@ -694,6 +695,36 @@ impl AIResponseColors {
     }
 }
 
+/// The names a window test finds the parts of an [`AIResponse`] by (GPUI's `debug_selector`), as
+/// [`AIResponse::selectors`] sets them. None has a name by default.
+#[derive(Clone, Debug, Default, PartialEq)]
+#[non_exhaustive]
+pub struct AIResponseSelectors {
+    /// The response itself.
+    pub root: Option<SharedString>,
+    /// The header's title.
+    pub title: Option<SharedString>,
+    /// The model's name in the header.
+    pub model: Option<SharedString>,
+    /// The header's timestamp.
+    pub timestamp: Option<SharedString>,
+    /// The copy button.
+    pub copy: Option<SharedString>,
+    /// The regenerate button.
+    pub regenerate: Option<SharedString>,
+}
+
+/// `div` with the selector `name`, if there is one.
+fn selected<T: InteractiveElement>(element: T, name: &Option<SharedString>) -> T {
+    match name {
+        Some(name) => {
+            let name = name.to_string();
+            element.debug_selector(move || name.clone())
+        }
+        None => element,
+    }
+}
+
 /// The sizes of an [`AIResponse`], as [`AIResponse::metrics`] changes them. They start as EasyUI's.
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[non_exhaustive]
@@ -945,6 +976,7 @@ impl AIResponseTool {
 type Handler = Rc<dyn Fn(&mut Window, &mut App)>;
 type ColorsEdit = Box<dyn Fn(&mut AIResponseColors)>;
 type MetricsEdit = Box<dyn Fn(&mut AIResponseMetrics)>;
+type SelectorsEdit = Box<dyn Fn(&mut AIResponseSelectors)>;
 type FeedbackHandler = Rc<dyn Fn(&Feedback, &mut Window, &mut App)>;
 
 /// What the parts read from their response (EasyUI's `AIResponseContext`).
@@ -962,6 +994,7 @@ struct Ctx {
     ink: Ink,
     colors: AIResponseColors,
     metrics: AIResponseMetrics,
+    selectors: AIResponseSelectors,
     /// What the copy button copies, in place of `content`.
     copy_text: Option<CopyText>,
     on_copy: Option<Handler>,
@@ -1054,6 +1087,7 @@ pub struct AIResponse {
     parts: Option<Vec<AIResponsePart>>,
     colors: Option<ColorsEdit>,
     metrics: Option<MetricsEdit>,
+    selectors: Option<SelectorsEdit>,
     copy_text: Option<CopyText>,
     on_copy: Option<Handler>,
     animated: bool,
@@ -1074,6 +1108,7 @@ impl AIResponse {
             parts: None,
             colors: None,
             metrics: None,
+            selectors: None,
             copy_text: None,
             on_copy: None,
             animated: true,
@@ -1140,6 +1175,12 @@ impl AIResponse {
         self
     }
 
+    /// Names the response's parts for a window test to find them by.
+    pub fn selectors(mut self, edit: impl Fn(&mut AIResponseSelectors) + 'static) -> Self {
+        self.selectors = Some(Box::new(edit));
+        self
+    }
+
     /// What the copy button copies, in place of the content.
     pub fn copy_text(mut self, text: impl Into<SharedString>) -> Self {
         self.copy_text = Some(CopyText::Text(text.into()));
@@ -1187,6 +1228,10 @@ impl RenderOnce for AIResponse {
         if let Some(edit) = &self.metrics {
             edit(&mut metrics);
         }
+        let mut selectors = AIResponseSelectors::default();
+        if let Some(edit) = &self.selectors {
+            edit(&mut selectors);
+        }
         let ink = colors.ink(theme.is_dark());
         let sm = window.viewport_size().width >= px(metrics.wide_from);
         let copied = window.use_keyed_state(child_id(&self.id, "copy"), cx, |_, _| Copied::default());
@@ -1206,6 +1251,7 @@ impl RenderOnce for AIResponse {
             ink,
             colors,
             metrics,
+            selectors,
             copy_text: self.copy_text,
             on_copy: self.on_copy,
             animated: self.animated,
@@ -1236,7 +1282,7 @@ impl RenderOnce for AIResponse {
             .collect();
         let ctx_metrics = ctx.metrics;
         let ctx_colors = &ctx.colors;
-        div()
+        selected(div(), &ctx.selectors.root)
             .w_full()
             .relative()
             .rounded(px(ctx_metrics.radius))
@@ -1360,7 +1406,7 @@ impl AIResponseHeader {
                 .into_any_element(),
             ),
         };
-        let title = div()
+        let title = selected(div(), &ctx.selectors.title)
             .min_w_0()
             .text_size(px(metrics.title_size))
             .font_weight(FontWeight::MEDIUM)
@@ -1378,7 +1424,7 @@ impl AIResponseHeader {
                 title.child(TrackedText::new(self.title, metrics.title_tracking).truncate())
             })
             .children(badge.map(|badge| {
-                div()
+                selected(div(), &ctx.selectors.model)
                     .truncate()
                     .text_size(px(metrics.badge_size))
                     .text_color(ink.muted())
@@ -1415,7 +1461,7 @@ impl AIResponseHeader {
                 self.timestamp
                     .filter(|_| ctx.sm || self.timestamp_always)
                     .map(|timestamp| {
-                        div()
+                        selected(div(), &ctx.selectors.timestamp)
                             .child(timestamp)
                             .tw_tabular_nums()
                             .when(self.timestamp_always, |timestamp| timestamp.whitespace_nowrap())
@@ -3041,6 +3087,7 @@ fn actions(part: AIResponseActions, ctx: &Ctx, key: ElementId, window: &mut Wind
             on_copy(window, cx);
         }
     });
+    let copy_button = selected(copy_button, &ctx.selectors.copy);
     let copy_button = match part.copy_tooltip.clone() {
         Some(tooltip) => copy_button.tooltip(move |window, cx| tooltip(window, cx)),
         None => copy_button,
@@ -3071,6 +3118,7 @@ fn actions(part: AIResponseActions, ctx: &Ctx, key: ElementId, window: &mut Wind
                 }
             },
         );
+        let button = selected(button, &ctx.selectors.regenerate);
         let button = match part.regenerate_tooltip.clone() {
             Some(tooltip) => button.tooltip(move |window, cx| tooltip(window, cx)),
             None => button,
@@ -3365,5 +3413,32 @@ mod tests {
             // The press focused something only when it could.
             assert_eq!(window.update(|window, cx| window.focused(cx).is_some()), focusable);
         }
+    }
+
+    // A window test finds the parts by the names it gave, and a part without a name has none.
+    #[gpui::test]
+    fn the_parts_are_found_by_the_names_given_to_them(cx: &mut gpui::TestAppContext) {
+        let cx = response_window(cx, || {
+            AIResponse::new("r")
+                .model_name("Model")
+                .on_regenerate(|_, _| {})
+                .selectors(|s| {
+                    s.root = Some("card".into());
+                    s.title = Some("speaker".into());
+                    s.model = Some("model".into());
+                    s.timestamp = Some("time".into());
+                    s.copy = Some("copy".into());
+                    s.regenerate = Some("regenerate".into());
+                })
+                .child(AIResponseHeader::new().title("Claude").timestamp("15:07"))
+                .child(AIResponseActions::new())
+        });
+        let card = cx.debug_bounds("card").expect("the response is drawn");
+        for name in ["speaker", "model", "time", "copy", "regenerate"] {
+            let part = cx.debug_bounds(name).unwrap_or_else(|| panic!("{name} is drawn"));
+            assert!(card.contains(&part.origin), "{name} is in the response");
+        }
+        // The copy button is the first of the buttons, and the regenerate button the next.
+        assert!(cx.debug_bounds("copy").unwrap().origin.x < cx.debug_bounds("regenerate").unwrap().origin.x);
     }
 }
