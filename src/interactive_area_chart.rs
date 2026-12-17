@@ -8,7 +8,8 @@
 //! - The value's `tracking-tight`: GPUI has no letter spacing, so it is drawn by `text::TrackedText`, which paints each glyph after the spacing of the characters before it.
 //! - The range buttons' `active:scale-[0.97]` is left out: GPUI has no transform.
 //! - `role="img"`, `aria-label`s and `className` are left out: EGPUI fills no accessibility tree.
-//! - `prefers-reduced-motion` is not read.
+//! - `prefers-reduced-motion` is not read. The caller can skip the entrance and customize the date and amount
+//!   formats, calendar ticks, change colors and stacked header.
 
 use std::{rc::Rc, time::Instant};
 
@@ -23,8 +24,8 @@ use crate::focus;
 use crate::layout::Measured;
 use crate::motion::{self, Easing, Spring, Tween};
 use crate::tailwind::{
-    EMERALD_400, EMERALD_600, NEUTRAL_50, NEUTRAL_100, NEUTRAL_200, NEUTRAL_400, NEUTRAL_800, NEUTRAL_900, NEUTRAL_950,
-    ROSE_400, ROSE_600, WHITE,
+    EMERALD_400, EMERALD_600, NEUTRAL_50, NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_400, NEUTRAL_600, NEUTRAL_800,
+    NEUTRAL_900, NEUTRAL_950, ROSE_400, ROSE_600, WHITE,
 };
 use crate::tailwind::{ShadowSize, TailwindShadow, TailwindText};
 use crate::text;
@@ -75,6 +76,30 @@ pub fn default_area_chart_data() -> Vec<(SharedString, Vec<ChartPoint>)> {
     ]
 }
 
+/// Which direction makes a change favorable. A zero change always has a neutral color when set.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum AreaGoodWhen {
+    /// An increase is favorable.
+    Up,
+    /// A decrease is favorable.
+    Down,
+    /// Leave changes neutral.
+    Neither,
+}
+
+fn favorable(direction: Option<AreaGoodWhen>, delta: f64) -> Option<bool> {
+    match direction {
+        None => Some(delta >= 0.),
+        Some(AreaGoodWhen::Neither) => None,
+        Some(_) if delta == 0. => None,
+        Some(direction) => Some((delta > 0.) == (direction == AreaGoodWhen::Up)),
+    }
+}
+
+type Format = Rc<dyn Fn(f64) -> String>;
+type AxisDate = Rc<dyn Fn(f64, usize, bool) -> String>;
+
 /// An area chart of a value over a few ranges (`7D`, `30D`, `1Y`) that morphs between them. Scrubbing snaps to the
 /// nearest day and shows its value.
 ///
@@ -91,6 +116,15 @@ pub struct InteractiveAreaChart {
     default_range: SharedString,
     title: SharedString,
     height: f32,
+    format: Format,
+    format_tick: Format,
+    format_date: Format,
+    format_axis_date: AxisDate,
+    range_prefix: SharedString,
+    calendar_ticks: bool,
+    good_when: Option<AreaGoodWhen>,
+    animated: bool,
+    stacked_header: bool,
 }
 
 impl InteractiveAreaChart {
@@ -102,6 +136,15 @@ impl InteractiveAreaChart {
             default_range: "30D".into(),
             title: "Revenue".into(),
             height: 280.,
+            format: Rc::new(|n| chart::usd(n, 0, 0)),
+            format_tick: Rc::new(|n| format!("${}", chart::compact(n, 1))),
+            format_date: Rc::new(tip_date),
+            format_axis_date: Rc::new(axis_date),
+            range_prefix: "last ".into(),
+            calendar_ticks: false,
+            good_when: None,
+            animated: true,
+            stacked_header: false,
         }
     }
 
@@ -120,6 +163,60 @@ impl InteractiveAreaChart {
     /// The title above the value (`Revenue` by default).
     pub fn title(mut self, title: impl Into<SharedString>) -> Self {
         self.title = title.into();
+        self
+    }
+
+    /// Formats the value at the top and in the tooltip.
+    pub fn format(mut self, format: impl Fn(f64) -> String + 'static) -> Self {
+        self.format = Rc::new(format);
+        self
+    }
+
+    /// Formats the value ticks at the left of the chart.
+    pub fn format_tick(mut self, format: impl Fn(f64) -> String + 'static) -> Self {
+        self.format_tick = Rc::new(format);
+        self
+    }
+
+    /// Formats a date (UTC milliseconds) in the tooltip and beside the change.
+    pub fn format_date(mut self, format: impl Fn(f64) -> String + 'static) -> Self {
+        self.format_date = Rc::new(format);
+        self
+    }
+
+    /// Formats a date tick given UTC milliseconds, point count and whether the plot is under 380px wide.
+    pub fn format_axis_date(mut self, format: impl Fn(f64, usize, bool) -> String + 'static) -> Self {
+        self.format_axis_date = Rc::new(format);
+        self
+    }
+
+    /// The text before the current range, including any separating space (default `"last "`).
+    pub fn range_prefix(mut self, prefix: impl Into<SharedString>) -> Self {
+        self.range_prefix = prefix.into();
+        self
+    }
+
+    /// Suppress repeated date labels and use month boundaries on long, wide plots.
+    pub fn calendar_ticks(mut self, enabled: bool) -> Self {
+        self.calendar_ticks = enabled;
+        self
+    }
+
+    /// Color changes by direction. By default increases and zero are green and decreases are red.
+    pub fn good_when(mut self, direction: AreaGoodWhen) -> Self {
+        self.good_when = Some(direction);
+        self
+    }
+
+    /// Whether the line sweeps in and the initial axes fade in. Range changes stay interactive.
+    pub fn animated(mut self, animated: bool) -> Self {
+        self.animated = animated;
+        self
+    }
+
+    /// Put the range buttons below a smaller value, with tighter spacing.
+    pub fn stacked_header(mut self, stacked: bool) -> Self {
+        self.stacked_header = stacked;
         self
     }
 
@@ -225,10 +322,59 @@ fn axis_date(ms: f64, len: usize, narrow: bool) -> String {
     }
 }
 
+fn date_ticks(
+    points: &[ChartPoint],
+    width: f32,
+    calendar: bool,
+    format: &dyn Fn(f64, usize, bool) -> String,
+) -> Vec<(usize, String)> {
+    let len = points.len();
+    let narrow = width > 0. && width < 380.;
+    let count = if narrow {
+        3
+    } else if width < 520. {
+        4
+    } else {
+        5
+    };
+    let mut indices = if calendar && len > 60 && !narrow {
+        let month = |p: ChartPoint| chart::civil_from_days((p.date / DAY_MS).floor() as i64).1;
+        let starts: Vec<_> = points
+            .windows(2)
+            .enumerate()
+            .filter_map(|(i, p)| (month(p[0]) != month(p[1])).then_some(i + 1))
+            .collect();
+        let stride = starts.len().div_ceil(count).max(1);
+        let mut ticks: Vec<_> = starts.into_iter().step_by(stride).collect();
+        if ticks.len() < count
+            && ticks
+                .first()
+                .is_none_or(|i| *i as f32 / (len - 1) as f32 * (width - PAD_L - PAD_R) >= 48.)
+        {
+            ticks.insert(0, 0);
+        }
+        ticks
+    } else {
+        let limit = if calendar { count.min(len) } else { count };
+        (0..limit)
+            .map(|j| chart::js_round(j as f64 / (count - 1) as f64 * (len - 1) as f64) as usize)
+            .collect()
+    };
+    indices.dedup();
+    let mut labels = Vec::new();
+    for i in indices {
+        let label = format(points[i].date, len, narrow);
+        if !calendar || !labels.iter().any(|(_, existing)| existing == &label) {
+            labels.push((i, label));
+        }
+    }
+    labels
+}
+
 /// The axes of a range as they cross-fade: when they came in, and when they started to leave.
 struct Axes {
     range: usize,
-    entered: Instant,
+    entered: Option<Instant>,
     left: Option<Instant>,
 }
 
@@ -236,10 +382,11 @@ impl Axes {
     fn opacity(&self, now: Instant) -> f32 {
         let fade = |since: Instant| EASE_OUT.apply((now.saturating_duration_since(since).as_secs_f32() / 0.2).min(1.));
         match self.left {
-            None => fade(self.entered),
+            None => self.entered.map_or(1., fade),
             Some(left) => {
-                let at_leave =
-                    EASE_OUT.apply((left.saturating_duration_since(self.entered).as_secs_f32() / 0.2).min(1.));
+                let at_leave = self.entered.map_or(1., |entered| {
+                    EASE_OUT.apply((left.saturating_duration_since(entered).as_secs_f32() / 0.2).min(1.))
+                });
                 at_leave * (1. - fade(left))
             }
         }
@@ -293,14 +440,14 @@ impl AreaState {
         }
         self.axes.push(Axes {
             range: next,
-            entered: now,
+            entered: Some(now),
             left: None,
         });
     }
 }
 
 /// The range buttons' look.
-fn tabs_style(theme: &Theme) -> PillStyle {
+fn tabs_style(theme: &Theme, stacked: bool) -> PillStyle {
     let dark = theme.is_dark();
     PillStyle {
         track: chart::pick(theme, NEUTRAL_100, NEUTRAL_900),
@@ -309,7 +456,7 @@ fn tabs_style(theme: &Theme) -> PillStyle {
         radius: px(9999.),
         pill_radius: None,
         height: px(24.),
-        padding_x: px(12.),
+        padding_x: px(if stacked { 10. } else { 12. }),
         text_size: px(12.),
         mono: false,
         on_text: chart::pick(theme, NEUTRAL_900, NEUTRAL_50),
@@ -365,7 +512,7 @@ impl RenderOnce for InteractiveAreaChart {
             reveal_start: None,
             axes: vec![Axes {
                 range: first,
-                entered: Instant::now(),
+                entered: self.animated.then(Instant::now),
                 left: None,
             }],
             // `tabIndex={0}`
@@ -395,6 +542,9 @@ impl RenderOnce for InteractiveAreaChart {
         let shown_values = state.read(cx).shown(now);
         let morphing = state.read(cx).morph(now) < 1.;
         let reveal = state.update(cx, |s, _| {
+            if !self.animated {
+                return 1.;
+            }
             if !measured {
                 return 0.;
             }
@@ -423,26 +573,22 @@ impl RenderOnce for InteractiveAreaChart {
         let shown = m.points[hover.unwrap_or(len - 1)];
         let tip_point = m.points[state.read(cx).last_hover.min(len - 1)];
         let delta = (shown.value - m.points[0].value) / m.points[0].value;
-        let narrow = width > 0. && width < 380.;
-        let label_count = if narrow {
-            3
-        } else if width < 520. {
-            4
-        } else {
-            5
-        };
-        let mut x_labels: Vec<usize> = (0..label_count)
-            .map(|j| chart::js_round(j as f64 / (label_count - 1) as f64 * (len - 1) as f64) as usize)
-            .collect();
-        x_labels.dedup();
-
+        let stacked = self.stacked_header;
+        let format_tick = self.format_tick;
+        let format_axis_date = self.format_axis_date;
+        let calendar = self.calendar_ticks;
         let up = delta >= 0.;
         let header = div()
             .mb_4()
             .flex()
             .items_start()
-            .justify_between()
-            .gap_4()
+            .map(|header| {
+                if stacked {
+                    header.flex_col().gap(px(10.))
+                } else {
+                    header.justify_between().gap_4()
+                }
+            })
             .child(
                 div()
                     .min_w_0()
@@ -451,11 +597,21 @@ impl RenderOnce for InteractiveAreaChart {
                         div()
                             .tw_tabular_nums()
                             .mt_0p5()
-                            .tw_text_3xl()
+                            .map(|value| {
+                                if stacked {
+                                    value.tw_text_2xl()
+                                } else {
+                                    value.tw_text_3xl()
+                                }
+                            })
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(chart::pick(&theme, NEUTRAL_900, NEUTRAL_50))
                             // `tracking-tight`
-                            .child(text::tracked(&chart::usd(shown.value, 0, 0), 30., -0.025)),
+                            .child(text::tracked(
+                                &(self.format)(shown.value),
+                                if stacked { 24. } else { 30. },
+                                -0.025,
+                            )),
                     )
                     .child(
                         div()
@@ -465,11 +621,11 @@ impl RenderOnce for InteractiveAreaChart {
                             .gap(px(3.5))
                             // `text-xs sm:text-[13px]`: the size from `sm:`, the line height of `text-xs`.
                             .tw_text_xs()
-                            .text_size(px(13.))
-                            .text_color(if up {
-                                chart::pick(&theme, EMERALD_600, EMERALD_400)
-                            } else {
-                                chart::pick(&theme, ROSE_600, ROSE_400)
+                            .when(!stacked, |delta| delta.text_size(px(13.)))
+                            .text_color(match favorable(self.good_when, delta) {
+                                Some(true) => chart::pick(&theme, EMERALD_600, EMERALD_400),
+                                Some(false) => chart::pick(&theme, ROSE_600, ROSE_400),
+                                None => chart::pick(&theme, NEUTRAL_600, NEUTRAL_300),
                             })
                             .child(format!(
                                 "{}{}%",
@@ -477,8 +633,8 @@ impl RenderOnce for InteractiveAreaChart {
                                 chart::to_fixed(delta * 100., 1)
                             ))
                             .child(div().text_color(muted()).child(match hover {
-                                Some(_) => tip_date(shown.date),
-                                None => format!("last {}", m.key),
+                                Some(_) => (self.format_date)(shown.date),
+                                None => format!("{}{}", self.range_prefix, m.key),
                             })),
                     ),
             )
@@ -489,7 +645,7 @@ impl RenderOnce for InteractiveAreaChart {
                     key(&id, "range"),
                     range,
                     models.iter().enumerate().map(|(i, m)| (i, m.key.clone())).collect(),
-                    tabs_style(&theme),
+                    tabs_style(&theme, stacked),
                 )
                 .on_change(move |next: &usize, _, cx| {
                     let ny = switch_models[*next].ny.clone();
@@ -526,7 +682,7 @@ impl RenderOnce for InteractiveAreaChart {
                                 0.,
                                 grid.opacity(*opacity),
                             );
-                            let text = format!("${}", chart::compact(*v, 1));
+                            let text = format_tick(*v);
                             chart::text(
                                 window,
                                 cx,
@@ -540,27 +696,30 @@ impl RenderOnce for InteractiveAreaChart {
                         }
                         let len = m.points.len();
                         let label_style = TextStyle::new(cx, 11., muted().opacity(*opacity));
-                        let mut labels: Vec<usize> = (0..label_count)
-                            .map(|j| chart::js_round(j as f64 / (label_count - 1) as f64 * (len - 1) as f64) as usize)
-                            .collect();
-                        labels.dedup();
-                        for (j, idx) in labels.iter().enumerate() {
+                        let labels = date_ticks(&m.points, width, calendar, format_axis_date.as_ref());
+                        for (j, (idx, text)) in labels.iter().enumerate() {
                             let x = PAD_L
-                                + if len > 1 { *idx as f32 / (len - 1) as f32 } else { 0. } * (width - PAD_L - PAD_R);
-                            let anchor = if j == 0 {
+                                + if len > 1 {
+                                    *idx as f32 / (len - 1) as f32
+                                } else if calendar {
+                                    0.5
+                                } else {
+                                    0.
+                                } * iw;
+                            let (edge, count) = if calendar { (*idx, len) } else { (j, labels.len()) };
+                            let anchor = if edge == 0 {
                                 Anchor::Start
-                            } else if j == labels.len() - 1 {
+                            } else if edge + 1 == count {
                                 Anchor::End
                             } else {
                                 Anchor::Middle
                             };
-                            let text = axis_date(m.points[*idx].date, len, narrow);
                             chart::text(
                                 window,
                                 cx,
                                 origin,
                                 (x, height - 6.),
-                                &text,
+                                text,
                                 anchor,
                                 Baseline::Alphabetic,
                                 &label_style,
@@ -682,7 +841,7 @@ impl RenderOnce for InteractiveAreaChart {
                         .text_size(px(11.))
                         .line_height(relative(1.25))
                         .text_color(muted())
-                        .child(tip_date(tip_point.date)),
+                        .child((self.format_date)(tip_point.date)),
                 )
                 .child(
                     div()
@@ -690,7 +849,7 @@ impl RenderOnce for InteractiveAreaChart {
                         .tw_text_sm()
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(chart::pick(&theme, NEUTRAL_900, NEUTRAL_50))
-                        .child(chart::usd(tip_point.value, 0, 0)),
+                        .child((self.format)(tip_point.value)),
                 )
         });
 
@@ -764,6 +923,33 @@ mod tests {
         let model = build_model(&[("7D".into(), make_series(7, 11, 11800., 180., 900.))]);
         assert_eq!(model[0].ny.len(), N);
         assert!(model[0].ny.iter().all(|y| (-0.01..=1.01).contains(y)));
+    }
+
+    #[test]
+    fn calendar_ticks_start_at_month_boundaries_and_skip_duplicates() {
+        let points = make_series(90, 1, 10., 1., 1.);
+        let labels = date_ticks(&points, 600., true, &axis_date);
+        assert_eq!(
+            labels,
+            vec![
+                (0, "Jul".to_owned()),
+                (16, "Aug".to_owned()),
+                (47, "Sep".to_owned()),
+                (77, "Oct".to_owned())
+            ]
+        );
+        assert_eq!(date_ticks(&points, 300., true, &axis_date).len(), 3);
+        let repeated = |_: f64, _: usize, _: bool| "月".to_owned();
+        assert_eq!(date_ticks(&points, 600., true, &repeated).len(), 1);
+        assert_eq!(date_ticks(&points, 600., false, &repeated).len(), 5);
+    }
+
+    #[test]
+    fn changes_can_favor_decreases_or_stay_neutral() {
+        assert_eq!(favorable(None, 0.), Some(true));
+        assert_eq!(favorable(Some(AreaGoodWhen::Up), 0.), None);
+        assert_eq!(favorable(Some(AreaGoodWhen::Down), -0.25), Some(true));
+        assert_eq!(favorable(Some(AreaGoodWhen::Neither), 0.25), None);
     }
 
     #[test]
