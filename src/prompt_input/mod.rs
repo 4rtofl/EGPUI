@@ -54,16 +54,28 @@
 //! - The `aria-*`, `role` and `id` attributes, the screen reader hint and `className` are left out; the
 //!   reduced-motion settings are not read.
 
+mod chips;
 mod field;
 mod frame;
 mod glow;
+mod models;
 mod send_button;
+mod suggestions;
 mod tool_button;
 
+pub use chips::{PromptChip, PromptChips, PromptChipsColors, PromptChipsMetrics};
 pub use field::PromptField;
 pub use frame::{PromptFrame, PromptFrameColors, PromptFrameMetrics, PromptFrameSelectors};
 pub use glow::{PromptGlow, PromptGlowColors, PromptGlowMetrics, PromptGlowStyle};
+pub use models::{
+    PromptModelList, PromptModelListColors, PromptModelListMetrics, PromptModelListPlacement, PromptModelListSelectors,
+    PromptModelRow,
+};
 pub use send_button::{PromptSendButton, PromptSendButtonColors, PromptSendButtonMetrics, PromptSendButtonSelectors};
+pub use suggestions::{
+    PromptSuggestionRow, PromptSuggestions, PromptSuggestionsColors, PromptSuggestionsMetrics,
+    PromptSuggestionsSelectors,
+};
 pub use tool_button::{
     PromptToolButton, PromptToolButtonColors, PromptToolButtonMetrics, PromptToolButtonSelectors, PromptToolState,
 };
@@ -76,31 +88,22 @@ use std::time::{Duration, SystemTime};
 
 use gpui::{
     AnyElement, App, Bounds, ClickEvent, Context, ElementId, Entity, ExternalPaths, FocusHandle, FontWeight, Hsla,
-    IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, ObjectFit, ParentElement, PathPromptOptions, Pixels,
-    Render, ScrollHandle, SharedString, Styled, StyledImage, Subscription, Task, Window, div, img, prelude::*, px,
-    relative, rgb,
+    IntoElement, KeyDownEvent, MouseButton, ParentElement, PathPromptOptions, Pixels, Render, ScrollHandle,
+    SharedString, Styled, Subscription, Task, Window, div, prelude::*, px, relative, rgb,
 };
 
-use crate::focus::{self, focus_visible, is_focus_visible, outline};
+use crate::focus::{self, focus_visible, outline};
 use crate::icon::{Icon, IconName};
 use crate::layout;
-use crate::layout::auto_height;
-use crate::motion::Spring;
-use crate::motion::{self, Easing, Tween};
-use crate::overlay::overlay;
+use crate::motion::{self, Tween};
 use crate::path_icon::PathIcon;
-use crate::scrollbar::{self, Scrollbar};
+use crate::tailwind::TailwindText;
 use crate::tailwind::{
-    BREAKPOINT_SM, NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500, NEUTRAL_600, NEUTRAL_800,
-    NEUTRAL_900, ROSE_500,
+    BREAKPOINT_SM, NEUTRAL_100, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500, NEUTRAL_600, NEUTRAL_900, ROSE_500,
 };
-use crate::tailwind::{TailwindShadow, TailwindText};
 use crate::text_input::{TextInput, TextInputEvent};
 use crate::theme::ActiveTheme;
 use crate::truncate::TruncatedText;
-
-/// `EASE_OUT`: `[0.23, 1, 0.32, 1]`.
-const EASE_OUT: Easing = Easing::CubicBezier(0.23, 1., 0.32, 1.);
 
 /// The component's own icons (`P`), drawn with round caps and joins.
 const CLIP: &[&str] =
@@ -198,8 +201,6 @@ struct Attachment {
     size: u64,
     mime: String,
     modified: Option<SystemTime>,
-    /// Whether it fades in: not when it comes with the chips' row (`AnimatePresence initial={false}`).
-    enters: bool,
 }
 
 /// What a file is, for its chip's icon (`Kind`).
@@ -361,7 +362,6 @@ pub struct PromptInput {
     safe_area: bool,
 
     attachments: Vec<Attachment>,
-    leaving: Vec<Attachment>,
     next_id: usize,
     error: Option<SharedString>,
     error_reset: Option<Task<()>>,
@@ -412,7 +412,6 @@ impl PromptInput {
             hint: Hint::Keys,
             safe_area: false,
             attachments: Vec::new(),
-            leaving: Vec::new(),
             next_id: 0,
             error: None,
             error_reset: None,
@@ -668,8 +667,6 @@ impl PromptInput {
         if !self.allow_attachments || self.field.disabled || paths.is_empty() {
             return;
         }
-        // A chip that comes with the chips' row does not fade in by itself.
-        let enters = !self.attachments.is_empty();
         let mut problems: Vec<String> = Vec::new();
         for path in paths {
             let name: SharedString = path
@@ -702,7 +699,6 @@ impl PromptInput {
                     size,
                     mime,
                     modified,
-                    enters,
                 });
             }
         }
@@ -724,16 +720,12 @@ impl PromptInput {
     }
 
     fn remove_attachment(&mut self, id: usize, cx: &mut Context<Self>) {
-        if let Some(at) = self.attachments.iter().position(|attachment| attachment.id == id) {
-            let attachment = self.attachments.remove(at);
-            self.leaving.push(attachment);
-        }
+        self.attachments.retain(|attachment| attachment.id != id);
         cx.notify();
     }
 
     fn drop_attachments(&mut self) {
-        let gone: Vec<Attachment> = std::mem::take(&mut self.attachments);
-        self.leaving.extend(gone);
+        self.attachments.clear();
     }
 
     fn pick_files(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -792,8 +784,6 @@ impl PromptInput {
                     this.input.update(cx, |input, cx| input.set_value(&snapshot.0, cx));
                 }
                 if this.attachments.is_empty() {
-                    let ids: Vec<usize> = snapshot.1.iter().map(|attachment| attachment.id).collect();
-                    this.leaving.retain(|attachment| !ids.contains(&attachment.id));
                     this.attachments = snapshot.1.clone();
                 }
                 this.flash_error("Couldn't send. Your message is back in the box.", window, cx);
@@ -1016,151 +1006,42 @@ fn kbd(text: &'static str, dark: bool) -> impl IntoElement {
 
 impl PromptInput {
     /// The chips of the attached files, unfolding as a row (`spring` 0.35s, no bounce).
-    fn chips(&mut self, wide: bool, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let row = motion::presence(
-            window,
-            cx,
-            self.key("chips"),
-            !self.attachments.is_empty(),
-            Spring::from_duration(0.35, 0.),
-        );
-        let Some(row) = row else {
-            self.leaving.clear();
-            return None;
-        };
-        let mut shown: Vec<(Attachment, bool)> = self.attachments.iter().cloned().map(|chip| (chip, true)).collect();
-        shown.extend(self.leaving.iter().cloned().map(|chip| (chip, false)));
-        shown.sort_by_key(|(chip, _)| chip.id);
-        let row_open = !self.attachments.is_empty();
-        let mut gone = Vec::new();
-        let mut chips: Vec<AnyElement> = Vec::new();
-        for (chip, present) in shown {
-            let opacity = if present {
-                motion::animate_from(
-                    window,
-                    cx,
-                    self.key(format!("chip-{}", chip.id)),
-                    if chip.enters { 0. } else { 1. },
-                    1.,
-                    Spring::from_duration(0.3, 0.1),
-                )
-            } else {
-                motion::animate(
-                    window,
-                    cx,
-                    self.key(format!("chip-{}", chip.id)),
-                    0.,
-                    Tween::new(0.14, Easing::EASE_IN_OUT),
-                )
-            };
-            // A chip that has left stays while the whole row folds, so the row keeps its height.
-            if !present && opacity <= 0. && row_open {
-                gone.push(chip.id);
-                continue;
-            }
-            chips.push(self.chip(&chip, opacity, wide, cx));
-        }
-        self.leaving.retain(|chip| !gone.contains(&chip.id));
-        let content = div().flex().flex_wrap().gap_2().px_1().pb_1().children(chips);
-        Some(
-            auto_height(window, cx, self.key("chips-height"), row, content)
-                .opacity(row.clamp(0., 1.))
-                .into_any_element(),
-        )
-    }
-
-    fn chip(&mut self, chip: &Attachment, opacity: f32, wide: bool, cx: &mut Context<Self>) -> AnyElement {
-        let theme = cx.theme().clone();
-        let dark = theme.is_dark();
-        let kind = kind_of(&chip.name, &chip.mime);
-        let thumb = div()
-            .size_9()
-            .flex_none()
-            .flex()
-            .items_center()
-            .justify_center()
-            .overflow_hidden()
-            .rounded(theme.rounded_lg())
-            .bg(tone(dark, gpui::white(), gpui::white().opacity(0.07)))
-            .map(|thumb| {
-                if kind == Kind::Image {
-                    thumb.child(img(chip.path.as_path()).size_full().object_fit(ObjectFit::Cover))
-                } else {
-                    let icon = match kind {
-                        Kind::Pdf => PDF,
-                        Kind::Code => CODE,
-                        Kind::Data => TABLE,
-                        Kind::Archive => ARCHIVE,
-                        Kind::Image | Kind::File => FILE,
-                    };
-                    thumb.child(PathIcon::stroked(icon, 1.8, px(18.), hex(NEUTRAL_500)))
+    fn chips(&mut self, wide: bool, cx: &mut Context<Self>) -> AnyElement {
+        let chips: Vec<PromptChip> = self
+            .attachments
+            .iter()
+            .map(|attachment| {
+                let chip = PromptChip::new(attachment.id, attachment.name.clone(), format_bytes(attachment.size));
+                match kind_of(&attachment.name, &attachment.mime) {
+                    Kind::Image => chip.thumbnail(attachment.path.clone()),
+                    kind => chip.icon(move |color| {
+                        let icon = match kind {
+                            Kind::Pdf => PDF,
+                            Kind::Code => CODE,
+                            Kind::Data => TABLE,
+                            Kind::Archive => ARCHIVE,
+                            Kind::Image | Kind::File => FILE,
+                        };
+                        PathIcon::stroked(icon, 1.8, px(18.), color).into_any_element()
+                    }),
                 }
-            });
-        let name = format!("remove-{}", chip.id);
-        let handle = self.focus_handle(&name, cx);
-        let id = chip.id;
-        let side = if wide { 32. } else { 36. };
-        let radius = theme.rounded_lg();
-        let remove = PromptToolButton::new(self.key(name))
-            .focus_handle(&handle)
-            .on_click(cx.listener(move |this, _, _, cx| this.remove_attachment(id, cx)))
-            .metrics(move |m| {
-                m.height = px(side);
-                m.width = Some(px(side));
-                m.radius = Some(radius);
             })
-            .content(|state| {
-                vec![
-                    Icon::new(IconName::X)
-                        .size(px(14.))
-                        .stroke_width(2.)
-                        .color(state.ink)
-                        .into_any_element(),
-                ]
-            });
-        div()
-            .relative()
-            .flex()
-            .h_12()
-            .max_w_full()
-            .items_center()
-            .gap_2p5()
-            .rounded(theme.rounded_xl())
-            .bg(tone(dark, gpui::black().opacity(0.04), gpui::white().opacity(0.05)))
-            .py_1p5()
-            .pl_1p5()
-            .pr_1()
-            .opacity(opacity.clamp(0., 1.))
-            .child(thumb)
-            .child(
-                div()
-                    .min_w_0()
-                    .pr_1()
-                    .line_height(relative(1.25))
-                    .child(
-                        div()
-                            .max_w(px(if wide { 208. } else { 168. }))
-                            .truncate()
-                            .text_size(px(12.5))
-                            .font_weight(FontWeight::MEDIUM)
-                            .text_color(tone(dark, rgb(NEUTRAL_800), rgb(NEUTRAL_200)))
-                            .child(TruncatedText::new(chip.name.clone())),
-                    )
-                    .child(
-                        div()
-                            .text_size(px(11.5))
-                            .text_color(hex(NEUTRAL_500))
-                            .child(format_bytes(chip.size)),
-                    ),
-            )
-            .child(remove)
-            // `ring-1`.
-            .child(outline(
-                theme.rounded_xl(),
-                1.,
-                0.,
-                tone(dark, gpui::black().opacity(0.05), gpui::white().opacity(0.06)),
-            ))
+            .collect();
+        let this = cx.entity().downgrade();
+        let side = if wide { 32. } else { 36. };
+        let radius = cx.theme().rounded_lg();
+        PromptChips::new(self.key("chips"), chips)
+            .on_remove(move |id, _, cx| {
+                this.update(cx, |this, cx| this.remove_attachment(id, cx)).ok();
+            })
+            .remove_button(move |_, button| {
+                button.metrics(move |m| {
+                    m.height = px(side);
+                    m.width = Some(px(side));
+                    m.radius = Some(radius);
+                })
+            })
+            .metrics(move |m| m.name_max_width = if wide { 208. } else { 168. })
             .into_any_element()
     }
 
@@ -1225,207 +1106,68 @@ impl PromptInput {
                         .into_any_element(),
                 ]
             });
-        let list = self.picker_list(window, cx);
-        div().relative().child(button).children(list).into_any_element()
+        let list = self.picker_list(cx);
+        div().relative().child(button).child(list).into_any_element()
     }
 
     /// The picker's list, below the button or above it when there is more room there (`place`).
-    fn picker_list(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let progress = motion::animate_from(
-            window,
-            cx,
-            self.key("picker-list"),
-            0.,
-            if self.picker_open { 1. } else { 0. },
-            if self.picker_open {
-                Tween::new(0.16, EASE_OUT)
-            } else {
-                Tween::new(0.12, Easing::EASE_IN_OUT)
-            },
-        );
-        if !self.picker_open && progress <= 0. {
-            return None;
-        }
-        let theme = cx.theme().clone();
-        let dark = theme.is_dark();
-        let viewport = window.viewport_size();
-        let (vw, vh) = (f32::from(viewport.width), f32::from(viewport.height));
-        let button = self.picker_bounds;
-        let margin = 8.;
-        let width = 320f32.min(vw - margin * 2.);
-        let left = f32::from(button.left())
-            .max(margin)
-            .min((vw - width - margin).max(margin));
-        let below = vh - f32::from(button.bottom()) - margin * 2.;
-        let above = f32::from(button.top()) - margin * 2.;
-        let up = !(below >= 300. || below > above);
-        let max_h = 120f32.max(360f32.min(if up { above } else { below }));
-        // The exit only fades: `exit` names no `y`.
-        let y = if self.picker_open {
-            (1. - progress) * if up { 6. } else { -6. }
-        } else {
-            0.
-        };
-
+    fn picker_list(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let selected = self.current_model().map(|model| model.id);
-        let rows: Vec<AnyElement> = self
+        let rows: Vec<PromptModelRow> = self
             .models
-            .clone()
-            .into_iter()
-            .enumerate()
-            .map(|(index, model)| {
-                let on = Some(&model.id) == selected.as_ref();
-                let active = index == self.picker_active;
-                let lit = motion::animate(
-                    window,
-                    cx,
-                    self.key(format!("picker-row-{index}")),
-                    if active { 1. } else { 0. },
-                    Tween::tailwind(0.1),
-                );
-                let ground = tone(dark, gpui::black().opacity(0.05), gpui::white().opacity(0.07));
-                div()
-                    .id(self.key(format!("picker-option-{index}")))
-                    .flex()
-                    .min_h(px(48.))
-                    .cursor_pointer()
-                    .items_center()
-                    .gap_3()
-                    .rounded(theme.rounded_xl())
-                    .px_3()
-                    .py_2()
-                    .bg(ground.opacity(lit))
-                    .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
-                        if *hovered {
-                            this.picker_active = index;
-                            cx.notify();
-                        }
-                    }))
-                    .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
-                    .on_click(cx.listener(move |this, _, window, cx| this.picker_choose(index, false, window, cx)))
-                    .child(
-                        div()
-                            .min_w_0()
-                            .flex_1()
-                            .child(
-                                div()
-                                    .flex()
-                                    .items_center()
-                                    .gap_2()
-                                    .child(
-                                        div()
-                                            .truncate()
-                                            .text_size(px(13.5))
-                                            .font_weight(FontWeight::MEDIUM)
-                                            .text_color(tone(dark, rgb(NEUTRAL_900), rgb(NEUTRAL_100)))
-                                            .child(TruncatedText::new(model.name.clone())),
-                                    )
-                                    .children(model.badge.clone().map(|badge| {
-                                        div()
-                                            .rounded_full()
-                                            .bg(tone(dark, gpui::black().opacity(0.06), gpui::white().opacity(0.08)))
-                                            .px_1p5()
-                                            .py(px(1.))
-                                            .text_size(px(10.5))
-                                            .font_weight(FontWeight::MEDIUM)
-                                            .text_color(hex(NEUTRAL_500))
-                                            .child(badge)
-                                    })),
-                            )
-                            .children(model.description.clone().map(|description| {
-                                div()
-                                    .mt_0p5()
-                                    .text_size(px(12.))
-                                    .line_height(relative(1.375))
-                                    .text_color(hex(NEUTRAL_500))
-                                    .child(description)
-                            })),
-                    )
-                    .when(on, |row| {
-                        row.child(PathIcon::stroked(
-                            CHECK,
-                            2.2,
-                            px(16.),
-                            tone(dark, rgb(NEUTRAL_900), rgb(NEUTRAL_100)),
-                        ))
-                    })
-                    .into_any_element()
+            .iter()
+            .map(|model| {
+                let mut row = PromptModelRow::new(model.name.clone()).picked(Some(&model.id) == selected.as_ref());
+                if let Some(description) = &model.description {
+                    row = row.description(description.clone());
+                }
+                if let Some(badge) = &model.badge {
+                    row = row.badge(badge.clone());
+                }
+                row
             })
             .collect();
-
         let list_handle = self.focus_handle("picker-list", cx);
-        let ring = is_focus_visible(&list_handle, window, cx);
-        let bar_id = self.key("picker-scrollbar");
-        let bar_shown = Scrollbar::shown(&self.picker_scroll, true);
         let wrap = self.picker_bounds;
-        let list = div()
-            .absolute()
-            .left(px(left))
-            .map(|list| {
-                if up {
-                    list.bottom(px(vh - f32::from(button.top()) + margin - y))
-                } else {
-                    list.top(px(f32::from(button.bottom()) + margin + y))
+        let (hover, choose, keys, away) = {
+            let this = cx.entity().downgrade();
+            (this.clone(), this.clone(), this.clone(), this)
+        };
+        PromptModelList::new(self.key("picker-list"))
+            .shown(self.picker_open)
+            .rows(rows)
+            .lit(Some(self.picker_active))
+            .anchor(self.picker_bounds)
+            .scroll(&self.picker_scroll)
+            .focus_handle(&list_handle)
+            .on_hover(move |index, hovered, _, cx| {
+                if *hovered {
+                    hover
+                        .update(cx, |this, cx| {
+                            this.picker_active = index;
+                            cx.notify();
+                        })
+                        .ok();
                 }
             })
-            .w(px(width))
-            .max_h(px(max_h))
-            .flex()
-            .flex_col()
-            .opacity(progress.clamp(0., 1.))
-            .line_height(relative(1.5))
-            .occlude()
-            .on_mouse_down_out(cx.listener(move |this, event: &MouseDownEvent, _, cx| {
-                if !wrap.contains(&event.position) && this.picker_open {
-                    this.picker_open = false;
-                    cx.notify();
-                }
-            }))
-            .child(
-                div()
-                    .id(self.key("picker-listbox"))
-                    .track_focus(&list_handle.clone().tab_stop(false))
-                    .min_h_0()
-                    .flex_shrink_1()
-                    .overflow_y_scroll()
-                    .track_scroll(&self.picker_scroll)
-                    .rounded(theme.rounded_2xl())
-                    .bg(tone(dark, gpui::white(), hex(0x161617)))
-                    .p_1p5()
-                    // Chrome takes the scrollbar's width from the list's content.
-                    .when(bar_shown, |list| list.pr(px(6. + scrollbar::WIDTH)))
-                    .tw_shadow_xl()
-                    .on_key_down(cx.listener(Self::on_picker_key))
-                    .children(rows),
-            )
-            // The list's own `rounded-2xl` cuts its bar at both ends.
-            .when(bar_shown, |list| {
-                list.child(
-                    Scrollbar::new(bar_id.clone(), &self.picker_scroll, true)
-                        .corner(theme.rounded_2xl())
-                        .end_corner(theme.rounded_2xl()),
-                )
+            .on_click(move |index, _, window, cx| {
+                choose
+                    .update(cx, |this, cx| this.picker_choose(index, false, window, cx))
+                    .ok();
             })
-            .child(scrollbar::watch_overflow(
-                bar_id,
-                &self.picker_scroll,
-                true,
-                bar_shown,
-                window,
-                cx,
-            ))
-            // `ring-1`: outside the box, which the scrolling list would cut.
-            .child(outline(
-                theme.rounded_2xl(),
-                1.,
-                0.,
-                tone(dark, gpui::black().opacity(0.08), gpui::white().opacity(0.1)),
-            ))
-            // The page's `:focus-visible` outline: `outline-none` leaves it on an element with a `tabindex`.
-            .when(ring, |list| {
-                list.child(focus_visible(theme.rounded_2xl(), theme.indicator_active))
-            });
-        Some(overlay(window, list).into_any_element())
+            .on_key_down(move |event, window, cx| {
+                keys.update(cx, |this, cx| this.on_picker_key(event, window, cx)).ok();
+            })
+            .on_mouse_down_out(move |event, _, cx| {
+                away.update(cx, |this, cx| {
+                    if !wrap.contains(&event.position) && this.picker_open {
+                        this.picker_open = false;
+                        cx.notify();
+                    }
+                })
+                .ok();
+            })
+            .into_any_element()
     }
 
     /// The send button, which turns into a stop button inside a turning arc while a reply streams.
@@ -1469,7 +1211,7 @@ impl Render for PromptInput {
 
         let glow = PromptGlow::new(self.key("glow")).active(self.streaming);
 
-        let chips = self.chips(wide, window, cx);
+        let chips = self.chips(wide, cx);
 
         // The field glides to the height of its text (`spring` 0.34s, no bounce), from the first height it had.
         let input = self.input.clone();
@@ -1554,7 +1296,7 @@ impl Render for PromptInput {
                     this.add_files(paths.paths().to_vec(), window, cx);
                 }))
             })
-            .children(chips)
+            .child(chips)
             .child(field)
             .child(toolbar);
 
