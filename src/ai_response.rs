@@ -747,6 +747,10 @@ pub struct AIResponseMetrics {
     pub badge_size: f32,
     /// The font size of the state and the timestamp, in px.
     pub state_size: f32,
+    /// Whether the model's name is GPUI's own text in a `truncate()` box (it is not by default). By default it is a
+    /// [`TruncatedText`], which paints its line half a pixel (and a little differently at its edges) from where GPUI's
+    /// text does, as the title's is when it has no letter spacing.
+    pub badge_gpui_text: bool,
     /// The side of a button from a window `wide_from` wide, in px.
     pub button_size: f32,
     /// The side of a button in a narrower window, in px.
@@ -769,6 +773,7 @@ impl AIResponseMetrics {
             title_tracking: -0.01,
             badge_size: 12.,
             state_size: 12.,
+            badge_gpui_text: false,
             button_size: 32.,
             button_size_narrow: 40.,
             button_radius: None,
@@ -1424,11 +1429,15 @@ impl AIResponseHeader {
                 title.child(TrackedText::new(self.title, metrics.title_tracking).truncate())
             })
             .children(badge.map(|badge| {
-                selected(div(), &ctx.selectors.model)
+                let element = selected(div(), &ctx.selectors.model)
                     .truncate()
                     .text_size(px(metrics.badge_size))
-                    .text_color(ink.muted())
-                    .child(TruncatedText::new(badge))
+                    .text_color(ink.muted());
+                if metrics.badge_gpui_text {
+                    element.min_w_0().child(badge)
+                } else {
+                    element.child(TruncatedText::new(badge))
+                }
             }));
         let state: Option<AnyElement> = self.state.map(Some).unwrap_or_else(|| match ctx.status {
             AIResponseStatus::Streaming => Some(
@@ -2906,6 +2915,7 @@ pub struct AIResponseActions {
     regenerate_focus: Option<FocusHandle>,
     copy_scroll: Option<ScrollHandle>,
     regenerate_scroll: Option<ScrollHandle>,
+    focus_outline: bool,
     copy_tooltip: Option<TooltipBuilder>,
     regenerate_tooltip: Option<TooltipBuilder>,
     copy_icon: Option<CopyIcon>,
@@ -2928,6 +2938,7 @@ impl AIResponseActions {
             regenerate_focus: None,
             copy_scroll: None,
             regenerate_scroll: None,
+            focus_outline: true,
             copy_tooltip: None,
             regenerate_tooltip: None,
             copy_icon: None,
@@ -2960,6 +2971,13 @@ impl AIResponseActions {
     /// is enabled.
     pub fn regenerate_focus_handle(mut self, handle: &FocusHandle) -> Self {
         self.regenerate_focus = Some(handle.clone());
+        self
+    }
+
+    /// Whether a button that a key reached also shows the page's `:focus-visible` outline (2px of the theme's
+    /// `indicator_active`, 2px out) round its own ring (`true` by default). Without it, only the ring shows.
+    pub fn focus_outline(mut self, outline: bool) -> Self {
+        self.focus_outline = outline;
         self
     }
 
@@ -3012,6 +3030,7 @@ fn icon_button(
     enabled: bool,
     pressed: bool,
     focus: ButtonFocus,
+    outline: bool,
     ctx: &Ctx,
     window: &mut Window,
     cx: &mut App,
@@ -3052,7 +3071,7 @@ fn icon_button(
         press_scale: 0.94,
         press: ctx.tween(Tween::tailwind(0.15)).into(),
         ring: Some(colors.focus_ring),
-        outline: true,
+        outline,
         shadow: crate::tailwind::ShadowSize::None,
     }
     .build_focused(window, cx, id, focus, |_| Ground::from(bg));
@@ -3086,6 +3105,7 @@ fn actions(part: AIResponseActions, ctx: &Ctx, key: ElementId, window: &mut Wind
         true,
         false,
         focus_of(part.copy_focus.clone()),
+        part.focus_outline,
         ctx,
         window,
         cx,
@@ -3122,6 +3142,7 @@ fn actions(part: AIResponseActions, ctx: &Ctx, key: ElementId, window: &mut Wind
             !busy,
             false,
             focus_of(part.regenerate_focus.clone()),
+            part.focus_outline,
             ctx,
             window,
             cx,
@@ -3165,6 +3186,7 @@ fn actions(part: AIResponseActions, ctx: &Ctx, key: ElementId, window: &mut Wind
             true,
             feedback == Some(choice),
             focus_of(None),
+            part.focus_outline,
             ctx,
             window,
             cx,
