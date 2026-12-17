@@ -2,6 +2,7 @@
 //!
 //! # EasyUI との違い
 //!
+//! - The legend row height can be set in pixels instead of the default 2.5rem.
 //! - The SVG arcs are drawn on GPUI's `canvas` as filled outlines of the same round-ended strokes.
 //! - The centre value's `tracking-[-0.03em]`: GPUI has no letter spacing, so it is drawn by `text::TrackedText`, which paints each glyph after the spacing of the characters before it.
 //! - `role="img"`, `ariaLabel` and the legend's `aria-pressed` are left out: EGPUI fills no accessibility tree.
@@ -86,6 +87,7 @@ pub struct DonutChart {
     center_label: SharedString,
     format_value: Format,
     show_legend: bool,
+    legend_row_height: Option<f32>,
     animated: bool,
 }
 
@@ -101,6 +103,7 @@ impl DonutChart {
             center_label: "Total".into(),
             format_value: Rc::new(chart::full_format),
             show_legend: true,
+            legend_row_height: None,
             animated: true,
         }
     }
@@ -144,6 +147,12 @@ impl DonutChart {
     /// Whether to show the legend (by default it is shown).
     pub fn show_legend(mut self, show: bool) -> Self {
         self.show_legend = show;
+        self
+    }
+
+    /// The height of each legend button in pixels (by default `h-10`, 2.5rem).
+    pub fn legend_row_height(mut self, height: f32) -> Self {
+        self.legend_row_height = Some(height);
         self
     }
 
@@ -613,6 +622,7 @@ impl RenderOnce for DonutChart {
                         .track_focus(&row_focus[i])
                         .flex()
                         .h_10()
+                        .when_some(self.legend_row_height, |row, height| row.h(px(height)))
                         .w_full()
                         .items_center()
                         .gap_3()
@@ -709,6 +719,15 @@ impl RenderOnce for DonutChart {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn legend_rows_keep_their_rem_height_unless_pixels_are_given() {
+        let chart = DonutChart::new("t");
+        assert_eq!(chart.legend_row_height, None);
+        let chart = chart.legend_row_height(44.);
+        assert_eq!(chart.legend_row_height, Some(44.));
+        assert_eq!(chart.size, 240.);
+    }
 
     #[test]
     fn slices_are_found_under_the_pointer() {
