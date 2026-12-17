@@ -160,6 +160,7 @@ pub struct OTPInput {
     selectors: Option<Edit<OTPInputSelectors>>,
     on_change: Option<CodeHandler>,
     on_complete: Option<CodeHandler>,
+    on_submit: Option<CodeHandler>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -183,6 +184,7 @@ impl OTPInput {
             selectors: None,
             on_change: None,
             on_complete: None,
+            on_submit: None,
             _subscriptions: Vec::new(),
         }
     }
@@ -283,6 +285,13 @@ impl OTPInput {
     /// Runs `handler` with the code when every box is filled.
     pub fn on_complete(mut self, handler: impl Fn(&str, &mut Window, &mut App) + 'static) -> Self {
         self.on_complete = Some(Rc::new(handler));
+        self
+    }
+
+    /// Runs `handler` with the code as it is when Enter is pressed in a box, full or not (the page says whether it is
+    /// enough).
+    pub fn on_submit(mut self, handler: impl Fn(&str, &mut Window, &mut App) + 'static) -> Self {
+        self.on_submit = Some(Rc::new(handler));
         self
     }
 
@@ -495,6 +504,11 @@ impl OTPInput {
                 cx.notify();
                 self.focus_box(pasted.chars().count().min(self.length - 1), window, cx);
             }
+            TextInputEvent::Enter => {
+                if let Some(on_submit) = self.on_submit.clone() {
+                    on_submit(&self.code(), window, cx);
+                }
+            }
             TextInputEvent::Blur => cx.notify(),
             _ => {}
         }
@@ -624,6 +638,7 @@ impl Render for OTPInput {
 mod tests {
     use super::*;
     use gpui::{Modifiers, TestAppContext, VisualTestContext};
+    use std::cell::RefCell;
 
     #[test]
     fn a_value_is_split_into_one_character_a_box() {
@@ -804,5 +819,39 @@ mod tests {
         let other = cx.update(|_, cx| cx.focus_handle());
         cx.update(|window, cx| window.focus(&other, cx));
         assert!(!cx.update(|window, cx| input.read(cx).is_focused(window, cx)));
+    }
+
+    // Enter in a box hands the code, full or not, to the page.
+    #[gpui::test]
+    fn enter_in_a_box_hands_the_code_as_it_is_to_the_page(cx: &mut TestAppContext) {
+        let submitted = Rc::new(RefCell::new(Vec::<String>::new()));
+        let (input, cx) = cx.add_window_view({
+            let submitted = submitted.clone();
+            move |window, cx| {
+                let submitted = submitted.clone();
+                OTPInput::new(window, cx)
+                    .groups([2, 2])
+                    .accept(|text| {
+                        text.to_uppercase()
+                            .chars()
+                            .filter(char::is_ascii_alphanumeric)
+                            .collect()
+                    })
+                    .contiguous(true)
+                    .on_submit(move |code, _, _| submitted.borrow_mut().push(code.to_owned()))
+                    .selectors(|s| s.boxes = Some("box".into()))
+            }
+        });
+        cx.run_until_parked();
+        click_box(cx, 0);
+        cx.simulate_input("ab");
+        cx.simulate_keystrokes("enter");
+        // Not full: the page is told all the same, and decides.
+        assert_eq!(*submitted.borrow(), ["AB"]);
+        cx.simulate_input("cd");
+        cx.simulate_keystrokes("enter");
+        assert_eq!(*submitted.borrow(), ["AB", "ABCD"]);
+        // Nothing else is run by it: the code is as it was.
+        assert_eq!(input.read_with(cx, |input, _| input.code()), "ABCD");
     }
 }
