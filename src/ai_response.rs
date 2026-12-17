@@ -54,17 +54,17 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use gpui::{
-    Animation, AnimationExt, AnyElement, App, ClipboardItem, Div, ElementId, Entity, FontWeight, HighlightStyle, Hsla,
-    IntoElement, KeyDownEvent, KeyboardButton, ParentElement, RenderOnce, ScrollHandle, SharedString, Stateful,
-    StyledText, Window, canvas, div, prelude::*, px, relative,
+    Animation, AnimationExt, AnyElement, App, BoxShadow, ClipboardItem, Div, ElementId, Entity, FontWeight,
+    HighlightStyle, Hsla, IntoElement, KeyDownEvent, KeyboardButton, ParentElement, RenderOnce, ScrollHandle,
+    SharedString, Stateful, StyledText, Window, canvas, div, prelude::*, px, relative,
 };
 
 use crate::canvas_2d::{Mix, gradient_at};
 use crate::data::{self, ButtonLook, Ground, PathIcon, child_id};
 use crate::motion::{self, Easing, Spring, Tween, transition_color};
 use crate::tailwind::{
-    AMBER_400, BREAKPOINT_SM, EMERALD_500, NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500,
-    NEUTRAL_600, NEUTRAL_700, NEUTRAL_800, NEUTRAL_900, NEUTRAL_950, ROSE_500,
+    AMBER_400, EMERALD_500, NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500, NEUTRAL_600, NEUTRAL_700,
+    NEUTRAL_800, NEUTRAL_900, NEUTRAL_950, ROSE_500,
 };
 use crate::text::{self, TrackedText};
 use crate::theme::{ActiveTheme, Theme};
@@ -526,13 +526,49 @@ fn parse_inline(text: &str) -> Vec<Inline> {
 // ---------------------------------------------------------------------------------------------------------------
 // Colors and icons
 
-/// EasyUI's neutral palette for the response, light or dark.
+/// EasyUI's neutral palette for the response, light or dark, with what [`AIResponse::colors`] changed.
 #[derive(Clone, Copy)]
 struct Ink {
     dark: bool,
+    text: Hsla,
+    strong: Hsla,
+    strongest: Hsla,
+    muted: Hsla,
+    faint: Hsla,
+    hair: Hsla,
+    wash: Hsla,
 }
 
 impl Ink {
+    fn of(dark: bool) -> Self {
+        let base = Self {
+            dark,
+            text: Hsla::default(),
+            strong: Hsla::default(),
+            strongest: Hsla::default(),
+            muted: Hsla::default(),
+            faint: Hsla::default(),
+            hair: Hsla::default(),
+            wash: Hsla::default(),
+        };
+        Self {
+            // `text-neutral-700 dark:text-neutral-300`.
+            text: base.hex(NEUTRAL_700, NEUTRAL_300),
+            // `text-neutral-900 dark:text-neutral-100`.
+            strong: base.hex(NEUTRAL_900, NEUTRAL_100),
+            // `text-neutral-950 dark:text-white`.
+            strongest: base.pick(data::hex(NEUTRAL_950), gpui::white()),
+            // `text-neutral-500`.
+            muted: data::hex(NEUTRAL_500),
+            // `text-neutral-400`.
+            faint: data::hex(NEUTRAL_400),
+            // `ring-black/[0.07] dark:ring-white/[0.07]`.
+            hair: base.alpha(0.07, 0.07),
+            // `bg-black/[0.025] dark:bg-white/[0.03]`.
+            wash: base.alpha(0.025, 0.03),
+            ..base
+        }
+    }
     fn pick(self, light: Hsla, dark: Hsla) -> Hsla {
         if self.dark { dark } else { light }
     }
@@ -542,33 +578,165 @@ impl Ink {
     fn alpha(self, light: f32, dark: f32) -> Hsla {
         self.pick(gpui::black().opacity(light), gpui::white().opacity(dark))
     }
-    /// `text-neutral-700 dark:text-neutral-300`.
     fn text(self) -> Hsla {
-        self.hex(NEUTRAL_700, NEUTRAL_300)
+        self.text
     }
-    /// `text-neutral-900 dark:text-neutral-100`.
     fn strong(self) -> Hsla {
-        self.hex(NEUTRAL_900, NEUTRAL_100)
+        self.strong
     }
-    /// `text-neutral-950 dark:text-white`.
     fn strongest(self) -> Hsla {
-        self.pick(data::hex(NEUTRAL_950), gpui::white())
+        self.strongest
     }
-    /// `text-neutral-500`.
     fn muted(self) -> Hsla {
-        data::hex(NEUTRAL_500)
+        self.muted
     }
-    /// `text-neutral-400`.
     fn faint(self) -> Hsla {
-        data::hex(NEUTRAL_400)
+        self.faint
     }
-    /// `ring-black/[0.07] dark:ring-white/[0.07]`.
     fn hair(self) -> Hsla {
-        self.alpha(0.07, 0.07)
+        self.hair
     }
-    /// `bg-black/[0.025] dark:bg-white/[0.03]`.
     fn wash(self) -> Hsla {
-        self.alpha(0.025, 0.03)
+        self.wash
+    }
+}
+
+/// The colors of an [`AIResponse`], as [`AIResponse::colors`] changes them. They start as EasyUI's, light or dark by
+/// the theme. The first seven are the neutral colors the header, the Markdown, the sources, the tools and the buttons
+/// are drawn in.
+#[derive(Clone, Debug)]
+#[non_exhaustive]
+pub struct AIResponseColors {
+    /// The response's ground.
+    pub background: Hsla,
+    /// The response's text, and its paragraphs'.
+    pub text: Hsla,
+    /// The title, the headings and the bold text.
+    pub strong: Hsla,
+    /// The strongest text: the first headings.
+    pub strongest: Hsla,
+    /// The model's name, the state and the timestamp; the buttons.
+    pub muted: Hsla,
+    /// The faintest text.
+    pub faint: Hsla,
+    /// The hair lines round the code, the quotes and the tables.
+    pub hair: Hsla,
+    /// The washes behind the code and the table's header.
+    pub wash: Hsla,
+    /// A 1px line outside the response's corners (`ring-1`). A transparent one draws none, as it does by default.
+    pub ring: Hsla,
+    /// The response's shadow, in place of the `ring-1` EasyUI's style draws as one.
+    pub shadow: Vec<BoxShadow>,
+    /// The check the copy button shows once it has copied.
+    pub copied: Hsla,
+    /// The ground of a button under the pointer.
+    pub button_hover_background: Hsla,
+    /// The ground of a rated button.
+    pub button_pressed_background: Hsla,
+    /// A button's icon.
+    pub button_text: Hsla,
+    /// A button's icon under the pointer.
+    pub button_hover_text: Hsla,
+    /// A rated button's icon, and a pressed one's.
+    pub button_active_text: Hsla,
+    /// The line between the regenerate button and the rating buttons.
+    pub divider: Hsla,
+    /// The `focus-visible` ring of the buttons.
+    pub focus_ring: Hsla,
+}
+
+impl AIResponseColors {
+    fn of(theme: &Theme) -> Self {
+        let ink = Ink::of(theme.is_dark());
+        Self {
+            background: ink.pick(gpui::white(), data::hex(0x0b0b0c)),
+            text: ink.text,
+            strong: ink.strong,
+            strongest: ink.strongest,
+            muted: ink.muted,
+            faint: ink.faint,
+            hair: ink.hair,
+            wash: ink.wash,
+            ring: Hsla::transparent_black(),
+            // The style's `boxShadow` takes the place of the `ring-1`.
+            shadow: vec![
+                crate::theme::shadow(0., 1., 2., 0., gpui::black().opacity(0.04)),
+                crate::theme::shadow(0., 24., 48., -32., gpui::black().opacity(0.18)),
+            ],
+            copied: data::hex(EMERALD_500),
+            button_hover_background: ink.alpha(0.05, 0.06),
+            button_pressed_background: ink.alpha(0.05, 0.07),
+            button_text: ink.muted,
+            button_hover_text: ink.strong,
+            button_active_text: ink.pick(data::hex(NEUTRAL_900), gpui::white()),
+            divider: ink.alpha(0.08, 0.08),
+            focus_ring: data::focus_ring_color(theme),
+        }
+    }
+
+    fn ink(&self, dark: bool) -> Ink {
+        Ink {
+            dark,
+            text: self.text,
+            strong: self.strong,
+            strongest: self.strongest,
+            muted: self.muted,
+            faint: self.faint,
+            hair: self.hair,
+            wash: self.wash,
+        }
+    }
+}
+
+/// The sizes of an [`AIResponse`], as [`AIResponse::metrics`] changes them. They start as EasyUI's.
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
+pub struct AIResponseMetrics {
+    /// The response's corners, in px.
+    pub radius: f32,
+    /// Its padding from a window `wide_from` wide, in px.
+    pub padding: f32,
+    /// Its padding in a narrower window, in px.
+    pub padding_narrow: f32,
+    /// The width of the window from which the wide sizes hold (Tailwind's `sm:`), in px.
+    pub wide_from: f32,
+    /// The line height of the text, as a multiple of its size. `None` leaves it as the parents give it.
+    pub line_height: Option<f32>,
+    /// The font size of the header's title, in px.
+    pub title_size: f32,
+    /// The letter spacing of the title, in em. 0 draws it as one run of text, with no spacing.
+    pub title_tracking: f32,
+    /// The font size of the model's name, in px.
+    pub badge_size: f32,
+    /// The font size of the state and the timestamp, in px.
+    pub state_size: f32,
+    /// The side of a button from a window `wide_from` wide, in px.
+    pub button_size: f32,
+    /// The side of a button in a narrower window, in px.
+    pub button_size_narrow: f32,
+    /// The corners of a button, in px. `None` is the theme's `rounded-lg`.
+    pub button_radius: Option<f32>,
+    /// The side of a button's icon, in px.
+    pub icon_size: f32,
+}
+
+impl AIResponseMetrics {
+    fn of() -> Self {
+        Self {
+            radius: 20.,
+            padding: 24.,
+            padding_narrow: 16.,
+            wide_from: 640.,
+            line_height: Some(1.5),
+            title_size: 13.,
+            title_tracking: -0.01,
+            badge_size: 12.,
+            state_size: 12.,
+            button_size: 32.,
+            button_size_narrow: 40.,
+            button_radius: None,
+            icon_size: 15.,
+        }
     }
 }
 
@@ -784,7 +952,9 @@ struct Ctx {
     on_feedback: Option<FeedbackHandler>,
     accent: Option<Hsla>,
     ink: Ink,
-    /// The window is at least 640px wide (Tailwind's `sm:`).
+    colors: AIResponseColors,
+    metrics: AIResponseMetrics,
+    /// The window is at least `metrics.wide_from` wide (Tailwind's `sm:`).
     sm: bool,
 }
 
@@ -856,6 +1026,8 @@ pub struct AIResponse {
     on_regenerate: Option<Handler>,
     on_feedback: Option<FeedbackHandler>,
     parts: Option<Vec<AIResponsePart>>,
+    colors: Option<Box<dyn Fn(&mut AIResponseColors)>>,
+    metrics: Option<Box<dyn Fn(&mut AIResponseMetrics)>>,
 }
 
 impl AIResponse {
@@ -871,6 +1043,8 @@ impl AIResponse {
             on_regenerate: None,
             on_feedback: None,
             parts: None,
+            colors: None,
+            metrics: None,
         }
     }
 
@@ -922,6 +1096,18 @@ impl AIResponse {
         self
     }
 
+    /// Changes the theme's colors of the response.
+    pub fn colors(mut self, edit: impl Fn(&mut AIResponseColors) + 'static) -> Self {
+        self.colors = Some(Box::new(edit));
+        self
+    }
+
+    /// Changes the sizes of the response.
+    pub fn metrics(mut self, edit: impl Fn(&mut AIResponseMetrics) + 'static) -> Self {
+        self.metrics = Some(Box::new(edit));
+        self
+    }
+
     /// Adds parts.
     pub fn children(mut self, parts: impl IntoIterator<Item = impl Into<AIResponsePart>>) -> Self {
         self.parts
@@ -933,10 +1119,17 @@ impl AIResponse {
 
 impl RenderOnce for AIResponse {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let ink = Ink {
-            dark: cx.theme().is_dark(),
-        };
-        let sm = window.viewport_size().width >= BREAKPOINT_SM;
+        let theme = cx.theme().clone();
+        let mut colors = AIResponseColors::of(&theme);
+        if let Some(edit) = &self.colors {
+            edit(&mut colors);
+        }
+        let mut metrics = AIResponseMetrics::of();
+        if let Some(edit) = &self.metrics {
+            edit(&mut metrics);
+        }
+        let ink = colors.ink(theme.is_dark());
+        let sm = window.viewport_size().width >= px(metrics.wide_from);
         let copied = window.use_keyed_state(child_id(&self.id, "copy"), cx, |_, _| Copied::default());
         let feedback = window.use_keyed_state(child_id(&self.id, "feedback"), cx, |_, _| None::<Feedback>);
         let has_sources = !self.sources.is_empty();
@@ -952,6 +1145,8 @@ impl RenderOnce for AIResponse {
             on_feedback: self.on_feedback,
             accent: self.accent_color,
             ink,
+            colors,
+            metrics,
             sm,
         };
         let parts = self.parts.unwrap_or_else(|| {
@@ -977,18 +1172,29 @@ impl RenderOnce for AIResponse {
                 }
             })
             .collect();
+        let ctx_metrics = ctx.metrics;
+        let ctx_colors = &ctx.colors;
         div()
             .w_full()
-            .rounded(px(20.))
-            .bg(ink.pick(gpui::white(), data::hex(0x0b0b0c)))
-            .p(px(if sm { 24. } else { 16. }))
-            .text_color(ink.text())
-            .line_height(relative(1.5))
-            // The style's `boxShadow` takes the place of the `ring-1`.
-            .shadow(vec![
-                crate::theme::shadow(0., 1., 2., 0., gpui::black().opacity(0.04)),
-                crate::theme::shadow(0., 24., 48., -32., gpui::black().opacity(0.18)),
-            ])
+            .relative()
+            .rounded(px(ctx_metrics.radius))
+            .bg(ctx_colors.background)
+            .p(px(if sm {
+                ctx_metrics.padding
+            } else {
+                ctx_metrics.padding_narrow
+            }))
+            .text_color(ctx_colors.text)
+            .when_some(ctx_metrics.line_height, |response, height| {
+                response.line_height(relative(height))
+            })
+            .when(!ctx_colors.shadow.is_empty(), |response| {
+                response.shadow(ctx_colors.shadow.clone())
+            })
+            // `ring-1`: a line outside it, which takes no room.
+            .when(ctx_colors.ring.a > 0., |response| {
+                response.child(ring(px(ctx_metrics.radius), ctx_colors.ring))
+            })
             .children(children)
     }
 }
@@ -1001,7 +1207,10 @@ pub struct AIResponseHeader {
     title: SharedString,
     model_badge: Option<SharedString>,
     timestamp: Option<SharedString>,
+    timestamp_always: bool,
     icon: Option<AnyElement>,
+    no_icon: bool,
+    state: Option<AnyElement>,
 }
 
 impl Default for AIResponseHeader {
@@ -1017,7 +1226,10 @@ impl AIResponseHeader {
             title: "Assistant".into(),
             model_badge: None,
             timestamp: None,
+            timestamp_always: false,
             icon: None,
+            no_icon: false,
+            state: None,
         }
     }
 
@@ -1039,9 +1251,28 @@ impl AIResponseHeader {
         self
     }
 
+    /// Shows the timestamp in a narrow window too (it shows from `metrics.wide_from` by default).
+    pub fn timestamp_always(mut self, always: bool) -> Self {
+        self.timestamp_always = always;
+        self
+    }
+
     /// An icon in place of the orb.
     pub fn icon(mut self, icon: impl IntoElement) -> Self {
         self.icon = Some(icon.into_any_element());
+        self
+    }
+
+    /// Without an icon or the orb.
+    pub fn without_icon(mut self) -> Self {
+        self.no_icon = true;
+        self
+    }
+
+    /// What the header says of the response's state, at its right and before the timestamp, in place of what the
+    /// status makes it say. It is drawn in the muted color at the state's font size.
+    pub fn state(mut self, state: impl IntoElement) -> Self {
+        self.state = Some(state.into_any_element());
         self
     }
 
@@ -1051,33 +1282,37 @@ impl AIResponseHeader {
             .model_badge
             .filter(|badge| !badge.is_empty())
             .or_else(|| Some(ctx.model_name.clone()).filter(|name| !name.is_empty()));
+        let metrics = ctx.metrics;
         let icon = match self.icon {
-            Some(icon) => icon,
-            None => orb(child_id(&key, "orb"), ctx.status.busy(), ctx.accent, window, cx).into_any_element(),
+            Some(icon) => Some(icon),
+            None if self.no_icon => None,
+            None => Some(orb(child_id(&key, "orb"), ctx.status.busy(), ctx.accent, window, cx).into_any_element()),
         };
+        let title = div()
+            .min_w_0()
+            .text_size(px(metrics.title_size))
+            .font_weight(FontWeight::MEDIUM)
+            .text_color(ink.strong());
         let left = div()
             .flex()
             .min_w_0()
             .items_center()
             .gap(px(10.))
-            .child(icon)
-            .child(
-                div()
-                    .min_w_0()
-                    .text_size(px(13.))
-                    .font_weight(FontWeight::MEDIUM)
-                    .text_color(ink.strong())
-                    // `truncate tracking-[-0.01em]`
-                    .child(TrackedText::new(self.title, -0.01).truncate()),
-            )
+            .children(icon)
+            .child(if metrics.title_tracking == 0. {
+                title.truncate().child(self.title)
+            } else {
+                // `truncate tracking-[-0.01em]`
+                title.child(TrackedText::new(self.title, metrics.title_tracking).truncate())
+            })
             .children(badge.map(|badge| {
                 div()
                     .truncate()
-                    .text_size(px(12.))
+                    .text_size(px(metrics.badge_size))
                     .text_color(ink.muted())
                     .child(TruncatedText::new(badge))
             }));
-        let state: Option<AnyElement> = match ctx.status {
+        let state: Option<AnyElement> = self.state.map(Some).unwrap_or_else(|| match ctx.status {
             AIResponseStatus::Streaming => Some(
                 div()
                     .flex()
@@ -1093,18 +1328,18 @@ impl AIResponseHeader {
             AIResponseStatus::Generating => Some(shimmer("Thinking", child_id(&key, "shimmer")).into_any_element()),
             AIResponseStatus::Cancelled => Some(div().child("Stopped").into_any_element()),
             _ => None,
-        };
+        });
         let right = div()
             .flex()
             .flex_none()
             .items_center()
             .gap_3()
-            .text_size(px(12.))
+            .text_size(px(metrics.state_size))
             .text_color(ink.muted())
             .children(state)
             .children(
                 self.timestamp
-                    .filter(|_| ctx.sm)
+                    .filter(|_| ctx.sm || self.timestamp_always)
                     .map(|timestamp| div().child(timestamp).tw_tabular_nums()),
             );
         div()
@@ -2093,9 +2328,7 @@ impl CodeBlock {
 
 impl RenderOnce for CodeBlock {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let ink = Ink {
-            dark: cx.theme().is_dark(),
-        };
+        let ink = Ink::of(cx.theme().is_dark());
         div().my_4().child(code_figure(
             self.id,
             self.language,
@@ -2549,7 +2782,7 @@ fn icon_button(
     cx: &mut App,
     icon: impl FnOnce(f32, Hsla) -> AnyElement,
 ) -> Stateful<Div> {
-    let ink = ctx.ink;
+    let colors = &ctx.colors;
     let theme = cx.theme().clone();
     let hovered = enabled && Pointer::of(window, cx, &id).hovered;
     let bg = transition_color(
@@ -2557,11 +2790,11 @@ fn icon_button(
         cx,
         child_id(&id, "bg"),
         if hovered {
-            ink.alpha(0.05, 0.06)
+            colors.button_hover_background
         } else if pressed {
-            ink.alpha(0.05, 0.07)
+            colors.button_pressed_background
         } else {
-            ink.alpha(0., 0.)
+            colors.button_hover_background.opacity(0.)
         },
         Tween::tailwind(0.15),
     );
@@ -2570,37 +2803,40 @@ fn icon_button(
         cx,
         child_id(&id, "color"),
         if pressed {
-            ink.pick(data::hex(NEUTRAL_900), gpui::white())
+            colors.button_active_text
         } else if hovered {
-            ink.strong()
+            colors.button_hover_text
         } else {
-            ink.muted()
+            colors.button_text
         },
         Tween::tailwind(0.15),
     );
     let (button, _, scale) = ButtonLook {
         enabled,
-        radius: theme.rounded_lg(),
+        radius: ctx.metrics.button_radius.map_or(theme.rounded_lg(), px),
         press_scale: 0.94,
         press: Tween::tailwind(0.15).into(),
-        ring: Some(data::focus_ring_color(&theme)),
+        ring: Some(colors.focus_ring),
         outline: true,
         shadow: crate::tailwind::ShadowSize::None,
     }
     .build_scaled(window, cx, id, |_| Ground::from(bg));
-    let size = px(if ctx.sm { 32. } else { 40. });
+    let size = px(if ctx.sm {
+        ctx.metrics.button_size
+    } else {
+        ctx.metrics.button_size_narrow
+    });
     button
         .h(size)
         .min_w(size)
         .when(!enabled, |button| button.opacity(0.3))
-        .child(div().relative().child(icon(15. * scale, color)))
+        .child(div().relative().child(icon(ctx.metrics.icon_size * scale, color)))
 }
 
 fn actions(ctx: &Ctx, key: ElementId, window: &mut Window, cx: &mut App) -> AnyElement {
-    let ink = ctx.ink;
     let busy = ctx.status.busy();
     let copied = ctx.copied.read(cx).copied;
-    let emerald = data::hex(EMERALD_500);
+    let emerald = ctx.colors.copied;
     let state = ctx.copied.clone();
     let text = ctx.content.to_string();
     let copy_button = icon_button(child_id(&key, "copy"), true, false, ctx, window, cx, |size, color| {
@@ -2677,7 +2913,7 @@ fn actions(ctx: &Ctx, key: ElementId, window: &mut Window, cx: &mut App) -> AnyE
         .pt_3()
         .child(copy_button)
         .children(regenerate)
-        .child(div().mx_1().h_4().w(px(1.)).bg(ink.alpha(0.08, 0.08)))
+        .child(div().mx_1().h_4().w(px(1.)).bg(ctx.colors.divider))
         .child(like)
         .child(dislike)
         .into_any_element()
@@ -2805,5 +3041,30 @@ mod tests {
         assert!((shimmer_gray(0.5, 0.) - 115. / 255.).abs() < 1e-4);
         let t = (0.5 + 0.55) / 3.6;
         assert!((shimmer_gray(0.5, t) - 212. / 255.).abs() < 1e-3);
+    }
+
+    // The colors start as the neutral palette's, and a changed one reaches the parts that read the palette.
+    #[test]
+    fn colors_start_as_the_palette_and_an_edit_reaches_it() {
+        for theme in [Theme::dark(), Theme::light()] {
+            let ink = Ink::of(theme.is_dark());
+            let mut colors = AIResponseColors::of(&theme);
+            assert_eq!(
+                (colors.text, colors.muted, colors.hair),
+                (ink.text(), ink.muted(), ink.hair())
+            );
+            assert_eq!(colors.ring.a, 0.);
+            assert_eq!(colors.shadow.len(), 2);
+            colors.strong = gpui::red();
+            colors.wash = gpui::blue();
+            let ink = colors.ink(theme.is_dark());
+            assert_eq!((ink.strong(), ink.wash()), (gpui::red(), gpui::blue()));
+            assert_eq!(ink.text(), colors.text);
+        }
+        let metrics = AIResponseMetrics::of();
+        assert_eq!(
+            (metrics.radius, metrics.padding, metrics.line_height),
+            (20., 24., Some(1.5))
+        );
     }
 }
