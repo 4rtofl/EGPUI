@@ -1241,6 +1241,9 @@ fn panel(id: &ElementId, content: &Content, props: PanelProps, window: &mut Wind
             .then(|| scroll_edge(window, cx, id, scrolled, &colors, &selectors));
         div()
             .id(key(id, "nav"))
+            .when_some(selector_name(&selectors.area, ""), |el, name| {
+                el.debug_selector(move || name)
+            })
             .relative()
             .flex_1()
             .min_h_0()
@@ -2104,6 +2107,7 @@ mod tests {
             .selectors(|s| {
                 s.root = Some("root".into());
                 s.pinned = Some("pinned".into());
+                s.area = Some("area".into());
                 s.list = Some("list".into());
                 s.item = Some("item".into());
                 s.hover = Some("hover".into());
@@ -2170,6 +2174,8 @@ mod tests {
         let told = Rc::new(Told::default());
         let cx = window(cx, &told, "home", 4, |sidebar| sidebar);
         let (pinned, list) = (bounds(cx, "pinned"), bounds(cx, "list"));
+        let area = bounds(cx, "area");
+        assert!(area.contains(&pinned.origin) && area.contains(&list.origin));
         assert!(pinned.bottom() <= list.top(), "{pinned:?} over {list:?}");
         assert!(bounds(cx, "item-home").bottom() <= pinned.bottom());
         assert!(bounds(cx, "row-0").top() >= list.top());

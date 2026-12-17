@@ -188,6 +188,8 @@ pub struct SidebarSelectors {
     pub header: Option<SharedString>,
     /// The part that stays above the list, when sections are pinned.
     pub pinned: Option<SharedString>,
+    /// The part that stays and the list together, when sections are pinned.
+    pub area: Option<SharedString>,
     /// The list that scrolls.
     pub list: Option<SharedString>,
     /// The foot.
