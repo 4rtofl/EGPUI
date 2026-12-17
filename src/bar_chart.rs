@@ -9,7 +9,11 @@
 //! - The bars change from their entrance tween to springs at 1.2s, or when the last bar has grown in if that is
 //!   later.
 //! - `prefers-reduced-motion` is not read: turn the motion off with [`BarChart::animated`].
+//! - The words of the tooltip and the empty state can be set ([`BarChart::labels`]), and the names under the bars can
+//!   lean as Gasho.Web's do ([`BarChart::lean_labels`]). Their defaults are EasyUI's. GPUI turns no text: a leaning
+//!   name is a picture resvg draws, in a font of the system's.
 
+use std::f32::consts::FRAC_1_SQRT_2;
 use std::{rc::Rc, time::Instant};
 
 use gpui::{
@@ -98,6 +102,25 @@ pub enum BarChartVariant {
 
 type Format = Rc<dyn Fn(f64) -> String>;
 
+/// The words of a [`BarChart`]'s tooltip and empty state. See [`BarChart::labels`].
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
+pub struct BarChartLabels {
+    /// Before the sum of a stacked category's values, in its tooltip.
+    pub total: SharedString,
+    /// When there are no categories.
+    pub empty: SharedString,
+}
+
+impl Default for BarChartLabels {
+    fn default() -> Self {
+        Self {
+            total: "Total".into(),
+            empty: "No data".into(),
+        }
+    }
+}
+
 /// A bar chart of a few series over categories, grouped or stacked; changing the layout morphs the bars. Hovering a
 /// category shows its values; clicking a series in the legend hides it.
 ///
@@ -123,6 +146,8 @@ pub struct BarChart {
     format_tick: Format,
     show_legend: bool,
     animated: bool,
+    labels: BarChartLabels,
+    lean_labels: bool,
 }
 
 impl BarChart {
@@ -138,6 +163,8 @@ impl BarChart {
             format_tick: Rc::new(chart::compact_format),
             show_legend: true,
             animated: true,
+            labels: BarChartLabels::default(),
+            lean_labels: false,
         }
     }
 
@@ -183,11 +210,114 @@ impl BarChart {
         self
     }
 
+    /// Changes the words of the tooltip and the empty state.
+    pub fn labels(mut self, edit: impl FnOnce(&mut BarChartLabels)) -> Self {
+        edit(&mut self.labels);
+        self
+    }
+
+    /// Writes every category's name under its bars, as Gasho.Web's bar chart does: side by side when they fit, else
+    /// leaning 45°, or upright where the bars are too narrow even for that (a name on every few bars, then, when they
+    /// are narrower than a line). A name longer than the room below the bars, at most 35% of the height, is cut with
+    /// "…". Off by default: EasyUI's names stay side by side, and those that do not fit are left out.
+    pub fn lean_labels(mut self, lean: bool) -> Self {
+        self.lean_labels = lean;
+        self
+    }
+
     /// Whether the bars grow in when first shown and spring when they change (by default they do).
     pub fn animated(mut self, animated: bool) -> Self {
         self.animated = animated;
         self
     }
+}
+
+/// About how wide a name of 11px text is (Gasho.Web's `labelWidth`): 6.4px a half-width letter, 11px a full-width one.
+fn label_width(text: &str) -> f32 {
+    text.chars().map(letter_width).sum()
+}
+
+fn letter_width(ch: char) -> f32 {
+    if (ch as u32) < 0x2e80 { 6.4 } else { 11. }
+}
+
+/// The room a line of 11px text takes across.
+const LINE: f32 = 14.;
+/// Between two names side by side.
+const SIDE_GAP: f32 = 10.;
+/// The room below the bars for one line of names.
+const UNDER: f32 = 26.;
+
+/// How the names under the bars are written ([`BarChart::lean_labels`]).
+#[derive(Clone, Debug, PartialEq)]
+struct XLabels {
+    /// 0 (side by side), -45 or -90 degrees.
+    angle: f32,
+    /// A name on every this many categories.
+    every: usize,
+    /// The room below the bars.
+    bottom: f32,
+    /// The names as written.
+    texts: Vec<SharedString>,
+}
+
+/// Gasho.Web's `layoutXLabels`: the names of categories `step` px apart, at most `max_bottom` px below the bars.
+fn layout_x_labels(labels: &[SharedString], step: f32, max_bottom: f32) -> XLabels {
+    let widths: Vec<f32> = labels.iter().map(|label| label_width(label)).collect();
+    if widths.iter().fold(0., |a: f32, w| a.max(*w)) + SIDE_GAP <= step {
+        return XLabels {
+            angle: 0.,
+            every: 1,
+            bottom: UNDER,
+            texts: labels.to_vec(),
+        };
+    }
+    let lean = step * FRAC_1_SQRT_2 >= LINE;
+    let (angle, sin, cos) = if lean {
+        (-45., FRAC_1_SQRT_2, FRAC_1_SQRT_2)
+    } else {
+        (-90., 1., 0.)
+    };
+    let every = if lean {
+        1
+    } else {
+        ((LINE / step).ceil() as usize).max(1)
+    };
+    // The room the text may take along its line, so that the bottom stays within `max_bottom`.
+    let room = ((max_bottom - 12. - 11. * cos) / sin).max(24.);
+    let texts: Vec<SharedString> = labels
+        .iter()
+        .zip(&widths)
+        .map(|(label, width)| {
+            if *width <= room {
+                label.clone()
+            } else {
+                cut(label, room)
+            }
+        })
+        .collect();
+    let longest = texts.iter().fold(0., |a: f32, text| a.max(label_width(text)));
+    XLabels {
+        angle,
+        every,
+        bottom: (12. + longest * sin + 11. * cos).ceil(),
+        texts,
+    }
+}
+
+/// `label` cut with "…" to `room`.
+fn cut(label: &str, room: f32) -> SharedString {
+    let mut out = String::new();
+    let mut width = label_width("…");
+    for ch in label.chars() {
+        width += letter_width(ch);
+        if width > room {
+            break;
+        }
+        out.push(ch);
+    }
+    out.push('…');
+    out.into()
 }
 
 struct BarState {
@@ -232,6 +362,8 @@ struct Scene {
     band: (f32, f32, f32),
     bars: Vec<PaintedBar>,
     labels: Vec<(f32, SharedString, bool)>,
+    /// The names' angle, as [`XLabels::angle`].
+    label_angle: f32,
     dark: bool,
 }
 
@@ -259,7 +391,7 @@ impl RenderOnce for BarChart {
         let size = Measured::new(window, cx, key(&id, "size"));
         let n = self.data.len();
         if n == 0 {
-            return chart::no_data();
+            return chart::no_data_saying(self.labels.empty.clone());
         }
         let measured = size.is_measured(cx);
         let width = size.width(cx, 640.);
@@ -298,8 +430,25 @@ impl RenderOnce for BarChart {
         let y_max = step * 4.;
         let tick_text: Vec<String> = (0..5).map(|i| (self.format_tick)(i as f64 * step)).collect();
 
-        let left = (tick_text.iter().map(|s| s.chars().count()).max().unwrap_or(0) as f32 * 6.4).ceil() + 10.;
-        let (top, right, bottom) = (8., 6., 26.);
+        let mut left = (tick_text.iter().map(|s| s.chars().count()).max().unwrap_or(0) as f32 * 6.4).ceil() + 10.;
+        let (top, right) = (8., 6.);
+        let x_labels = self.lean_labels.then(|| {
+            let names: Vec<SharedString> = self.data.iter().map(|d| d.label.clone()).collect();
+            layout_x_labels(
+                &names,
+                (width - left - right).max(10.) / n as f32,
+                (height * 0.35).round(),
+            )
+        });
+        let bottom = x_labels.as_ref().map_or(UNDER, |x| x.bottom);
+        if let Some(x) = x_labels.as_ref().filter(|x| x.angle == -45.) {
+            // A leaning name reaches left of its bar: the first ones must not leave the chart.
+            let step = (width - left - right) / n as f32;
+            let reach = x.texts.iter().enumerate().fold(0., |reach: f32, (i, text)| {
+                reach.max(label_width(text) * FRAC_1_SQRT_2 - step * (i as f32 + 0.5))
+            });
+            left = left.max(reach.ceil() + 2.);
+        }
         let iw = (width - left - right).max(10.);
         let ih = height - top - bottom;
         let base = top + ih;
@@ -319,7 +468,10 @@ impl RenderOnce for BarChart {
             .max()
             .unwrap_or(1)
             .max(1);
-        let label_every = ((longest as f32 * 6.4 + 14.) / step_x).ceil().max(1.) as usize;
+        let label_every = x_labels.as_ref().map_or_else(
+            || ((longest as f32 * 6.4 + 14.) / step_x).ceil().max(1.) as usize,
+            |x| x.every,
+        );
 
         // The entrance ends at 1.2s, or when its last bar has grown in.
         let entrance = 0.8 + (n as f32 - 1.) * 0.04 + (self.series.len() as f32 - 1.).max(0.) * 0.025;
@@ -399,7 +551,8 @@ impl RenderOnce for BarChart {
                     });
                 }
                 if i % label_every == 0 {
-                    labels.push((centre, d.label.clone(), active == Some(i)));
+                    let text = x_labels.as_ref().map_or(&d.label, |x| &x.texts[i]);
+                    labels.push((centre, text.clone(), active == Some(i)));
                 }
             }
             for (t, text) in tick_text.iter().enumerate() {
@@ -440,6 +593,7 @@ impl RenderOnce for BarChart {
             band: (band_x, step_x, band_opacity),
             bars,
             labels,
+            label_angle: x_labels.as_ref().map_or(0., |x| x.angle),
             dark: theme.is_dark(),
         });
 
@@ -482,7 +636,7 @@ impl RenderOnce for BarChart {
                     .flex()
                     .justify_between()
                     .gap_4()
-                    .child(div().text_color(muted()).child("Total"))
+                    .child(div().text_color(muted()).child(self.labels.total.clone()))
                     .child(
                         div()
                             .text_color(strong(&theme))
@@ -734,18 +888,86 @@ fn paint(scene: &Scene, origin: gpui::Point<gpui::Pixels>, window: &mut Window, 
     }
 
     let theme = cx.theme().clone();
+    let ly = scene.top + scene.ih + 12.;
     for (x, label, on) in &scene.labels {
         let color = if *on { strong(&theme) } else { muted() };
         let style = TextStyle::new(cx, 11., color);
-        chart::text(
-            window,
-            cx,
-            origin,
-            (*x, scene.height - 8.),
-            label,
-            Anchor::Middle,
-            Baseline::Alphabetic,
-            &style,
-        );
+        if scene.label_angle == 0. {
+            chart::text(
+                window,
+                cx,
+                origin,
+                (*x, scene.height - 8.),
+                label,
+                Anchor::Middle,
+                Baseline::Alphabetic,
+                &style,
+            );
+        } else {
+            // `x={lx + 3}`, `textAnchor="end"`, turned about its end, or upright about the bar's middle.
+            let upright = scene.label_angle == -90.;
+            chart::turned_text(
+                window,
+                cx,
+                origin,
+                (*x + 3., ly),
+                Anchor::End,
+                if upright {
+                    Baseline::Middle
+                } else {
+                    Baseline::Alphabetic
+                },
+                scene.label_angle,
+                (if upright { *x } else { *x + 3. }, ly),
+                label,
+                &style,
+            );
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn names(names: &[&str]) -> Vec<SharedString> {
+        names.iter().map(|name| SharedString::from(name.to_string())).collect()
+    }
+
+    #[test]
+    fn names_that_fit_stay_side_by_side() {
+        let layout = layout_x_labels(&names(&["Jan", "Feb"]), 40., 91.);
+        assert_eq!(layout.angle, 0.);
+        assert_eq!(layout.every, 1);
+        assert_eq!(layout.bottom, UNDER);
+        assert_eq!(layout.texts, names(&["Jan", "Feb"]));
+    }
+
+    #[test]
+    fn names_too_long_to_fit_lean_and_are_cut_at_the_room_below_the_bars() {
+        // 30px apart, a leaning line takes 21px across. The room along the line is (91 - 12 - 11√½) / √½ ≈ 100.7px:
+        // eight letters of 11px and "…" (94.4px) fit in it, nine (105.4px) do not.
+        let layout = layout_x_labels(&names(&["東京都千代田区の売上", "合計"]), 30., 91.);
+        assert_eq!(layout.angle, -45.);
+        assert_eq!(layout.every, 1);
+        assert_eq!(layout.texts, names(&["東京都千代田区の…", "合計"]));
+        // ⌈12 + 94.4√½ + 11√½⌉
+        assert_eq!(layout.bottom, 87.);
+    }
+
+    #[test]
+    fn names_stand_upright_where_the_bars_are_too_narrow_to_lean_and_some_are_left_out_when_narrower_than_a_line() {
+        let layout = layout_x_labels(&names(&["February", "March"]), 15., 91.);
+        assert_eq!((layout.angle, layout.every), (-90., 1));
+        // ⌈12 + 8 × 6.4⌉
+        assert_eq!(layout.bottom, 64.);
+        let narrow = layout_x_labels(&names(&["February", "March"]), 7., 91.);
+        assert_eq!((narrow.angle, narrow.every), (-90., 2));
+    }
+
+    #[test]
+    fn a_half_width_letter_is_narrower_than_a_full_width_one() {
+        assert_eq!(label_width("Q3"), 12.8);
+        assert_eq!(label_width("合計"), 22.);
     }
 }

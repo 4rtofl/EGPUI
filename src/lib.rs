@@ -254,7 +254,7 @@ pub use avatar_stack::{
     AvatarStackTooltipMotion,
 };
 pub use badge::{Badge, BadgeColors, BadgeTone, BadgeVariant};
-pub use bar_chart::{BarChart, BarChartVariant, BarDatum, BarSeries};
+pub use bar_chart::{BarChart, BarChartLabels, BarChartVariant, BarDatum, BarSeries};
 pub use batch_gesture_tray::{BatchAction, BatchActionColor, BatchGestureTray, BatchItem};
 pub use book_call_button::BookCallButton;
 pub use bookshelf::{BookItem, BookTypeface, Bookshelf, CloseBook};

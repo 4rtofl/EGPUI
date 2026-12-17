@@ -20,6 +20,7 @@ pub(crate) use crate::canvas_2d::{
 };
 pub(crate) use crate::svg_path::{cubic, quadratic};
 use crate::text::TrackedLine;
+use crate::theme::ActiveTheme;
 
 /// A key for a piece of state of the component `id`.
 pub(crate) fn key(id: &ElementId, name: &'static str) -> ElementId {
@@ -625,6 +626,26 @@ thread_local! {
     static PICTURES: RefCell<HashMap<String, Arc<RenderImage>>> = RefCell::new(HashMap::new());
 }
 
+/// The `font-family` resvg is given for `text` in `family`, `sans` being the theme's sans. resvg finds a font among
+/// the system's only, so a family the app brought (Geist, JetBrains Mono, an app's own sans) falls back to the system's,
+/// with names Linux has too. A text with Chinese or Japanese in it asks first for a family that has all of it in one
+/// weight: resvg sets a letter missing from the font in the first face that has it, of any weight.
+fn svg_families(text: &str, family: &str, sans: &str) -> String {
+    const SANS: &str = "'Helvetica Neue', Helvetica, Arial, 'Noto Sans', 'Liberation Sans', sans-serif";
+    const CJK: &str = "'Hiragino Sans', 'Noto Sans JP', 'Noto Sans CJK JP', 'Yu Gothic UI'";
+    if family == "JetBrains Mono" {
+        return "'JetBrains Mono', Menlo, monospace".to_string();
+    }
+    if family != "Geist" && family != sans && !family.contains("Sans") {
+        return format!("'{family}', serif");
+    }
+    if text.chars().any(|ch| ch as u32 >= 0x2e80) {
+        format!("'{family}', {CJK}, {SANS}")
+    } else {
+        format!("'{family}', {SANS}")
+    }
+}
+
 /// `text` drawn by resvg, centred in its line box `length` × `line_height`, turned `turn` degrees clockwise about its
 /// centre: a picture of the turned box's bounding box, `scale` pixels to the px, with that box's size. resvg finds the
 /// font among the system's, so the crate's own fonts (Geist, JetBrains Mono) fall back to the system's sans and mono.
@@ -652,12 +673,7 @@ pub(crate) fn text_picture(
         (length * cos).abs() + (thickness * sin).abs(),
         (length * sin).abs() + (thickness * cos).abs(),
     );
-    let family = match text.family.as_ref() {
-        "Geist" => "Geist, 'Helvetica Neue', Helvetica, sans-serif".to_string(),
-        "JetBrains Mono" => "'JetBrains Mono', Menlo, monospace".to_string(),
-        family if family.contains("Sans") => format!("'{family}', sans-serif"),
-        family => format!("'{family}', serif"),
-    };
+    let family = svg_families(&text.text, &text.family, &cx.theme().font_sans);
     let color: Rgba = text.color.opacity(1.).into();
     let escaped = text
         .text
@@ -1316,6 +1332,24 @@ mod tests {
         let t = Transform3::IDENTITY.translate(10., 0., 0.).rotate_y(90.);
         let p = t.apply(v3(1., 0., 0.));
         assert!((p.x - 10.).abs() < 1e-4 && (p.z + 1.).abs() < 1e-4, "{p:?}");
+    }
+
+    #[test]
+    fn a_turned_text_in_japanese_asks_first_for_a_family_that_has_japanese() {
+        let japanese = svg_families("データがありません", "Gen Interface JP", "Gen Interface JP");
+        assert!(
+            japanese.starts_with("'Gen Interface JP', 'Hiragino Sans'"),
+            "{japanese}"
+        );
+        let english = svg_families("February", "Gen Interface JP", "Gen Interface JP");
+        assert!(english.starts_with("'Gen Interface JP', 'Helvetica Neue'"), "{english}");
+        assert!(!english.contains("Hiragino"), "{english}");
+        assert!(svg_families("Total", "Geist", "Geist").ends_with("sans-serif"));
+        assert_eq!(svg_families("a", "Lora", "Geist"), "'Lora', serif");
+        assert_eq!(
+            svg_families("a", "JetBrains Mono", "Geist"),
+            "'JetBrains Mono', Menlo, monospace"
+        );
     }
 
     #[test]

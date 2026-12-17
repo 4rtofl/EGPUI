@@ -25,6 +25,7 @@ use gpui::{
     SharedString, Styled, TextRun, Window, div, point, prelude::*, px, quad, relative, size,
 };
 
+use crate::card_canvas;
 use crate::focus::{self, keyed_focus};
 use crate::layout;
 use crate::motion::{self, Easing, Spring, Tween};
@@ -1049,6 +1050,59 @@ pub(crate) fn text(
     );
 }
 
+/// Paints `text` as SVG's `<text>` at `(x, y)` with `anchor` and `baseline` does under
+/// `transform="rotate(angle pivot)"`: turned `angle` degrees clockwise about `pivot`. GPUI turns no glyphs, so the text
+/// is a picture resvg draws ([`card_canvas::paint_turned`]), in a system font when the style's is one the app brought.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn turned_text(
+    window: &mut Window,
+    cx: &mut App,
+    origin: Point<Pixels>,
+    (x, y): P,
+    anchor: Anchor,
+    baseline: Baseline,
+    angle: f32,
+    pivot: P,
+    text: &str,
+    style: &TextStyle,
+) {
+    if text.is_empty() {
+        return;
+    }
+    let line = shape(window, text, style);
+    let width = f32::from(line.width);
+    let central = (f32::from(line.ascent) - f32::from(line.descent)) / 2.;
+    let left = match anchor {
+        Anchor::Start => x,
+        Anchor::Middle => x - width / 2.,
+        Anchor::End => x - width,
+    };
+    // How far the middle of the em box, where the picture is centred, is above `y`.
+    let lift = match baseline {
+        Baseline::Alphabetic => central,
+        Baseline::Middle => {
+            let font_id = window.text_system().resolve_font(&style.font());
+            central - f32::from(window.text_system().x_height(font_id, px(style.size))) / 2.
+        }
+        Baseline::Central => 0.,
+    };
+    let (sin, cos) = angle.to_radians().sin_cos();
+    let (dx, dy) = (left + width / 2. - pivot.0, y - lift - pivot.1);
+    let centre = (
+        f32::from(origin.x) + pivot.0 + dx * cos - dy * sin,
+        f32::from(origin.y) + pivot.1 + dx * sin + dy * cos,
+    );
+    let text = card_canvas::Text {
+        text: text.to_string().into(),
+        family: style.family.clone(),
+        weight: style.weight,
+        size: style.size,
+        color: style.color,
+        align: card_canvas::Align::Center,
+    };
+    card_canvas::paint_turned(window, cx, &text, card_canvas::Lettering::PLAIN, centre, angle);
+}
+
 /// Calls `handler` on every mouse move over `hitbox` with the pointer's place in `bounds` (`onPointerMove`), and
 /// with `None` on the move that takes it out (`onPointerLeave`).
 pub(crate) fn on_pointer_move(
@@ -1133,12 +1187,17 @@ pub(crate) fn hover_ground(theme: &Theme) -> Hsla {
 
 /// `No data`: what a chart shows with nothing to draw.
 pub(crate) fn no_data() -> AnyElement {
+    no_data_saying("No data".into())
+}
+
+/// [`no_data`] saying `text`.
+pub(crate) fn no_data_saying(text: SharedString) -> AnyElement {
     div()
         .py_10()
         .text_center()
         .text_size(px(13.))
         .text_color(muted())
-        .child("No data")
+        .child(text)
         .into_any_element()
 }
 
