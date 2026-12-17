@@ -271,7 +271,7 @@ impl StatCard {
 
     /// The color of what is behind the card. With it, the line and the area under it are drawn whole, and this color
     /// is painted over what lies outside the card's round bottom corners, in place of their shapes being cut along the
-    /// corners' curves (which also starts the area's gradient higher under a low line).
+    /// corners' curves.
     pub fn corner_ground(mut self, ground: impl Into<Hsla>) -> Self {
         self.corner_ground = Some(ground.into());
         self
@@ -897,6 +897,29 @@ mod tests {
         let pts = spark_points(&[1., 3., 2.], 100.);
         assert_eq!(pts[0], (0., H - PAD_B));
         assert_eq!(pts[1], (50., PAD_T));
+    }
+
+    #[test]
+    fn the_area_fades_from_the_line_to_the_bottom_where_the_corners_cut_it() {
+        // SVG stretches the area's gradient over the whole area, from the line's top to the card's bottom, before
+        // `overflow-hidden` clips it. GPUI stretches it over the polygon it paints, which must span the same rows.
+        let rows = |points: &[P]| {
+            points
+                .iter()
+                .fold((f32::INFINITY, f32::NEG_INFINITY), |(top, bottom), p| {
+                    (top.min(p.1), bottom.max(p.1))
+                })
+        };
+        // Flat (low, under the corners' curves), rising, and with both ends low.
+        for trend in [[2., 2., 2.], [1., 3., 2.], [1., 3., 1.]] {
+            let pts = spark_points(&trend, 200.);
+            let line = chart::flatten(pts[0], &chart::monotone(&pts));
+            let (top, bottom) = rows(&chart::area_in_rounded_bottom(&line, 200., H, 18.));
+            assert!(
+                (top - rows(&line).0).abs() < 1e-3 && bottom == H,
+                "{trend:?}: the area spans {top}..{bottom}"
+            );
+        }
     }
 
     #[test]

@@ -599,40 +599,58 @@ pub(crate) fn rounded_bottom(x: f32, width: f32, height: f32, radius: f32) -> f3
 }
 
 /// The area under `line` (from left to right) down to the bottom of a box `width` × `height` with bottom corners of
-/// `radius`, as a polygon that stays inside the corners.
+/// `radius`, as a polygon that stays inside the corners. It starts and ends where the line crosses the corners'
+/// curves, so its box runs from the line's top to the bottom, as the box of the whole area does before
+/// `overflow-hidden` clips it: GPUI stretches a path's gradient over its own box, SVG over the area's.
 pub(crate) fn area_in_rounded_bottom(line: &[P], width: f32, height: f32, radius: f32) -> Vec<P> {
-    let (Some(first), Some(last)) = (line.first(), line.last()) else {
+    let bottom = |x: f32| rounded_bottom(x, width, height, radius);
+    let inside = |p: P| p.1 <= bottom(p.0);
+    let (Some(start), Some(end)) = (
+        line.iter().position(|&p| inside(p)),
+        line.iter().rposition(|&p| inside(p)),
+    ) else {
         return Vec::new();
     };
-    let bottom = |x: f32| rounded_bottom(x, width, height, radius);
-    let mut area: Vec<P> = line.iter().map(|&(x, y)| (x, y.min(bottom(x)))).collect();
+    // The ends under the curves are left out rather than lifted onto them: lifted, they make a strip of no height
+    // along the curve, which antialiasing shows and which lifts the polygon's box.
+    let mut area: Vec<P> = Vec::new();
+    if start > 0 {
+        area.push(crossing(inside, line[start], line[start - 1]));
+    }
+    area.extend(line[start..=end].iter().map(|&(x, y)| (x, y.min(bottom(x)))));
+    if end + 1 < line.len() {
+        area.push(crossing(inside, line[end], line[end + 1]));
+    }
+    let (first, last) = (area[0].0, area[area.len() - 1].0);
     // The bottom edge, right to left, a point every pixel so the corners stay round.
-    let mut x = last.0;
-    while x > first.0 {
+    let mut x = last;
+    while x > first {
         area.push((x, bottom(x)));
         x -= 1.;
     }
-    area.push((first.0, bottom(first.0)));
+    area.push((first, bottom(first)));
     area
+}
+
+/// Where the segment from `a`, which is `inside`, to `b`, which is not, crosses the edge: its last point on `a`'s side.
+fn crossing(inside: impl Fn(P) -> bool, a: P, b: P) -> P {
+    let (mut lo, mut hi) = (0., 1.);
+    for _ in 0..16 {
+        let mid = (lo + hi) / 2.;
+        let p = (motion::lerp(a.0, b.0, mid), motion::lerp(a.1, b.1, mid));
+        if inside(p) {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    (motion::lerp(a.0, b.0, lo), motion::lerp(a.1, b.1, lo))
 }
 
 /// The parts of `line` inside a box `width` × `height` with bottom corners of `radius`.
 pub(crate) fn line_in_rounded_bottom(line: &[P], width: f32, height: f32, radius: f32) -> Vec<Vec<P>> {
     let inside = |p: P| p.1 <= rounded_bottom(p.0, width, height, radius);
-    // Where the segment from `a` (inside) to `b` (outside), or the other way round, crosses the corner.
-    let cross = |a: P, b: P| {
-        let (mut lo, mut hi) = (0., 1.);
-        for _ in 0..16 {
-            let mid = (lo + hi) / 2.;
-            let p = (motion::lerp(a.0, b.0, mid), motion::lerp(a.1, b.1, mid));
-            if inside(p) == inside(a) {
-                lo = mid;
-            } else {
-                hi = mid;
-            }
-        }
-        (motion::lerp(a.0, b.0, lo), motion::lerp(a.1, b.1, lo))
-    };
+    let cross = |a: P, b: P| crossing(inside, a, b);
     let mut parts: Vec<Vec<P>> = Vec::new();
     let mut part: Vec<P> = Vec::new();
     if line.first().is_some_and(|&p| inside(p)) {
@@ -1954,6 +1972,30 @@ mod tests {
             line_in_rounded_bottom(&[(0., 10.), (200., 10.)], 200., 52., 25.2),
             vec![vec![(0., 10.), (200., 10.)]]
         );
+    }
+
+    #[test]
+    fn an_area_starts_where_its_line_crosses_the_corners() {
+        let rows = |points: &[P]| {
+            points
+                .iter()
+                .fold((f32::INFINITY, f32::NEG_INFINITY), |(top, bottom), p| {
+                    (top.min(p.1), bottom.max(p.1))
+                })
+        };
+        // The level line above: the area runs from its row to the bottom, and only between where the line is cut, with
+        // nothing lifted onto the corners' curves outside.
+        let line = [(0., 47.), (100., 47.), (200., 47.)];
+        let area = area_in_rounded_bottom(&line, 200., 52., 25.2);
+        assert_eq!(rows(&area), (47., 52.));
+        let parts = line_in_rounded_bottom(&line, 200., 52., 25.2);
+        let (start, end) = (parts[0][0], *parts[0].last().unwrap());
+        assert_eq!(area[0], start);
+        assert!(area.iter().all(|p| (start.0..=end.0).contains(&p.0)), "{area:?}");
+        // A line above the corners keeps its ends.
+        let area = area_in_rounded_bottom(&[(0., 10.), (200., 10.)], 200., 52., 25.2);
+        assert_eq!(area[..2], [(0., 10.), (200., 10.)]);
+        assert_eq!(rows(&area), (10., 52.));
     }
 
     #[test]
