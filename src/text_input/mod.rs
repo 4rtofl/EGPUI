@@ -153,6 +153,7 @@ pub struct TextInput {
     disabled: bool,
     submit_on_enter: bool,
     tab_navigation: bool,
+    tab_stop: bool,
     arrow_keys_to_owner: bool,
     paste_to_owner: bool,
     keep_focus: bool,
@@ -233,6 +234,7 @@ impl TextInput {
             disabled: false,
             submit_on_enter: false,
             tab_navigation: true,
+            tab_stop: true,
             arrow_keys_to_owner: false,
             paste_to_owner: false,
             keep_focus: false,
@@ -436,9 +438,19 @@ impl TextInput {
         cx.notify();
     }
 
+    /// Whether Tab stops at the field (it does by default; a disabled field is not one either way). A field that is not
+    /// one still takes the focus from a click and from [`TextInput::focus`].
+    pub fn set_tab_stop(&mut self, tab_stop: bool, cx: &mut Context<Self>) {
+        if self.tab_stop != tab_stop {
+            self.tab_stop = tab_stop;
+            self.focus = self.focus.clone().tab_stop(!self.disabled && tab_stop);
+            cx.notify();
+        }
+    }
+
     fn set_disabled_inner(&mut self, disabled: bool) {
         self.disabled = disabled;
-        self.focus = self.focus.clone().tab_stop(!disabled);
+        self.focus = self.focus.clone().tab_stop(!disabled && self.tab_stop);
         if disabled {
             self.selecting = false;
         }
