@@ -62,7 +62,7 @@ use std::time::{Duration, Instant};
 
 use gpui::{
     Animation, AnimationExt, AnyElement, AnyView, App, BoxShadow, ClipboardItem, Div, ElementId, Entity, FocusHandle,
-    FontWeight, HighlightStyle, Hsla, IntoElement, KeyDownEvent, KeyboardButton, ParentElement, RenderOnce,
+    FontWeight, HighlightStyle, Hsla, IntoElement, KeyDownEvent, KeyboardButton, ParentElement, Pixels, RenderOnce,
     ScrollHandle, SharedString, Stateful, StyledText, Window, canvas, div, prelude::*, px, relative,
 };
 
@@ -2904,8 +2904,8 @@ impl AIResponseContent {
 }
 
 type TooltipBuilder = Rc<dyn Fn(&mut Window, &mut App) -> AnyView>;
-type CopyIcon = Rc<dyn Fn(bool, f32, Hsla) -> AnyElement>;
-type RegenerateIcon = Rc<dyn Fn(bool, f32, Hsla) -> AnyElement>;
+type CopyIcon = Rc<dyn Fn(bool, Pixels, f32, Hsla) -> AnyElement>;
+type RegenerateIcon = Rc<dyn Fn(bool, Pixels, f32, Hsla) -> AnyElement>;
 
 /// The buttons under a response: copy, regenerate (with [`AIResponse::on_regenerate`]), good and poor.
 pub struct AIResponseActions {
@@ -3007,16 +3007,20 @@ impl AIResponseActions {
         self
     }
 
-    /// The copy button's icon, in place of the sheets: `icon(copied, size, color)` draws it `size` px wide in `color`
-    /// (the check's color once it has copied).
-    pub fn copy_icon(mut self, icon: impl Fn(bool, f32, Hsla) -> AnyElement + 'static) -> Self {
+    /// The copy button's icon, in place of the sheets: `icon(copied, size, press, color)` draws it `size` wide in `color`
+    /// (the check's color once it has copied), and `press` is the scale a pressed button shrinks to (1 while it is not
+    /// pressed). `size` is not shrunk: to shrink as a browser does, draw an [`svg`](gpui::svg) of `size` with
+    /// `with_transformation(Transformation::scale(size(press, press)))`, which scales the icon drawn at its size (an icon
+    /// drawn again at a smaller size has lines of another weight).
+    pub fn copy_icon(mut self, icon: impl Fn(bool, Pixels, f32, Hsla) -> AnyElement + 'static) -> Self {
         self.copy_icon = Some(Rc::new(icon));
         self
     }
 
-    /// The regenerate button's icon: `icon(busy, size, color)` draws it. While busy, it is the icon that turns in
-    /// place of the arrow EasyUI turns, so it is for the caller to turn it.
-    pub fn regenerate_icon(mut self, icon: impl Fn(bool, f32, Hsla) -> AnyElement + 'static) -> Self {
+    /// The regenerate button's icon: `icon(busy, size, press, color)` draws it, with `size` and `press` as
+    /// [`AIResponseActions::copy_icon`] gives them. While busy, it is the icon that turns in place of the arrow EasyUI
+    /// turns, so it is for the caller to turn it.
+    pub fn regenerate_icon(mut self, icon: impl Fn(bool, Pixels, f32, Hsla) -> AnyElement + 'static) -> Self {
         self.regenerate_icon = Some(Rc::new(icon));
         self
     }
@@ -3110,7 +3114,7 @@ fn actions(part: AIResponseActions, ctx: &Ctx, key: ElementId, window: &mut Wind
         window,
         cx,
         move |size, press, color| match &copy_icon {
-            Some(icon) => icon(copied, size * press, if copied { emerald } else { color }),
+            Some(icon) => icon(copied, px(size), press, if copied { emerald } else { color }),
             None if copied => ico(CHECK, size, 2.2, emerald).pressed(press).into_any_element(),
             None => ico(COPY, size, 1.7, color).pressed(press).into_any_element(),
         },
@@ -3148,7 +3152,7 @@ fn actions(part: AIResponseActions, ctx: &Ctx, key: ElementId, window: &mut Wind
             cx,
             move |size, press, color| {
                 if let Some(icon) = &regenerate_icon {
-                    icon(busy, size * press, color)
+                    icon(busy, px(size), press, color)
                 } else if busy {
                     // `animate-spin`: a turn a second.
                     div()
@@ -3515,5 +3519,56 @@ mod tests {
         assert_eq!(Some(copy.bounds()), cx.debug_bounds("copy"));
         assert_eq!(Some(regenerate.bounds()), cx.debug_bounds("regenerate"));
         assert_ne!(copy.bounds(), regenerate.bounds());
+    }
+
+    // The icon a caller gives is drawn at its size, and told by how much a pressed button shrinks it: it shrinks the icon
+    // drawn at its size (an SVG scaled), and an icon drawn again at a smaller size would have another weight of line.
+    #[gpui::test]
+    fn the_icons_a_caller_gives_get_their_size_and_the_scale_of_the_press(cx: &mut gpui::TestAppContext) {
+        let seen = Rc::new(std::cell::RefCell::new(Vec::<(bool, f32, f32)>::new()));
+        let cx = response_window(cx, {
+            let seen = seen.clone();
+            move || {
+                let (copy, regenerate) = (seen.clone(), seen.clone());
+                AIResponse::new("r").on_regenerate(|_, _| {}).child(
+                    AIResponseActions::new()
+                        .copy_icon(move |copied, size, press, _| {
+                            copy.borrow_mut().push((copied, f32::from(size), press));
+                            div().into_any_element()
+                        })
+                        .regenerate_icon(move |busy, size, press, _| {
+                            regenerate.borrow_mut().push((!busy, f32::from(size), press));
+                            div().into_any_element()
+                        }),
+                )
+            }
+        });
+        // Both at the metrics' icon size and unscaled while no button is pressed.
+        let at_rest = seen.borrow().clone();
+        assert!(!at_rest.is_empty());
+        assert!(
+            at_rest.iter().all(|&(_, size, press)| size == 15. && press == 1.),
+            "{at_rest:?}"
+        );
+        seen.borrow_mut().clear();
+        cx.simulate_mouse_move(copy_button(), None, gpui::Modifiers::default());
+        cx.simulate_mouse_down(copy_button(), gpui::MouseButton::Left, gpui::Modifiers::default());
+        for _ in 0..20 {
+            cx.executor().advance_clock(std::time::Duration::from_millis(20));
+            cx.run_until_parked();
+            cx.update(|window, _| window.refresh());
+            cx.run_until_parked();
+        }
+        // The copy button's icon is told a scale below 1 while the size stays the icon's own; the other button, not
+        // pressed, is told 1.
+        let pressed = seen.borrow().clone();
+        let copy = pressed.iter().filter(|&&(copied, ..)| !copied);
+        let mut regenerate = pressed.iter().filter(|&&(not_busy, ..)| not_busy);
+        let last = copy.clone().next_back().expect("it is drawn again");
+        assert!(
+            last.2 < 1. && copy.clone().all(|&(_, size, _)| size == 15.),
+            "{pressed:?}"
+        );
+        assert!(regenerate.clone().next().is_some() && regenerate.all(|&(_, size, press)| size == 15. && press == 1.));
     }
 }
