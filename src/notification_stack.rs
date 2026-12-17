@@ -25,9 +25,9 @@ use std::sync::Arc;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use gpui::{
-    App, ClickEvent, CursorStyle, ElementId, Entity, FocusHandle, FontWeight, Hsla, InteractiveElement, IntoElement,
-    MouseButton, ParentElement, Pixels, Point, Refineable, RenderOnce, SharedString, StyleRefinement, Styled, Window,
-    div, prelude::*, px, relative, rgb,
+    AnyElement, App, ClickEvent, CursorStyle, ElementId, Entity, FocusHandle, FontWeight, Hsla, InteractiveElement,
+    IntoElement, MouseButton, ParentElement, Pixels, Point, Refineable, RenderOnce, SharedString, StyleRefinement,
+    Styled, Window, div, prelude::*, px, relative, rgb,
 };
 
 use crate::focus::{is_focus_visible, keyed_focus};
@@ -380,6 +380,7 @@ impl NotificationFocus {
 type Edit<T> = Box<dyn Fn(&mut T)>;
 type IdHandler = Rc<dyn Fn(&SharedString, &mut Window, &mut App) + 'static>;
 type Handler = Rc<dyn Fn(&mut Window, &mut App) + 'static>;
+type KindIcon = Rc<dyn Fn(NotificationKind, Pixels, Hsla) -> AnyElement + 'static>;
 
 /// `element` named `prefix` and `id`, if there is a `prefix`.
 fn named<T: InteractiveElement>(element: T, prefix: &Option<SharedString>, id: &str) -> T {
@@ -411,6 +412,7 @@ pub struct NotificationStack {
     on_select: Option<IdHandler>,
     on_dismiss_all: Option<Handler>,
     stops: Option<NotificationFocus>,
+    kind_icon: Option<KindIcon>,
     colors: Option<Edit<NotificationStackColors>>,
     metrics: Option<Edit<NotificationStackMetrics>>,
     labels: Option<Edit<NotificationStackLabels>>,
@@ -431,6 +433,7 @@ impl NotificationStack {
             on_select: None,
             on_dismiss_all: None,
             stops: None,
+            kind_icon: None,
             colors: None,
             metrics: None,
             labels: None,
@@ -478,6 +481,16 @@ impl NotificationStack {
     /// first or the last of them.
     pub fn stops(mut self, stops: &NotificationFocus) -> Self {
         self.stops = Some(stops.clone());
+        self
+    }
+
+    /// The icon at the left of a card, in place of the sheets': `icon(kind, size, color)` draws the one of `kind` (a
+    /// notification with no kind has [`NotificationKind::Info`]'s), `size` wide and high, in the color of
+    /// [`NotificationStackColors::success_icon`], `info_icon` or `warning_icon`. A card's icon is not shrunk when it is
+    /// pressed, so there is no scale to give. For an icon of another version of the sheets, whose lines are not
+    /// `egpui`'s.
+    pub fn kind_icon(mut self, icon: impl Fn(NotificationKind, Pixels, Hsla) -> AnyElement + 'static) -> Self {
+        self.kind_icon = Some(Rc::new(icon));
         self
     }
 
@@ -627,11 +640,21 @@ fn hex(color: u32) -> Hsla {
     rgb(color).into()
 }
 
-fn kind_icon(kind: Option<NotificationKind>, colors: &NotificationStackColors) -> Icon {
-    match kind {
-        Some(NotificationKind::Success) => Icon::new(IconName::CircleCheck).color(colors.success_icon),
-        Some(NotificationKind::Warning) => Icon::new(IconName::CircleAlert).color(colors.warning_icon),
-        _ => Icon::new(IconName::Info).color(colors.info_icon),
+/// The icon of a card: the one `custom` draws, or the sheets'.
+fn kind_icon(
+    kind: Option<NotificationKind>,
+    colors: &NotificationStackColors,
+    custom: Option<&KindIcon>,
+) -> AnyElement {
+    let kind = kind.unwrap_or(NotificationKind::Info);
+    let (name, color) = match kind {
+        NotificationKind::Success => (IconName::CircleCheck, colors.success_icon),
+        NotificationKind::Warning => (IconName::CircleAlert, colors.warning_icon),
+        _ => (IconName::Info, colors.info_icon),
+    };
+    match custom {
+        Some(icon) => icon(kind, px(16.), color),
+        None => Icon::new(name).color(color).into_any_element(),
     }
 }
 
@@ -709,6 +732,7 @@ impl RenderOnce for NotificationStack {
         let (colors, metrics, labels, selectors) = (&look.colors, &look.metrics, &look.labels, &look.selectors);
         let on_select = self.on_select.clone();
         let on_dismiss_all = self.on_dismiss_all.clone();
+        let kind_custom = self.kind_icon.clone();
         let initial = self.initial_notifications;
         let state = window.use_keyed_state(child_id(&id, "state"), cx, |_, _| StackState {
             items: initial.clone(),
@@ -975,7 +999,11 @@ impl RenderOnce for NotificationStack {
                                     .flex()
                                     .items_start()
                                     .gap(px(metrics.icon_gap))
-                                    .child(div().mt_0p5().flex_none().child(kind_icon(item.kind, colors)))
+                                    .child(div().mt_0p5().flex_none().child(kind_icon(
+                                        item.kind,
+                                        colors,
+                                        kind_custom.as_ref(),
+                                    )))
                                     .child(
                                         div()
                                             .min_w_0()
@@ -1642,5 +1670,45 @@ mod tests {
         assert!(!cx.update(|window, cx| stops.focus_first(window, cx)));
         assert!(!cx.update(|window, cx| stops.focus_last(window, cx)));
         assert!(cx.update(|window, _| other.is_focused(window)));
+    }
+
+    // The icon the page draws is the one of each card, with the kind, the size and the color the sheets' would have.
+    #[gpui::test]
+    fn the_icon_of_the_page_is_drawn_for_each_kind(cx: &mut TestAppContext) {
+        let told = Rc::new(Told::default());
+        let given = Rc::new(RefCell::new(Vec::<(NotificationKind, f32, Hsla)>::new()));
+        let cx = stack_window(cx, &told, {
+            let given = given.clone();
+            move |stack| {
+                let given = given.clone();
+                stack.kind_icon(move |kind, size, color| {
+                    given.borrow_mut().push((kind, f32::from(size), color));
+                    let name = match kind {
+                        NotificationKind::Success => "icon-success",
+                        NotificationKind::Warning => "icon-warning",
+                        _ => "icon-info",
+                    };
+                    div().size(size).debug_selector(|| name.to_owned()).into_any_element()
+                })
+            }
+        });
+        // The stack has a success, a warning and an info (the first, with the kind of none).
+        for name in ["icon-success", "icon-warning", "icon-info"] {
+            let bounds = cx.debug_bounds(name).unwrap_or_else(|| panic!("{name} is drawn"));
+            assert_eq!(f32::from(bounds.size.width), 16., "{name}");
+            assert_eq!(f32::from(bounds.size.height), 16., "{name}");
+        }
+        let given = given.borrow();
+        let colors = NotificationStackColors::of(&Theme::dark());
+        for (kind, color) in [
+            (NotificationKind::Success, colors.success_icon),
+            (NotificationKind::Warning, colors.warning_icon),
+            (NotificationKind::Info, colors.info_icon),
+        ] {
+            assert!(
+                given.contains(&(kind, 16., color)),
+                "{kind:?} with its color and the size of the sheets'"
+            );
+        }
     }
 }
