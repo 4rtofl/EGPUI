@@ -9,9 +9,9 @@
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, ClickEvent, ElementId, FocusHandle, FontWeight, Hsla, InteractiveElement, IntoElement,
-    KeyDownEvent, ParentElement, Pixels, RenderOnce, SharedString, StatefulInteractiveElement, Styled, Window, div,
-    prelude::*, px,
+    AnyElement, App, ClickEvent, ElementId, FocusHandle, FontWeight, HoverListenerMode, Hsla, InteractiveElement,
+    IntoElement, KeyDownEvent, ParentElement, Pixels, RenderOnce, SharedString, StatefulInteractiveElement, Styled,
+    Window, div, prelude::*, px,
 };
 
 use crate::focus::{self, accepts_click, is_focus_visible};
@@ -306,7 +306,10 @@ impl RenderOnce for PromptToolButton {
         if !enabled {
             return button.opacity(metrics.disabled_opacity).into_any_element();
         }
-        let button = pointer.track(button.cursor_pointer());
+        // A browser's `:hover` does not wait for the pointer to move after a key.
+        let button = pointer
+            .track(button.cursor_pointer())
+            .hover_listener_mode(HoverListenerMode::InputModalityIndependent);
         let click = self.on_click;
         let keys = self.on_key_down;
         let button = match handle {
@@ -329,5 +332,63 @@ impl RenderOnce for PromptToolButton {
                 button.on_key_down(move |event, window, cx| keys(event, window, cx))
             })
             .into_any_element()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::RefCell;
+    use std::rc::Rc;
+
+    use gpui::{Modifiers, point, px};
+
+    use super::*;
+    use crate::focus::Holder;
+
+    // A browser's `:hover` stays while a key goes down with the pointer still over the element.
+    #[gpui::test]
+    fn the_hover_stays_after_a_key_goes_down(cx: &mut gpui::TestAppContext) {
+        let inks: Rc<RefCell<Vec<Hsla>>> = Default::default();
+        let (_, cx) = cx.add_window_view({
+            let inks = inks.clone();
+            move |_, _| Holder {
+                draw: Rc::new(move || {
+                    let inks = inks.clone();
+                    PromptToolButton::new("tool")
+                        .colors(|c| {
+                            c.ink = gpui::black();
+                            c.ink_active = gpui::white();
+                        })
+                        .metrics(|m| m.transition = Tween::new(0.01, crate::motion::Easing::EASE_IN_OUT))
+                        .content(move |state| {
+                            inks.borrow_mut().push(state.ink);
+                            vec![gpui::div().size(px(20.)).into_any_element()]
+                        })
+                        .into_any_element()
+                }),
+                keys: Default::default(),
+            }
+        });
+        let settle = |cx: &mut gpui::VisualTestContext| {
+            for _ in 0..4 {
+                cx.update(|window, _| window.refresh());
+                cx.run_until_parked();
+                cx.executor().advance_clock(std::time::Duration::from_millis(30));
+            }
+        };
+        cx.simulate_mouse_move(point(px(500.), px(500.)), None, Modifiers::default());
+        settle(cx);
+        let rest = *inks.borrow().last().unwrap();
+        cx.simulate_mouse_move(point(px(10.), px(10.)), None, Modifiers::default());
+        settle(cx);
+        let hovered = *inks.borrow().last().unwrap();
+        assert_ne!(hovered, rest, "the pointer is over the button");
+        cx.simulate_keystrokes("a");
+        settle(cx);
+        assert_eq!(
+            *inks.borrow().last().unwrap(),
+            hovered,
+            "a key does not take the hover away"
+        );
     }
 }

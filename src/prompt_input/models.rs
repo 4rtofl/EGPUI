@@ -9,9 +9,9 @@
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, Bounds, ClickEvent, ElementId, FocusHandle, FontWeight, Hsla, InteractiveElement, IntoElement,
-    KeyDownEvent, MouseButton, MouseDownEvent, ParentElement, Pixels, RenderOnce, ScrollHandle, SharedString,
-    StatefulInteractiveElement, Styled, Window, deferred, div, prelude::*, px, relative,
+    AnyElement, App, Bounds, ClickEvent, ElementId, FocusHandle, FontWeight, HoverListenerMode, Hsla,
+    InteractiveElement, IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, ParentElement, Pixels, RenderOnce,
+    ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Window, deferred, div, prelude::*, px, relative,
 };
 
 use crate::focus::{focus_visible, is_focus_visible, outline};
@@ -412,6 +412,7 @@ impl RenderOnce for PromptModelList {
                     .px_3()
                     .py_2()
                     .bg(colors.highlight.opacity(along))
+                    .hover_listener_mode(HoverListenerMode::InputModalityIndependent)
                     .when_some(on_hover, |row, handler| {
                         row.on_hover(move |hovered, window, cx| handler(index, hovered, window, cx))
                     })

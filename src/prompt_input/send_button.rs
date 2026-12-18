@@ -7,8 +7,9 @@
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, ClickEvent, ElementId, FocusHandle, Hsla, InteractiveElement, IntoElement, ParentElement, Pixels,
-    RenderOnce, SharedString, StatefulInteractiveElement, Styled, Window, canvas, div, prelude::*, px,
+    AnyElement, App, ClickEvent, ElementId, FocusHandle, HoverListenerMode, Hsla, InteractiveElement, IntoElement,
+    ParentElement, Pixels, RenderOnce, SharedString, StatefulInteractiveElement, Styled, Window, canvas, div,
+    prelude::*, px,
 };
 
 use crate::focus::{self, accepts_click, is_focus_visible};
@@ -434,7 +435,6 @@ impl RenderOnce for PromptSendButton {
             .flex()
             .items_center()
             .justify_center()
-            .overflow_hidden()
             .map(|button| {
                 if ready {
                     button.cursor_pointer()
@@ -450,32 +450,40 @@ impl RenderOnce for PromptSendButton {
         } else {
             button.rounded(radius_now).bg(ground)
         };
+        // EasyUI's `overflow-hidden` cuts what the button holds (the arrow going down), not the button that grows or its
+        // focus ring, which a box-shadow draws outside it.
         let mut button = button
             .child(
                 div()
                     .absolute()
-                    .left_0()
-                    .top(px(8. * arrow * scale))
-                    .size_full()
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .opacity((1. - arrow).clamp(0., 1.))
-                    .child(arrow_view),
-            )
-            .child(
-                div()
-                    .absolute()
                     .inset_0()
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .opacity(square.clamp(0., 1.))
+                    .overflow_hidden()
                     .child(
                         div()
-                            .size(px(12. * square_scale.max(0.)))
-                            .rounded(px(3. * square_scale.max(0.)))
-                            .bg(ink),
+                            .absolute()
+                            .left_0()
+                            .top(px(8. * arrow * scale))
+                            .size_full()
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .opacity((1. - arrow).clamp(0., 1.))
+                            .child(arrow_view),
+                    )
+                    .child(
+                        div()
+                            .absolute()
+                            .inset_0()
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .opacity(square.clamp(0., 1.))
+                            .child(
+                                div()
+                                    .size(px(12. * square_scale.max(0.)))
+                                    .rounded(px(3. * square_scale.max(0.)))
+                                    .bg(ink),
+                            ),
                     ),
             )
             .when_some(
@@ -488,7 +496,9 @@ impl RenderOnce for PromptSendButton {
         }
         let button = if ready {
             let click = self.on_click;
-            let button = pointer.track(button);
+            let button = pointer
+                .track(button)
+                .hover_listener_mode(HoverListenerMode::InputModalityIndependent);
             match handle {
                 Some(handle) => {
                     let click_handle = handle.clone();
@@ -506,7 +516,10 @@ impl RenderOnce for PromptSendButton {
             }
             .into_any_element()
         } else {
-            pointer.track(button).into_any_element()
+            pointer
+                .track(button)
+                .hover_listener_mode(HoverListenerMode::InputModalityIndependent)
+                .into_any_element()
         };
         div().relative().size(metrics.size).flex_none().child(arc).child(button)
     }
