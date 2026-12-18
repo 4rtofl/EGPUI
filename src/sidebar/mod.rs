@@ -379,7 +379,7 @@ impl Sidebar {
         self
     }
 
-    /// Whether the sidebar moves (true, the default): the width, the drawer, the grounds, the labels, the tooltip.
+    /// Whether the sidebar moves (true, the default): the width, the drawer, the grounds, the labels, the tooltip, the shadow of the pinned part.
     /// Without it, they change in the frame they are asked to.
     pub fn animated(mut self, animated: bool) -> Self {
         self.animated = animated;
@@ -1282,7 +1282,7 @@ fn panel(id: &ElementId, content: &Content, props: PanelProps, window: &mut Wind
         let scrolled = !together && -f32::from(scroll.offset().y) > SCROLLED;
         let edge = metrics
             .scroll_edge
-            .then(|| scroll_edge(window, cx, id, scrolled, &colors, &selectors));
+            .then(|| scroll_edge(window, cx, id, scrolled, animated, &colors, &selectors));
         div()
             .id(key(id, "nav"))
             .when_some(selector_name(&selectors.area, ""), |el, name| {
@@ -1526,16 +1526,17 @@ fn scroll_edge(
     cx: &mut App,
     id: &ElementId,
     scrolled: bool,
+    animated: bool,
     colors: &SidebarColors,
     selectors: &SidebarSelectors,
 ) -> impl IntoElement + use<> {
-    let shown = motion::animate(
-        window,
-        cx,
-        key(id, "scroll-edge"),
-        f32::from(u8::from(scrolled)),
-        Tween::TAILWIND,
-    );
+    let target = f32::from(u8::from(scrolled));
+    // Not animated, the shadow is at its target in the frame the list is scrolled.
+    let shown = if animated {
+        motion::animate(window, cx, key(id, "scroll-edge"), target, Tween::TAILWIND)
+    } else {
+        target
+    };
     let shadows = scrolled_shadows(shown, colors);
     let name = selector_name(&selectors.scroll_edge, "");
     div()
@@ -2313,6 +2314,43 @@ mod tests {
         scroll.set_offset(point(px(0.), px(0.)));
         wait(cx, 800);
         assert!(cx.debug_bounds("edge").is_none());
+    }
+
+    // The shadow comes in over 150ms; with `animated(false)` it is there in the frame the list is scrolled, and gone in
+    // the frame it is not.
+    #[gpui::test]
+    fn the_shadow_the_pinned_part_casts_is_at_once_when_the_sidebar_does_not_move(cx: &mut TestAppContext) {
+        for animated in [true, false] {
+            let told = Rc::new(Told::default());
+            let scroll = ScrollHandle::new();
+            let cx = window(cx, &told, "home", 40, {
+                let scroll = scroll.clone();
+                move |sidebar| {
+                    sidebar.animated(animated).scroll_handle(&scroll).metrics(|m| {
+                        m.scroll_edge = true;
+                        m.list_min_height = Some(100.);
+                    })
+                }
+            });
+            settle(cx);
+            scroll.set_offset(point(px(0.), px(-60.)));
+            // No time has gone by on the test's clock.
+            settle(cx);
+            assert_eq!(
+                cx.debug_bounds("edge").is_some(),
+                !animated,
+                "scrolled, animated: {animated}"
+            );
+            wait(cx, 800);
+            assert!(cx.debug_bounds("edge").is_some());
+            scroll.set_offset(point(px(0.), px(0.)));
+            settle(cx);
+            assert_eq!(
+                cx.debug_bounds("edge").is_none(),
+                !animated,
+                "back, animated: {animated}"
+            );
+        }
     }
 
     // With too little room for the list, the pinned part and the list scroll as one by the caller's handle.
