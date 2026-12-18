@@ -73,7 +73,7 @@ mod send_button;
 mod suggestions;
 mod tool_button;
 
-pub use chips::{PromptChip, PromptChips, PromptChipsColors, PromptChipsMetrics};
+pub use chips::{PromptChip, PromptChips, PromptChipsColors, PromptChipsMetrics, PromptChipsSelectors};
 pub use field::PromptField;
 pub use frame::{PromptFrame, PromptFrameColors, PromptFrameMetrics, PromptFrameSelectors};
 pub use glow::{PromptGlow, PromptGlowColors, PromptGlowMetrics, PromptGlowStyle};

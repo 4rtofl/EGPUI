@@ -163,6 +163,16 @@ pub struct PromptChips {
     remove_icon: Option<Rc<dyn Fn(Hsla, f32) -> AnyElement>>,
     colors: Option<Edit<PromptChipsColors>>,
     metrics: Option<Edit<PromptChipsMetrics>>,
+    selectors: Option<Edit<PromptChipsSelectors>>,
+}
+
+/// The names a window test finds the parts of a [`PromptChips`] row by (GPUI's `debug_selector`). None has a name by
+/// default.
+#[derive(Clone, Debug, Default, PartialEq)]
+#[non_exhaustive]
+pub struct PromptChipsSelectors {
+    /// The chips, named `<chip>-<id>` (the chip with the id 3 is `<chip>-3`).
+    pub chip: Option<SharedString>,
 }
 
 impl PromptChips {
@@ -178,7 +188,14 @@ impl PromptChips {
             remove_icon: None,
             colors: None,
             metrics: None,
+            selectors: None,
         }
+    }
+
+    /// Names the chips for a window test.
+    pub fn selectors(mut self, edit: impl Fn(&mut PromptChipsSelectors) + 'static) -> Self {
+        self.selectors = Some(Box::new(edit));
+        self
     }
 
     /// Runs `handler` with the id of the chip whose remove button is clicked.
@@ -267,6 +284,10 @@ impl RenderOnce for PromptChips {
         if let Some(edit) = &self.metrics {
             edit(&mut metrics);
         }
+        let mut selectors = PromptChipsSelectors::default();
+        if let Some(edit) = &self.selectors {
+            edit(&mut selectors);
+        }
 
         let memory = window.use_keyed_state(child_id(&self.id, "memory"), cx, |_, _| Memory::default());
         let row = motion::presence(
@@ -330,7 +351,7 @@ impl RenderOnce for PromptChips {
                 gone.push(chip.id);
                 continue;
             }
-            let element = self.chip(&chip, shown_now, &colors, &metrics, &theme, window, cx);
+            let element = self.chip(&chip, shown_now, &colors, &metrics, &selectors, &theme, window, cx);
             chips.push(match metrics.slide {
                 Some(spring) => layout_motion(
                     ElementId::NamedChild(
@@ -369,6 +390,7 @@ impl PromptChips {
         shown: f32,
         colors: &PromptChipsColors,
         metrics: &PromptChipsMetrics,
+        selectors: &PromptChipsSelectors,
         theme: &crate::theme::Theme,
         window: &mut Window,
         cx: &mut App,
@@ -447,7 +469,18 @@ impl PromptChips {
             }
         }
         let _ = (window, cx);
-        div()
+        // A CSS border takes room from the padding's inside, as a face drawn behind the chip does not: add it there.
+        let border = if metrics.enter_scale.is_some() && colors.border.is_some() {
+            1.
+        } else {
+            0.
+        };
+        let mut chip_box = div();
+        if let Some(prefix) = selectors.chip.clone() {
+            let name = format!("{prefix}-{id}");
+            chip_box = chip_box.debug_selector(move || name.clone());
+        }
+        chip_box
             .relative()
             .flex()
             .h(px(metrics.height))
@@ -455,9 +488,9 @@ impl PromptChips {
             .items_center()
             .gap(px(metrics.gap))
             .rounded(radius)
-            .py(px(metrics.padding_y))
-            .pl(px(metrics.padding_left))
-            .pr(px(metrics.padding_right))
+            .py(px(metrics.padding_y + border))
+            .pl(px(metrics.padding_left + border))
+            .pr(px(metrics.padding_right + border))
             .opacity(shown.clamp(0., 1.))
             .map(|chip| {
                 if metrics.enter_scale.is_some() {
@@ -482,5 +515,43 @@ impl PromptChips {
             .child(remove)
             .children(colors.ring.map(|ring| outline(radius, 1., 0., ring)))
             .into_any_element()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::focus::Holder;
+
+    fn width_of(border: bool, scale: Option<f32>, cx: &mut gpui::TestAppContext) -> f32 {
+        let (_, cx) = cx.add_window_view(move |_, _| Holder {
+            draw: Rc::new(move || {
+                PromptChips::new("chips", [PromptChip::new(1, "notes.txt", "1.5 KB")])
+                    .colors(move |c| {
+                        c.ring = None;
+                        c.border = border.then(gpui::white);
+                    })
+                    .metrics(move |m| m.enter_scale = scale)
+                    .selectors(|s| s.chip = Some("chip".into()))
+                    .into_any_element()
+            }),
+            keys: Default::default(),
+        });
+        for _ in 0..6 {
+            cx.update(|window, _| window.refresh());
+            cx.run_until_parked();
+            cx.executor().advance_clock(std::time::Duration::from_millis(100));
+        }
+        f32::from(cx.debug_bounds("chip-1").expect("the chip is drawn").size.width)
+    }
+
+    // A CSS border takes 1px from each side of the chip's padding; a border on the face behind it takes the same.
+    #[gpui::test]
+    fn a_border_on_the_face_widens_the_chip_as_a_css_border_does(cx: &mut gpui::TestAppContext) {
+        let plain = width_of(false, Some(0.9), cx);
+        let faced = width_of(true, Some(0.9), cx);
+        let bordered = width_of(true, None, cx);
+        assert_eq!(faced, plain + 2.);
+        assert_eq!(bordered, faced);
     }
 }
