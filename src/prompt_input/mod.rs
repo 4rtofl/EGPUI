@@ -53,40 +53,69 @@
 //! - GPUI clicks a focused button when Enter comes up, where a browser clicks on its press.
 //! - The `aria-*`, `role` and `id` attributes, the screen reader hint and `className` are left out; the
 //!   reduced-motion settings are not read.
+//!
+//! # The parts
+//!
+//! The view draws itself from parts that an app with its own text field and state can use alone: [`PromptFrame`] (the
+//! card, its drop overlay and a slot above it), [`PromptGlow`], [`PromptField`] (the box that grows to what it holds),
+//! [`PromptToolButton`], [`PromptSendButton`], [`PromptChips`], [`PromptSuggestions`] (the list of the skills after a
+//! "/") and [`PromptModelList`]. Each takes its state from the caller, and the focus and the keys (Tab, Enter, Escape,
+//! the arrows) are the caller's: a button takes `focusable(false)` or `focus_handle` and `on_key_down`, a list takes
+//! `on_key_down` and `focus_handle`. Their `colors`, `metrics` and `selectors` change what the theme gives; none adds a
+//! field to [`Theme`](crate::Theme). [`PromptStrings`] holds the words the view says itself.
+
+mod chips;
+mod field;
+mod frame;
+mod glow;
+mod models;
+mod send_button;
+mod suggestions;
+mod tool_button;
+
+pub use chips::{PromptChip, PromptChips, PromptChipsColors, PromptChipsMetrics, PromptChipsSelectors};
+pub use field::PromptField;
+pub use frame::{PromptFrame, PromptFrameColors, PromptFrameMetrics, PromptFrameSelectors};
+pub use glow::{PromptGlow, PromptGlowColors, PromptGlowMetrics, PromptGlowStyle};
+pub use models::{
+    PromptModelList, PromptModelListColors, PromptModelListMetrics, PromptModelListPlacement, PromptModelListSelectors,
+    PromptModelRow,
+};
+pub use send_button::{
+    PromptRingState, PromptSendButton, PromptSendButtonColors, PromptSendButtonMetrics, PromptSendButtonSelectors,
+};
+pub use suggestions::{
+    PromptSuggestionRow, PromptSuggestions, PromptSuggestionsColors, PromptSuggestionsMetrics,
+    PromptSuggestionsSelectors,
+};
+pub use tool_button::{
+    PromptToolButton, PromptToolButtonColors, PromptToolButtonMetrics, PromptToolButtonSelectors, PromptToolState,
+};
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
-use std::time::{Duration, Instant, SystemTime};
+use std::time::{Duration, SystemTime};
 
 use gpui::{
     AnyElement, App, Bounds, ClickEvent, Context, ElementId, Entity, ExternalPaths, FocusHandle, FontWeight, Hsla,
-    IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, ObjectFit, ParentElement, PathBuilder, PathPromptOptions,
-    Pixels, Render, ScrollHandle, SharedString, Styled, StyledImage, Subscription, Task, Window, canvas, div, img,
-    prelude::*, px, relative, rgb,
+    IntoElement, KeyDownEvent, MouseButton, ParentElement, PathPromptOptions, Pixels, Render, ScrollHandle,
+    SharedString, Styled, Subscription, Task, Window, div, prelude::*, px, relative, rgb,
 };
 
-use crate::focus::{self, accepts_click, focus_visible, is_focus_visible, outline};
+use crate::focus::{self, focus_visible, outline};
 use crate::icon::{Icon, IconName};
 use crate::layout;
-use crate::layout::auto_height;
-use crate::motion::Spring;
-use crate::motion::{self, Easing, Tween};
-use crate::overlay::{arc_points, overlay};
+use crate::motion::{self, Tween};
 use crate::path_icon::PathIcon;
-use crate::scrollbar::{self, Scrollbar};
+use crate::tailwind::TailwindText;
 use crate::tailwind::{
-    BREAKPOINT_SM, NEUTRAL_100, NEUTRAL_200, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500, NEUTRAL_600, NEUTRAL_700,
-    NEUTRAL_800, NEUTRAL_900, ROSE_500,
+    BREAKPOINT_SM, NEUTRAL_100, NEUTRAL_300, NEUTRAL_400, NEUTRAL_500, NEUTRAL_600, NEUTRAL_900, ROSE_500,
 };
-use crate::tailwind::{TailwindShadow, TailwindText};
 use crate::text_input::{TextInput, TextInputEvent};
-use crate::theme::{ActiveTheme, gaussian_shadow, shadow};
+use crate::theme::ActiveTheme;
 use crate::truncate::TruncatedText;
-
-/// `EASE_OUT`: `[0.23, 1, 0.32, 1]`.
-const EASE_OUT: Easing = Easing::CubicBezier(0.23, 1., 0.32, 1.);
 
 /// The component's own icons (`P`), drawn with round caps and joins.
 const CLIP: &[&str] =
@@ -184,8 +213,6 @@ struct Attachment {
     size: u64,
     mime: String,
     modified: Option<SystemTime>,
-    /// Whether it fades in: not when it comes with the chips' row (`AnimatePresence initial={false}`).
-    enters: bool,
 }
 
 /// What a file is, for its chip's icon (`Kind`).
@@ -305,12 +332,44 @@ fn js_len(text: &str) -> usize {
     text.encode_utf16().count()
 }
 
-/// The streaming glow's opacity: breathing while a reply streams, then fading out.
-#[derive(Clone, Copy)]
-enum Glow {
-    Off,
-    Breathing(Instant),
-    Fading { from: f32, since: Instant },
+type Say = Rc<dyn Fn(&str) -> String>;
+type SayLimit = Rc<dyn Fn(&str, f64) -> String>;
+
+/// The words the view says itself, which the caller can put in its own language. Each is EasyUI's English by default.
+#[derive(Clone)]
+#[non_exhaustive]
+pub struct PromptStrings {
+    /// What the overlay says while files are dragged over the box.
+    pub drop_label: SharedString,
+    /// What the footer says when the send handler does not take the message.
+    pub send_failed: SharedString,
+    /// The word after the Enter key in the footer's hint, when Enter sends.
+    pub hint_send: SharedString,
+    /// The word after Shift+Enter in the footer's hint.
+    pub hint_new_line: SharedString,
+    /// What the footer says of a file the limits do not take, from its name.
+    pub unsupported: Say,
+    /// … a file that is too large, from its name and the most it may be in MB.
+    pub too_large: SayLimit,
+    /// … that there are too many files, from the most there may be.
+    pub too_many: Rc<dyn Fn(usize) -> String>,
+    /// What follows the first of several of those, from the number of the rest (" (+2 more)").
+    pub more: Rc<dyn Fn(usize) -> String>,
+}
+
+impl Default for PromptStrings {
+    fn default() -> Self {
+        Self {
+            drop_label: "Drop files to attach".into(),
+            send_failed: "Couldn't send. Your message is back in the box.".into(),
+            hint_send: "to send".into(),
+            hint_new_line: "new line".into(),
+            unsupported: Rc::new(|name| format!("{name}: this file type isn't supported")),
+            too_large: Rc::new(|name, mb| format!("{name} is over {mb} MB")),
+            too_many: Rc::new(|max| format!("You can attach up to {max} files")),
+            more: Rc::new(|rest| format!(" (+{rest} more)")),
+        }
+    }
 }
 
 /// What the footer shows on the right (`hint`).
@@ -352,20 +411,16 @@ pub struct PromptInput {
     auto_focus: bool,
     actions: Option<ElementBuilder>,
     hint: Hint,
+    strings: PromptStrings,
     safe_area: bool,
 
     attachments: Vec<Attachment>,
-    leaving: Vec<Attachment>,
     next_id: usize,
     error: Option<SharedString>,
     error_reset: Option<Task<()>>,
-    dragging: bool,
     history: Vec<String>,
     history_index: Option<usize>,
     draft: String,
-    measured: Option<Pixels>,
-    glow: Glow,
-    hovered: Option<String>,
     focus: HashMap<String, FocusHandle>,
     focused_once: bool,
 
@@ -408,19 +463,15 @@ impl PromptInput {
             auto_focus: false,
             actions: None,
             hint: Hint::Keys,
+            strings: PromptStrings::default(),
             safe_area: false,
             attachments: Vec::new(),
-            leaving: Vec::new(),
             next_id: 0,
             error: None,
             error_reset: None,
-            dragging: false,
             history: Vec::new(),
             history_index: None,
             draft: String::new(),
-            measured: None,
-            glow: Glow::Off,
-            hovered: None,
             focus: HashMap::new(),
             focused_once: false,
             picker_open: false,
@@ -579,6 +630,12 @@ impl PromptInput {
         self
     }
 
+    /// Changes the words the view says itself.
+    pub fn strings(mut self, edit: impl FnOnce(&mut PromptStrings)) -> Self {
+        edit(&mut self.strings);
+        self
+    }
+
     /// The footer's line under the box, in place of the keys to send, built each frame.
     pub fn hint(mut self, build: impl Fn(&mut Window, &mut App) -> AnyElement + 'static) -> Self {
         self.hint = Hint::Custom(Rc::new(build));
@@ -670,8 +727,6 @@ impl PromptInput {
         if !self.allow_attachments || self.field.disabled || paths.is_empty() {
             return;
         }
-        // A chip that comes with the chips' row does not fade in by itself.
-        let enters = !self.attachments.is_empty();
         let mut problems: Vec<String> = Vec::new();
         for path in paths {
             let name: SharedString = path
@@ -684,9 +739,9 @@ impl PromptInput {
             let modified = metadata.and_then(|metadata| metadata.modified().ok());
             let mime = mime_of(&name).to_owned();
             if !matches_accept(&name, &mime, self.accept.as_ref().map(|accept| accept.as_ref())) {
-                problems.push(format!("{name}: this file type isn't supported"));
+                problems.push((self.strings.unsupported)(&name));
             } else if size as f64 > self.max_file_size_mb * 1024. * 1024. {
-                problems.push(format!("{name} is over {} MB", self.max_file_size_mb));
+                problems.push((self.strings.too_large)(&name, self.max_file_size_mb));
             } else if self
                 .attachments
                 .iter()
@@ -694,7 +749,7 @@ impl PromptInput {
             {
                 continue;
             } else if self.attachments.len() >= self.max_files {
-                problems.push(format!("You can attach up to {} files", self.max_files));
+                problems.push((self.strings.too_many)(self.max_files));
             } else {
                 self.next_id += 1;
                 self.attachments.push(Attachment {
@@ -704,7 +759,6 @@ impl PromptInput {
                     size,
                     mime,
                     modified,
-                    enters,
                 });
             }
         }
@@ -716,7 +770,7 @@ impl PromptInput {
         }
         if let Some(first) = unique.first() {
             let more = if unique.len() > 1 {
-                format!(" (+{} more)", unique.len() - 1)
+                (self.strings.more)(unique.len() - 1)
             } else {
                 String::new()
             };
@@ -726,16 +780,12 @@ impl PromptInput {
     }
 
     fn remove_attachment(&mut self, id: usize, cx: &mut Context<Self>) {
-        if let Some(at) = self.attachments.iter().position(|attachment| attachment.id == id) {
-            let attachment = self.attachments.remove(at);
-            self.leaving.push(attachment);
-        }
+        self.attachments.retain(|attachment| attachment.id != id);
         cx.notify();
     }
 
     fn drop_attachments(&mut self) {
-        let gone: Vec<Attachment> = std::mem::take(&mut self.attachments);
-        self.leaving.extend(gone);
+        self.attachments.clear();
     }
 
     fn pick_files(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -794,11 +844,10 @@ impl PromptInput {
                     this.input.update(cx, |input, cx| input.set_value(&snapshot.0, cx));
                 }
                 if this.attachments.is_empty() {
-                    let ids: Vec<usize> = snapshot.1.iter().map(|attachment| attachment.id).collect();
-                    this.leaving.retain(|attachment| !ids.contains(&attachment.id));
                     this.attachments = snapshot.1.clone();
                 }
-                this.flash_error("Couldn't send. Your message is back in the box.", window, cx);
+                let message = this.strings.send_failed.clone();
+                this.flash_error(message, window, cx);
             })
             .ok();
         });
@@ -885,40 +934,6 @@ impl PromptInput {
         if focused {
             let input = self.input.clone();
             window.on_next_frame(move |window, cx| input.update(cx, |input, cx| input.focus(window, cx)));
-        }
-    }
-
-    /// The glow's opacity now: `[0.35, 0.7, 0.35]` over 2.4s, again and again, while streaming; then 0.3s to 0.
-    fn glow(&mut self, window: &mut Window) -> f32 {
-        let now = Instant::now();
-        let breathing = |since: Instant| {
-            let t = (now.duration_since(since).as_secs_f32() / 2.4).fract();
-            motion::keyframes(&[0.35, 0.7, 0.35], t, Easing::EASE_IN_OUT)
-        };
-        self.glow = match (self.glow, self.streaming) {
-            (Glow::Breathing(since), true) => Glow::Breathing(since),
-            (_, true) => Glow::Breathing(now),
-            (Glow::Breathing(since), false) => Glow::Fading {
-                from: breathing(since),
-                since: now,
-            },
-            (glow, false) => glow,
-        };
-        match self.glow {
-            Glow::Off => 0.,
-            Glow::Breathing(since) => {
-                window.request_animation_frame();
-                breathing(since)
-            }
-            Glow::Fading { from, since } => {
-                let t = now.duration_since(since).as_secs_f32() / 0.3;
-                if t >= 1. {
-                    self.glow = Glow::Off;
-                    return 0.;
-                }
-                window.request_animation_frame();
-                motion::lerp(from, 0., Easing::EASE_IN_OUT.apply(t))
-            }
         }
     }
 
@@ -1014,35 +1029,6 @@ impl PromptInput {
         cx.notify();
         cx.stop_propagation();
     }
-
-    /// The handlers of a `softBtn`: hover, and `press` (given whether a key pressed it) on a click. [`accepts_click`]
-    /// keeps the Enter that picks a model, which comes up on the model button, from opening the list again.
-    fn soft_button<E: InteractiveElement + StatefulInteractiveElement + Styled>(
-        &mut self,
-        element: E,
-        name: &str,
-        handle: &FocusHandle,
-        press: impl Fn(&mut Self, bool, &mut Window, &mut Context<Self>) + 'static,
-        cx: &mut Context<Self>,
-    ) -> E {
-        let hover_name = name.to_owned();
-        let click_handle = handle.clone();
-        element
-            .track_focus(handle)
-            .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
-                if *hovered {
-                    this.hovered = Some(hover_name.clone());
-                } else if this.hovered.as_deref() == Some(hover_name.as_str()) {
-                    this.hovered = None;
-                }
-                cx.notify();
-            }))
-            .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
-                if accepts_click(&click_handle, event, cx) {
-                    press(this, event.is_keyboard(), window, cx);
-                }
-            }))
-    }
 }
 
 /// `light` in the light palette, `dark` in the dark one.
@@ -1054,17 +1040,12 @@ fn hex(color: u32) -> Hsla {
     rgb(color).into()
 }
 
-/// `focusRing`'s ring and the page's `:focus-visible` outline around a focused button.
-fn focus_rings(radius: Pixels, dark: bool, indicator: Hsla) -> [gpui::Div; 2] {
-    [
-        outline(
-            radius,
-            2.,
-            0.,
-            tone(dark, hex(NEUTRAL_400).opacity(0.7), gpui::white().opacity(0.4)),
-        ),
-        focus_visible(radius, indicator),
-    ]
+/// `focusRing`'s ring (`ring`) and, around it, the page's `:focus-visible` outline (`outline`, where there is one),
+/// around a focused button.
+fn focus_rings(radius: Pixels, ring: Hsla, outline_color: Option<Hsla>) -> Vec<gpui::Div> {
+    let mut rings = vec![outline(radius, 2., 0., ring)];
+    rings.extend(outline_color.map(|color| focus_visible(radius, color)));
+    rings
 }
 
 /// `Kbd`.
@@ -1085,192 +1066,52 @@ fn kbd(text: &'static str, dark: bool) -> impl IntoElement {
 }
 
 impl PromptInput {
-    /// The `softBtn` colors of `name`: `text-neutral-500`, and on hover a ground and a darker text, over 150ms.
-    fn soft_colors(&self, name: &str, window: &mut Window, cx: &mut Context<Self>) -> (Hsla, Hsla) {
-        let dark = cx.theme().is_dark();
-        let hovered = self.hovered.as_deref() == Some(name);
-        let t = motion::animate(
-            window,
-            cx,
-            self.key(format!("soft-{name}")),
-            if hovered { 1. } else { 0. },
-            Tween::TAILWIND,
-        );
-        let ground = tone(dark, gpui::black().opacity(0.05), gpui::white().opacity(0.07));
-        (
-            ground.opacity(t),
-            motion::mix_css(hex(NEUTRAL_500), tone(dark, rgb(NEUTRAL_900), rgb(NEUTRAL_100)), t),
-        )
-    }
-
     /// The chips of the attached files, unfolding as a row (`spring` 0.35s, no bounce).
-    fn chips(&mut self, wide: bool, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let row = motion::presence(
-            window,
-            cx,
-            self.key("chips"),
-            !self.attachments.is_empty(),
-            Spring::from_duration(0.35, 0.),
-        );
-        let Some(row) = row else {
-            self.leaving.clear();
-            return None;
-        };
-        let mut shown: Vec<(Attachment, bool)> = self.attachments.iter().cloned().map(|chip| (chip, true)).collect();
-        shown.extend(self.leaving.iter().cloned().map(|chip| (chip, false)));
-        shown.sort_by_key(|(chip, _)| chip.id);
-        let row_open = !self.attachments.is_empty();
-        let mut gone = Vec::new();
-        let mut chips: Vec<AnyElement> = Vec::new();
-        for (chip, present) in shown {
-            let opacity = if present {
-                motion::animate_from(
-                    window,
-                    cx,
-                    self.key(format!("chip-{}", chip.id)),
-                    if chip.enters { 0. } else { 1. },
-                    1.,
-                    Spring::from_duration(0.3, 0.1),
-                )
-            } else {
-                motion::animate(
-                    window,
-                    cx,
-                    self.key(format!("chip-{}", chip.id)),
-                    0.,
-                    Tween::new(0.14, Easing::EASE_IN_OUT),
-                )
-            };
-            // A chip that has left stays while the whole row folds, so the row keeps its height.
-            if !present && opacity <= 0. && row_open {
-                gone.push(chip.id);
-                continue;
-            }
-            chips.push(self.chip(&chip, opacity, wide, window, cx));
-        }
-        self.leaving.retain(|chip| !gone.contains(&chip.id));
-        let content = div().flex().flex_wrap().gap_2().px_1().pb_1().children(chips);
-        Some(
-            auto_height(window, cx, self.key("chips-height"), row, content)
-                .opacity(row.clamp(0., 1.))
-                .into_any_element(),
-        )
-    }
-
-    fn chip(
-        &mut self,
-        chip: &Attachment,
-        opacity: f32,
-        wide: bool,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
-        let theme = cx.theme().clone();
-        let dark = theme.is_dark();
-        let kind = kind_of(&chip.name, &chip.mime);
-        let thumb = div()
-            .size_9()
-            .flex_none()
-            .flex()
-            .items_center()
-            .justify_center()
-            .overflow_hidden()
-            .rounded(theme.rounded_lg())
-            .bg(tone(dark, gpui::white(), gpui::white().opacity(0.07)))
-            .map(|thumb| {
-                if kind == Kind::Image {
-                    thumb.child(img(chip.path.as_path()).size_full().object_fit(ObjectFit::Cover))
-                } else {
-                    let icon = match kind {
-                        Kind::Pdf => PDF,
-                        Kind::Code => CODE,
-                        Kind::Data => TABLE,
-                        Kind::Archive => ARCHIVE,
-                        Kind::Image | Kind::File => FILE,
-                    };
-                    thumb.child(PathIcon::stroked(icon, 1.8, px(18.), hex(NEUTRAL_500)))
+    fn chips(&mut self, wide: bool, cx: &mut Context<Self>) -> AnyElement {
+        let chips: Vec<PromptChip> = self
+            .attachments
+            .iter()
+            .map(|attachment| {
+                let chip = PromptChip::new(attachment.id, attachment.name.clone(), format_bytes(attachment.size));
+                match kind_of(&attachment.name, &attachment.mime) {
+                    Kind::Image => chip.thumbnail(attachment.path.clone()),
+                    kind => chip.icon(move |color| {
+                        let icon = match kind {
+                            Kind::Pdf => PDF,
+                            Kind::Code => CODE,
+                            Kind::Data => TABLE,
+                            Kind::Archive => ARCHIVE,
+                            Kind::Image | Kind::File => FILE,
+                        };
+                        PathIcon::stroked(icon, 1.8, px(18.), color).into_any_element()
+                    }),
                 }
-            });
-        let name = format!("remove-{}", chip.id);
-        let handle = self.focus_handle(&name, cx);
-        let (ground, ink) = self.soft_colors(&name, window, cx);
-        let id = chip.id;
-        let remove = div()
-            .id(self.key(name.clone()))
-            .relative()
-            .size(px(if wide { 32. } else { 36. }))
-            .flex_none()
-            .flex()
-            .items_center()
-            .justify_center()
-            .rounded(theme.rounded_lg())
-            .bg(ground)
-            .cursor_pointer()
-            .child(Icon::new(IconName::X).size(px(14.)).stroke_width(2.).color(ink))
-            .when(is_focus_visible(&handle, window, cx), |button| {
-                button.children(focus_rings(theme.rounded_lg(), dark, theme.indicator_active))
-            });
-        let remove = self.soft_button(
-            remove,
-            &name,
-            &handle,
-            move |this, _, _, cx| this.remove_attachment(id, cx),
-            cx,
-        );
-        div()
-            .relative()
-            .flex()
-            .h_12()
-            .max_w_full()
-            .items_center()
-            .gap_2p5()
-            .rounded(theme.rounded_xl())
-            .bg(tone(dark, gpui::black().opacity(0.04), gpui::white().opacity(0.05)))
-            .py_1p5()
-            .pl_1p5()
-            .pr_1()
-            .opacity(opacity.clamp(0., 1.))
-            .child(thumb)
-            .child(
-                div()
-                    .min_w_0()
-                    .pr_1()
-                    .line_height(relative(1.25))
-                    .child(
-                        div()
-                            .max_w(px(if wide { 208. } else { 168. }))
-                            .truncate()
-                            .text_size(px(12.5))
-                            .font_weight(FontWeight::MEDIUM)
-                            .text_color(tone(dark, rgb(NEUTRAL_800), rgb(NEUTRAL_200)))
-                            .child(TruncatedText::new(chip.name.clone())),
-                    )
-                    .child(
-                        div()
-                            .text_size(px(11.5))
-                            .text_color(hex(NEUTRAL_500))
-                            .child(format_bytes(chip.size)),
-                    ),
-            )
-            .child(remove)
-            // `ring-1`.
-            .child(outline(
-                theme.rounded_xl(),
-                1.,
-                0.,
-                tone(dark, gpui::black().opacity(0.05), gpui::white().opacity(0.06)),
-            ))
+            })
+            .collect();
+        let this = cx.entity().downgrade();
+        let side = if wide { 32. } else { 36. };
+        let radius = cx.theme().rounded_lg();
+        PromptChips::new(self.key("chips"), chips)
+            .on_remove(move |id, _, cx| {
+                this.update(cx, |this, cx| this.remove_attachment(id, cx)).ok();
+            })
+            .remove_button(move |_, button| {
+                button.metrics(move |m| {
+                    m.height = px(side);
+                    m.width = Some(px(side));
+                    m.radius = Some(radius);
+                })
+            })
+            .metrics(move |m| m.name_max_width = if wide { 208. } else { 168. })
             .into_any_element()
     }
 
     /// The model picker's button, and its list while it is open (the toolbar's `ModelPicker`).
     fn picker(&mut self, wide: bool, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let theme = cx.theme().clone();
-        let dark = theme.is_dark();
         let disabled = self.field.disabled;
         let current = self.current_model();
         let handle = self.focus_handle("picker", cx);
-        let (ground, ink) = self.soft_colors("picker", window, cx);
         let turn = motion::animate(
             window,
             cx,
@@ -1282,422 +1123,130 @@ impl PromptInput {
         let measure = layout::on_bounds(move |bounds, _, cx| {
             this.update(cx, |this, _| this.picker_bounds = bounds).ok();
         });
-        let button = div()
-            .id(self.key("picker-button"))
-            .relative()
-            .flex()
-            .h(px(if wide { 36. } else { 40. }))
-            .items_center()
-            .gap_1p5()
-            .rounded(theme.rounded_xl())
-            .pl_3()
-            .pr_2()
-            .text_size(px(13.))
-            .font_weight(FontWeight::MEDIUM)
-            .bg(ground)
-            .text_color(ink)
+        let height = if wide { 36. } else { 40. };
+        let radius = theme.rounded_xl();
+        let name = current.map(|model| model.name).unwrap_or_default();
+        let button = PromptToolButton::new(self.key("picker-button"))
+            .disabled(disabled)
+            .focus_handle(&handle)
             .child(measure)
-            .child(
-                div()
-                    .max_w(px(152.))
-                    .truncate()
-                    .child(TruncatedText::new(current.map(|model| model.name).unwrap_or_default())),
-            )
-            .child(
-                Icon::new(IconName::ChevronDown)
-                    .size(px(14.))
-                    .stroke_width(2.)
-                    .color(ink)
-                    .rotate(gpui::radians(turn)),
-            )
-            .when(is_focus_visible(&handle, window, cx), |button| {
-                button.children(focus_rings(theme.rounded_xl(), dark, theme.indicator_active))
+            .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
+                if matches!(event.keystroke.key.as_str(), "down" | "up") && !event.keystroke.modifiers.modified() {
+                    this.picker_show(true, window, cx);
+                    cx.stop_propagation();
+                }
+            }))
+            .on_click(cx.listener(|this, event: &ClickEvent, window, cx| {
+                if this.picker_open {
+                    this.picker_hide(false, false, window, cx);
+                } else {
+                    this.picker_show(event.is_keyboard(), window, cx);
+                }
+            }))
+            .metrics(move |m| {
+                m.height = px(height);
+                m.radius = Some(radius);
+                m.gap = px(6.);
+                m.padding_left = px(12.);
+                m.padding_right = px(8.);
+                m.text_size = Some(px(13.));
+                m.font_weight = Some(FontWeight::MEDIUM);
+            })
+            .content(move |state| {
+                vec![
+                    div()
+                        .max_w(px(152.))
+                        .truncate()
+                        .child(TruncatedText::new(name))
+                        .into_any_element(),
+                    Icon::new(IconName::ChevronDown)
+                        .size(px(14.))
+                        .stroke_width(2.)
+                        .color(state.ink)
+                        .rotate(gpui::radians(turn))
+                        .into_any_element(),
+                ]
             });
-        let button = if disabled {
-            button.opacity(0.4).into_any_element()
-        } else {
-            let button = button
-                .cursor_pointer()
-                .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
-                    if matches!(event.keystroke.key.as_str(), "down" | "up") && !event.keystroke.modifiers.modified() {
-                        this.picker_show(true, window, cx);
-                        cx.stop_propagation();
-                    }
-                }));
-            self.soft_button(
-                button,
-                "picker",
-                &handle,
-                |this, by_key, window, cx| {
-                    if this.picker_open {
-                        this.picker_hide(false, false, window, cx);
-                    } else {
-                        this.picker_show(by_key, window, cx);
-                    }
-                },
-                cx,
-            )
-            .into_any_element()
-        };
-        let list = self.picker_list(window, cx);
-        div().relative().child(button).children(list).into_any_element()
+        let list = self.picker_list(cx);
+        div().relative().child(button).child(list).into_any_element()
     }
 
     /// The picker's list, below the button or above it when there is more room there (`place`).
-    fn picker_list(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let progress = motion::animate_from(
-            window,
-            cx,
-            self.key("picker-list"),
-            0.,
-            if self.picker_open { 1. } else { 0. },
-            if self.picker_open {
-                Tween::new(0.16, EASE_OUT)
-            } else {
-                Tween::new(0.12, Easing::EASE_IN_OUT)
-            },
-        );
-        if !self.picker_open && progress <= 0. {
-            return None;
-        }
-        let theme = cx.theme().clone();
-        let dark = theme.is_dark();
-        let viewport = window.viewport_size();
-        let (vw, vh) = (f32::from(viewport.width), f32::from(viewport.height));
-        let button = self.picker_bounds;
-        let margin = 8.;
-        let width = 320f32.min(vw - margin * 2.);
-        let left = f32::from(button.left())
-            .max(margin)
-            .min((vw - width - margin).max(margin));
-        let below = vh - f32::from(button.bottom()) - margin * 2.;
-        let above = f32::from(button.top()) - margin * 2.;
-        let up = !(below >= 300. || below > above);
-        let max_h = 120f32.max(360f32.min(if up { above } else { below }));
-        // The exit only fades: `exit` names no `y`.
-        let y = if self.picker_open {
-            (1. - progress) * if up { 6. } else { -6. }
-        } else {
-            0.
-        };
-
+    fn picker_list(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let selected = self.current_model().map(|model| model.id);
-        let rows: Vec<AnyElement> = self
+        let rows: Vec<PromptModelRow> = self
             .models
-            .clone()
-            .into_iter()
-            .enumerate()
-            .map(|(index, model)| {
-                let on = Some(&model.id) == selected.as_ref();
-                let active = index == self.picker_active;
-                let lit = motion::animate(
-                    window,
-                    cx,
-                    self.key(format!("picker-row-{index}")),
-                    if active { 1. } else { 0. },
-                    Tween::tailwind(0.1),
-                );
-                let ground = tone(dark, gpui::black().opacity(0.05), gpui::white().opacity(0.07));
-                div()
-                    .id(self.key(format!("picker-option-{index}")))
-                    .flex()
-                    .min_h(px(48.))
-                    .cursor_pointer()
-                    .items_center()
-                    .gap_3()
-                    .rounded(theme.rounded_xl())
-                    .px_3()
-                    .py_2()
-                    .bg(ground.opacity(lit))
-                    .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
-                        if *hovered {
-                            this.picker_active = index;
-                            cx.notify();
-                        }
-                    }))
-                    .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
-                    .on_click(cx.listener(move |this, _, window, cx| this.picker_choose(index, false, window, cx)))
-                    .child(
-                        div()
-                            .min_w_0()
-                            .flex_1()
-                            .child(
-                                div()
-                                    .flex()
-                                    .items_center()
-                                    .gap_2()
-                                    .child(
-                                        div()
-                                            .truncate()
-                                            .text_size(px(13.5))
-                                            .font_weight(FontWeight::MEDIUM)
-                                            .text_color(tone(dark, rgb(NEUTRAL_900), rgb(NEUTRAL_100)))
-                                            .child(TruncatedText::new(model.name.clone())),
-                                    )
-                                    .children(model.badge.clone().map(|badge| {
-                                        div()
-                                            .rounded_full()
-                                            .bg(tone(dark, gpui::black().opacity(0.06), gpui::white().opacity(0.08)))
-                                            .px_1p5()
-                                            .py(px(1.))
-                                            .text_size(px(10.5))
-                                            .font_weight(FontWeight::MEDIUM)
-                                            .text_color(hex(NEUTRAL_500))
-                                            .child(badge)
-                                    })),
-                            )
-                            .children(model.description.clone().map(|description| {
-                                div()
-                                    .mt_0p5()
-                                    .text_size(px(12.))
-                                    .line_height(relative(1.375))
-                                    .text_color(hex(NEUTRAL_500))
-                                    .child(description)
-                            })),
-                    )
-                    .when(on, |row| {
-                        row.child(PathIcon::stroked(
-                            CHECK,
-                            2.2,
-                            px(16.),
-                            tone(dark, rgb(NEUTRAL_900), rgb(NEUTRAL_100)),
-                        ))
-                    })
-                    .into_any_element()
+            .iter()
+            .map(|model| {
+                let mut row = PromptModelRow::new(model.name.clone()).picked(Some(&model.id) == selected.as_ref());
+                if let Some(description) = &model.description {
+                    row = row.description(description.clone());
+                }
+                if let Some(badge) = &model.badge {
+                    row = row.badge(badge.clone());
+                }
+                row
             })
             .collect();
-
         let list_handle = self.focus_handle("picker-list", cx);
-        let ring = is_focus_visible(&list_handle, window, cx);
-        let bar_id = self.key("picker-scrollbar");
-        let bar_shown = Scrollbar::shown(&self.picker_scroll, true);
         let wrap = self.picker_bounds;
-        let list = div()
-            .absolute()
-            .left(px(left))
-            .map(|list| {
-                if up {
-                    list.bottom(px(vh - f32::from(button.top()) + margin - y))
-                } else {
-                    list.top(px(f32::from(button.bottom()) + margin + y))
+        let (hover, choose, keys, away) = {
+            let this = cx.entity().downgrade();
+            (this.clone(), this.clone(), this.clone(), this)
+        };
+        PromptModelList::new(self.key("picker-list"))
+            .shown(self.picker_open)
+            .rows(rows)
+            .lit(Some(self.picker_active))
+            .anchor(self.picker_bounds)
+            .scroll(&self.picker_scroll)
+            .focus_handle(&list_handle)
+            .on_hover(move |index, hovered, _, cx| {
+                if *hovered {
+                    hover
+                        .update(cx, |this, cx| {
+                            this.picker_active = index;
+                            cx.notify();
+                        })
+                        .ok();
                 }
             })
-            .w(px(width))
-            .max_h(px(max_h))
-            .flex()
-            .flex_col()
-            .opacity(progress.clamp(0., 1.))
-            .line_height(relative(1.5))
-            .occlude()
-            .on_mouse_down_out(cx.listener(move |this, event: &MouseDownEvent, _, cx| {
-                if !wrap.contains(&event.position) && this.picker_open {
-                    this.picker_open = false;
-                    cx.notify();
-                }
-            }))
-            .child(
-                div()
-                    .id(self.key("picker-listbox"))
-                    .track_focus(&list_handle.clone().tab_stop(false))
-                    .min_h_0()
-                    .flex_shrink_1()
-                    .overflow_y_scroll()
-                    .track_scroll(&self.picker_scroll)
-                    .rounded(theme.rounded_2xl())
-                    .bg(tone(dark, gpui::white(), hex(0x161617)))
-                    .p_1p5()
-                    // Chrome takes the scrollbar's width from the list's content.
-                    .when(bar_shown, |list| list.pr(px(6. + scrollbar::WIDTH)))
-                    .tw_shadow_xl()
-                    .on_key_down(cx.listener(Self::on_picker_key))
-                    .children(rows),
-            )
-            // The list's own `rounded-2xl` cuts its bar at both ends.
-            .when(bar_shown, |list| {
-                list.child(
-                    Scrollbar::new(bar_id.clone(), &self.picker_scroll, true)
-                        .corner(theme.rounded_2xl())
-                        .end_corner(theme.rounded_2xl()),
-                )
+            .on_click(move |index, _, window, cx| {
+                choose
+                    .update(cx, |this, cx| this.picker_choose(index, false, window, cx))
+                    .ok();
             })
-            .child(scrollbar::watch_overflow(
-                bar_id,
-                &self.picker_scroll,
-                true,
-                bar_shown,
-                window,
-                cx,
-            ))
-            // `ring-1`: outside the box, which the scrolling list would cut.
-            .child(outline(
-                theme.rounded_2xl(),
-                1.,
-                0.,
-                tone(dark, gpui::black().opacity(0.08), gpui::white().opacity(0.1)),
-            ))
-            // The page's `:focus-visible` outline: `outline-none` leaves it on an element with a `tabindex`.
-            .when(ring, |list| {
-                list.child(focus_visible(theme.rounded_2xl(), theme.indicator_active))
-            });
-        Some(overlay(window, list).into_any_element())
+            .on_key_down(move |event, window, cx| {
+                keys.update(cx, |this, cx| this.on_picker_key(event, window, cx)).ok();
+            })
+            .on_mouse_down_out(move |event, _, cx| {
+                away.update(cx, |this, cx| {
+                    if !wrap.contains(&event.position) && this.picker_open {
+                        this.picker_open = false;
+                        cx.notify();
+                    }
+                })
+                .ok();
+            })
+            .into_any_element()
     }
 
     /// The send button, which turns into a stop button inside a turning arc while a reply streams.
-    fn send_button(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
-        let theme = cx.theme().clone();
-        let dark = theme.is_dark();
+    fn send_button(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let streaming = self.streaming;
         let ready = streaming || self.can_send(cx);
-        let target = if streaming { 1. } else { 0. };
-        let ring = motion::animate(
-            window,
-            cx,
-            self.key("send-ring"),
-            target,
-            Tween::new(0.2, Easing::EASE_IN_OUT),
-        );
-        let radius = motion::animate(
-            window,
-            cx,
-            self.key("send-radius"),
-            if streaming { 14. } else { 20. },
-            Spring::from_duration(0.35, 0.25),
-        );
-        let arrow = motion::animate(
-            window,
-            cx,
-            self.key("send-arrow"),
-            target,
-            Spring::from_duration(0.35, 0.2),
-        );
-        let square = motion::animate(
-            window,
-            cx,
-            self.key("send-square"),
-            target,
-            Spring::from_duration(0.35, 0.3),
-        );
-        let tint = motion::animate(
-            window,
-            cx,
-            self.key("send-tint"),
-            if ready { 1. } else { 0. },
-            Tween::tailwind(0.2),
-        );
-        let (ready_ground, ready_ink) = if dark {
-            (gpui::white(), hex(NEUTRAL_900))
-        } else {
-            (hex(NEUTRAL_900), gpui::white())
-        };
-        let (rest_ground, rest_ink) = if dark {
-            (gpui::white().opacity(0.08), hex(NEUTRAL_500))
-        } else {
-            (gpui::black().opacity(0.06), hex(NEUTRAL_400))
-        };
-        let ink = motion::mix_css(rest_ink, ready_ink, tint);
-
-        // The arc: `strokeDasharray="34 98"` on a circle of radius 21, turning once each 1.1s while streaming.
-        let started = window.use_keyed_state(self.key("send-spin"), cx, |_, _| Instant::now());
-        let turn = if streaming {
-            window.request_animation_frame();
-            (started.read(cx).elapsed().as_secs_f32() / 1.1).fract() * std::f32::consts::TAU
-        } else {
-            started.update(cx, |started, _| *started = Instant::now());
-            0.
-        };
-        let ring_color = hex(NEUTRAL_400).opacity(ring.clamp(0., 1.));
-        let ring_scale = motion::lerp(0.85, 1., ring);
-        let arc = canvas(
-            |_, _, _| {},
-            move |bounds, _, window, _| {
-                if ring_color.a <= 0. {
-                    return;
-                }
-                let center = bounds.center();
-                let radius = px(21. * ring_scale);
-                let width = 2. * ring_scale;
-                let points = arc_points(center, radius, turn, 34. / 21.);
-                let mut builder = PathBuilder::stroke(px(width));
-                builder.add_polygon(&points, false);
-                if let Ok(path) = builder.build() {
-                    window.paint_path(path, ring_color);
-                }
-                for end in [points.first(), points.last()].into_iter().flatten() {
-                    crate::canvas_2d::circle(window, *end, width / 2., ring_color);
-                }
-            },
-        )
-        .absolute()
-        .top(px(-3.))
-        .left(px(-3.))
-        .size(px(46.));
-
-        let arrow_scale = motion::lerp(1., 0.4, arrow);
-        let square_scale = motion::lerp(0.3, 1., square);
         let handle = self.focus_handle("send", cx);
-        let ground = motion::mix_css(rest_ground, ready_ground, tint);
-        let button = div()
-            .id(self.key("send-button"))
-            .relative()
-            .size_10()
-            .flex()
-            .items_center()
-            .justify_center()
-            .overflow_hidden()
-            .rounded(px(radius))
-            .bg(ground)
-            .map(|button| {
-                if ready {
-                    button.cursor_pointer()
+        PromptSendButton::new(self.key("send-button"))
+            .stop(streaming)
+            .ready(ready)
+            .focus_handle(&handle)
+            .on_click(cx.listener(|this, _, window, cx| {
+                if this.streaming {
+                    this.stop(window, cx);
                 } else {
-                    button.cursor_not_allowed()
+                    this.submit(window, cx);
                 }
-            })
-            .child(
-                div()
-                    .absolute()
-                    .top(px(20. - 9. * arrow_scale + 8. * arrow))
-                    .left(px(20. - 9. * arrow_scale))
-                    .opacity((1. - arrow).clamp(0., 1.))
-                    .child(PathIcon::stroked(UP, 2.2, px(18. * arrow_scale.max(0.01)), ink)),
-            )
-            .child(
-                div()
-                    .absolute()
-                    .top(px(20. - 6. * square_scale))
-                    .left(px(20. - 6. * square_scale))
-                    .size(px(12. * square_scale.max(0.)))
-                    .rounded(px(3. * square_scale.max(0.)))
-                    .bg(ink)
-                    .opacity(square.clamp(0., 1.)),
-            )
-            .when(is_focus_visible(&handle, window, cx), |button| {
-                button.children(focus_rings(px(radius), dark, theme.indicator_active))
-            });
-        let button = if ready {
-            self.soft_button(
-                button,
-                "send",
-                &handle,
-                |this, _, window, cx| {
-                    if this.streaming {
-                        this.stop(window, cx);
-                    } else {
-                        this.submit(window, cx);
-                    }
-                },
-                cx,
-            )
-            .into_any_element()
-        } else {
-            button.into_any_element()
-        };
-        div()
-            .relative()
-            .size_10()
-            .flex_none()
-            .child(arc)
-            .child(button)
+            }))
             .into_any_element()
     }
 }
@@ -1710,9 +1259,6 @@ impl Render for PromptInput {
             let input = self.input.clone();
             window.on_next_frame(move |window, cx| input.update(cx, |input, cx| input.focus(window, cx)));
         }
-        if self.dragging && !cx.has_active_drag() {
-            self.dragging = false;
-        }
         let theme = cx.theme().clone();
         let dark = theme.is_dark();
         let wide = window.viewport_size().width >= BREAKPOINT_SM;
@@ -1724,67 +1270,13 @@ impl Render for PromptInput {
             input.set_placeholder_color(tone(dark, rgb(NEUTRAL_400), rgb(NEUTRAL_500)));
         });
 
-        let glow = self.glow(window);
-        let glow = div()
-            .absolute()
-            .top(px(-4.))
-            .left(px(-4.))
-            .right(px(-4.))
-            .bottom(px(-4.))
-            .rounded(px(28.))
-            .opacity(glow)
-            // `conic-gradient(from 180deg, #6d7cff55, #34d1bf55, #ffb44c44, #ff6b8b44)` under `blur-xl`: the bottom
-            // blue, the left teal, the top amber, the right pink.
-            .shadow(vec![
-                gaussian_shadow(0., 10., 24., -2., Hsla::from(rgb(0x6d7cff)).opacity(0x55 as f32 / 255.)),
-                gaussian_shadow(
-                    -10.,
-                    0.,
-                    24.,
-                    -2.,
-                    Hsla::from(rgb(0x34d1bf)).opacity(0x55 as f32 / 255.),
-                ),
-                gaussian_shadow(
-                    0.,
-                    -10.,
-                    24.,
-                    -2.,
-                    Hsla::from(rgb(0xffb44c)).opacity(0x44 as f32 / 255.),
-                ),
-                gaussian_shadow(10., 0., 24., -2., Hsla::from(rgb(0xff6b8b)).opacity(0x44 as f32 / 255.)),
-            ]);
+        let glow = PromptGlow::new(self.key("glow")).active(self.streaming);
 
-        let chips = self.chips(wide, window, cx);
+        let chips = self.chips(wide, cx);
 
         // The field glides to the height of its text (`spring` 0.34s, no bounce), from the first height it had.
-        let field_height = match self.measured {
-            Some(measured) => {
-                let target = f32::from(measured).min(self.field.max_height);
-                px(motion::animate(
-                    window,
-                    cx,
-                    self.key("height"),
-                    target,
-                    Spring::from_duration(0.34, 0.),
-                ))
-            }
-            None => px(40.),
-        };
-        let this = cx.entity().downgrade();
-        let measure = layout::on_bounds(move |bounds, window, cx| {
-            this.update(cx, |this, _| {
-                if this.measured != Some(bounds.size.height) {
-                    this.measured = Some(bounds.size.height);
-                    window.request_animation_frame();
-                }
-            })
-            .ok();
-        });
         let input = self.input.clone();
         let field = div()
-            .relative()
-            .overflow_hidden()
-            .h(field_height)
             .cursor_text()
             .on_mouse_down(MouseButton::Left, move |_, window, cx| {
                 input.update(cx, |input, cx| input.focus(window, cx))
@@ -1792,49 +1284,32 @@ impl Render for PromptInput {
             // The field moves its caret on ↑ and ↓ before it tells its owner: the history sees the keys first.
             .capture_key_down(cx.listener(Self::on_history_key))
             .child(
-                div()
-                    .absolute()
-                    .top_0()
-                    .left_0()
-                    .right_0()
-                    .px_3()
-                    .py_2()
-                    .text_size(px(if wide { 15. } else { 16. }))
-                    .line_height(px(24.))
-                    .text_color(tone(dark, rgb(NEUTRAL_900), rgb(NEUTRAL_100)))
-                    .child(measure)
-                    .child(self.input.clone()),
+                PromptField::new(
+                    self.key("field"),
+                    div()
+                        .px_3()
+                        .py_2()
+                        .text_size(px(if wide { 15. } else { 16. }))
+                        .line_height(px(24.))
+                        .text_color(tone(dark, rgb(NEUTRAL_900), rgb(NEUTRAL_100)))
+                        .child(self.input.clone()),
+                )
+                .max_height(px(self.field.max_height)),
             );
 
         let attach = self.allow_attachments.then(|| {
             let off = disabled || self.attachments.len() >= self.max_files;
             let handle = self.focus_handle("attach", cx);
-            let (ground, ink) = self.soft_colors("attach", window, cx);
-            let button = div()
-                .id(self.key("attach"))
-                .relative()
-                .size(px(if wide { 36. } else { 40. }))
-                .flex()
-                .items_center()
-                .justify_center()
-                .rounded(theme.rounded_xl())
-                .bg(ground)
-                .child(PathIcon::stroked(CLIP, 1.8, px(18.), ink))
-                .when(is_focus_visible(&handle, window, cx), |button| {
-                    button.children(focus_rings(theme.rounded_xl(), dark, theme.indicator_active))
-                });
-            if off {
-                button.opacity(0.4).into_any_element()
-            } else {
-                self.soft_button(
-                    button.cursor_pointer(),
-                    "attach",
-                    &handle,
-                    |this, _, window, cx| this.pick_files(window, cx),
-                    cx,
-                )
-                .into_any_element()
-            }
+            let side = if wide { 36. } else { 40. };
+            PromptToolButton::new(self.key("attach"))
+                .disabled(off)
+                .focus_handle(&handle)
+                .on_click(cx.listener(|this, _, window, cx| this.pick_files(window, cx)))
+                .metrics(move |m| {
+                    m.height = px(side);
+                    m.width = Some(px(side));
+                })
+                .content(|state| vec![PathIcon::stroked(CLIP, 1.8, px(18.), state.ink).into_any_element()])
         });
         let picker = (!self.models.is_empty()).then(|| self.picker(wide, window, cx));
         let actions = self.actions.clone().map(|build| build(window, cx));
@@ -1848,7 +1323,7 @@ impl Render for PromptInput {
                 .text_color(if over { hex(ROSE_500) } else { hex(NEUTRAL_500) })
                 .child(format!("{length}/{}", self.field.max_length))
         });
-        let send = self.send_button(window, cx);
+        let send = self.send_button(cx);
         let toolbar = div()
             .mt_1()
             .flex()
@@ -1875,78 +1350,17 @@ impl Render for PromptInput {
                     .child(send),
             );
 
-        let drop = motion::presence(
-            window,
-            cx,
-            self.key("drop"),
-            self.dragging,
-            Tween::new(0.12, Easing::EASE_IN_OUT),
-        )
-        .map(|shown| {
-            div()
-                .absolute()
-                .inset_0()
-                .flex()
-                .items_center()
-                .justify_center()
-                .rounded(px(24.))
-                .bg(tone(dark, gpui::white().opacity(0.85), gpui::black().opacity(0.75)))
-                .opacity(shown.clamp(0., 1.))
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap_2()
-                        .text_size(px(13.5))
-                        .font_weight(FontWeight::MEDIUM)
-                        .text_color(tone(dark, rgb(NEUTRAL_700), rgb(NEUTRAL_200)))
-                        .child(PathIcon::stroked(
-                            CLIP,
-                            1.8,
-                            px(18.),
-                            tone(dark, rgb(NEUTRAL_700), rgb(NEUTRAL_200)),
-                        ))
-                        .child("Drop files to attach"),
-                )
-                .child(outline(
-                    px(24.),
-                    2.,
-                    0.,
-                    tone(dark, rgb(NEUTRAL_400), gpui::white().opacity(0.4)),
-                ))
-        });
-
-        let card = div()
-            .id(self.key("card"))
-            .relative()
-            .rounded(px(24.))
-            .bg(tone(dark, gpui::white(), hex(0x0f0f10)))
-            .p_2()
-            // The inline `boxShadow` takes the place of the `ring-1` and of the `focus-within` ring.
-            .shadow(vec![
-                shadow(0., 1., 2., 0., gpui::black().opacity(0.04)),
-                shadow(0., 18., 40., -24., gpui::black().opacity(0.25)),
-            ])
-            .when(disabled, |card| card.opacity(0.6))
+        let card = PromptFrame::new(self.key("card"))
+            .disabled(disabled)
+            .drop_label(self.strings.drop_label.clone())
             .when(self.allow_attachments, |card| {
-                card.on_drag_move::<ExternalPaths>(cx.listener(
-                    |this, event: &gpui::DragMoveEvent<ExternalPaths>, _, cx| {
-                        let inside = event.bounds.contains(&event.event.position);
-                        if this.dragging != inside {
-                            this.dragging = inside;
-                            cx.notify();
-                        }
-                    },
-                ))
-                .on_drop(cx.listener(|this, paths: &ExternalPaths, window, cx| {
-                    this.dragging = false;
+                card.on_drop(cx.listener(|this, paths: &ExternalPaths, window, cx| {
                     this.add_files(paths.paths().to_vec(), window, cx);
                 }))
             })
-            .children(chips)
+            .child(chips)
             .child(field)
-            .child(toolbar)
-            .children(drop);
+            .child(toolbar);
 
         let hint = match (&self.hint, &self.error) {
             (_, Some(_)) | (Hint::Hidden, _) => None,
@@ -1958,10 +1372,10 @@ impl Render for PromptInput {
                         .items_center()
                         .gap_1()
                         .child(kbd("\u{21b5}", dark))
-                        .child("to send \u{b7}")
+                        .child(format!("{} \u{b7}", self.strings.hint_send))
                         .child(kbd("\u{21e7}", dark))
                         .child(kbd("\u{21b5}", dark))
-                        .child("new line")
+                        .child(self.strings.hint_new_line.clone())
                 } else {
                     let modifier = if cfg!(target_os = "macos") { "\u{2318}" } else { "Ctrl" };
                     div()
@@ -1970,7 +1384,7 @@ impl Render for PromptInput {
                         .gap_1()
                         .child(kbd(modifier, dark))
                         .child(kbd("\u{21b5}", dark))
-                        .child("to send")
+                        .child(self.strings.hint_send.clone())
                 };
                 Some(line.into_any_element())
             }
@@ -2030,5 +1444,23 @@ mod tests {
         assert!(matches_accept("a.json", "application/json", Some("application/json")));
         assert_eq!(kind_of("data.CSV", "text/csv"), Kind::Data);
         assert_eq!(kind_of("notes", "text/plain"), Kind::Code);
+    }
+
+    // The words the view says itself are EasyUI's until the caller changes them.
+    #[test]
+    fn strings_default_to_easyuis_english_and_can_be_replaced() {
+        let strings = PromptStrings::default();
+        assert_eq!(strings.drop_label, "Drop files to attach");
+        assert_eq!((strings.unsupported)("a.exe"), "a.exe: this file type isn't supported");
+        assert_eq!((strings.too_large)("a.zip", 10.), "a.zip is over 10 MB");
+        assert_eq!((strings.too_many)(4), "You can attach up to 4 files");
+        assert_eq!((strings.more)(2), " (+2 more)");
+        let custom = PromptStrings {
+            hint_send: "で送信".into(),
+            too_many: Rc::new(|max| format!("{max} 件まで")),
+            ..PromptStrings::default()
+        };
+        assert_eq!(custom.hint_send, "で送信");
+        assert_eq!((custom.too_many)(4), "4 件まで");
     }
 }
