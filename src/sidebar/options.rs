@@ -265,7 +265,6 @@ pub struct SidebarLook {
     pub animated: bool,
     pub(crate) colors: Rc<SidebarColors>,
     pub(crate) metrics: Rc<SidebarMetrics>,
-    pub(crate) selectors: Rc<SidebarSelectors>,
     pub(crate) radius: gpui::Pixels,
     pub(crate) rows: SidebarRows,
 }

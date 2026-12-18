@@ -35,6 +35,8 @@ struct RowsState {
     /// scrolls it).
     laying: Vec<Laid>,
     laid: Vec<Laid>,
+    /// The row whose tooltip a press took away, which shows no tooltip until the pointer has left it.
+    muted: Option<SharedString>,
     /// The rows the pointer is over now, with what each tells in the tooltip.
     over: Vec<(SharedString, Option<SharedString>)>,
     /// The row the pointer came over last, and how many times a row has been come over.
@@ -44,9 +46,8 @@ struct RowsState {
     tip: Option<(SharedString, SharedString)>,
     /// The row under the pointer while the pointer is over the sidebar's list, which the sidebar sets each frame.
     lit: Option<SharedString>,
-    /// The row that is open, and how far the ground of the open row is from the place it is drawn at.
+    /// The row that is open.
     active: Option<SharedString>,
-    pill: Point<Pixels>,
 }
 
 #[derive(Clone)]
@@ -108,7 +109,11 @@ impl SidebarRows {
         let mut state = self.inner.borrow_mut();
         state.over.retain(|(row, _)| row != id);
         if over {
+            // A row pressed tells nothing until the pointer has left it.
+            let tip = tip.filter(|_| state.muted.as_ref() != Some(id));
             state.over.push((id.clone(), tip));
+        } else if state.muted.as_ref() == Some(id) {
+            state.muted = None;
         }
         let order = if state.laying.is_empty() {
             &state.laid
@@ -133,6 +138,23 @@ impl SidebarRows {
         true
     }
 
+    /// A press on the row `id` took its tooltip away. Whether that changed what shows.
+    fn mute(&self, id: &SharedString) -> bool {
+        let mut state = self.inner.borrow_mut();
+        state.muted = Some(id.clone());
+        for (row, tip) in state.over.iter_mut() {
+            if row == id {
+                *tip = None;
+            }
+        }
+        if state.tip.as_ref().is_some_and(|(row, _)| row == id) {
+            state.tip = None;
+            state.hover_seq += 1;
+            return true;
+        }
+        false
+    }
+
     /// The row the pointer came over last and how many times a row was come over, for the sidebar to tell a new one.
     pub(crate) fn hovered(&self) -> (Option<SharedString>, u64) {
         let state = self.inner.borrow();
@@ -144,11 +166,9 @@ impl SidebarRows {
         self.inner.borrow().tip.clone()
     }
 
-    /// The sidebar sets which row is open and where its ground is drawn at.
-    pub(crate) fn set_active(&self, active: Option<SharedString>, pill: Point<Pixels>) {
-        let mut state = self.inner.borrow_mut();
-        state.active = active;
-        state.pill = pill;
+    /// The sidebar sets which row is open.
+    pub(crate) fn set_active(&self, active: Option<SharedString>) {
+        self.inner.borrow_mut().active = active;
     }
 
     /// The sidebar sets which row is under the pointer.
@@ -160,9 +180,8 @@ impl SidebarRows {
         self.inner.borrow().lit.clone()
     }
 
-    fn active(&self) -> (Option<SharedString>, Point<Pixels>) {
-        let state = self.inner.borrow();
-        (state.active.clone(), state.pill)
+    fn active(&self) -> Option<SharedString> {
+        self.inner.borrow().active.clone()
     }
 }
 
@@ -184,6 +203,7 @@ pub struct SidebarRow {
     look: SidebarLook,
     id: SharedString,
     tip: Option<SharedString>,
+    tip_hides_on_press: bool,
     selector: Option<SharedString>,
     held: bool,
     focusable: bool,
@@ -203,6 +223,7 @@ impl SidebarRow {
             look: look.clone(),
             id: id.into(),
             tip: None,
+            tip_hides_on_press: false,
             selector: None,
             held: false,
             focusable: true,
@@ -220,6 +241,13 @@ impl SidebarRow {
     /// folded, or for a row that has this). `None` tells nothing.
     pub fn tip(mut self, tip: Option<impl Into<SharedString>>) -> Self {
         self.tip = tip.map(Into::into);
+        self
+    }
+
+    /// Whether a press of the left button on the row takes its tooltip away (true), until the pointer has left the row
+    /// and come back, as the tooltip of a `title` does in a browser. False (the default): the tooltip stays where it is.
+    pub fn tip_hides_on_press(mut self, hides: bool) -> Self {
+        self.tip_hides_on_press = hides;
         self
     }
 
@@ -314,8 +342,7 @@ impl RenderOnce for SidebarRow {
                 Tween::tailwind(0.001)
             },
         );
-        let (active, pill_offset) = rows.active();
-        let active = active.as_ref() == Some(&self.id);
+        let active = rows.active().as_ref() == Some(&self.id);
         let color = if active {
             colors.primary
         } else {
@@ -331,19 +358,6 @@ impl RenderOnce for SidebarRow {
         let focus_visible = focus
             .as_ref()
             .is_some_and(|focus| focus::is_focus_visible(focus, window, cx));
-        let pill = active.then(|| {
-            div()
-                .when_some(
-                    look.selectors.active.as_ref().map(|name| name.to_string()),
-                    |el, name| el.debug_selector(move || name),
-                )
-                .absolute()
-                .left(pill_offset.x)
-                .top(pill_offset.y)
-                .size_full()
-                .rounded(radius)
-                .bg(colors.active_background)
-        });
         let id = self.id.clone();
         let tip = self.tip.clone();
         let (part, laid_rows) = (look.part, rows.clone());
@@ -377,7 +391,6 @@ impl RenderOnce for SidebarRow {
                 .absolute()
                 .inset_0(),
             )
-            .children(pill)
             // As the pointer comes over the row or leaves it, also while the rows move under a still pointer (the list
             // scrolls, the sidebar is drawn again) and after a key is pressed.
             .hover_listener_mode(HoverListenerMode::InputModalityIndependent)
@@ -406,6 +419,14 @@ impl RenderOnce for SidebarRow {
             row = row.on_mouse_down(button, move |event, window, cx| {
                 if rows.is_topmost(&id, event.position) {
                     handler(event, window, cx);
+                }
+            });
+        }
+        if self.tip_hides_on_press {
+            let (rows, id) = (rows.clone(), id.clone());
+            row = row.on_mouse_down(MouseButton::Left, move |event, window, _| {
+                if rows.is_topmost(&id, event.position) && rows.mute(&id) {
+                    window.refresh();
                 }
             });
         }

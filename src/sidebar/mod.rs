@@ -1086,29 +1086,40 @@ fn panel(id: &ElementId, content: &Content, props: PanelProps, window: &mut Wind
         Some(slot) => Some(Owner::Slot(slot)),
         None => rows.laid(&active_id).map(|_| Owner::Row(active_id.clone())),
     };
-    let pill_offset = owner.map(|owner| {
-        let on_row = matches!(owner, Owner::Row(_));
-        let offset = {
-            let (measured, rows) = (measured.clone(), rows.clone());
-            glide(
-                window,
-                cx,
-                &key(id, "active"),
-                owner,
-                move |owner, cx| match owner {
-                    Owner::Slot(slot) => measured.read(cx).get(*slot),
-                    Owner::Row(row) => rows.laid(row).map(|(_, bounds)| bounds),
-                },
-                spring(animated),
-            )
-        };
-        (on_row, offset)
+    let owner_bounds = {
+        let (measured, rows) = (measured.clone(), rows.clone());
+        move |owner: &Owner, cx: &App| match owner {
+            Owner::Slot(slot) => measured.read(cx).get(*slot),
+            Owner::Row(row) => rows.laid(row).map(|(_, bounds)| bounds),
+        }
+    };
+    let owner_part = |owner: &Owner| match owner {
+        Owner::Slot(slot) => slot_parts.get(*slot).copied(),
+        Owner::Row(row) => rows.laid(row).map(|(part, _)| part),
+    };
+    // The ground of the open row is drawn under the rows of its part, where it glides to its row from where it was
+    // drawn: where it passes a row, that row's text and icon are over it.
+    let active_ground = owner.and_then(|owner| {
+        let offset = glide(
+            window,
+            cx,
+            &key(id, "active"),
+            owner.clone(),
+            &owner_bounds,
+            spring(animated),
+        );
+        let part = owner_part(&owner)?;
+        let bounds = owner_bounds(&owner, cx)?;
+        let content = measured.read(cx).get(content_slot(part))?;
+        Some((
+            part,
+            gpui::Bounds {
+                origin: bounds.origin + offset - content.origin,
+                size: bounds.size,
+            },
+        ))
     });
-    rows.set_active(
-        pill_offset.filter(|(on_row, _)| *on_row).map(|_| active_id.clone()),
-        pill_offset.map(|(_, offset)| offset).unwrap_or_default(),
-    );
-    let slot_pill = pill_offset.filter(|(on_row, _)| !*on_row).map(|(_, offset)| offset);
+    rows.set_active((active_slot.is_none() && rows.laid(&active_id).is_some()).then(|| active_id.clone()));
 
     // The ground under the pointer: where it is in the part of what is under the pointer.
     let hovered_at = hovered.and_then(|target| match target {
@@ -1180,7 +1191,6 @@ fn panel(id: &ElementId, content: &Content, props: PanelProps, window: &mut Wind
         animated,
         colors: colors.clone(),
         metrics: metrics.clone(),
-        selectors: selectors.clone(),
         radius,
         rows: rows.clone(),
     };
@@ -1193,7 +1203,24 @@ fn panel(id: &ElementId, content: &Content, props: PanelProps, window: &mut Wind
             .flex_col()
             .gap_1()
             .child(slot_probe(&measured, slot))
-            .children(hover_box(part, window, cx));
+            .children(hover_box(part, window, cx))
+            .children(
+                active_ground
+                    .filter(|(ground_part, _)| *ground_part == part)
+                    .map(|(_, bounds)| {
+                        div()
+                            .when_some(selector_name(&selectors.active, ""), |el, name| {
+                                el.debug_selector(move || name)
+                            })
+                            .absolute()
+                            .left(bounds.origin.x)
+                            .top(bounds.origin.y)
+                            .w(bounds.size.width)
+                            .h(bounds.size.height)
+                            .rounded(radius)
+                            .bg(colors.active_background)
+                    }),
+            );
         if !pinned_exists {
             return list.p_2();
         }
@@ -1234,17 +1261,7 @@ fn panel(id: &ElementId, content: &Content, props: PanelProps, window: &mut Wind
         }
         for item in &section.items {
             group = group.child(render_item(
-                id,
-                content,
-                &props,
-                &state,
-                &measured,
-                item,
-                slot,
-                child_slot,
-                slot_pill.filter(|_| active_slot == Some(slot)),
-                window,
-                cx,
+                id, content, &props, &state, &measured, item, slot, child_slot, window, cx,
             ));
             slot += 1;
             child_slot += item.children.len();
@@ -1573,7 +1590,6 @@ fn render_item(
     item: &SidebarItem,
     slot: usize,
     first_child_slot: usize,
-    pill: Option<gpui::Point<Pixels>>,
     window: &mut Window,
     cx: &mut App,
 ) -> impl IntoElement {
@@ -1626,18 +1642,6 @@ fn render_item(
         });
     }
 
-    let pill = pill.filter(|_| is_active).map(|offset| {
-        div()
-            .when_some(selector_name(&selectors.active, ""), |el, name| {
-                el.debug_selector(move || name)
-            })
-            .absolute()
-            .left(offset.x)
-            .top(offset.y)
-            .size_full()
-            .rounded(radius)
-            .bg(colors.active_background)
-    });
     let label = motion::animate(
         window,
         cx,
@@ -1694,7 +1698,6 @@ fn render_item(
         .tw_text_sm()
         .text_color(color)
         .child(slot_probe(measured, slot))
-        .children(pill)
         .child(
             div()
                 .relative()
@@ -2127,6 +2130,8 @@ mod tests {
         mobile: RefCell<Vec<bool>>,
         /// The color the text of row 8 is drawn in.
         color: Cell<Option<Hsla>>,
+        /// Whether row 3 takes its tooltip away as it is pressed.
+        tip_hides: Cell<bool>,
     }
 
     fn sidebar(told: &Rc<Told>, active: &'static str, rows: usize) -> Sidebar {
@@ -2150,6 +2155,7 @@ mod tests {
                             SidebarRow::new(look, format!("row-{n}"))
                                 .when_some(focus, |row, focus| row.focus_handle(&focus))
                                 .tip((n == 3).then(|| "tip 3".to_string()))
+                                .tip_hides_on_press(told_color.tip_hides.get())
                                 .selector(format!("row-{n}"))
                                 .focusable(false)
                                 .on_click(move |_, _, _| clicked.clicked.borrow_mut().push(format!("row-{n}")))
@@ -2799,5 +2805,44 @@ mod tests {
         assert_eq!(marks(&metrics), 1);
         metrics.ring_width = 0.;
         assert_eq!(marks(&metrics), 0);
+    }
+
+    // A row that takes its tooltip away as it is pressed shows none until the pointer has left it and come back; one
+    // that does not keeps it.
+    #[gpui::test]
+    fn a_pressed_row_shows_no_tooltip_until_the_pointer_has_come_back_if_it_says_so(cx: &mut TestAppContext) {
+        for hides in [false, true] {
+            let told = Rc::new(Told::default());
+            told.tip_hides.set(hides);
+            let cx = window(cx, &told, "home", 4, |sidebar| {
+                sidebar.tip_face(|label| div().w(px(40.)).h(px(20.)).child(label.clone()).into_any_element())
+            });
+            over(cx, "row-3");
+            wait(cx, 800);
+            assert!(cx.debug_bounds("tip").is_some(), "shown, hides: {hides}");
+            let at = bounds(cx, "row-3").center();
+            cx.simulate_event(gpui::MouseDownEvent {
+                position: at,
+                modifiers: Modifiers::none(),
+                button: MouseButton::Left,
+                click_count: 1,
+                first_mouse: false,
+            });
+            wait(cx, 800);
+            assert_eq!(cx.debug_bounds("tip").is_none(), hides, "pressed, hides: {hides}");
+            cx.simulate_event(gpui::MouseUpEvent {
+                position: at,
+                modifiers: Modifiers::none(),
+                button: MouseButton::Left,
+                click_count: 1,
+            });
+            wait(cx, 800);
+            assert_eq!(cx.debug_bounds("tip").is_none(), hides, "let go, hides: {hides}");
+            // Out of the row, and back.
+            over(cx, "row-1");
+            over(cx, "row-3");
+            wait(cx, 800);
+            assert!(cx.debug_bounds("tip").is_some(), "back, hides: {hides}");
+        }
     }
 }
