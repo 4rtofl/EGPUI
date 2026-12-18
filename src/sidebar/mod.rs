@@ -252,6 +252,7 @@ pub struct Sidebar {
     metrics: Option<Edit<SidebarMetrics>>,
     selectors: Option<Edit<SidebarSelectors>>,
     animated: bool,
+    hover_enabled: bool,
     width_follows: bool,
     scroll: Option<ScrollHandle>,
     tip_face: Option<TipFace>,
@@ -279,6 +280,7 @@ impl Sidebar {
             metrics: None,
             selectors: None,
             animated: true,
+            hover_enabled: true,
             width_follows: false,
             scroll: None,
             tip_face: None,
@@ -383,6 +385,15 @@ impl Sidebar {
     /// Without it, they change in the frame they are asked to.
     pub fn animated(mut self, animated: bool) -> Self {
         self.animated = animated;
+        self
+    }
+
+    /// Whether the ground under the pointer and the tooltips show (true, the default). While it is false, none of them
+    /// shows, the ground of the open row stays at its row, and the text of a row is lit only if
+    /// [`SidebarRow::lit`] says so: for a caller that drags a row of its own, as a lifted row has the pointer, which
+    /// is not for the others. When it is true again, they go to the row the pointer is over.
+    pub fn hover_enabled(mut self, enabled: bool) -> Self {
+        self.hover_enabled = enabled;
         self
     }
 
@@ -659,6 +670,7 @@ impl RenderOnce for Sidebar {
             radius,
             radius_small,
             animated,
+            hover_enabled: self.hover_enabled,
             rows,
             scroll: self.scroll.clone(),
             tip_face: self.tip_face.clone(),
@@ -898,6 +910,7 @@ struct Content {
     radius: Pixels,
     radius_small: Pixels,
     animated: bool,
+    hover_enabled: bool,
     rows: SidebarRows,
     scroll: Option<ScrollHandle>,
     tip_face: Option<TipFace>,
@@ -1046,9 +1059,19 @@ fn panel(id: &ElementId, content: &Content, props: PanelProps, window: &mut Wind
         }
     }
 
+    // While the hover is off, no ground or tooltip shows; when it is on again, they go to the row the pointer is over.
+    let hover_on = content.hover_enabled;
+    rows.set_hover_enabled(hover_on);
+    if !hover_on && (state.read(cx).hovering || state.read(cx).tip.is_some()) {
+        state.update(cx, |state, _| {
+            state.hovering = false;
+            state.hovered = None;
+            state.set_tip(None);
+        });
+    }
     // The pointer came over a row the caller laid in: the ground under the pointer and the tooltip go to it.
     let (row_hovered, rows_seq) = rows.hovered();
-    if rows_seq != state.read(cx).rows_seq {
+    if hover_on && rows_seq != state.read(cx).rows_seq {
         let tip = rows.tip().and_then(|(row, label)| {
             let (_, bounds) = rows.laid(&row)?;
             Some(Tip {
@@ -1077,6 +1100,11 @@ fn panel(id: &ElementId, content: &Content, props: PanelProps, window: &mut Wind
         )
     };
 
+    let (hovered, hovering, tip) = (
+        hovered.filter(|_| hover_on),
+        hovering && hover_on,
+        tip.filter(|_| hover_on),
+    );
     rows.set_lit(match (&hovered, hovering) {
         (Some(HoverTarget::Row(row)), true) => Some(row.clone()),
         _ => None,
@@ -2132,6 +2160,8 @@ mod tests {
         color: Cell<Option<Hsla>>,
         /// Whether row 3 takes its tooltip away as it is pressed.
         tip_hides: Cell<bool>,
+        /// Whether row 8 is lit by the caller.
+        lit_8: Cell<bool>,
     }
 
     fn sidebar(told: &Rc<Told>, active: &'static str, rows: usize) -> Sidebar {
@@ -2156,6 +2186,7 @@ mod tests {
                                 .when_some(focus, |row, focus| row.focus_handle(&focus))
                                 .tip((n == 3).then(|| "tip 3".to_string()))
                                 .tip_hides_on_press(told_color.tip_hides.get())
+                                .lit(n == 8 && told_color.lit_8.get())
                                 .selector(format!("row-{n}"))
                                 .focusable(false)
                                 .on_click(move |_, _, _| clicked.clicked.borrow_mut().push(format!("row-{n}")))
@@ -2844,5 +2875,55 @@ mod tests {
             wait(cx, 800);
             assert!(cx.debug_bounds("tip").is_some(), "back, hides: {hides}");
         }
+    }
+
+    // While the hover is off, no ground or tooltip shows and no row is lit by the pointer, only one the caller lights;
+    // when it is on, they go to the row the pointer is over.
+    #[gpui::test]
+    fn no_ground_nor_tooltip_shows_while_the_hover_is_off(cx: &mut TestAppContext) {
+        let told = Rc::new(Told::default());
+        let off = Rc::new(Cell::new(false));
+        let cx = window(cx, &told, "home", 12, {
+            let off = off.clone();
+            move |sidebar| {
+                sidebar
+                    .hover_enabled(!off.get())
+                    .tip_face(|label| div().w(px(40.)).h(px(20.)).child(label.clone()).into_any_element())
+            }
+        });
+        settle(cx);
+        let muted = told.color.get().expect("row 8 is drawn");
+        let at = bounds(cx, "row-8").center();
+        cx.simulate_mouse_move(at, None, Modifiers::none());
+        wait(cx, 1000);
+        let lit = told.color.get().unwrap();
+        assert_ne!(lit, muted, "the pointer lights the row under it");
+        let at = bounds(cx, "row-3").center();
+        cx.simulate_mouse_move(at, None, Modifiers::none());
+        wait(cx, 1000);
+        assert!(cx.debug_bounds("tip").is_some());
+        // Off: the tooltip goes, and the text of the row goes out, over row 3 as under the pointer.
+        off.set(true);
+        wait(cx, 1000);
+        assert!(cx.debug_bounds("tip").is_none());
+        assert_eq!(told.color.get().unwrap(), muted);
+        let at = bounds(cx, "row-8").center();
+        cx.simulate_mouse_move(at, None, Modifiers::none());
+        wait(cx, 1000);
+        assert_eq!(told.color.get().unwrap(), muted, "not lit by the pointer");
+        let at = bounds(cx, "row-3").center();
+        cx.simulate_mouse_move(at, None, Modifiers::none());
+        wait(cx, 1000);
+        assert!(cx.debug_bounds("tip").is_none(), "no tooltip");
+        // The caller lights a row.
+        told.lit_8.set(true);
+        wait(cx, 1000);
+        assert_eq!(told.color.get().unwrap(), lit, "lit by the caller");
+        told.lit_8.set(false);
+        // On: the tooltip is at the row the pointer is over.
+        off.set(false);
+        wait(cx, 1000);
+        assert!(cx.debug_bounds("tip").is_some(), "the tooltip comes back to row 3");
+        assert_eq!(told.color.get().unwrap(), muted);
     }
 }

@@ -48,6 +48,8 @@ struct RowsState {
     lit: Option<SharedString>,
     /// The row that is open.
     active: Option<SharedString>,
+    /// Whether the sidebar shows no ground under the pointer and no tooltip now ([`Sidebar::hover_enabled`](super::Sidebar::hover_enabled)).
+    hover_off: bool,
 }
 
 #[derive(Clone)]
@@ -115,27 +117,21 @@ impl SidebarRows {
         } else if state.muted.as_ref() == Some(id) {
             state.muted = None;
         }
-        let order = if state.laying.is_empty() {
-            &state.laid
-        } else {
-            &state.laying
-        };
-        let drawn_at = |row: &SharedString| order.iter().rposition(|laid| &laid.id == row);
-        let top = state
-            .over
-            .iter()
-            .max_by_key(|(row, _)| drawn_at(row).map_or(-1, |at| at as isize))
-            .cloned();
-        let Some((top, tip)) = top else {
-            return false;
-        };
-        if state.hovered.as_ref() == Some(&top) && state.lit.as_ref() == Some(&top) {
+        if let Some((top, _)) = topmost_over(&state)
+            && state.hovered.as_ref() == Some(&top)
+            && state.lit.as_ref() == Some(&top)
+        {
             return false;
         }
-        state.tip = tip.map(|tip| (top.clone(), tip));
-        state.hovered = Some(top);
-        state.hover_seq += 1;
-        true
+        settle(&mut state)
+    }
+
+    /// Tells whether the sidebar shows the ground under the pointer and the tooltips now. When they come back, the row
+    /// the pointer is over is the one they go to. Whether that is news.
+    pub(crate) fn set_hover_enabled(&self, enabled: bool) -> bool {
+        let mut state = self.inner.borrow_mut();
+        let was_off = std::mem::replace(&mut state.hover_off, !enabled);
+        was_off && enabled && settle(&mut state)
     }
 
     /// A press on the row `id` took its tooltip away. Whether that changed what shows.
@@ -185,6 +181,32 @@ impl SidebarRows {
     }
 }
 
+/// The row the pointer is over that is drawn over the others, with what it tells in the tooltip.
+fn topmost_over(state: &RowsState) -> Option<(SharedString, Option<SharedString>)> {
+    let order = if state.laying.is_empty() {
+        &state.laid
+    } else {
+        &state.laying
+    };
+    let drawn_at = |row: &SharedString| order.iter().rposition(|laid| &laid.id == row);
+    state
+        .over
+        .iter()
+        .max_by_key(|(row, _)| drawn_at(row).map_or(-1, |at| at as isize))
+        .cloned()
+}
+
+/// The ground and the tooltip go to the row the pointer is over that is drawn over the others. Whether that is news.
+fn settle(state: &mut RowsState) -> bool {
+    let Some((top, tip)) = topmost_over(state) else {
+        return false;
+    };
+    state.tip = tip.map(|tip| (top.clone(), tip));
+    state.hovered = Some(top);
+    state.hover_seq += 1;
+    true
+}
+
 type Click = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>;
 type Press = Rc<dyn Fn(&MouseDownEvent, &mut Window, &mut App) + 'static>;
 type Key = Rc<dyn Fn(&KeyDownEvent, &mut Window, &mut App) + 'static>;
@@ -204,6 +226,7 @@ pub struct SidebarRow {
     id: SharedString,
     tip: Option<SharedString>,
     tip_hides_on_press: bool,
+    lit: bool,
     selector: Option<SharedString>,
     held: bool,
     focusable: bool,
@@ -224,6 +247,7 @@ impl SidebarRow {
             id: id.into(),
             tip: None,
             tip_hides_on_press: false,
+            lit: false,
             selector: None,
             held: false,
             focusable: true,
@@ -248,6 +272,13 @@ impl SidebarRow {
     /// and come back, as the tooltip of a `title` does in a browser. False (the default): the tooltip stays where it is.
     pub fn tip_hides_on_press(mut self, hides: bool) -> Self {
         self.tip_hides_on_press = hides;
+        self
+    }
+
+    /// Whether the text of the row is lit as it is under the pointer, with no ground of its own: for the row a caller
+    /// lifts to drag, while [`Sidebar::hover_enabled`](super::Sidebar::hover_enabled) is off.
+    pub fn lit(mut self, lit: bool) -> Self {
+        self.lit = lit;
         self
     }
 
@@ -330,7 +361,7 @@ impl RenderOnce for SidebarRow {
         let radius = look.radius;
         let element_id = ElementId::Name(self.id.clone());
         // The text lights up as the ground comes to the row, and goes out as it leaves.
-        let lit = rows.lit().as_ref() == Some(&self.id);
+        let lit = self.lit || rows.lit().as_ref() == Some(&self.id);
         let lit = motion::animate(
             window,
             cx,
