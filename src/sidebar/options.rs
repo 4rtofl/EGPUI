@@ -138,6 +138,15 @@ pub struct SidebarMetrics {
     /// Whether the badges have digits as wide as each other (OpenType `tnum`, Tailwind's `tabular-nums`), so that a
     /// number keeps its place as it changes.
     pub tabular_nums: bool,
+    /// The width of the ring (`ring-2`, in [`SidebarColors::ring`]) round a row, an item or a button the keyboard
+    /// brought the focus to; 0 for none.
+    pub ring_width: f32,
+    /// Whether the ring is inside the edge of the row (`ring-inset`: its width is taken from the row) in place of
+    /// outside it.
+    pub ring_inset: bool,
+    /// Whether the outline of `:focus-visible` (2px of the theme's `indicator_active`, 2px out from the row) is drawn
+    /// as well as the ring.
+    pub focus_indicator: bool,
     /// Whether the foot of the drawer shows what [`Sidebar::footer`](super::Sidebar::footer) makes. The collapse
     /// button is never in it.
     pub drawer_footer: bool,
@@ -178,6 +187,9 @@ impl SidebarMetrics {
             drawer_drag: true,
             drawer_closes_on_press: false,
             tabular_nums: false,
+            ring_width: 2.,
+            ring_inset: false,
+            focus_indicator: true,
             drawer_footer: true,
             window_keys: true,
             collapse_button: true,
@@ -268,4 +280,36 @@ impl SidebarLook {
     pub fn colors(&self) -> &SidebarColors {
         &self.colors
     }
+}
+
+/// What marks a row, an item or a button the keyboard brought the focus to, by the metrics: the ring in `ring` and the
+/// outline in `indicator`, to be children of the row's element, which has corners of `radius`.
+pub(crate) fn focus_marks(
+    radius: gpui::Pixels,
+    metrics: &SidebarMetrics,
+    ring: Hsla,
+    indicator: Hsla,
+) -> Vec<gpui::Div> {
+    use gpui::{Styled, div, px};
+
+    let mut marks = Vec::new();
+    if metrics.ring_width > 0. {
+        marks.push(if metrics.ring_inset {
+            div()
+                .absolute()
+                .top_0()
+                .left_0()
+                .right_0()
+                .bottom_0()
+                .rounded(radius)
+                .border(px(metrics.ring_width))
+                .border_color(ring)
+        } else {
+            crate::nav_layout::ring(radius, metrics.ring_width, ring)
+        });
+    }
+    if metrics.focus_indicator {
+        marks.push(crate::focus::focus_visible(radius, indicator));
+    }
+    marks
 }

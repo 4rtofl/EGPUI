@@ -10,15 +10,15 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, Bounds, ClickEvent, CursorStyle, ElementId, FocusHandle, Hsla, IntoElement, KeyDownEvent,
-    MouseButton, MouseDownEvent, ParentElement, Pixels, Point, RenderOnce, SharedString, Stateful, StyleRefinement,
-    Styled, Window, canvas, div, point, prelude::*, px,
+    AnyElement, App, Bounds, ClickEvent, CursorStyle, ElementId, FocusHandle, HoverListenerMode, Hsla, IntoElement,
+    KeyDownEvent, MouseButton, MouseDownEvent, ParentElement, Pixels, Point, RenderOnce, SharedString, Stateful,
+    StyleRefinement, Styled, Window, canvas, div, point, prelude::*, px,
 };
 
 use super::options::{SidebarLook, SidebarPart};
 use crate::focus;
 use crate::motion::{self, Tween};
-use crate::nav_layout::{key, key_n, ring};
+use crate::nav_layout::{key, key_n};
 use crate::tailwind::TailwindText;
 use crate::theme::ActiveTheme;
 
@@ -35,6 +35,8 @@ struct RowsState {
     /// scrolls it).
     laying: Vec<Laid>,
     laid: Vec<Laid>,
+    /// The rows the pointer is over now, with what each tells in the tooltip.
+    over: Vec<(SharedString, Option<SharedString>)>,
     /// The row the pointer came over last, and how many times a row has been come over.
     hovered: Option<SharedString>,
     hover_seq: u64,
@@ -99,15 +101,34 @@ impl SidebarRows {
             .map(|row| row.id.clone())
     }
 
-    /// The pointer came over the row `id`, which tells `tip` beside it.
-    /// Whether that is news: the pointer was not over this row before.
-    fn hover(&self, id: &SharedString, tip: Option<SharedString>) -> bool {
+    /// The pointer came over (`over`) or left the row `id`, which tells `tip` beside it. Where rows overlap, the row
+    /// under the pointer is the one drawn over the others. Whether that is news: the row under the pointer is not the
+    /// one the ground is at.
+    fn over(&self, id: &SharedString, over: bool, tip: Option<SharedString>) -> bool {
         let mut state = self.inner.borrow_mut();
-        if state.hovered.as_ref() == Some(id) && state.lit.as_ref() == Some(id) {
+        state.over.retain(|(row, _)| row != id);
+        if over {
+            state.over.push((id.clone(), tip));
+        }
+        let order = if state.laying.is_empty() {
+            &state.laid
+        } else {
+            &state.laying
+        };
+        let drawn_at = |row: &SharedString| order.iter().rposition(|laid| &laid.id == row);
+        let top = state
+            .over
+            .iter()
+            .max_by_key(|(row, _)| drawn_at(row).map_or(-1, |at| at as isize))
+            .cloned();
+        let Some((top, tip)) = top else {
+            return false;
+        };
+        if state.hovered.as_ref() == Some(&top) && state.lit.as_ref() == Some(&top) {
             return false;
         }
-        state.tip = tip.map(|tip| (id.clone(), tip));
-        state.hovered = Some(id.clone());
+        state.tip = tip.map(|tip| (top.clone(), tip));
+        state.hovered = Some(top);
         state.hover_seq += 1;
         true
     }
@@ -357,12 +378,13 @@ impl RenderOnce for SidebarRow {
                 .inset_0(),
             )
             .children(pill)
-            .on_mouse_move({
+            // As the pointer comes over the row or leaves it, also while the rows move under a still pointer (the list
+            // scrolls, the sidebar is drawn again) and after a key is pressed.
+            .hover_listener_mode(HoverListenerMode::InputModalityIndependent)
+            .on_hover({
                 let (rows, id) = (rows.clone(), id.clone());
-                move |event, window, cx| {
-                    // Where rows overlap, the one drawn over the others is the one under the pointer. Not while
-                    // something is dragged, as a row of a list being reordered is not hovered.
-                    if rows.is_topmost(&id, event.position) && !cx.has_active_drag() && rows.hover(&id, tip.clone()) {
+                move |hovered, window, _| {
+                    if rows.over(&id, *hovered, tip.clone()) {
                         window.refresh();
                     }
                 }
@@ -395,8 +417,12 @@ impl RenderOnce for SidebarRow {
         row.children(content)
             .children(self.children)
             .when(focus_visible, |row| {
-                row.child(ring(radius, 2., colors.ring))
-                    .child(focus::focus_visible(radius, theme.indicator_active))
+                row.children(super::options::focus_marks(
+                    radius,
+                    &metrics,
+                    colors.ring,
+                    theme.indicator_active,
+                ))
             })
     }
 }

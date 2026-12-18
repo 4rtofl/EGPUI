@@ -39,16 +39,16 @@ use std::rc::Rc;
 use std::time::Instant;
 
 use gpui::{
-    Anchor, AnyElement, App, ClickEvent, ElementId, Entity, FontWeight, Hsla, IntoElement, MouseButton, MouseMoveEvent,
-    MouseUpEvent, ParentElement, Pixels, Refineable, RenderOnce, ScrollHandle, SharedString, StyleRefinement, Styled,
-    Window, anchored, deferred, div, point, prelude::*, px, rgb,
+    Anchor, AnyElement, App, ClickEvent, ElementId, Entity, FontWeight, HoverListenerMode, Hsla, IntoElement,
+    MouseButton, MouseMoveEvent, MouseUpEvent, ParentElement, Pixels, Refineable, RenderOnce, ScrollHandle,
+    SharedString, StyleRefinement, Styled, Window, anchored, deferred, div, point, prelude::*, px, rgb,
 };
 
 use crate::focus::{self, keyed_focus};
 use crate::icon::{Icon, IconName};
 use crate::layout::{Slots, glide as slot_glide, slot_probe, use_slots};
 use crate::motion::{self, Easing, Spring, Transition, Tween};
-use crate::nav_layout::{fixed, key, key_n, on_window_key, ring};
+use crate::nav_layout::{fixed, key, key_n, on_window_key};
 use crate::pointer::{self, Hover};
 use crate::tailwind::TailwindShadow;
 use crate::tailwind::TailwindText;
@@ -435,13 +435,12 @@ fn focus_outline(
     visible: bool,
     radius: Pixels,
     colors: &SidebarColors,
+    metrics: &SidebarMetrics,
     cx: &App,
 ) -> gpui::Stateful<gpui::Div> {
     let indicator = cx.theme().indicator_active;
     element.when(visible, |element| {
-        element
-            .child(ring(radius, 2., colors.ring))
-            .child(focus::focus_visible(radius, indicator))
+        element.children(options::focus_marks(radius, metrics, colors.ring, indicator))
     })
 }
 
@@ -1294,6 +1293,7 @@ fn panel(id: &ElementId, content: &Content, props: PanelProps, window: &mut Wind
             .flex()
             .flex_col()
             .when(together, |area| area.track_scroll(&scroll).overflow_y_scroll())
+            .hover_listener_mode(HoverListenerMode::InputModalityIndependent)
             .on_hover(on_leave)
             .child(slot_probe(&measured, AREA))
             .child(
@@ -1337,6 +1337,7 @@ fn panel(id: &ElementId, content: &Content, props: PanelProps, window: &mut Wind
             .min_h_0()
             .track_scroll(&scroll)
             .overflow_y_scroll()
+            .hover_listener_mode(HoverListenerMode::InputModalityIndependent)
             .on_hover(on_leave)
             .child(list)
     };
@@ -1393,6 +1394,7 @@ fn panel(id: &ElementId, content: &Content, props: PanelProps, window: &mut Wind
                 .text_color(color)
                 .bg(hover.mix(colors.hover_background.alpha(0.), colors.hover_background))
                 .child(slot_probe(&measured, TOGGLE))
+                .hover_listener_mode(HoverListenerMode::InputModalityIndependent)
                 .on_hover(move |hovered, window, cx| {
                     on_hover(hovered, window, cx);
                     let tip = (*hovered && collapsed)
@@ -1435,7 +1437,7 @@ fn panel(id: &ElementId, content: &Content, props: PanelProps, window: &mut Wind
                             .child("⌘B"),
                     )
                 });
-        focus_outline(toggle, focus_visible, radius, &colors, cx)
+        focus_outline(toggle, focus_visible, radius, &colors, &metrics, cx)
     });
     let footer = props.footer.map(|footer| footer(&look(SidebarPart::List), window, cx));
     let footer = (footer.is_some() || toggle.is_some()).then(|| {
@@ -1719,6 +1721,7 @@ fn render_item(
         )
         .children(badge)
         .children(chevron)
+        .hover_listener_mode(HoverListenerMode::InputModalityIndependent)
         .on_hover({
             let (state, measured, tip_text, tip_gap) =
                 (state.clone(), measured.clone(), tip_text.clone(), metrics.tip_gap);
@@ -1852,6 +1855,7 @@ fn render_item(
                             .when(metrics.tabular_nums, |badge| badge.font_features(tabular_nums()))
                             .child(badge)
                     }))
+                    .hover_listener_mode(HoverListenerMode::InputModalityIndependent)
                     .on_hover(move |hovered, window, cx| {
                         on_hover(hovered, window, cx);
                         if *hovered {
@@ -1870,7 +1874,7 @@ fn render_item(
                             on_navigate(window, cx);
                         }
                     });
-                children = children.child(focus_outline(button, focus_visible, radius_small, colors, cx));
+                children = children.child(focus_outline(button, focus_visible, radius_small, colors, metrics, cx));
             }
             let height = measured
                 .read(cx)
@@ -1892,7 +1896,7 @@ fn render_item(
         });
 
     div()
-        .child(focus_outline(button, focus_visible, radius, colors, cx))
+        .child(focus_outline(button, focus_visible, radius, colors, metrics, cx))
         .children(list)
 }
 
@@ -2019,6 +2023,7 @@ impl RenderOnce for SidebarTrigger {
             .justify_center()
             .rounded(theme.rounded_lg())
             .bg(hover.mix(hover_bg.alpha(0.), hover_bg))
+            .hover_listener_mode(HoverListenerMode::InputModalityIndependent)
             .on_hover(hover.listener())
             .on_click(move |event, window, cx| {
                 if let Some(on_click) = &on_click {
@@ -2120,6 +2125,8 @@ mod tests {
         collapsed_changed: Cell<usize>,
         focus: RefCell<Option<gpui::FocusHandle>>,
         mobile: RefCell<Vec<bool>>,
+        /// The color the text of row 8 is drawn in.
+        color: Cell<Option<Hsla>>,
     }
 
     fn sidebar(told: &Rc<Told>, active: &'static str, rows: usize) -> Sidebar {
@@ -2138,7 +2145,7 @@ mod tests {
                         .flex_col()
                         .gap(px(2.))
                         .children((0..rows).map(|n| {
-                            let (clicked, keys) = (clicked.clone(), keys.clone());
+                            let (clicked, keys, told_color) = (clicked.clone(), keys.clone(), clicked.clone());
                             let focus = clicked.focus.borrow().clone().filter(|_| n == 2);
                             SidebarRow::new(look, format!("row-{n}"))
                                 .when_some(focus, |row, focus| row.focus_handle(&focus))
@@ -2148,6 +2155,15 @@ mod tests {
                                 .on_click(move |_, _, _| clicked.clicked.borrow_mut().push(format!("row-{n}")))
                                 .on_key_down(move |event, _, _| {
                                     keys.keys.borrow_mut().push(event.keystroke.key.clone())
+                                })
+                                .content({
+                                    let told = told_color.clone();
+                                    move |color| {
+                                        if n == 8 {
+                                            told.color.set(Some(color));
+                                        }
+                                        div().size_0()
+                                    }
                                 })
                                 .child(format!("Row {n}"))
                         }))
@@ -2685,5 +2701,103 @@ mod tests {
         settle(cx);
         assert_eq!(bounds(cx, "mine-foot").size.width, px(30.));
         assert!(cx.debug_bounds("mine").is_some());
+    }
+
+    // The names of the rows and items the hover tests look for.
+    fn name(prefix: &str, n: usize) -> &'static str {
+        Box::leak(format!("{prefix}{n}").into_boxed_str())
+    }
+
+    // The row or item whose bounds hold `at`, of the `count` named `prefix` and a number.
+    fn under(cx: &mut VisualTestContext, prefix: &str, count: usize, at: gpui::Point<Pixels>) -> Option<usize> {
+        (0..count).find(|n| {
+            cx.debug_bounds(name(prefix, *n))
+                .is_some_and(|bounds| bounds.contains(&at))
+        })
+    }
+
+    // The ground under the pointer is at the row or item the pointer is over, also once the list scrolls under a pointer
+    // that does not move, and after a key is pressed: as a browser's `:hover`.
+    #[gpui::test]
+    fn the_ground_goes_to_what_comes_under_a_still_pointer_and_stays_as_a_key_is_pressed(cx: &mut TestAppContext) {
+        for items in [false, true] {
+            let told = Rc::new(Told::default());
+            let scroll = ScrollHandle::new();
+            let cx = window(cx, &told, "home", 30, {
+                let scroll = scroll.clone();
+                move |sidebar| {
+                    let sidebar = sidebar
+                        .scroll_handle(&scroll)
+                        .metrics(|m| m.list_min_height = Some(100.));
+                    if !items {
+                        return sidebar;
+                    }
+                    sidebar.sections([
+                        SidebarSection::new([SidebarItem::new("home", "Home").icon(IconName::House)]).pinned(true),
+                        SidebarSection::new(
+                            (0..30)
+                                .map(|n| SidebarItem::new(format!("n{n}"), format!("Item {n}")).icon(IconName::Inbox))
+                                .collect::<Vec<_>>(),
+                        ),
+                    ])
+                }
+            });
+            let prefix = if items { "item-n" } else { "row-" };
+            settle(cx);
+            let muted = told.color.get().filter(|_| !items).unwrap_or_default();
+            let at = bounds(cx, name(prefix, 5)).center();
+            cx.simulate_mouse_move(at, None, Modifiers::none());
+            wait(cx, 1000);
+            assert_eq!(
+                bounds(cx, "hover-list").origin.y,
+                bounds(cx, name(prefix, 5)).origin.y,
+                "items: {items}"
+            );
+            // The list scrolls three rows under the pointer, which stays.
+            let row = bounds(cx, name(prefix, 6)).origin.y - bounds(cx, name(prefix, 5)).origin.y;
+            scroll.set_offset(point(px(0.), -row * 3.));
+            wait(cx, 1000);
+            let now = under(cx, prefix, 30, at).expect("a row is under the pointer");
+            assert_eq!(now, 8, "items: {items}");
+            assert_eq!(
+                bounds(cx, "hover-list").origin.y,
+                bounds(cx, name(prefix, now)).origin.y,
+                "items: {items}"
+            );
+            if !items {
+                let lit = told.color.get().expect("row 8 is drawn");
+                assert_ne!(lit, muted, "the text of the row under the pointer is lit");
+            }
+            // A key does not take the ground away, nor the text its light.
+            cx.simulate_event(gpui::KeyDownEvent {
+                keystroke: gpui::Keystroke::parse("shift").unwrap(),
+                is_held: false,
+                prefer_character_input: false,
+            });
+            wait(cx, 1000);
+            assert_eq!(
+                bounds(cx, "hover-list").origin.y,
+                bounds(cx, name(prefix, now)).origin.y,
+                "key, items: {items}"
+            );
+            if !items {
+                assert_ne!(told.color.get().unwrap(), muted, "the text stays lit");
+            }
+        }
+    }
+
+    // What marks a row the keyboard brought the focus to: the ring and the outline by default; a thin ring inside the
+    // row alone, or none, as the metrics say.
+    #[test]
+    fn the_marks_of_the_focus_are_as_the_metrics_say() {
+        let mut metrics = SidebarMetrics::of();
+        let marks = |metrics: &SidebarMetrics| options::focus_marks(px(10.), metrics, gpui::red(), gpui::blue()).len();
+        assert_eq!(marks(&metrics), 2);
+        metrics.ring_width = 1.;
+        metrics.ring_inset = true;
+        metrics.focus_indicator = false;
+        assert_eq!(marks(&metrics), 1);
+        metrics.ring_width = 0.;
+        assert_eq!(marks(&metrics), 0);
     }
 }
