@@ -356,7 +356,16 @@ pub use press_button::{PressButton, PressButtonSize, PressButtonVariant};
 pub use pricing::{Pricing, PricingColumns, PricingFeature, PricingTier};
 pub use product_tour::{ProductTour, TourCloseReason, TourPlacement, TourStep, TourTarget};
 pub use profile_card::ProfileCard;
-pub use prompt_input::{PromptInput, PromptModel, PromptSubmit};
+pub use prompt_input::{
+    PromptChip, PromptChips, PromptChipsColors, PromptChipsMetrics, PromptChipsSelectors, PromptField, PromptFrame,
+    PromptFrameColors, PromptFrameMetrics, PromptFrameSelectors, PromptGlow, PromptGlowColors, PromptGlowMetrics,
+    PromptGlowStyle, PromptInput, PromptModel, PromptModelList, PromptModelListColors, PromptModelListMetrics,
+    PromptModelListPlacement, PromptModelListSelectors, PromptModelRow, PromptRingState, PromptSendButton,
+    PromptSendButtonColors, PromptSendButtonMetrics, PromptSendButtonSelectors, PromptStrings, PromptSubmit,
+    PromptSuggestionRow, PromptSuggestions, PromptSuggestionsColors, PromptSuggestionsMetrics,
+    PromptSuggestionsSelectors, PromptToolButton, PromptToolButtonColors, PromptToolButtonMetrics,
+    PromptToolButtonSelectors, PromptToolState,
+};
 pub use pull_to_refresh::{
     FinancialAction, FinancialDataPoint, FinancialStatsCard, PullState, PullStatus, PullToRefresh,
 };

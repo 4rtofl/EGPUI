@@ -491,11 +491,12 @@ pub fn animate_from(
     target: f32,
     transition: impl Into<Transition>,
 ) -> f32 {
-    animate_at(window, cx, key, (initial, target), transition, Instant::now())
+    let now = cx.background_executor().now();
+    animate_at(window, cx, key, (initial, target), transition, now)
 }
 
 /// [`animate_from`] (`initial` and `target` in `from_to`) with the time now, for a motion that runs by the app's clock
-/// (GPUI's background executor, which a test can move).
+/// (GPUI's background executor, which a test can move: `animate_from` and [`transition_color`] read it too).
 pub(crate) fn animate_at(
     window: &mut Window,
     cx: &mut App,
@@ -538,7 +539,7 @@ pub fn transition_color(
     target: Hsla,
     tween: Tween,
 ) -> Hsla {
-    let now = Instant::now();
+    let now = cx.background_executor().now();
     let state = window.use_keyed_state(key, cx, |_, _| ColorMotion {
         from: target,
         to: target,
@@ -734,5 +735,56 @@ mod tests {
         // CSS's `ease-in-out` is symmetric about (0.5, 0.5).
         assert!((Easing::EASE_IN_OUT.apply(0.5) - 0.5).abs() < 1e-3);
         assert!(Easing::EASE_OUT.apply(0.25) > 0.25);
+    }
+
+    // The motions run by the app's clock (GPUI's background executor), which a test moves with `advance_clock`.
+    #[gpui::test]
+    fn motions_come_to_an_end_as_the_clock_of_a_test_moves(cx: &mut gpui::TestAppContext) {
+        use std::cell::Cell;
+        use std::rc::Rc;
+
+        use gpui::{IntoElement, ParentElement};
+
+        struct Probe {
+            target: Rc<Cell<f32>>,
+            color: Rc<Cell<Hsla>>,
+            drawn: Rc<Cell<(f32, Hsla)>>,
+        }
+        impl gpui::Render for Probe {
+            fn render(&mut self, window: &mut Window, cx: &mut gpui::Context<Self>) -> impl IntoElement {
+                let value = animate(window, cx, "value", self.target.get(), Spring::SNAPPY);
+                let shade = transition_color(window, cx, "shade", self.color.get(), Tween::TAILWIND);
+                self.drawn.set((value, shade));
+                gpui::div().child("probe")
+            }
+        }
+
+        let target = Rc::new(Cell::new(0.));
+        let color = Rc::new(Cell::new(gpui::black()));
+        let drawn = Rc::new(Cell::new((0., gpui::black())));
+        let (_, cx) = cx.add_window_view({
+            let (target, color, drawn) = (target.clone(), color.clone(), drawn.clone());
+            move |_, _| Probe { target, color, drawn }
+        });
+        let draw = |cx: &mut gpui::VisualTestContext| {
+            cx.run_until_parked();
+            cx.update(|window, _| window.refresh());
+            cx.run_until_parked();
+        };
+        draw(cx);
+        assert_eq!(drawn.get(), (0., gpui::black()));
+        target.set(1.);
+        color.set(gpui::white());
+        draw(cx);
+        // Set off, and nothing has gone by on the test's clock.
+        assert_eq!(drawn.get(), (0., gpui::black()));
+        cx.executor().advance_clock(Duration::from_millis(60));
+        draw(cx);
+        let (value, shade) = drawn.get();
+        assert!(value > 0. && value < 1.2, "{value}");
+        assert!(shade.l > 0. && shade.l < 1., "{shade:?}");
+        cx.executor().advance_clock(Duration::from_secs(2));
+        draw(cx);
+        assert_eq!(drawn.get(), (1., gpui::white()));
     }
 }

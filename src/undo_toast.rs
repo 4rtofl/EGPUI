@@ -1093,11 +1093,11 @@ mod tests {
                 }),
                 keys: Default::default(),
             });
-            // It comes in by the clock of the machine, not the test's.
+            // It comes in by the clock of the test.
             for _ in 0..3 {
                 cx.update(|window, _| window.refresh());
                 cx.run_until_parked();
-                std::thread::sleep(std::time::Duration::from_millis(400));
+                cx.executor().advance_clock(std::time::Duration::from_millis(400));
             }
             cx.update(|window, _| window.refresh());
             cx.run_until_parked();

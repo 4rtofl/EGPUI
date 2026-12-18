@@ -95,7 +95,7 @@ impl Element for LayoutMotion {
     ) {
         // The place in the layout, without the scrolling of the lists around it.
         let layout = bounds.origin - window.element_offset();
-        let now = Instant::now();
+        let now = cx.background_executor().now();
         let (spring, generation) = (self.spring, self.generation);
         let offset = match id {
             Some(id) => window.with_element_state(id, |state: Option<State>, window| {
