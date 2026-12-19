@@ -6,6 +6,12 @@
 //!   重なりから決めています
 //! - hover した丸の 1.25 倍は、丸の中心を保って幅・高さと頭文字の大きさを変えています。名札の 0.85 倍からの出方も、
 //!   名札の大きさと文字の大きさを変えています
+//! - GPUI は四角の辺をそれぞれ画素に丸めて描くので、丸は、両側に同じ整数の画素だけ大きくし、整数の画素だけ上げます。
+//!   字の大きさも、その大きさから決めます。小数のまま変えると、辺の丸め方がフレームごとに変わり、中心が前後して震えます
+//! - [`AvatarStackItem::emoji`] の 1 字の絵文字は、字の形の範囲（`typographic_bounds`）の真ん中を丸の真ん中に置きます。
+//!   GPUI は行の書体の ascent と descent の箱を真ん中に置き、絵文字の形がその箱のどこにあるかは書体で違うので
+//!   （Windows の Segoe UI Emoji は ascent と descent が大きい）、ずれます。字の形の範囲が取れないとき（Linux の
+//!   cosmic-text は送り幅の箱を返します）と、ZWJ の並びや異体字セレクター付きの絵文字は、行の箱で置きます
 //! - 名札の下の三角（`rotate-45` の四角）は `canvas` で描いています
 //! - `src` の画像は GPUI の `img` で読みます。URL の画像は、アプリに HTTP の client があるときに読めます。読めない
 //!   間は頭文字を出します
@@ -19,10 +25,12 @@
 //!   浮く量に合わせる [`AvatarStack::shadow_follows_lift`]、動きを止める [`AvatarStack::animated`]
 
 use gpui::{
-    Anchor, AnimationExt, AnyElement, App, BoxShadow, ElementId, FontWeight, Hsla, IntoElement, ObjectFit,
-    ParentElement, PathBuilder, Pixels, RenderOnce, SharedString, Styled, StyledImage, Window, anchored, canvas,
-    deferred, div, img, point, prelude::*, px, rgb,
+    Anchor, AnimationExt, AnyElement, App, Bounds, BoxShadow, Element, ElementId, FontId, FontWeight, GlobalElementId,
+    GlyphId, Hsla, InspectorElementId, IntoElement, LayoutId, ObjectFit, ParentElement, PathBuilder, Pixels, Point,
+    RenderOnce, SharedString, Styled, StyledImage, Window, anchored, canvas, deferred, div, img, point, prelude::*, px,
+    rgb,
 };
+use std::panic::Location;
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -447,6 +455,147 @@ impl AvatarStack {
 const LIFT_SCALE: f32 = 1.25;
 const LIFT_Y: f32 = -6.;
 
+/// Where a circle lifted by `scale` and raised by `y` is drawn, in whole device pixels at `scale_factor`: it grows by
+/// the same whole number of them on each side and rises by a whole number of them, so its edges are not rounded to
+/// and fro from frame to frame and its center stays over the resting circle's. Where the slot is between two device pixels, both edges
+/// round the same way.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Lift {
+    /// How far the circle reaches out of its slot on each side, in px.
+    grow: f32,
+    /// How far down it is, in px (up is less than 0).
+    rise: f32,
+    /// Its width and height, in px.
+    size: f32,
+    /// How large it is drawn of the resting circle, for what is in it.
+    scale: f32,
+}
+
+impl Lift {
+    fn new(diameter: f32, scale: f32, y: f32, scale_factor: f32) -> Self {
+        // GPUI's rounding to device pixels (half toward zero), which drew the circle before.
+        let device = |logical: f32| {
+            let value = logical * scale_factor;
+            (value.abs() - 0.5).ceil().copysign(value)
+        };
+        let base = device(diameter).max(1.);
+        let grow = device((diameter * scale - diameter) / 2.);
+        let size = (base + 2. * grow).max(0.);
+        Self {
+            grow: grow / scale_factor,
+            rise: device(y) / scale_factor,
+            size: size / scale_factor,
+            scale: size / base,
+        }
+    }
+}
+
+/// The text of an [`AvatarStackItem::emoji`], laid out as `child` is. An emoji of one character is drawn with the
+/// middle of its glyph's shape at the middle of the line: each text system centers the box of the line's fonts' ascent
+/// and descent, which the emoji's shape does not fill alike in every font (Segoe UI Emoji's is larger than the
+/// sans's). Where the shape is not known (a text system that gives only the advance, as cosmic-text on Linux does) and
+/// for a sequence of characters (ZWJ, a variation selector), `child` is drawn as it is.
+struct EmojiCentered {
+    text: SharedString,
+    child: AnyElement,
+}
+
+impl EmojiCentered {
+    /// The emoji's glyph and where its baseline starts, to draw it centered in `bounds`.
+    fn glyph(&self, bounds: Bounds<Pixels>, window: &Window) -> Option<(Point<Pixels>, FontId, GlyphId, Pixels)> {
+        let mut chars = self.text.chars();
+        let character = chars.next()?;
+        if chars.next().is_some() {
+            return None;
+        }
+        let style = window.text_style();
+        let font_size = style.font_size.to_pixels(window.rem_size());
+        let text_system = window.text_system();
+        let line = text_system.shape_line(self.text.clone(), font_size, &[style.to_run(self.text.len())], None);
+        let [run] = line.runs.as_slice() else {
+            return None;
+        };
+        let mut glyphs = run.glyphs.iter();
+        let glyph = glyphs.next()?;
+        if glyphs.next().is_some() || !glyph.is_emoji {
+            return None;
+        }
+        let shape = text_system.typographic_bounds(run.font_id, font_size, character).ok()?;
+        Some((
+            centered_baseline(bounds.center(), shape)?,
+            run.font_id,
+            glyph.id,
+            font_size,
+        ))
+    }
+}
+
+/// Where the baseline of a glyph whose shape is `shape` (from its origin on the baseline, y up, as
+/// `typographic_bounds` gives it) starts, for the shape's middle to be at `center`. None for a shape that is only the
+/// advance (from the origin) or empty.
+fn centered_baseline(center: Point<Pixels>, shape: Bounds<Pixels>) -> Option<Point<Pixels>> {
+    if shape.size.width <= px(0.) || shape.size.height <= px(0.) || shape.origin == Point::default() {
+        return None;
+    }
+    Some(point(
+        center.x - shape.origin.x - shape.size.width / 2.,
+        center.y + shape.origin.y + shape.size.height / 2.,
+    ))
+}
+
+impl Element for EmojiCentered {
+    type RequestLayoutState = ();
+    type PrepaintState = ();
+
+    fn id(&self) -> Option<ElementId> {
+        None
+    }
+
+    fn source_location(&self) -> Option<&'static Location<'static>> {
+        None
+    }
+
+    fn request_layout(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> (LayoutId, ()) {
+        (self.child.request_layout(window, cx), ())
+    }
+
+    fn prepaint(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        _: Bounds<Pixels>,
+        _: &mut (),
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        self.child.prepaint(window, cx);
+    }
+
+    fn paint(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        bounds: Bounds<Pixels>,
+        _: &mut (),
+        _: &mut (),
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        match self.glyph(bounds, window) {
+            Some((origin, font, glyph, size)) => {
+                window.paint_emoji(origin, font, glyph, size).ok();
+            }
+            None => self.child.paint(window, cx),
+        }
+    }
+}
+
 /// `shadows` at `by` of their strength.
 fn faded(shadows: &[BoxShadow], by: f32) -> Vec<BoxShadow> {
     let by = by.clamp(0., 1.);
@@ -499,6 +648,7 @@ impl RenderOnce for AvatarStack {
         let hovered = window.use_keyed_state(child_id(&id, "hovered"), cx, |_, _| None::<usize>);
         let hovered_index = *hovered.read(cx);
 
+        let scale_factor = window.scale_factor();
         let lift_spring = Spring::new(400., 25., 1.);
 
         let mut avatars: Vec<(usize, AnyElement)> = Vec::new();
@@ -603,8 +753,7 @@ impl RenderOnce for AvatarStack {
                 }
             });
 
-            let size = diameter * scale;
-            let offset = (size - diameter) / 2.;
+            let drawn = Lift::new(diameter, scale, y, scale_factor);
             let initials_text: SharedString = avatar
                 .fallback
                 .clone()
@@ -612,15 +761,25 @@ impl RenderOnce for AvatarStack {
             let dim = avatar.dim.then_some(metrics.dim_opacity);
             let fallback = {
                 let text = initials_text.clone();
+                let emoji = avatar.emoji;
                 move || {
+                    let text = if emoji {
+                        EmojiCentered {
+                            text: text.clone(),
+                            child: text.clone().into_any_element(),
+                        }
+                        .into_any_element()
+                    } else {
+                        text.clone().into_any_element()
+                    };
                     div()
                         .size_full()
                         .flex()
                         .items_center()
                         .justify_center()
                         .map(|face| match dim {
-                            Some(dim) => face.child(div().opacity(dim).child(text.clone())),
-                            None => face.child(text.clone()),
+                            Some(dim) => face.child(div().opacity(dim).child(text)),
+                            None => face.child(text),
                         })
                         .into_any_element()
                 }
@@ -656,9 +815,9 @@ impl RenderOnce for AvatarStack {
             };
             let circle = div()
                 .absolute()
-                .left(px(-offset))
-                .top(px(-offset + y))
-                .size(px(size))
+                .left(px(-drawn.grow))
+                .top(px(-drawn.grow + drawn.rise))
+                .size(px(drawn.size))
                 .rounded_full()
                 .border_2()
                 .border_color(colors.border)
@@ -669,14 +828,14 @@ impl RenderOnce for AvatarStack {
                     Vec::new()
                 })
                 .cursor_pointer()
-                .text_size(px(font * scale))
-                .line_height(px(line * scale))
+                .text_size(px(font * drawn.scale))
+                .line_height(px(line * drawn.scale))
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(colors.text)
                 .child(face)
                 // `ring-2`, around the border; a spread shadow in GPUI would also tint the circle beneath.
                 .when(ring.a > 0., |circle| {
-                    circle.child(border_box(2.).child(focus::outline(px(size / 2.), 2., 0., ring)))
+                    circle.child(border_box(2.).child(focus::outline(px(drawn.size / 2.), 2., 0., ring)))
                 });
 
             let dot = avatar.dot.then(|| {
@@ -838,8 +997,114 @@ mod tests {
 
     use gpui::{Modifiers, div, point, prelude::*, px};
 
-    use super::{AvatarStack, AvatarStackItem, AvatarStackSize, faded, initials};
+    use super::{AvatarStack, AvatarStackItem, AvatarStackSize, Lift, centered_baseline, faded, initials};
     use crate::theme::shadow;
+
+    // A circle a frame draws a pixel to one side and the next to the other shakes: it grows alike on each side and rises
+    // in whole device pixels, at the sizes GPUI rounded it to before.
+    #[test]
+    fn a_lifted_circle_grows_alike_on_each_side_in_whole_device_pixels() {
+        for scale_factor in [1f32, 1.25, 1.5, 2.] {
+            let base = (36. * scale_factor).round();
+            assert_eq!(
+                Lift::new(36., 1., 0., scale_factor),
+                Lift {
+                    grow: 0.,
+                    rise: 0.,
+                    size: base / scale_factor,
+                    scale: 1.,
+                }
+            );
+            for step in 0..=40 {
+                let scale = 0.95 + step as f32 / 100.;
+                for y in [0., -2.3, -6.] {
+                    let lift = Lift::new(36., scale, y, scale_factor);
+                    let device = |logical: f32| logical * scale_factor;
+                    let whole = |value: f32| (value - value.round()).abs() < 1e-3;
+                    assert!(whole(device(lift.grow)) && whole(device(lift.rise)), "{lift:?}");
+                    assert!(
+                        (device(lift.size) - base - 2. * device(lift.grow)).abs() < 1e-3,
+                        "{lift:?}"
+                    );
+                    assert!((lift.scale * base - device(lift.size)).abs() < 1e-3, "{lift:?}");
+                }
+            }
+        }
+        // 45px, rounded toward zero on each side as GPUI rounds its edges.
+        assert_eq!(Lift::new(36., 1.25, -6., 1.).size, 44.);
+    }
+
+    // Which part of the glyph is its middle does not show in a test's window, which draws no glyphs.
+    #[test]
+    fn an_emoji_is_drawn_with_the_middle_of_its_shape_at_the_middle() {
+        let shape = gpui::Bounds::new(point(px(1.), px(-2.)), gpui::size(px(14.), px(16.)));
+        assert_eq!(
+            centered_baseline(point(px(20.), px(20.)), shape),
+            Some(point(px(12.), px(26.)))
+        );
+        // cosmic-text's: only the advance, from the origin.
+        let advance = gpui::Bounds::new(point(px(0.), px(0.)), gpui::size(px(16.), px(16.)));
+        assert_eq!(centered_baseline(point(px(20.), px(20.)), advance), None);
+    }
+
+    // The circle's center from frame to frame of its lift, in a stack that is not on a whole pixel.
+    #[gpui::test]
+    fn a_lifting_circle_keeps_its_center(cx: &mut gpui::TestAppContext) {
+        let (_, cx) = cx.add_window_view(|_, _| crate::focus::Holder {
+            draw: Rc::new(|| {
+                div()
+                    .pl(px(10.3))
+                    .pt(px(20.7))
+                    .child(
+                        AvatarStack::new("s", [AvatarStackItem::new("a")])
+                            .size(AvatarStackSize::Md)
+                            .show_tooltip(false)
+                            .colors(|c| c.circle = gpui::green()),
+                    )
+                    .into_any_element()
+            }),
+            keys: Default::default(),
+        });
+        let draw = |cx: &mut gpui::VisualTestContext| {
+            cx.run_until_parked();
+            cx.update(|window, _| window.refresh());
+            cx.run_until_parked();
+        };
+        let circle = |cx: &mut gpui::VisualTestContext| {
+            let quads = cx.update(|window, _| window.painted_quads());
+            let quad = quads
+                .iter()
+                .find(|quad| quad.background == gpui::green().into())
+                .expect("the circle");
+            let bounds = quad.bounds;
+            let center = point(
+                (bounds.left().0 + bounds.right().0) / 2.,
+                (bounds.top().0 + bounds.bottom().0) / 2.,
+            );
+            (bounds.size.width.0, bounds.size.height.0, center)
+        };
+        draw(cx);
+        let (rest, _, at_rest) = circle(cx);
+        let at = cx.debug_bounds("avatar-stack-item-a").expect("the circle").center();
+        cx.simulate_mouse_move(at, None, Modifiers::none());
+        let mut sizes = Vec::new();
+        for _ in 0..40 {
+            cx.executor().advance_clock(std::time::Duration::from_millis(8));
+            draw(cx);
+            let (width, height, center) = circle(cx);
+            assert_eq!(width, height);
+            assert_eq!(center.x, at_rest.x);
+            // It rises by whole device pixels.
+            assert_eq!((center.y - at_rest.y).fract(), 0., "{center:?}");
+            sizes.push(width);
+        }
+        // 36px at the test's scale factor of 2, lifted to 45 (90 device pixels).
+        assert_eq!(rest, 72.);
+        assert!(
+            sizes.iter().any(|size| *size > 72.) && *sizes.last().unwrap() == 90.,
+            "{sizes:?}"
+        );
+    }
 
     #[test]
     fn initials_take_the_first_two_words() {
