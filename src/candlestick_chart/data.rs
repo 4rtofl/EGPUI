@@ -3,9 +3,21 @@
 
 use gpui::SharedString;
 
-use crate::chart::{MONTHS, WEEKDAYS, civil_from_days, days_from_civil, js_round, weekday};
+use crate::chart::{self, MONTHS, WEEKDAYS, civil_from_days, days_from_civil, js_round, weekday};
 
 const DAY_MS: f64 = 86_400_000.;
+
+/// How a [`super::CandlestickChart`] writes its dates, and its prices and volumes where no `format_price` or
+/// `format_volume` is given (EasyUI's `locale`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum CandlestickLocale {
+    /// `en-US`: `Nov 20, 2026`, `¥1,235`, `12.3M`.
+    #[default]
+    EnUs,
+    /// `ja-JP`: `2026年11月20日`, `￥1,235`, `1234.6万`.
+    JaJp,
+}
 
 /// When a [`CandlestickBar`] happened: a day (`YYYY-MM-DD`), or a UNIX time in seconds for intraday data.
 #[derive(Clone, Debug, PartialEq)]
@@ -313,15 +325,28 @@ pub(super) fn civil(ms: f64) -> (i64, u32, u32, usize, u32, u32) {
     (y, m, d, weekday(days), minutes / 60, minutes % 60)
 }
 
-/// `{ month: "short", day: "numeric", year: "numeric" }` in en-US: `Nov 20, 2026`.
-pub(super) fn short_date(ms: f64) -> String {
+const WEEKDAYS_JA: [&str; 7] = ["日", "月", "火", "水", "木", "金", "土"];
+
+/// `{ month: "short", day: "numeric", year: "numeric" }`: `Nov 20, 2026`, `2026年11月20日`.
+pub(super) fn short_date(ms: f64, locale: CandlestickLocale) -> String {
     let (y, m, d, ..) = civil(ms);
-    format!("{} {d}, {y}", MONTHS[m as usize - 1])
+    match locale {
+        CandlestickLocale::JaJp => format!("{y}年{m}月{d}日"),
+        _ => format!("{} {d}, {y}", MONTHS[m as usize - 1]),
+    }
 }
 
-/// The tooltip's date: `Fri, Nov 20, 2026`, with `, 09:30 AM` when times are shown.
-pub(super) fn tooltip_date(ms: f64, time_visible: bool) -> String {
+/// The tooltip's date: `Fri, Nov 20, 2026` (`2026年11月20日(金)`), with `, 09:30 AM` (` 09:30`) when times are shown.
+pub(super) fn tooltip_date(ms: f64, time_visible: bool, locale: CandlestickLocale) -> String {
     let (y, m, d, wd, h, min) = civil(ms);
+    if locale == CandlestickLocale::JaJp {
+        let date = format!("{y}年{m}月{d}日({})", WEEKDAYS_JA[wd]);
+        return if time_visible {
+            format!("{date} {h:02}:{min:02}")
+        } else {
+            date
+        };
+    }
     let date = format!("{}, {} {d}, {y}", WEEKDAYS[wd], MONTHS[m as usize - 1]);
     if !time_visible {
         return date;
@@ -335,14 +360,58 @@ pub(super) fn tooltip_date(ms: f64, time_visible: bool) -> String {
     format!("{date}, {hour:02}:{min:02} {half}")
 }
 
+/// The name of month `m` (1–12) as `toLocaleString(locale, { month: "short" })` writes it: `Nov`, `11月`.
+pub(super) fn month(m: u32, locale: CandlestickLocale) -> String {
+    match locale {
+        CandlestickLocale::JaJp => format!("{m}月"),
+        _ => MONTHS[m as usize - 1].to_string(),
+    }
+}
+
 /// The crosshair's label on the time axis: lightweight-charts' `dd MMM 'yy`, with `HH:mm` when times are shown.
-pub(super) fn crosshair_date(ms: f64, time_visible: bool) -> String {
+pub(super) fn crosshair_date(ms: f64, time_visible: bool, locale: CandlestickLocale) -> String {
     let (y, m, d, _, h, min) = civil(ms);
-    let date = format!("{d:02} {} '{:02}", MONTHS[m as usize - 1], y.rem_euclid(100));
+    let date = format!("{d:02} {} '{:02}", month(m, locale), y.rem_euclid(100));
     if time_visible {
         format!("{date} {h:02}:{min:02}")
     } else {
         date
+    }
+}
+
+/// A price in `currency` with `precision` decimal places, as `Intl.NumberFormat(locale, { style: "currency" })`.
+pub(super) fn price(n: f64, currency: &str, precision: usize, locale: CandlestickLocale) -> String {
+    // ja-JP writes these few apart from en-US; the rest alike.
+    let prefix = match (locale, currency) {
+        (CandlestickLocale::JaJp, "JPY") => "￥",
+        (CandlestickLocale::JaJp, "CNY") => "元\u{a0}",
+        (CandlestickLocale::JaJp, "PHP") => "PHP\u{a0}",
+        _ => return chart::currency(n, currency, precision, precision),
+    };
+    let text = chart::format_number(n, precision, precision);
+    match text.strip_prefix('-') {
+        Some(rest) => format!("-{prefix}{rest}"),
+        None => format!("{prefix}{text}"),
+    }
+}
+
+/// A volume, as `Intl.NumberFormat(locale, { notation: "compact", maximumFractionDigits: 1 })`: `12.3M`, `1234.6万`.
+pub(super) fn volume(n: f64, locale: CandlestickLocale) -> String {
+    if locale != CandlestickLocale::JaJp {
+        return chart::compact(n, 1);
+    }
+    const UNITS: [(f64, &str); 4] = [(1e4, "万"), (1e8, "億"), (1e12, "兆"), (1e16, "京")];
+    let mut unit = UNITS.iter().rposition(|(scale, _)| n.abs() >= *scale);
+    loop {
+        let (scale, suffix) = unit.map_or((1., ""), |index| UNITS[index]);
+        // ja-JP's compact numbers are not grouped.
+        let text = chart::format_number(n / scale, 0, 1).replace(',', "");
+        let next = unit.map_or(0, |index| index + 1);
+        if text.parse::<f64>().is_ok_and(|rounded| rounded.abs() >= 1e4) && next < UNITS.len() {
+            unit = Some(next);
+            continue;
+        }
+        return format!("{text}{suffix}");
     }
 }
 
@@ -395,10 +464,38 @@ mod tests {
     #[test]
     fn dates_read_as_easyui_writes_them() {
         let ms = days_from_civil(2026, 10, 9) as f64 * DAY_MS + 9.5 * 3_600_000.;
-        assert_eq!(short_date(ms), "Oct 9, 2026");
-        assert_eq!(tooltip_date(ms, false), "Fri, Oct 9, 2026");
-        assert_eq!(tooltip_date(ms, true), "Fri, Oct 9, 2026, 09:30 AM");
-        assert_eq!(crosshair_date(ms, false), "09 Oct '26");
+        let en = CandlestickLocale::EnUs;
+        assert_eq!(short_date(ms, en), "Oct 9, 2026");
+        assert_eq!(tooltip_date(ms, false, en), "Fri, Oct 9, 2026");
+        assert_eq!(tooltip_date(ms, true, en), "Fri, Oct 9, 2026, 09:30 AM");
+        assert_eq!(crosshair_date(ms, false, en), "09 Oct '26");
         assert_eq!(parse_iso("2026-10-09T09:30:00Z"), Some((ms, false)));
+    }
+
+    #[test]
+    fn ja_jp_writes_dates_prices_and_volumes_as_intl_does() {
+        let ms = days_from_civil(2026, 10, 9) as f64 * DAY_MS + 9.5 * 3_600_000.;
+        let ja = CandlestickLocale::JaJp;
+        assert_eq!(short_date(ms, ja), "2026年10月9日");
+        assert_eq!(tooltip_date(ms, false, ja), "2026年10月9日(金)");
+        assert_eq!(tooltip_date(ms, true, ja), "2026年10月9日(金) 09:30");
+        assert_eq!(crosshair_date(ms, false, ja), "09 10月 '26");
+        assert_eq!(price(-1234.5, "JPY", 0, ja), "-￥1,235");
+        assert_eq!(price(1234.5, "USD", 2, ja), "$1,234.50");
+        assert_eq!(price(1234.5, "CNY", 2, ja), "元\u{a0}1,234.50");
+        assert_eq!(price(1234.5, "JPY", 0, CandlestickLocale::EnUs), "¥1,235");
+        for (n, ja_jp) in [
+            (1234., "1234"),
+            (12_345., "1.2万"),
+            (99_999., "10万"),
+            (999_950., "100万"),
+            (12_345_678., "1234.6万"),
+            (123_456_789., "1.2億"),
+            (1.5e12, "1.5兆"),
+            (-12_345., "-1.2万"),
+        ] {
+            assert_eq!(volume(n, ja), ja_jp, "{n}");
+        }
+        assert_eq!(volume(12_345_678., CandlestickLocale::EnUs), "12.3M");
     }
 }
