@@ -111,7 +111,7 @@ mod tests {
         assert_eq!(mix_oklab(card, hover, 1.), hover);
 
         // From transparent, a color has its own channels and only its alpha moves.
-        let white = Hsla::from(gpui::white());
+        let white = gpui::white();
         let quarter = mix_oklab(Hsla::transparent_black(), white, 0.25).to_rgb();
         assert!(
             (quarter.r - 1.).abs() < 1e-3 && (quarter.a - 0.25).abs() < 1e-6,
