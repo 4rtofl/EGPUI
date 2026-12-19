@@ -59,6 +59,7 @@ mod auth_card;
 mod card_canvas;
 mod catalog;
 mod hanging;
+pub mod hover;
 pub mod icon;
 mod icon_names;
 mod layout;
