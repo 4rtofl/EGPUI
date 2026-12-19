@@ -11,6 +11,8 @@
 //!   accessibility tree.
 //! - The card is drawn from its second frame, once the chart's width is known: React measures it before the first
 //!   paint.
+//! - The caller can add a legend below the axis and a ring around the card, change the background and the
+//!   size of the headline number, and set the words shown for fewer than two points.
 //! - `prefers-reduced-motion` is not read: turn the motion off with [`TrafficCard::animated`].
 
 use std::rc::Rc;
@@ -58,6 +60,11 @@ impl TrafficChannel {
     pub fn color(mut self, color: impl Into<Hsla>) -> Self {
         self.color = Some(color.into());
         self
+    }
+
+    fn color_at(&self, index: usize) -> Hsla {
+        self.color
+            .unwrap_or_else(|| chart::hex(TRAFFIC_COLORS[index % TRAFFIC_COLORS.len()]))
     }
 }
 
@@ -155,6 +162,11 @@ pub struct TrafficCard {
     unit: SharedString,
     format: Format,
     height: f32,
+    value_size: f32,
+    background: Option<Hsla>,
+    ring: Option<Hsla>,
+    empty_label: SharedString,
+    show_legend: bool,
     animated: bool,
 }
 
@@ -171,6 +183,11 @@ impl TrafficCard {
             unit: "visits".into(),
             format: Rc::new(|n| chart::full_format(chart::js_round(n))),
             height: 132.,
+            value_size: 40.,
+            background: None,
+            ring: None,
+            empty_label: "Not enough data".into(),
+            show_legend: false,
             animated: true,
         }
     }
@@ -221,6 +238,57 @@ impl TrafficCard {
     pub fn height(mut self, height: f32) -> Self {
         self.height = height;
         self
+    }
+
+    /// Size of the headline number in pixels (40 by default).
+    pub fn value_size(mut self, size: f32) -> Self {
+        self.value_size = size;
+        self
+    }
+
+    /// The card background, also blended into the dimmed columns.
+    pub fn background(mut self, color: impl Into<Hsla>) -> Self {
+        self.background = Some(color.into());
+        self
+    }
+
+    /// Adds a one-pixel ring around the card.
+    pub fn ring(mut self, color: impl Into<Hsla>) -> Self {
+        self.ring = Some(color.into());
+        self
+    }
+
+    /// What the chart says when there are fewer than two points.
+    pub fn empty_label(mut self, label: impl Into<SharedString>) -> Self {
+        self.empty_label = label.into();
+        self
+    }
+
+    /// Whether to list the channels below the axis when there is more than one (off by default).
+    pub fn show_legend(mut self, show: bool) -> Self {
+        self.show_legend = show;
+        self
+    }
+
+    fn legend(&self) -> Option<gpui::Div> {
+        (self.show_legend && self.channels.len() > 1).then(|| {
+            div()
+                .mt(px(10.))
+                .flex()
+                .flex_wrap()
+                .gap_x_4()
+                .gap_y_1()
+                .text_size(px(12.))
+                .text_color(muted())
+                .children(self.channels.iter().enumerate().map(|(i, channel)| {
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap_1p5()
+                        .child(div().flex_none().size_2().rounded_full().bg(channel.color_at(i)))
+                        .child(channel.label.clone())
+                }))
+        })
     }
 
     /// Whether the number counts up and the columns rise when shown (by default they do).
@@ -306,9 +374,7 @@ fn columns(points: &[TrafficPoint], channels: &[TrafficChannel], width: f32, hei
                 segments.push(Segment {
                     y: cursor - h,
                     h,
-                    color: channel
-                        .color
-                        .unwrap_or_else(|| chart::hex(TRAFFIC_COLORS[ci % TRAFFIC_COLORS.len()])),
+                    color: channel.color_at(ci),
                 });
                 cursor -= h + gap_y;
             }
@@ -424,7 +490,7 @@ impl RenderOnce for TrafficCard {
         } else {
             f32::INFINITY
         };
-        let slab = card_ground(&theme);
+        let slab = self.background.unwrap_or_else(|| card_ground(&theme));
         let painted: Vec<PaintedColumn> = cols
             .iter()
             .enumerate()
@@ -504,7 +570,10 @@ impl RenderOnce for TrafficCard {
             )
             .children(switch);
 
-        let headline_margins = text::baseline_margins([text::baseline(40., 40.), text::baseline(13., 19.5)]);
+        let headline_margins = text::baseline_margins([
+            text::baseline(self.value_size, self.value_size),
+            text::baseline(13., 19.5),
+        ]);
         let headline = div()
             .mt_4()
             .flex()
@@ -512,7 +581,7 @@ impl RenderOnce for TrafficCard {
             .gap_2()
             .child(
                 // `tracking-[-0.04em]`
-                text::tracked(&(self.format)(shown), 40., -0.04)
+                text::tracked(&(self.format)(shown), self.value_size, -0.04)
                     .tw_tabular_nums()
                     .mt(headline_margins[0])
                     .font_weight(FontWeight::SEMIBOLD)
@@ -624,9 +693,7 @@ impl RenderOnce for TrafficCard {
                         self.channels.iter().enumerate().filter_map(|(ci, channel)| {
                             let value = point.get(&channel.id);
                             (value > 0.).then(|| {
-                                let color = channel
-                                    .color
-                                    .unwrap_or_else(|| chart::hex(TRAFFIC_COLORS[ci % TRAFFIC_COLORS.len()]));
+                                let color = channel.color_at(ci);
                                 div()
                                     .flex()
                                     .items_center()
@@ -662,10 +729,11 @@ impl RenderOnce for TrafficCard {
         let out_state = state.clone();
         div()
             .id(key(&id, "card"))
+            .relative()
             .w_full()
             .min_w_0()
             .rounded(px(20.))
-            .bg(card_ground(&theme))
+            .bg(slab)
             .p_5()
             .text_color(chart::body(&theme))
             .line_height(relative(1.5))
@@ -734,7 +802,7 @@ impl RenderOnce for TrafficCard {
                             .justify_center()
                             .text_size(px(12.5))
                             .text_color(muted())
-                            .child("Not enough data")
+                            .child(self.empty_label.clone())
                     })),
             )
             .child(
@@ -750,12 +818,32 @@ impl RenderOnce for TrafficCard {
                     .child(points.first().map_or(SharedString::default(), |p| p.label.clone()))
                     .child(points.last().map_or(SharedString::default(), |p| p.label.clone())),
             )
+            .children(self.legend())
+            .children(self.ring.map(|color| focus::outline(px(20.), 1., 0., color)))
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_legend_is_opt_in_and_shares_the_column_colors() {
+        let first = TrafficChannel::new("a", "Direct");
+        let second = TrafficChannel::new("b", "Search").color(chart::hex(0x338ced));
+        let both = vec![first.clone(), second];
+        let card = TrafficCard::new("traffic").channels(both.clone());
+        assert!(card.legend().is_none());
+        assert_eq!(card.value_size, 40.);
+        assert_eq!(card.empty_label.as_ref(), "Not enough data");
+        let card = card.show_legend(true);
+        assert!(card.legend().is_some());
+        let points = [TrafficPoint::new("x").value("a", 1.).value("b", 2.)];
+        let (cols, _, _) = columns(&points, &both, 100., 100.);
+        assert_eq!(cols[0].segments[0].color, chart::hex(TRAFFIC_COLORS[0]));
+        assert_eq!(cols[0].segments[1].color, chart::hex(0x338ced));
+        assert!(card.channels(vec![first]).legend().is_none());
+    }
 
     #[test]
     fn capsules_stack_up_with_gaps() {
