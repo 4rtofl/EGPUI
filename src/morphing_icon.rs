@@ -19,6 +19,18 @@ use crate::pressable::child_id;
 /// MorphingIcon::new("lock", Icon::new(IconName::Lock), Icon::new(IconName::LockOpen)).active(true)
 /// # }
 /// ```
+///
+/// An app's own icons (any SVG its asset source serves) go in as [`Icon::path`], and `.duration(0.)` swaps them at once
+/// where the OS asks for less motion:
+///
+/// ```no_run
+/// use egpui::{Icon, MorphingIcon};
+/// # fn view(reduced: bool) -> impl gpui::IntoElement {
+/// MorphingIcon::new("panel", Icon::path("icons/panel-top-close.svg"), Icon::path("icons/panel-top-open.svg"))
+///     .active(true)
+///     .duration(if reduced { 0. } else { 0.3 })
+/// # }
+/// ```
 #[derive(IntoElement)]
 pub struct MorphingIcon {
     id: ElementId,

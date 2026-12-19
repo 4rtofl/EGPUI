@@ -1,6 +1,6 @@
 [package]
 name = "egpui"
-version = "0.3.4"
+version = "0.3.5"
 edition = "2024"
 rust-version = "1.100"
 description = "EasyUI's components, rebuilt for GPUI"
@@ -16,6 +16,11 @@ include = ["src/**", "assets/**", "examples/**", "README.md", "LICENSE", "LICENS
 gpui = "0.3.0"
 # The pictures made from pixels (`photo`); gpui already depends on this version.
 image = "0.25"
+
+[features]
+# `hover::seen` and `hover::frames`, which let an app's tests read what the hover parts did. For tests only: their form
+# may change between versions.
+test-support = []
 
 # The gallery and the doc examples open a window: gpui's platform is a crate of its own, which an app picks, so the
 # library does not depend on it. It takes no text system (`font-kit`) or Linux window system by default.

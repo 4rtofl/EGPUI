@@ -6,8 +6,17 @@
 //! - [`presence`] is `AnimatePresence`: it keeps an element drawn while it leaves.
 //! - Looping and mount-only animations need no state: use GPUI's `with_animation` with [`Spring::animation`] or
 //!   [`Tween::animation`] (and `.repeat()` for `repeat: Infinity`).
+//! - [`Course`] keeps one value that the app moves with its own clock, as a CSS transition or framer-motion moves it
+//!   ([`Timing`]); [`TransitionExt::with_transition`] draws an element at values that move so.
 
 use std::time::{Duration, Instant};
+
+mod color;
+mod course;
+
+pub use color::{ColorSpace, mix_oklab};
+pub(crate) use course::run_from_rest;
+pub use course::{Course, DurationSpring, Timing, TransitionExt, Transitioned};
 
 use gpui::{Animation, AnimationElement, AnimationExt, App, ElementId, Hsla, IntoElement, Rgba, Window};
 
