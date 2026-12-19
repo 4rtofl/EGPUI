@@ -8,6 +8,7 @@
 //! - The table for screen readers, `role="img"`, `ariaLabel` and `className` are left out: EGPUI fills no
 //!   accessibility tree.
 //! - The chart is drawn from its second frame, once its width is known: React measures it before the first paint.
+//! - The labels, chip fill and signs on changes can be set by the caller. Their defaults are EasyUI's.
 //! - `prefers-reduced-motion` is not read: turn the motion off with [`FunnelChart::animated`].
 
 use std::rc::Rc;
@@ -55,6 +56,37 @@ impl FunnelStage {
 
 type Format = Rc<dyn Fn(f64) -> String>;
 
+/// The summary, tooltip and empty state of a [`FunnelChart`]. See [`FunnelChart::labels`].
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
+pub struct FunnelChartLabels {
+    /// After the overall conversion percentage.
+    pub conversion: SharedString,
+    /// Before the two stage names, including any punctuation and space.
+    pub drop_prefix: SharedString,
+    /// The value at the selected stage.
+    pub value: SharedString,
+    /// The share of the first stage.
+    pub of_top: SharedString,
+    /// The change to the next stage.
+    pub next: SharedString,
+    /// When there are no stages.
+    pub empty: SharedString,
+}
+
+impl Default for FunnelChartLabels {
+    fn default() -> Self {
+        Self {
+            conversion: "overall conversion".into(),
+            drop_prefix: "Biggest drop: ".into(),
+            value: "Users".into(),
+            of_top: "Of top".into(),
+            next: "Lost next".into(),
+            empty: "No data".into(),
+        }
+    }
+}
+
 /// A conversion funnel: a bar per stage, with curved bridges for the users lost between them and a chip with the
 /// drop. Hovering a stage shows its numbers.
 ///
@@ -73,6 +105,9 @@ pub struct FunnelChart {
     stages: Vec<FunnelStage>,
     format_value: Format,
     show_summary: bool,
+    labels: FunnelChartLabels,
+    signed_changes: bool,
+    chip_background: Option<Hsla>,
     animated: bool,
 }
 
@@ -84,6 +119,9 @@ impl FunnelChart {
             stages: Vec::new(),
             format_value: Rc::new(chart::full_format),
             show_summary: true,
+            labels: FunnelChartLabels::default(),
+            signed_changes: false,
+            chip_background: None,
             animated: true,
         }
     }
@@ -104,6 +142,44 @@ impl FunnelChart {
     pub fn show_summary(mut self, show: bool) -> Self {
         self.show_summary = show;
         self
+    }
+
+    /// Changes the words of the summary, tooltip and empty state.
+    pub fn labels(mut self, edit: impl FnOnce(&mut FunnelChartLabels)) -> Self {
+        edit(&mut self.labels);
+        self
+    }
+
+    /// Whether to mark increases with a plus and losses with a minus, including in the tooltip's percentage.
+    /// By default every step is presented as a loss.
+    pub fn signed_changes(mut self, signed: bool) -> Self {
+        self.signed_changes = signed;
+        self
+    }
+
+    /// The fill of the chips between stages. Defaults to the card background.
+    pub fn chip_background(mut self, color: impl Into<Hsla>) -> Self {
+        self.chip_background = Some(color.into());
+        self
+    }
+
+    fn drop_text(&self, drop: f64) -> String {
+        if self.signed_changes && drop < 0. {
+            format!("+{}", pct_text(-drop))
+        } else {
+            format!("−{}", pct_text(drop))
+        }
+    }
+
+    fn next_text(&self, values: &[f64], i: usize) -> String {
+        let loss = values[i] - values[i + 1];
+        let drop = drop_pct(values, i);
+        if self.signed_changes {
+            let sign = if loss < 0. { "+" } else { "−" };
+            format!("{sign}{} ({})", (self.format_value)(loss.abs()), self.drop_text(drop))
+        } else {
+            format!("−{} ({})", (self.format_value)(loss), pct_text(drop))
+        }
     }
 
     /// Whether the bars grow in when first shown (by default they do).
@@ -189,7 +265,13 @@ impl RenderOnce for FunnelChart {
         let size_state = Measured::new(window, cx, key(&id, "size"));
         let n = self.stages.len();
         if n == 0 {
-            return chart::no_data();
+            return div()
+                .py_10()
+                .text_center()
+                .text_size(px(13.))
+                .text_color(muted())
+                .child(self.labels.empty)
+                .into_any_element();
         }
         let measured = size_state.is_measured(cx);
         let width = size_state.width(cx, 480.);
@@ -298,7 +380,7 @@ impl RenderOnce for FunnelChart {
                 let from = if anim { 0. } else { target };
                 let opacity = motion::animate_from(window, cx, key_at(&id, "chip-o", i), from, target, fade);
                 chips.push(PaintedChip {
-                    text: format!("−{}", pct_text(drop_pct(&values, i))),
+                    text: self.drop_text(drop_pct(&values, i)),
                     hot,
                     opacity,
                 });
@@ -341,7 +423,7 @@ impl RenderOnce for FunnelChart {
                             div()
                                 .mt(conversion_margins[1])
                                 .text_color(muted())
-                                .child("overall conversion"),
+                                .child(self.labels.conversion.clone()),
                         ),
                 )
                 .child(
@@ -352,7 +434,8 @@ impl RenderOnce for FunnelChart {
                         .text_size(px(12.))
                         .text_color(muted())
                         .child(format!(
-                            "Biggest drop: {} → {}",
+                            "{}{} → {}",
+                            self.labels.drop_prefix,
                             self.stages[worst].label,
                             self.stages[worst + 1].label
                         ))
@@ -360,12 +443,12 @@ impl RenderOnce for FunnelChart {
                             div()
                                 .tw_tabular_nums()
                                 .text_color(chart::hex(ROSE_500))
-                                .child(format!("−{}", pct_text(drop_pct(&values, worst)))),
+                                .child(self.drop_text(drop_pct(&values, worst))),
                         ),
                 )
         });
 
-        let chip_ground = card_ground(&theme);
+        let chip_ground = self.chip_background.unwrap_or_else(|| card_ground(&theme));
         let chip_border = if theme.is_dark() {
             chart::white(0.12)
         } else {
@@ -537,12 +620,12 @@ impl RenderOnce for FunnelChart {
         )
         .children(active.map(|a| {
             let stage = &self.stages[a];
-            let row = |label: &'static str, value: String, color: Hsla| {
+            let row = |label: &SharedString, value: String, color: Hsla| {
                 div()
                     .flex()
                     .justify_between()
                     .gap_4()
-                    .child(div().text_color(muted()).child(label))
+                    .child(div().text_color(muted()).child(label.clone()))
                     .child(div().tw_tabular_nums().text_color(color).child(value))
             };
             div()
@@ -553,26 +636,22 @@ impl RenderOnce for FunnelChart {
                         .text_color(strong(&theme))
                         .child(stage.label.clone()),
                 )
-                .child(row("Users", (self.format_value)(stage.value), strong(&theme)))
-                .child(row("Of top", pct_text(pct(a)), strong(&theme)))
+                .child(row(
+                    &self.labels.value,
+                    (self.format_value)(stage.value),
+                    strong(&theme),
+                ))
+                .child(row(&self.labels.of_top, pct_text(pct(a)), strong(&theme)))
                 .children((a < n - 1).then(|| {
-                    row(
-                        "Lost next",
-                        format!(
-                            "−{} ({})",
-                            (self.format_value)(stage.value - self.stages[a + 1].value),
-                            pct_text(drop_pct(&values, a))
-                        ),
-                        chart::hex(ROSE_500),
-                    )
-                    .mt_1p5()
-                    .pt_1p5()
-                    .border_t_1()
-                    .border_color(if theme.is_dark() {
-                        chart::white(0.08)
-                    } else {
-                        chart::black(0.06)
-                    })
+                    row(&self.labels.next, self.next_text(&values, a), chart::hex(ROSE_500))
+                        .mt_1p5()
+                        .pt_1p5()
+                        .border_t_1()
+                        .border_color(if theme.is_dark() {
+                            chart::white(0.08)
+                        } else {
+                            chart::black(0.06)
+                        })
                 }))
         }));
 
@@ -628,6 +707,22 @@ impl RenderOnce for FunnelChart {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn signed_changes_apply_to_both_amounts_and_percentages() {
+        let funnel = FunnelChart::new("change").format_value(|n| format!("{n}件"));
+        assert_eq!(funnel.next_text(&[100., 75.], 0), "−25件 (25%)");
+        assert_eq!(funnel.labels.next.as_ref(), "Lost next");
+        let funnel = funnel
+            .signed_changes(true)
+            .labels(|labels| labels.next = "次の段階まで".into());
+        assert_eq!(funnel.labels.next.as_ref(), "次の段階まで");
+        assert_eq!(funnel.labels.value.as_ref(), "Users");
+        assert_eq!(funnel.next_text(&[100., 75.], 0), "−25件 (−25%)");
+        assert_eq!(funnel.next_text(&[100., 125.], 0), "+25件 (+25%)");
+        assert_eq!(funnel.next_text(&[0., 5.], 0), "+5件 (−0.0%)");
+        assert_eq!(funnel.drop_text(-2.5), "+2.5%");
+    }
 
     #[test]
     fn bars_are_centred_and_never_too_thin() {
