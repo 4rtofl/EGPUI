@@ -202,6 +202,25 @@ mod tests {
         assert!((left - (1. - progress)).abs() < 1e-5, "{left}");
     }
 
+    // Until it ends, a row moves along the same curve as a spring moved over its own distance in pixels: only the time it
+    // ends at (found over 1000, as framer-motion finds it) differs from the layout motion that ran over the distance.
+    #[test]
+    fn a_row_moves_along_the_curve_a_spring_over_its_own_distance_moved() {
+        let now = Instant::now();
+        let row = state(point(0., 120.), now);
+        for millis in [30, 90, 180, 300] {
+            let t = millis as f32 / 1000.;
+            let (offset, moving) = row.offset(Timing::Spring(Spring::SNAPPY), now + Duration::from_millis(millis));
+            assert!(moving);
+            let over_its_distance = Spring::SNAPPY.at(120., 0., 0., t).0;
+            assert!(
+                (offset.y - over_its_distance).abs() < 2e-3,
+                "{millis}ms: {} for {over_its_distance}",
+                offset.y
+            );
+        }
+    }
+
     #[test]
     fn a_spring_ends_at_the_same_time_for_any_distance_found_by_the_rest_of_a_move_of_1000() {
         let now = Instant::now();
