@@ -263,6 +263,40 @@ impl Course {
     }
 }
 
+/// How far a run from rest by `timing` has come to its target `secs` after it set off (0 at the start, 1 at the target,
+/// and past 1 where a spring bounces), and whether it still runs.
+///
+/// A spring of physics is run as framer-motion runs a layout animation: over a distance of 1000, whatever the distance
+/// moved, so its rest is found by the measure for a long move and it ends at the same time for any distance.
+pub(crate) fn run_from_rest(timing: Timing, secs: f32) -> (f32, bool) {
+    match timing {
+        Timing::Css(tween) | Timing::Tween(tween) => {
+            if tween.duration <= 0. || secs >= tween.duration {
+                (1., false)
+            } else {
+                (tween.easing.apply(secs / tween.duration), true)
+            }
+        }
+        Timing::Spring(spring) => {
+            if secs >= spring.settle_time(0., LAYOUT_DISTANCE, 0.) {
+                (1., false)
+            } else {
+                (spring.at(0., LAYOUT_DISTANCE, 0., secs).0 / LAYOUT_DISTANCE, true)
+            }
+        }
+        Timing::DurationSpring(spring) => {
+            if secs >= spring.seconds() {
+                (1., false)
+            } else {
+                (spring.at(secs / spring.seconds()), true)
+            }
+        }
+    }
+}
+
+/// The distance framer-motion's layout animations run over (`animateSingleValue(motionValue, [0, 1000], ..)`).
+const LAYOUT_DISTANCE: f32 = 1000.;
+
 /// An element with a value that moves to where it is set: drawn first at it, and moving from where it is by `timing`
 /// each time it is set elsewhere.
 pub trait TransitionExt: IntoElement + Sized + 'static {

@@ -15,6 +15,7 @@ mod color;
 mod course;
 
 pub use color::{ColorSpace, mix_oklab};
+pub(crate) use course::run_from_rest;
 pub use course::{Course, DurationSpring, Timing, TransitionExt, Transitioned};
 
 use gpui::{Animation, AnimationElement, AnimationExt, App, ElementId, Hsla, IntoElement, Rgba, Window};
