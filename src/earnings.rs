@@ -9,8 +9,9 @@
 //! - The total's `tracking-[-0.04em]`: GPUI has no letter spacing, so it is drawn by `text::TrackedText`, which paints each glyph after the spacing of the characters before it.
 //! - The rows' ▲ and ▼ are drawn in the system UI font: Geist has neither, and the browser takes them from the system
 //!   font.
-//! - The sizes are those from the `sm:` breakpoint up (`p-6`, the 44px total, the 32px period buttons).
-//! - There is no `locale`: amounts are written as `en-US` writes them, with the symbol `en-US` gives the currency.
+//! - The default sizes are those from the `sm:` breakpoint up. Use [`Earnings::compact`] for the smaller layout.
+//! - Amounts default to `en-US`. The caller can supply a formatter, localized readout labels, the direction of
+//!   favorable changes, trend color, card background and shadows.
 //! - The trend is drawn from the second frame: its width is measured first.
 //! - `aria-*`, `role`, the live region, the table for screen readers and `className` are left out: EGPUI fills no
 //!   accessibility tree.
@@ -19,11 +20,12 @@
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, ElementId, FocusHandle, FontWeight, HighlightStyle, Hsla, IntoElement, KeyDownEvent, MouseButton,
-    ParentElement, RenderOnce, SharedString, Styled, StyledText, Window, canvas, div, linear_color_stop,
+    AnyElement, App, BoxShadow, ElementId, FocusHandle, FontWeight, HighlightStyle, Hsla, IntoElement, KeyDownEvent,
+    MouseButton, ParentElement, RenderOnce, SharedString, Styled, StyledText, Window, canvas, div, linear_color_stop,
     linear_gradient, prelude::*, px, relative,
 };
 
+use crate::GoodWhen;
 use crate::chart::{
     self, EASE_OUT, P, PillStyle, PillSwitch, card_ground, card_shadow, key, key_at, muted, pct_text, strong,
 };
@@ -179,6 +181,8 @@ impl EarningsPayout {
     }
 }
 
+type Money = Rc<dyn Fn(f64, bool) -> String>;
+type Share = Rc<dyn Fn(&str) -> String>;
 type PeriodHandler = Rc<dyn Fn(&SharedString, &mut Window, &mut App)>;
 
 /// "How much did I make, and from where?": a total that counts up with its change, a trend to scrub through, a bar
@@ -202,6 +206,16 @@ pub struct Earnings {
     on_period_change: Option<PeriodHandler>,
     title: SharedString,
     currency: SharedString,
+    format_money: Option<Money>,
+    format_share: Share,
+    total_label: Option<SharedString>,
+    point_label: Rc<dyn Fn(usize) -> String>,
+    point_note: SharedString,
+    good_when: GoodWhen,
+    accent: Option<Hsla>,
+    background: Option<Hsla>,
+    shadow: Option<Vec<BoxShadow>>,
+    compact: bool,
     payout: Option<EarningsPayout>,
     animated: bool,
 }
@@ -216,6 +230,16 @@ impl Earnings {
             on_period_change: None,
             title: "Earnings".into(),
             currency: "USD".into(),
+            format_money: None,
+            format_share: Rc::new(|share| format!("{share} of earnings")),
+            total_label: None,
+            point_label: Rc::new(|i| format!("Point {i}")),
+            point_note: "earned".into(),
+            good_when: GoodWhen::Up,
+            accent: None,
+            background: None,
+            shadow: None,
+            compact: false,
             payout: None,
             animated: true,
         }
@@ -242,6 +266,62 @@ impl Earnings {
     /// The title, also shown above the total.
     pub fn title(mut self, title: impl Into<SharedString>) -> Self {
         self.title = title.into();
+        self
+    }
+
+    /// Replaces the title above the total without changing the card heading.
+    pub fn total_label(mut self, label: impl Into<SharedString>) -> Self {
+        self.total_label = Some(label.into());
+        self
+    }
+
+    /// Formats a selected source's note given its share as a percentage string.
+    pub fn format_share(mut self, format: impl Fn(&str) -> String + 'static) -> Self {
+        self.format_share = Rc::new(format);
+        self
+    }
+
+    /// Fallback label (given a one-based point number) and note when reading a trend point.
+    pub fn point_labels(mut self, label: impl Fn(usize) -> String + 'static, note: impl Into<SharedString>) -> Self {
+        self.point_label = Rc::new(label);
+        self.point_note = note.into();
+        self
+    }
+
+    /// Formats every amount instead of using the default currency formatter. The second argument is true only
+    /// for a total of at least 10,000, which is normally shown without fractional digits.
+    pub fn format_money(mut self, format: impl Fn(f64, bool) -> String + 'static) -> Self {
+        self.format_money = Some(Rc::new(format));
+        self
+    }
+
+    /// Which changes are green. Arrows always indicate the direction of the change.
+    pub fn good_when(mut self, direction: GoodWhen) -> Self {
+        self.good_when = direction;
+        self
+    }
+
+    /// The line and area color of the trend.
+    pub fn accent(mut self, color: impl Into<Hsla>) -> Self {
+        self.accent = Some(color.into());
+        self
+    }
+
+    /// The card's background.
+    pub fn background(mut self, color: impl Into<Hsla>) -> Self {
+        self.background = Some(color.into());
+        self
+    }
+
+    /// Replaces the card shadows, including any outer ring.
+    pub fn shadow(mut self, shadow: Vec<BoxShadow>) -> Self {
+        self.shadow = Some(shadow);
+        self
+    }
+
+    /// Whether to use the smaller layout, with larger period targets.
+    pub fn compact(mut self, compact: bool) -> Self {
+        self.compact = compact;
         self
     }
 
@@ -321,6 +401,18 @@ fn rounded_delta(total: f64, previous: Option<f64>, trend: &[f64]) -> f64 {
     chart::js_round(delta * 10.) / 10.
 }
 
+fn favorable(direction: GoodWhen, rising: bool) -> bool {
+    rising == (direction == GoodWhen::Up)
+}
+
+fn money(amount: f64, whole: bool, code: &str, format: Option<&Money>) -> String {
+    let digits = if whole { 0 } else { 2 };
+    match format {
+        Some(format) => format(amount, whole),
+        None => chart::currency(amount, code, digits, digits),
+    }
+}
+
 /// The value a tween shows now: the exact `value` once it has arrived (`f32` would round the cents).
 fn settled(shown: f32, value: f64) -> f64 {
     if shown == value as f32 { value } else { f64::from(shown) }
@@ -398,9 +490,8 @@ impl RenderOnce for Earnings {
         let sum: f64 = sources.iter().map(|s| s.amount.max(0.)).sum();
         let total = period.total.unwrap_or(sum);
         let big = period.total.unwrap_or_else(|| sources.iter().map(|s| s.amount).sum()) >= 10_000.;
-        let code = self.currency.clone();
-        let money_digits = if big { 0 } else { 2 };
-        let money_exact = move |n: f64| chart::currency(n, &code, 2, 2);
+        let money_exact = |n: f64| money(n, false, &self.currency, self.format_money.as_ref());
+        let value_size = if self.compact { 36. } else { 44. };
         let trend = period.trend;
         let n = trend.len();
         let delta = rounded_delta(total, period.previous, &trend);
@@ -440,7 +531,7 @@ impl RenderOnce for Earnings {
                     s.label.clone(),
                     s.amount,
                     s.change,
-                    format!("{} of earnings", pct_text(share.abs())).into(),
+                    (self.format_share)(&pct_text(share.abs())).into(),
                 )
             }
             (None, Some(k)) => (
@@ -448,13 +539,13 @@ impl RenderOnce for Earnings {
                     .trend_labels
                     .as_ref()
                     .and_then(|labels| labels.get(k).cloned())
-                    .unwrap_or_else(|| format!("Point {}", k + 1).into()),
+                    .unwrap_or_else(|| (self.point_label)(k + 1).into()),
                 trend[k],
                 None,
-                "earned".into(),
+                self.point_note,
             ),
             (None, None) => (
-                self.title.clone(),
+                self.total_label.unwrap_or_else(|| self.title.clone()),
                 total,
                 Some(delta),
                 period.comparison.clone().unwrap_or_else(|| "vs previous period".into()),
@@ -471,14 +562,14 @@ impl RenderOnce for Earnings {
         );
         let shown = settled(shown, value);
         let readout_text = if value == total && !quick {
-            chart::currency(shown, &self.currency, money_digits, money_digits)
+            money(shown, big, &self.currency, self.format_money.as_ref())
         } else {
             money_exact(shown)
         };
-        let good = change.filter(|c| *c != 0.).map(|c| c > 0.);
+        let rising = change.filter(|c| *c != 0.).map(|c| c > 0.);
 
         /* trend */
-        let accent = chart::hex(SOURCE_COLORS[0]);
+        let accent = self.accent.unwrap_or_else(|| chart::hex(SOURCE_COLORS[0]));
         let morph = Spring::from_duration(0.6, 0.);
         let spark = (n > 1 && measured).then(|| {
             let target = trend_points(&trend, width);
@@ -600,7 +691,8 @@ impl RenderOnce for Earnings {
 
         let header = {
             let style = PillStyle {
-                height: px(32.),
+                height: px(if self.compact { 36. } else { 32. }),
+                padding_x: px(if self.compact { 14. } else { 12. }),
                 ..PillStyle::segmented(&theme)
             };
             let switch_state = state.clone();
@@ -634,8 +726,8 @@ impl RenderOnce for Earnings {
                 }))
         };
 
-        let pill = good.map(|good| {
-            let (ground, color) = if good {
+        let pill = rising.map(|rising| {
+            let (ground, color) = if favorable(self.good_when, rising) {
                 (
                     chart::hex(EMERALD_500).opacity(0.1),
                     chart::pick(&theme, EMERALD_600, EMERALD_400),
@@ -662,8 +754,8 @@ impl RenderOnce for Earnings {
                     canvas(
                         |_, _, _| {},
                         move |bounds, _, window, _| {
-                            // `M5 1.5 9 7.5H1Z` of a 10×10 box drawn at 8px, turned over for bad news.
-                            let flip = |y: f32| if good { y } else { 8. - y };
+                            // `M5 1.5 9 7.5H1Z` of a 10×10 box drawn at 8px, turned over for a decrease.
+                            let flip = |y: f32| if rising { y } else { 8. - y };
                             let points = [(4., flip(1.2)), (7.2, flip(6.)), (0.8, flip(6.))];
                             chart::fill_polygon(window, bounds.origin, &points, color);
                         },
@@ -687,12 +779,12 @@ impl RenderOnce for Earnings {
                 div()
                     .tw_tabular_nums()
                     .mt_1()
-                    .text_size(px(44.))
+                    .text_size(px(value_size))
                     .font_weight(FontWeight::SEMIBOLD)
                     .line_height(relative(1.))
                     .text_color(chart::pick(&theme, NEUTRAL_900, NEUTRAL_50))
                     // `tracking-[-0.04em]`
-                    .child(text::tracked(&readout_text, 44., -0.04)),
+                    .child(text::tracked(&readout_text, value_size, -0.04)),
             )
             .child(
                 div()
@@ -1047,7 +1139,11 @@ impl RenderOnce for Earnings {
                                         // Geist has no ▲ or ▼: the browser takes them from the system font.
                                         div()
                                             .flex()
-                                            .text_color(chart::hex(if up { EMERALD_500 } else { ROSE_500 }))
+                                            .text_color(chart::hex(if favorable(self.good_when, up) {
+                                                EMERALD_500
+                                            } else {
+                                                ROSE_500
+                                            }))
                                             .child(div().font_family(".SystemUIFont").child(if up {
                                                 "▲"
                                             } else {
@@ -1098,11 +1194,11 @@ impl RenderOnce for Earnings {
             .w_full()
             .min_w_0()
             .rounded(px(22.))
-            .bg(card_ground(&theme))
-            .p_6()
+            .bg(self.background.unwrap_or_else(|| card_ground(&theme)))
+            .p(px(if self.compact { 16. } else { 24. }))
             .text_color(chart::body(&theme))
             .line_height(relative(1.5))
-            .shadow(card_shadow(28., 56., -36., 0.25))
+            .shadow(self.shadow.unwrap_or_else(|| card_shadow(28., 56., -36., 0.25)))
             .on_mouse_down_out(move |_, _, cx| set(&out_state, None, None, cx))
             .child(header)
             .child(readout)
@@ -1117,6 +1213,28 @@ impl RenderOnce for Earnings {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_direction_of_a_change_does_not_depend_on_its_color() {
+        for rising in [true, false] {
+            assert_eq!(favorable(GoodWhen::Up, rising), rising);
+            assert_ne!(favorable(GoodWhen::Down, rising), rising);
+        }
+    }
+
+    #[test]
+    fn only_large_totals_request_whole_amounts() {
+        let custom: Money = Rc::new(|n, whole| {
+            if whole {
+                format!("￥{n:.0}")
+            } else {
+                format!("￥{n:.1}")
+            }
+        });
+        assert_eq!(money(1.5, false, "USD", None), "$1.50");
+        assert_eq!(money(1.5, false, "JPY", Some(&custom)), "￥1.5");
+        assert_eq!(money(12345.2, true, "JPY", Some(&custom)), "￥12345");
+    }
 
     #[test]
     fn resampling_stretches_linearly() {
