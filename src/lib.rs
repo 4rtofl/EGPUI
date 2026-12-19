@@ -309,7 +309,7 @@ pub use glyph_matrix::{GlyphMatrix, GlyphText};
 pub use gooey_menu::{GooeyMenu, GooeyMenuAlign, GooeyOptionColor};
 pub use gravity_particle_burst::GravityParticleBurst;
 pub use hamburger_menu::HamburgerMenu;
-pub use interactive_area_chart::{ChartPoint, InteractiveAreaChart};
+pub use interactive_area_chart::{AreaGoodWhen, ChartPoint, InteractiveAreaChart};
 pub use interactive_timeline::InteractiveTimeline;
 pub use intro_loader::{GreetingItem, IntroLoader};
 pub use ios_search_bar::{IOSSearchBar, IOSSearchBarColors, IOSSearchBarMetrics, IOSSearchBarMotion};
