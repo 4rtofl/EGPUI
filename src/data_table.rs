@@ -8,8 +8,9 @@
 //! Its rows are any type that implements [`DataTableRow`] (EasyUI's `T extends { id }`, with `row[key]` as
 //! [`DataTableRow::value`]); its columns are [`DataTableColumn`]s.
 //!
-//! The rows are drawn with GPUI's `uniform_list`, so only the rows in view are built, however many there are. That
-//! needs every row to be as tall as the first: the cells' text does not wrap (it is cut with "…").
+//! By default the rows are drawn with GPUI's `uniform_list`, so only the rows in view are built, however many there
+//! are. That needs every row to be as tall as the first: the cells' text does not wrap (it is cut with "…"). For a
+//! table in a scrolling page, [wrap the rows](DataTable::wrap_rows) to let the page scroll them with the text around.
 //!
 //! ```no_run
 //! use egpui::data_table::{CellValue, DataTable, DataTableColumn, DataTableRow, RowId, Sort};
@@ -47,8 +48,13 @@
 //!
 //! # EasyUI との違い
 //!
-//! - The cells' text does not wrap: `uniform_list` lays every row out as tall as the first one. A cell of your own
-//!   must keep to one height too.
+//! - A bounded table uses `uniform_list`, so even a custom cell must keep to one height. With [`DataTable::wrap_rows`]
+//!   the table grows with the rows on the current page and they are measured individually.
+//! - [`DataTable::labels`] lets the caller translate the toolbar, sort menu, empty state and paging controls.
+//!   [`DataTable::show_count`] can omit the toolbar when it would only show a row count.
+//! - [`GoodWhen::Neither`] keeps the arrow of a change but gives it the neutral colors.
+//! - [`DataTable::background`] sets the ground of the table, its header and the cards (EasyUI's `dark:bg-background`
+//!   is a page's background, which an app may not share).
 //! - `toolbar`, `emptyState` and `bulkActions` are functions that build the element each frame (an element is drawn
 //!   once in GPUI, and the table draws every frame).
 //! - `getRowLabel`, `ariaLabel` and the screen reader's announcements are left out: EGPUI fills no accessibility tree.
@@ -572,7 +578,7 @@ struct RowMotion<T> {
     leaving: Vec<Leaving<T>>,
     /// The table rows' height, as `uniform_list` measured it.
     row_height: f32,
-    /// The cards' heights, as they were last drawn.
+    /// The heights of the cards or wrapping rows, as they were last drawn.
     heights: HashMap<RowId, f32>,
 }
 
@@ -678,6 +684,51 @@ struct Cache {
 /// What a click, Enter or Space on a row or card does.
 type RowClick = Rc<dyn Fn(&mut Window, &mut App)>;
 
+/// The words used by a [`DataTable`]. Edit the defaults with [`DataTable::labels`].
+#[non_exhaustive]
+pub struct DataTableLabels {
+    /// The number of rows after filtering.
+    pub count: fn(usize) -> String,
+    /// The number of selected rows.
+    pub selected: fn(usize) -> String,
+    /// Clear the selection.
+    pub clear_selection: SharedString,
+    /// The card menu's option for the original order.
+    pub default_order: SharedString,
+    /// The card menu's option for a sortable column, given its header.
+    pub sort_by: fn(&str) -> String,
+    /// The heading when there are no rows to show.
+    pub no_results: SharedString,
+    /// The explanation when the table has no rows.
+    pub empty: SharedString,
+    /// The explanation when no rows match the search, given the query.
+    pub no_matches: fn(&str) -> String,
+    /// Clear the search.
+    pub clear_search: SharedString,
+    /// The footer's count, given the number shown and the total after filtering.
+    pub showing: fn(usize, usize) -> String,
+    /// The button to show the next page, given how many more rows it will show.
+    pub show_more: fn(usize) -> String,
+}
+
+impl Default for DataTableLabels {
+    fn default() -> Self {
+        Self {
+            count: |n| format!("{n} rows"),
+            selected: |n| format!("{n} selected"),
+            clear_selection: "Clear".into(),
+            default_order: "Sort: default order".into(),
+            sort_by: |header| format!("Sort: {header}"),
+            no_results: "No results".into(),
+            empty: "There's nothing to show yet.".into(),
+            no_matches: |query| format!("Nothing matches “{query}”."),
+            clear_search: "Clear search".into(),
+            showing: |shown, total| format!("Showing {shown} of {total}"),
+            show_more: |n| format!("Show {n} more"),
+        }
+    }
+}
+
 /// A data table. See the [module](self).
 pub struct DataTable<T: DataTableRow> {
     id: ElementId,
@@ -686,6 +737,9 @@ pub struct DataTable<T: DataTableRow> {
     columns: Vec<DataTableColumn<T>>,
     selectable: bool,
     searchable: bool,
+    show_count: bool,
+    labels: DataTableLabels,
+    background: Option<Hsla>,
     search_placeholder: SharedString,
     search_text: Option<SearchText<T>>,
     controlled_sort: Option<Option<Sort>>,
@@ -697,7 +751,7 @@ pub struct DataTable<T: DataTableRow> {
     bulk_actions: Option<IdsElement>,
     toolbar: Option<Element>,
     page_size: usize,
-    max_height: f32,
+    max_height: Option<f32>,
     density: Density,
     card_breakpoint: f32,
     on_row_click: Option<RowHandler<T>>,
@@ -754,6 +808,9 @@ impl<T: DataTableRow> DataTable<T> {
             columns: columns.into_iter().collect(),
             selectable: true,
             searchable: true,
+            show_count: true,
+            labels: DataTableLabels::default(),
+            background: None,
             search_placeholder: placeholder.clone(),
             search_text: None,
             controlled_sort: None,
@@ -765,7 +822,7 @@ impl<T: DataTableRow> DataTable<T> {
             bulk_actions: None,
             toolbar: None,
             page_size: 20,
-            max_height: 520.,
+            max_height: Some(520.),
             density: Density::Comfortable,
             card_breakpoint: 640.,
             on_row_click: None,
@@ -791,6 +848,24 @@ impl<T: DataTableRow> DataTable<T> {
             },
             _subscription: subscription,
         }
+    }
+
+    /// Whether to keep a toolbar that would only show the row count (on by default).
+    pub fn show_count(mut self, show: bool) -> Self {
+        self.show_count = show;
+        self
+    }
+
+    /// Edit the words of the table. Set the search field's placeholder with [`Self::search_placeholder`].
+    pub fn labels(mut self, edit: impl FnOnce(&mut DataTableLabels)) -> Self {
+        edit(&mut self.labels);
+        self
+    }
+
+    /// The ground of the table, its header and the cards.
+    pub fn background(mut self, color: impl Into<Hsla>) -> Self {
+        self.background = Some(color.into());
+        self
     }
 
     /// Whether the rows have checkboxes (on by default).
@@ -873,9 +948,16 @@ impl<T: DataTableRow> DataTable<T> {
         self
     }
 
+    /// Let cell text wrap and the table grow to the height of all rows shown, for use in a scrolling page.
+    /// This builds every row revealed by paging. [`Self::max_height`] restores fixed-height, virtualized rows.
+    pub fn wrap_rows(mut self) -> Self {
+        self.max_height = None;
+        self
+    }
+
     /// The height of the table, header included, past which its rows scroll (520px by default).
     pub fn max_height(mut self, height: Pixels) -> Self {
-        self.max_height = f32::from(height);
+        self.max_height = Some(f32::from(height));
         self
     }
 
@@ -937,6 +1019,19 @@ impl<T: DataTableRow> DataTable<T> {
     /// The ids of the rows it shows selected.
     pub fn selected_ids(&self) -> &[RowId] {
         self.controlled_selected.as_deref().unwrap_or(&self.inner_selected)
+    }
+
+    /// The theme's colors, on [`Self::background`].
+    fn colors(&self, cx: &App) -> Colors {
+        let mut colors = Colors::of(cx.theme());
+        if let Some(background) = self.background {
+            colors.surface = background;
+        }
+        colors
+    }
+
+    fn has_toolbar(&self) -> bool {
+        self.show_count || self.searchable || self.selectable || self.toolbar.is_some()
     }
 
     fn primary_index(&self) -> usize {
@@ -1136,6 +1231,7 @@ impl<T: DataTableRow> DataTable<T> {
         }
         match column.read(row).display() {
             None => div().text_color(colors.faint).child("—").into_any_element(),
+            Some(text) if self.max_height.is_none() => div().whitespace_normal().child(text).into_any_element(),
             Some(text) => div().truncate().child(TruncatedText::new(text)).into_any_element(),
         }
     }
@@ -1253,8 +1349,22 @@ impl<T: DataTableRow> DataTable<T> {
             Density::Compact => (44., 8.),
         };
         let primary = self.primary_index();
+        // Rows that wrap are as tall as their cells: their tops follow the heights they were drawn at.
+        let measure = (live && self.max_height.is_none()).then(|| {
+            let entity = cx.entity().downgrade();
+            let id = id.clone();
+            layout::on_bounds(move |bounds, _, cx| {
+                entity
+                    .update(cx, |this, _| {
+                        this.motion.heights.insert(id, f32::from(bounds.size.height));
+                    })
+                    .ok();
+            })
+        });
+        let selector = format!("data-table-row-{key}");
         let mut element = div()
             .id(child_id(&self.id, format!("row-{key}")))
+            .debug_selector(move || selector)
             .relative()
             .top(px(offset))
             .w_full()
@@ -1268,6 +1378,7 @@ impl<T: DataTableRow> DataTable<T> {
                 colors.hairline
             })
             .bg(bg)
+            .children(measure)
             .when(last && !self.footer, |element| {
                 element.rounded_b(cx.theme().rounded_2xl())
             });
@@ -1296,7 +1407,13 @@ impl<T: DataTableRow> DataTable<T> {
                 .py(px(pad))
                 // `uniform_list` measures the first row at its narrowest; text that wrapped there would make every
                 // row taller.
-                .whitespace_nowrap()
+                .map(|cell| {
+                    if self.max_height.is_some() {
+                        cell.whitespace_nowrap()
+                    } else {
+                        cell.whitespace_normal()
+                    }
+                })
                 .text_size(px(13.5))
                 .map(|cell| align(cell, column.align))
                 .text_color(if is_primary { colors.strong } else { colors.body })
@@ -1331,7 +1448,7 @@ impl<T: DataTableRow> DataTable<T> {
 
     fn render_rows(&mut self, range: Range<usize>, window: &mut Window, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let now = Instant::now();
-        let colors = Colors::of(cx.theme());
+        let colors = self.colors(cx);
         let visible = self.visible.clone();
         range
             .filter_map(|index| {
@@ -1366,7 +1483,7 @@ impl<T: DataTableRow> DataTable<T> {
             }
             cx.notify();
         }
-        let colors = Colors::of(cx.theme());
+        let colors = self.colors(cx);
         let view_top = -f32::from(scroll.y);
         let view_bottom = view_top + f32::from(bounds.size.height);
         let mut layer = div().w(bounds.size.width).h(bounds.size.height);
@@ -1499,11 +1616,11 @@ impl<T: DataTableRow> DataTable<T> {
     fn cards_header(&self, colors: Colors, window: &mut Window, cx: &mut Context<Self>) -> Div {
         let theme = cx.theme().clone();
         let sort = self.current_sort().cloned();
-        let options = std::iter::once((SharedString::default(), SharedString::from("Sort: default order"))).chain(
+        let options = std::iter::once((SharedString::default(), self.labels.default_order.clone())).chain(
             self.columns.iter().filter(|column| column.sortable).map(|column| {
                 (
                     column.key.clone(),
-                    SharedString::from(format!("Sort: {}", column.header)),
+                    SharedString::from((self.labels.sort_by)(&column.header)),
                 )
             }),
         );
@@ -1815,14 +1932,14 @@ impl<T: DataTableRow> DataTable<T> {
             .font_weight(FontWeight::MEDIUM)
             .text_color(text)
             .child(div().absolute().inset_0().rounded(theme.rounded_xl()).bg(ground))
-            .child(div().relative().child("Clear"))
+            .child(div().relative().child(self.labels.clear_selection.clone()))
             .on_click(cx.listener(|this, _: &ClickEvent, window, cx| this.select(Vec::new(), window, cx)));
         vec![
             div()
                 .text_size(px(13.))
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(colors.strong)
-                .child(format!("{} selected", ids.len()))
+                .child((self.labels.selected)(ids.len()))
                 .into_any_element(),
             div()
                 .flex()
@@ -1843,7 +1960,7 @@ impl<T: DataTableRow> DataTable<T> {
     ) -> Vec<AnyElement> {
         let theme = cx.theme().clone();
         let sm = window.viewport_size().width >= BREAKPOINT_SM;
-        let rows = format!("{processed} rows");
+        let rows = (self.labels.count)(processed);
         let left = if self.searchable {
             if self.placeholder_shown != self.search_placeholder {
                 let placeholder = self.search_placeholder.clone();
@@ -1985,23 +2102,30 @@ impl<T: DataTableRow> DataTable<T> {
                         .text_size(px(14.))
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(colors.strong)
-                        .child("No results")
+                        .child(self.labels.no_results.clone())
                         .into_any_element(),
                     div()
                         .text_size(px(13.))
                         .text_color(colors.muted)
                         .child(if self.query.is_empty() {
-                            "There's nothing to show yet.".to_string()
+                            self.labels.empty.to_string()
                         } else {
-                            format!("Nothing matches \u{201c}{}\u{201d}.", self.query)
+                            (self.labels.no_matches)(&self.query)
                         })
                         .into_any_element(),
                 ];
                 if !self.query.is_empty() {
                     parts.push(
-                        self.soft_button("clear-search", "Clear search".into(), false, colors, window, cx)
-                            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.clear_search(cx)))
-                            .into_any_element(),
+                        self.soft_button(
+                            "clear-search",
+                            self.labels.clear_search.to_string(),
+                            false,
+                            colors,
+                            window,
+                            cx,
+                        )
+                        .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.clear_search(cx)))
+                        .into_any_element(),
                     );
                 }
                 parts
@@ -2040,11 +2164,11 @@ impl<T: DataTableRow> DataTable<T> {
             .child(
                 div()
                     .text_color(colors.muted)
-                    .child(format!("Showing {} of {processed}", self.visible.len()))
+                    .child((self.labels.showing)(self.visible.len(), processed))
                     .tw_tabular_nums(),
             )
             .child(
-                self.soft_button("show-more", format!("Show {more} more"), true, colors, window, cx)
+                self.soft_button("show-more", (self.labels.show_more)(more), true, colors, window, cx)
                     .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                         this.limit = this.limit.saturating_add(this.page_size);
                         cx.notify();
@@ -2057,7 +2181,8 @@ impl<T: DataTableRow> Render for DataTable<T> {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let now = Instant::now();
         let theme = cx.theme().clone();
-        let colors = Colors::of(&theme);
+        let colors = self.colors(cx);
+        let wrap = self.max_height.is_none();
         let cards = self.width < self.card_breakpoint;
         let processed = self.processed();
         let visible: Vec<usize> = processed.iter().copied().take(self.limit).collect();
@@ -2069,7 +2194,7 @@ impl<T: DataTableRow> Render for DataTable<T> {
         let mut top = 0.;
         let known: Vec<f32> = self.motion.heights.values().copied().collect();
         let fallback = if known.is_empty() {
-            150.
+            if cards { 150. } else { self.motion.row_height }
         } else {
             known.iter().sum::<f32>() / known.len() as f32
         };
@@ -2080,9 +2205,10 @@ impl<T: DataTableRow> Render for DataTable<T> {
             .map(|(index, &row)| {
                 let row = self.rows[row].clone();
                 let id = row.id();
-                let at = if cards {
+                let at = if cards || wrap {
                     let at = top;
-                    top += self.motion.heights.get(&id).copied().unwrap_or(fallback) + 10.;
+                    let gap = if cards { 10. } else { 0. };
+                    top += self.motion.heights.get(&id).copied().unwrap_or(fallback) + gap;
                     at
                 } else {
                     index as f32 * self.motion.row_height
@@ -2095,7 +2221,10 @@ impl<T: DataTableRow> Render for DataTable<T> {
             window.request_animation_frame();
         }
 
-        let bar = self.toolbar_bar(processed.len(), colors, window, cx);
+        let bar = self.has_toolbar().then(|| {
+            let content = self.toolbar_bar(processed.len(), colors, window, cx);
+            div().relative().mb_3().h_11().child(content)
+        });
         let footer = self
             .footer
             .then(|| self.footer(processed.len(), cards, colors, window, cx));
@@ -2132,22 +2261,37 @@ impl<T: DataTableRow> Render for DataTable<T> {
                 .children(footer)
         } else {
             let scrolled = self.scroll.0.borrow().base_handle.offset().y < px(-2.);
-            let list = uniform_list(
-                child_id(&self.id, "rows"),
-                self.visible.len(),
-                cx.processor(|this, range: Range<usize>, window, cx| this.render_rows(range, window, cx)),
-            )
-            .track_scroll(&self.scroll)
-            .with_sizing_behavior(ListSizingBehavior::Infer)
-            .w_full()
-            .max_h(px((self.max_height - HEADER_HEIGHT).max(0.)))
-            .with_decoration(Floating {
-                table: cx.entity().downgrade(),
-            })
-            .on_scroll(cx.listener(|_, _, _, cx| cx.notify()));
-            // With no row left, the rows that left fade over the empty state.
+            let list = match self.max_height {
+                Some(max_height) => uniform_list(
+                    child_id(&self.id, "rows"),
+                    self.visible.len(),
+                    cx.processor(|this, range: Range<usize>, window, cx| this.render_rows(range, window, cx)),
+                )
+                .track_scroll(&self.scroll)
+                .with_sizing_behavior(ListSizingBehavior::Infer)
+                .w_full()
+                .max_h(px((max_height - HEADER_HEIGHT).max(0.)))
+                .with_decoration(Floating {
+                    table: cx.entity().downgrade(),
+                })
+                .on_scroll(cx.listener(|_, _, _, cx| cx.notify()))
+                .into_any_element(),
+                // Every row of the page, as tall as its cells.
+                None => {
+                    let mut group = div().relative().flex().flex_col();
+                    let visible = self.visible.clone();
+                    for (index, &row) in visible.iter().enumerate() {
+                        let row = self.rows[row].clone();
+                        let offset = self.motion.offset(&row.id(), now);
+                        group = group.child(self.table_row(index, &row, offset, true, colors, window, cx));
+                    }
+                    group.into_any_element()
+                }
+            };
+            // The rows that left fade where they were: over the empty state when no row is left, and among the rows
+            // when they are not in a `uniform_list`, which draws them itself.
             let scroll_top = -f32::from(self.scroll.0.borrow().base_handle.offset().y);
-            let fading: Vec<AnyElement> = if self.visible.is_empty() {
+            let fading: Vec<AnyElement> = if self.visible.is_empty() || wrap {
                 let leaving: Vec<(Rc<T>, f32, f32)> = self
                     .motion
                     .leaving
@@ -2282,7 +2426,7 @@ impl<T: DataTableRow> Render for DataTable<T> {
             .line_height(relative(1.5))
             .text_color(colors.body)
             .child(measure)
-            .child(div().relative().mb_3().h_11().child(bar))
+            .children(bar)
             .child(body)
     }
 }
@@ -2790,6 +2934,18 @@ pub enum GoodWhen {
     Up,
     /// A fall: for churn, latency, cost.
     Down,
+    /// Neither direction is good or bad. Keep the arrow and use the neutral colors.
+    Neither,
+}
+
+impl GoodWhen {
+    fn good(self, change: f32) -> Option<bool> {
+        match self {
+            Self::Neither => None,
+            Self::Up => (change != 0.).then_some(change > 0.),
+            Self::Down => (change != 0.).then_some(change < 0.),
+        }
+    }
 }
 
 /// A percent change in a pill (EasyUI's `DeltaPill`): green when good news, red when bad, gray at zero.
@@ -2819,10 +2975,7 @@ impl RenderOnce for DeltaPill {
     fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
         let dark = cx.theme().is_dark();
         let r = (self.value * 10. + 0.5).floor() / 10.;
-        let good = (r != 0.).then_some(match self.good_when {
-            GoodWhen::Up => r > 0.,
-            GoodWhen::Down => r < 0.,
-        });
+        let good = self.good_when.good(r);
         let (bg, text) = match good {
             None => (
                 if dark {
@@ -2913,6 +3066,45 @@ mod tests {
         }
         // Flat between equal points: no overshoot.
         assert!(line.iter().filter(|p| p.0 > 20.).all(|p| (p.1 - 5.).abs() < 1e-4));
+    }
+
+    struct Note(i64, String);
+
+    impl DataTableRow for Note {
+        fn id(&self) -> RowId {
+            self.0.into()
+        }
+
+        fn value(&self, _: &str) -> CellValue {
+            CellValue::Text(self.1.clone().into())
+        }
+    }
+
+    #[gpui::test]
+    fn wrapped_rows_are_as_tall_as_their_text_and_follow_each_other(cx: &mut gpui::TestAppContext) {
+        let notes = vec![
+            Note(1, "short".into()),
+            Note(2, "a long note that wraps ".repeat(12)),
+            Note(3, "short".into()),
+        ];
+        let (_, cx) = cx.add_window_view(move |window, cx| {
+            DataTable::new("notes", notes, [DataTableColumn::new("text", "Text")], window, cx)
+                .selectable(false)
+                .searchable(false)
+                .show_count(false)
+                .density(Density::Compact)
+                .wrap_rows()
+        });
+        for _ in 0..3 {
+            cx.update(|window, _| window.refresh());
+            cx.run_until_parked();
+        }
+        let [short, long, after] = ["data-table-row-n1", "data-table-row-n2", "data-table-row-n3"]
+            .map(|row| cx.debug_bounds(row).expect("drawn"));
+        assert_eq!(short.size.height, px(44.), "`min-h-[44px]`");
+        assert!(long.size.height > px(44.), "{:?}", long.size);
+        assert_eq!(long.top(), short.bottom());
+        assert_eq!(after.top(), long.bottom());
     }
 
     #[test]

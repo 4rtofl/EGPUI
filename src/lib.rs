@@ -278,7 +278,7 @@ pub use code_snippet_deck::{
 pub use combobox::{Combobox, ComboboxAlign, ComboboxColors, ComboboxOption};
 pub use command_menu::CommandMenu;
 pub use cursor_follower::CursorFollower;
-pub use data_table::{DataTable, DataTableColumn, DataTableRow, DeltaPill, Sparkline};
+pub use data_table::{DataTable, DataTableColumn, DataTableLabels, DataTableRow, DeltaPill, Sparkline};
 pub use date_picker::{DatePicker, DatePickerAlign, DatePickerSide, DateRangePicker};
 pub use density_lens::{DensityLens, LensPosition, LensShape};
 pub use dependency_trace::{DependencyTrace, TraceConnection, TraceNode, TraceNodeType};
