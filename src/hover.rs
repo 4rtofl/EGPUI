@@ -268,7 +268,7 @@ impl<E: Element + Styled + 'static> Element for Hovered<E> {
             (drawn, state)
         });
         if moving && self.moves() {
-            #[cfg(test)]
+            #[cfg(any(test, feature = "test-support"))]
             frames::count(window.current_view());
             window.request_animation_frame();
         }
@@ -279,7 +279,7 @@ impl<E: Element + Styled + 'static> Element for Hovered<E> {
         self.colors.put(element.style(), along);
         // Not while something is dragged, as gpui's `hover` and `group_hover`.
         let lit = hovered.get() && !cx.has_active_drag();
-        #[cfg(test)]
+        #[cfg(any(test, feature = "test-support"))]
         if let Some(id) = &self.id {
             seen::lay(id, lit);
         }
@@ -300,7 +300,7 @@ impl<E: Element + Styled + 'static> Element for Hovered<E> {
         window: &mut Window,
         cx: &mut App,
     ) -> Hitbox {
-        #[cfg(test)]
+        #[cfg(any(test, feature = "test-support"))]
         if let Some(id) = &self.id {
             seen::place(id, bounds);
         }
@@ -497,10 +497,12 @@ mod groups {
     }
 }
 
-/// Whether each element with hover parts was lit as it was last laid out, and where it was placed, by its id: what the
-/// tests see of its colors, and where they put the pointer over it.
-#[cfg(test)]
-pub(super) mod seen {
+/// Whether each element with hover parts was lit as it was last laid out, and where it was placed, by its id: what a test
+/// sees of its colors, and where it puts the pointer over it. Kept per thread, as a test runs on one.
+///
+/// For tests only (the `test-support` feature): its form may change between versions.
+#[cfg(any(test, feature = "test-support"))]
+pub mod seen {
     use std::cell::RefCell;
     use std::collections::HashMap;
 
@@ -518,15 +520,18 @@ pub(super) mod seen {
         SEEN.with_borrow_mut(|seen| seen.entry(id.to_string()).or_default().1 = bounds);
     }
 
-    /// Whether the element of `id` was lit, and where it was.
-    pub(super) fn get(id: &str) -> Option<(bool, Bounds<Pixels>)> {
+    /// Whether the element of `id` was lit as it was last laid out, and the bounds it was last placed at.
+    pub fn get(id: &str) -> Option<(bool, Bounds<Pixels>)> {
         SEEN.with_borrow(|seen| seen.get(id).copied())
     }
 }
 
-/// How many frames each view was asked to draw for colors moving: the tests' measure of what a hover costs.
-#[cfg(test)]
-pub(super) mod frames {
+/// How many frames each view was asked to draw for colors moving: a test's measure of what a hover costs. Kept per
+/// thread, as a test runs on one.
+///
+/// For tests only (the `test-support` feature): its form may change between versions.
+#[cfg(any(test, feature = "test-support"))]
+pub mod frames {
     use std::cell::RefCell;
     use std::collections::HashMap;
 
@@ -540,7 +545,8 @@ pub(super) mod frames {
         TIMES.with_borrow_mut(|times| *times.entry(view).or_default() += 1);
     }
 
-    pub(super) fn times(view: EntityId) -> usize {
+    /// How many frames `view` was asked to draw for hover colors moving, since the thread began.
+    pub fn times(view: EntityId) -> usize {
         TIMES.with_borrow(|times| times.get(&view).copied().unwrap_or(0))
     }
 }
