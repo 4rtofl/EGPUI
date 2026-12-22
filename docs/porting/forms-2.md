@@ -1,3 +1,9 @@
+<!--
+SPDX-FileCopyrightText: 2026 4rtofl
+
+SPDX-License-Identifier: MPL-2.0
+-->
+
 # Report of group forms-2
 
 The 5 components of group forms-2 (Login, Sign Up, Activity Feed, Animated File Upload and Money Card) were built by copying EasyUI's values (props and defaults, variants, states, colors, spacing, corner radii, shadows and animations). Each component has a gallery page with the same content as the demo in EasyUI's docs (`docs/detail/demos/items/<slug>.demo.tsx`). The Money Card page also has, below the demo, the wiring example at the end of `MoneyCard.tsx` (`MoneyCardDemo`).

@@ -1,3 +1,9 @@
+<!--
+SPDX-FileCopyrightText: 2026 4rtofl
+
+SPDX-License-Identifier: MPL-2.0
+-->
+
 # Report of group inbox
 
 Of the components added in EasyUI's commit `7b8ea60`, the 3 components Waitlist Card, Inbox Pulse and Crystal Prompt were built with GPUI 0.3.0 (branch `feat/inbox`). All 3 have text input, so they are an `Entity` (`Render`). The gallery pages have the same content as the demos that run on easyui.site's component pages (`demos/items/<slug>.demo.tsx`).

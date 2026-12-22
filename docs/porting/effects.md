@@ -1,3 +1,9 @@
+<!--
+SPDX-FileCopyrightText: 2026 4rtofl
+
+SPDX-License-Identifier: MPL-2.0
+-->
+
 # Report of group effects
 
 The 11 components of effects were ported to EGPUI. In the second pass, keyboard operation and the focus rings were made the same as in EasyUI. In the third pass, the look and motion of the 11 components were compared side by side with the demos on easyui.site, and 10 components were fixed ("Visual comparison with the demo"). The 4 commands in AGENTS.md pass, and the gallery pages of all 11 components ran for 5 seconds each without crashing and with no panic in the log.

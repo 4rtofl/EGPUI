@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 use egpui::focus::is_focus_visible;
 use egpui::{ActiveTheme, DirectionalTooltip, TooltipSide};
 use gpui::{AnyView, App, Context, Div, ElementId, Pixels, Stateful, Window, div, prelude::*, px};

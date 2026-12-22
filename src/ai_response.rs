@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! EasyUI's AI Response (`AIResponse.tsx`): an answer of an AI model that can be streamed in. A header with the
 //! model's name and state, the answer's Markdown (headings, paragraphs, code with a copy button, lists, quotes,
 //! tables and rules, with inline code, bold, italics and links), its sources, the tools it used, and buttons to

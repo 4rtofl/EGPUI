@@ -1,3 +1,9 @@
+<!--
+SPDX-FileCopyrightText: 2026 4rtofl
+
+SPDX-License-Identifier: MPL-2.0
+-->
+
 # Report of group buttons
 
 The 21 components of group buttons were built by copying EasyUI's values (props and defaults, variants, sizes, states, colors, spacing, corner radii, shadows and animations). For each component, a gallery page was made with the same content as the demo in EasyUI's docs (`docs/detail/demos/items/<slug>.demo.tsx`, or `docs/detail/demos/<slug>.demo.tsx` for the inline ones).

@@ -1,3 +1,9 @@
+<!--
+SPDX-FileCopyrightText: 2026 4rtofl
+
+SPDX-License-Identifier: MPL-2.0
+-->
+
 # Report of group overlays
 
 The 19 components of group overlays, and the Dialog they are built on (EasyUI's `src/lib/AccessibleDialog.tsx`), were committed one component at a time to the branch `feat/overlays`.

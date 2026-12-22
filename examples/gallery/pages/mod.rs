@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 //! A page for each component. Each page is a view of its own, built the first time it is picked, so a page keeps
 //! its state (an open accordion, a typed text) while another is shown.
 //!

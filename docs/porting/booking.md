@@ -1,3 +1,9 @@
+<!--
+SPDX-FileCopyrightText: 2026 4rtofl
+
+SPDX-License-Identifier: MPL-2.0
+-->
+
 # Report of group booking
 
 OTP Card, Ticket Booking and Agenda Card, which were added by an update of EasyUI (`bffca39` → `7b8ea60`), were made with GPUI 0.3.0. There is one commit per component (branch `feat/booking`). The content of the gallery pages was matched to `docs/detail/demos/items/<slug>.demo.tsx`.

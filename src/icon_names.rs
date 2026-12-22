@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 // Generated from lucide-static 1.31.0: the icons EasyUI's components and the demos on their pages import from
 // lucide-react.
 

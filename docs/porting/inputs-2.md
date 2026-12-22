@@ -1,3 +1,9 @@
+<!--
+SPDX-FileCopyrightText: 2026 4rtofl
+
+SPDX-License-Identifier: MPL-2.0
+-->
+
 # Report of group inputs-2
 
 The 8 components of group inputs-2 (Command Menu, Spotlight Search, Prompt Input, Chat, Model Picker, Code Snippet Deck, FAQ and Smart Comparison) were built by copying EasyUI's values (props and defaults, variants, states, colors, padding, corner radii, shadows and animations). The gallery pages have the same content as the demos that run on easyui.site's component pages.

@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! EasyUI's Command Menu (<https://easyui.site/components/command-menu>): a keyboard-first palette over the window
 //! that lists EasyUI's components, docs and actions, filters them as you type, and moves its selection with ↑ and ↓.
 //!

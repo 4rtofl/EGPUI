@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! EasyUI's Notification Stack (<https://easyui.site/components/notification-stack>): notifications stacked as cards,
 //! each behind the one before it, that expand into a list; a card dragged right far enough is dismissed.
 //!

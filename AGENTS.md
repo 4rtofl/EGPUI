@@ -1,3 +1,9 @@
+<!--
+SPDX-FileCopyrightText: 2026 4rtofl
+
+SPDX-License-Identifier: MPL-2.0
+-->
+
 # Rules for agents (EGPUI)
 
 What agents (Claude Code, Codex and others) follow when they work on EGPUI. `CLAUDE.md` only loads this file.

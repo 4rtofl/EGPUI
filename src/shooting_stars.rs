@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! EasyUI's Shooting Stars (<https://easyui.site/components/shooting-stars>): a twinkling night sky with soft
 //! nebulae, crossed now and then by meteors that shed embers. The stars shift with the pointer, and a click sends a
 //! meteor from where it is. It fills its parent; its children are centered over the sky.

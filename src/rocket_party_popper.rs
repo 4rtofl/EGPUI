@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! EasyUI's Rocket Party Popper (<https://easyui.site/components/rocket-party-popper>): a small rocket on a launch
 //! pad. Pressing it or the button below flies it up, bursts confetti from above it, and leaves a button to launch
 //! again.

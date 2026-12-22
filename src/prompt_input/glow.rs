@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! The soft glow behind the composer while a reply streams: its opacity breathes between 35% and 70% every 2.4s, and
 //! fades out in 0.3s once the reply ends. It is a blurred conic gradient (`from 180deg`): the bottom blue, the left
 //! teal, the top amber, the right pink.

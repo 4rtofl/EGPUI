@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! EasyUI's Activity Feed (<https://easyui.site/components/activity-feed>): a stream of telemetry events with a search,
 //! filters by type with their counts, a simulated live stream that inserts events at the top, trace ids to copy, and
 //! JSON payloads that open below their event.

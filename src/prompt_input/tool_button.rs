@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! The buttons of a composer's toolbar (EasyUI's `softBtn`): a gray ground and text that turn lighter under the
 //! pointer, over 150ms. The attach button, the model picker's button and the remove button of a chip are this.
 //!

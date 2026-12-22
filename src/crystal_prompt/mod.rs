@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! EasyUI's Crystal Prompt (<https://easyui.site/components/crystal-prompt>): a composer for a prompt spoken or typed.
 //! Pixel crystals lie along its bottom, in a slow wave, and rise in a spire under the pointer. Its text field grows with
 //! its lines, files attach by the + button, by dropping them on it or by pasting them, and a small list picks the

@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! EasyUI's Particle Delete (<https://easyui.site/components/particle-delete>): a list of resources whose rows
 //! dissolve into drifting dust when deleted, while the list closes the gap; and [`ParticleDeleteContainer`], which
 //! dissolves any element the same way.

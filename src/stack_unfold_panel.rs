@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! EasyUI's Stack Unfold Panel (<https://easyui.site/components/stack-unfold-panel>): a stack of numbered cards that
 //! unfold one at a time (or several), each lifting a little when open.
 //!

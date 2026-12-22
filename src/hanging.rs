@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! What the hanging charms of the group (Evil Eye, Nimbu Mirchi) share: reading the pointer, the two springs that
 //! swing the charm, and the hanging layout.
 

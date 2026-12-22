@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! EasyUI's Orbital Loading Ring (<https://easyui.site/components/orbital-loading-ring>): a loading mark of glowing
 //! dots circling a pulsing core, the outer one clockwise and the inner one the other way.
 //!

@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! The demo of easyui.site/components/advanced-data-table: a registry of 12 components, 5 to a page, with bulk
 //! delete and export and a specifications drawer.
 

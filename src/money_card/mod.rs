@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! EasyUI's Money Card (<https://easyui.site/components/money-card>): a wallet card with an animated balance,
 //! contacts to send money to, the last transaction, and sheets to send and receive money (with a keypad), list the
 //! activity and change settings.

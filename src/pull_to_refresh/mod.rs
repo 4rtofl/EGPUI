@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! EasyUI's Pull to Refresh (<https://easyui.site/components/pull-to-refresh>): content that is pulled down with the
 //! mouse and refreshes when let go far enough, over a financial card when given no content.
 //!

@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 //! The files the components draw with: Lucide's icons and EasyUI's fonts, in the crate.
 
 use std::borrow::Cow;

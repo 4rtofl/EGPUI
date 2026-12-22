@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! EasyUI's OTP Card (<https://easyui.site/components/otp-card>): a card that asks for a one-time code, a box for each
 //! digit, under a turning sphere of digits that answers the keys, the pointer and the check of the code.
 //!

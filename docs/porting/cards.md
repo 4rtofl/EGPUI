@@ -1,3 +1,9 @@
+<!--
+SPDX-FileCopyrightText: 2026 4rtofl
+
+SPDX-License-Identifier: MPL-2.0
+-->
+
 # Report of group cards
 
 The 12 components of group cards were made on the branch `feat/cards`. Each component is one commit. Nothing was pushed, and no PR was made.

@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! EasyUI's Spotlight Search (<https://easyui.site/components/spotlight-search>): a search box over the window that
 //! filters EasyUI's components, docs and actions (or items of your own) as you type, and runs the one picked.
 //!

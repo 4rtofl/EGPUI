@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! EasyUI's Dot Field (<https://easyui.site/components/dot-field>): a still grid of small dots, colored by a linear
 //! gradient from the top left corner to the bottom right one. It fills its parent.
 //!

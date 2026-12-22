@@ -1,3 +1,11 @@
+// SPDX-FileCopyrightText: 2025 TradingView, Inc. https://www.tradingview.com/
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! The arithmetic of lightweight-charts that EasyUI's Candlestick Chart relies on: where each bar goes on the time
 //! scale and how wheel, drag and range shortcuts move it, where each price goes on the price scale, which prices and
 //! bars get a label, and how wide candles and volume columns are.

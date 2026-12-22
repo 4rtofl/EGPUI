@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! EasyUI's Loader (<https://easyui.site/components/loader>): a quiet loading mark that keeps moving: a turning arc,
 //! three breathing dots, a sliding line or rings that spread out.
 //!

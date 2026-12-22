@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! Focus as a browser gives it: Tab to the next element, and the outlines of EasyUI's `index.css`, which every page
 //! draws around a focused element:
 //!

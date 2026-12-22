@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! EasyUI's Dot Matrix Chart (<https://easyui.site/components/dot-matrix-chart>): a curve drawn as a halftone of dots,
 //! made of impulses that rise and decay (`events`) or of a series of values (`data`), with a marker to scrub it.
 //!

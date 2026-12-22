@@ -1,3 +1,10 @@
+// SPDX-FileCopyrightText: 2023 LobeHub
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! EasyUI's Model Picker (<https://easyui.site/components/model-picker>): a trigger that opens the list of AI models,
 //! as a popover that flips up or down on a desktop window and as a bottom sheet on a narrow one. The list can be
 //! searched (on its own when there are more than six models), groups the models by provider, shows their tags, speed

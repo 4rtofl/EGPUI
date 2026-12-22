@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 //! SVG path data (`<path d="…">`) for the components that draw their own pictures in a `gpui::canvas`: every
 //! command (`M L H V C S Q T A Z`, absolute or relative) read into the steps of the path, which are fed as they are to
 //! GPUI's `PathBuilder` ([`trace`]) or made into lines of points ([`flatten`], [`contours`]).

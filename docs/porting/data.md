@@ -1,3 +1,9 @@
+<!--
+SPDX-FileCopyrightText: 2026 4rtofl
+
+SPDX-License-Identifier: MPL-2.0
+-->
+
 # Report of group data
 
 The 4 components of group data were built, their keyboard operation and focus rings were matched to EasyUI, and their look and motion were compared with easyui.site's demos and fixed. They were compared again in the build made after the shared parts were merged, and the size of Advanced Data Table's bordered buttons and the letter spacing of the 4 components were fixed ("Comparison after merging the shared parts"). What still differs is mainly the letter spacing (-0.011em) that texts inherit from easyui.site's `body`. The change wanted from the integrator in the shared parts is item 12 of "Suggestions for the shared parts".

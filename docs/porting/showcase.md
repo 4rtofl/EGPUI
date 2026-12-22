@@ -1,3 +1,9 @@
+<!--
+SPDX-FileCopyrightText: 2026 4rtofl
+
+SPDX-License-Identifier: MPL-2.0
+-->
+
 # Report of group showcase
 
 The 14 components of group showcase were rebuilt with GPUI 0.2.2. Each component has one commit (branch `feat/showcase`).

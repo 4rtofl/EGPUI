@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! EasyUI's Interactive Timeline (<https://easyui.site/components/interactive-timeline>): the steps of a run (a
 //! deploy, a pipeline) down a line that fills as far as the last step done or under way; a step unfolds its details
 //! when clicked.

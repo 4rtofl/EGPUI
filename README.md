@@ -1,3 +1,9 @@
+<!--
+SPDX-FileCopyrightText: 2026 4rtofl
+
+SPDX-License-Identifier: MPL-2.0
+-->
+
 # EGPUI
 
 A Rust crate with [EasyUI](https://easyui.site)'s 155 components, rebuilt for [GPUI](https://www.gpui.rs/). The colors, corner radii, variants, sizes and animations are EasyUI's.

@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 4rtofl
+#
+# SPDX-License-Identifier: MPL-2.0
+
 # Checks every pull request and every push to main on the three platforms GPUI runs on: the format once, then the
 # lints and the tests on Linux (each a check of its own), macOS and Windows. GPUI links with each platform's own
 # libraries (Wayland and X11 on Linux, Metal on macOS, DirectX on Windows), so a build on one says little about the
@@ -27,6 +31,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: cargo fmt --all --check
+      # Every file says its copyright and license, at its top or in REUSE.toml (https://reuse.software/).
+      - run: pipx run reuse==6.3.0 lint
 
   linux:
     name: ${{ matrix.command }} (linux-x64)

@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! EasyUI's VelocityToast (<https://easyui.site/components/velocity-toast>): a toast that comes in from further out and
 //! settles, with a bar that shrinks to its closing a little faster toward the end; the pointer over it stops the bar.
 //!

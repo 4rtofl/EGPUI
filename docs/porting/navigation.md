@@ -1,3 +1,9 @@
+<!--
+SPDX-FileCopyrightText: 2026 4rtofl
+
+SPDX-License-Identifier: MPL-2.0
+-->
+
 # Report of group navigation
 
 All 16 components of group navigation have been built (branch `feat/navigation`). Each component has its own module and gallery page, and its own commit.

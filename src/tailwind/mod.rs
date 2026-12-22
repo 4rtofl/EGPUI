@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: Tailwind Labs, Inc.
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! Tailwind CSS 4's theme (`tailwindcss/theme.css`, 4.3.5), for the values EasyUI's components use by name: the
 //! palette (`rose-500`, `emerald-400`…), the text sizes with their line heights, `tabular-nums`, the shadows, and the
 //! breakpoints.

@@ -1,3 +1,9 @@
+<!--
+SPDX-FileCopyrightText: 2026 4rtofl
+
+SPDX-License-Identifier: MPL-2.0
+-->
+
 # Report of group motion-effects
 
 EasyUI's 12 components were moved to GPUI 0.2.2 on the branch `feat/motion-effects`. Each component has its own commit. Nothing was pushed and no PR was made.

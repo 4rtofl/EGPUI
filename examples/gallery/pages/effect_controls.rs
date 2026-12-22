@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! The controls the effects' pages share: what the demos build with `<input type="range">`, checkboxes and round
 //! color buttons, the outline `index.css` draws around the one a key moved the focus to, and the corners of a rounded
 //! box that GPUI does not clip.

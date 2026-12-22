@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! EasyUI's Smooth Accordion (<https://easyui.site/components/smooth-accordion>): sections that open and close with
 //! their content's height following `springGentle`, and a chevron that turns over.
 //!

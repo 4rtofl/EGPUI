@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! EasyUI's Car Smoke Page Transition (<https://easyui.site/components/car-smoke-page-transition>): pressing the
 //! trigger sends a drifting supercar across the window, trailing tire smoke, skid marks and speed lines, and fades
 //! the window to the background color, the moment to change the page.

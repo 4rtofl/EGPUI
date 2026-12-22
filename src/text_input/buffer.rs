@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 //! The text of a field and what editing does to it, apart from drawing: what `gpui::EntityInputHandler` needs of a
 //! field, in the UTF-16 offsets the platform's IME speaks.
 //!

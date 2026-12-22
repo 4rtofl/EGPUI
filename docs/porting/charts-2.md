@@ -1,3 +1,9 @@
+<!--
+SPDX-FileCopyrightText: 2026 4rtofl
+
+SPDX-License-Identifier: MPL-2.0
+-->
+
 # Report of group charts-2
 
 The 3 chart components added in EasyUI's `7b8ea60` were built on the branch `feat/charts-2`. There is one commit for each component (not pushed). `b76285a`, which fixed the gallery's capturing, has also been merged in at the request of the integration session (`ebe3bd5`).

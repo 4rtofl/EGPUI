@@ -1,3 +1,9 @@
+<!--
+SPDX-FileCopyrightText: 2026 4rtofl
+
+SPDX-License-Identifier: MPL-2.0
+-->
+
 # Report of group charts
 
 The 12 components of group charts were built on the branch `feat/charts`. Each component has its own commit (nothing was pushed).

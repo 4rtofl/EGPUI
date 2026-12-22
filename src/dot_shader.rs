@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! EasyUI's Dot Shader (<https://easyui.site/components/dot-shader>): a grid of dots that rolls in a slow wave,
 //! moves away from the pointer and takes the accent color near it. Its children are centered over the dots.
 //!

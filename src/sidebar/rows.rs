@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! The rows a caller lays in a [`Sidebar`](super::Sidebar) itself ([`SidebarSection::content`](super::SidebarSection::content)):
 //! [`SidebarRow`] is a row of the sidebar that the ground under the pointer and the ground of the open row glide
 //! to, as they glide to its own items.

@@ -1,3 +1,9 @@
+<!--
+SPDX-FileCopyrightText: 2026 4rtofl
+
+SPDX-License-Identifier: MPL-2.0
+-->
+
 # Report of group cards-2
 
 The 4 components added by EasyUI's update (commit `bffca39` → `7b8ea60`) have been built with GPUI 0.3.0. There is one commit for each component (branch `feat/cards-2`).

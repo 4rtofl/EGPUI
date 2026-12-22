@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! The colors and radii the components are drawn with: EasyUI's design tokens (`src/styles/tokens.css` and the
 //! `@theme` of `src/styles/index.css` in EasyUI's repository).
 

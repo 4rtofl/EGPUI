@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! EasyUI's Expandable Search (<https://easyui.site/components/expandable-search>): a compact search pill that widens
 //! with a spring when it is clicked or focused, with a ⌘K hint and a clear button.
 //!

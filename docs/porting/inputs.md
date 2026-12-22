@@ -1,3 +1,9 @@
+<!--
+SPDX-FileCopyrightText: 2026 4rtofl
+
+SPDX-License-Identifier: MPL-2.0
+-->
+
 # Report of group inputs
 
 The 7 components of group inputs and the text input component `TextInput` were made. In a second round of work, the keyboard operation and the focus rings were made the same as EasyUI's. In a third round, the look and the motion were compared in numbers with the demos on easyui.site, and 5 components were fixed ("Visual comparison with the demo"). In a fourth round, they were compared once more in the build after the shared parts were merged, and 4 components and TextInput were fixed ("Comparison after merging the shared parts"). The shared parts that the integrator is asked to change are in "Suggestions for the shared parts".

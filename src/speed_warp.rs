@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! EasyUI's Speed Warp (<https://easyui.site/components/speed-warp>): stars rushing at the viewer, drawn as streaks
 //! from the center out. Without children it fills its parent as a background; with children it is a box of its
 //! parent's size with the children over the stars.

@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! EasyUI's FAQ (<https://easyui.site/components/faq>): questions that open to their answers with their height
 //! following `springGentle`, with an optional search field and category pills above them.
 //!

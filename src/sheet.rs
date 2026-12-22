@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! EasyUI's Sheet (<https://easyui.site/components/sheet>): a panel that slides in from a side of the window over a
 //! dimmed backdrop, and that a sheet from the top or the bottom can be dragged away by its grab handle.
 //!

@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! EasyUI's Gravity Particle Burst (<https://easyui.site/components/gravity-particle-burst>): a button that throws
 //! a ring of particles from where it is pressed, which fall back under gravity.
 //!

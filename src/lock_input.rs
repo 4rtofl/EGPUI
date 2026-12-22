@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! EasyUI's LockInput (<https://easyui.site/components/lock-input>): a field whose focus "locks" into place, the
 //! focus ring scaling out from 0.94 to 1 and the border tweening to the active color.
 //!

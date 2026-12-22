@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! EasyUI's Glyph Matrix (<https://easyui.site/components/glyph-matrix>): columns of glyphs falling like digital
 //! rain, each led by a glowing head and leaving a fading trail. Near the pointer the columns fall faster and their
 //! glyphs brighten. It fills its parent; its children are centered over the rain.

@@ -1,3 +1,9 @@
+<!--
+SPDX-FileCopyrightText: 2026 4rtofl
+
+SPDX-License-Identifier: MPL-2.0
+-->
+
 ## merge-text
 
 Branch `feat/merge-text`. The functions each group had made for the way text is drawn were brought together into shared modules.

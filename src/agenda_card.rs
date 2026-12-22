@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! EasyUI's Agenda Card (<https://easyui.site/components/agenda-card>): a small card of a day, with its date on a
 //! glowing tile and its next events, which opens in place to all the events, to one of them, or to a form that adds
 //! one.

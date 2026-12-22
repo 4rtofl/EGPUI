@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! EasyUI's Combobox (<https://easyui.site/components/combobox>): a button that opens a searchable list of options,
 //! one highlight gliding to the active row and the picked option checked.
 //!

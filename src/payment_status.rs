@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! EasyUI's Payment Status (<https://easyui.site/components/payment-status>): a card of where a payment stands
 //! (processing, verifying, succeeded, failed or refunded), with the transaction's details and its receipt when it went
 //! through, and a way to try again when it failed.

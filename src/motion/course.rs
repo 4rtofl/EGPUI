@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 //! Values that move to where they are set, as a CSS transition or framer-motion moves one: [`Course`] keeps one value
 //! (the app drives it with its own clock), and [`TransitionExt::with_transition`] draws an element at values that move.
 //!

@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! EasyUI's Smart Comparison (<https://easyui.site/components/smart-comparison>): plan cards over a matrix of features
 //! by category, with a search field, a "Differences only" filter, categories that fold with `springGentle`, and a
 //! plan switcher on narrow windows.

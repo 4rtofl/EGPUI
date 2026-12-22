@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! EasyUI's Form (<https://easyui.site/components/form>): the pieces of a form, to put together. [`Form`],
 //! [`FormItem`], [`FormLabel`], [`FormControl`], [`FormDescription`] and [`FormMessage`] lay a form out; the fields
 //! are [`Input`], [`Textarea`], [`Select`], [`Checkbox`], [`RadioGroup`] (or [`RadioGroupItem`]s) and [`Switch`].

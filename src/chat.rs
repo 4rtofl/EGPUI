@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! EasyUI's Chat (<https://easyui.site/components/chat>): a conversation in a box, with the history of threads in a
 //! sidebar, a header, the messages (with code blocks, attachments, a streaming cursor and a retry for a failed one) and
 //! a composer that grows with its text and sends on Enter.

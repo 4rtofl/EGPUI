@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! EasyUI's iOS-style Search Bar (<https://easyui.site/components/ios-search-bar>): a rounded search pill that widens
 //! with a spring while it is focused or holds a query, with a clear button that pops in.
 //!

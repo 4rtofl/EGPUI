@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! EasyUI's Waitlist Card (<https://easyui.site/components/waitlist-card>): an early-access pass on a lanyard, with a
 //! name, an email and the terms checked on submit, and a confirmation that takes the form's place.
 //!

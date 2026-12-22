@@ -1,3 +1,10 @@
+// SPDX-FileCopyrightText: 2018 Framer B.V.
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! framer-motion's transitions for GPUI: springs and tweens, EasyUI's motion tokens (`src/lib/motion-tokens.ts`), and
 //! values that move to a new target when a component's state changes.
 //!

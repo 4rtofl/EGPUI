@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! EasyUI's AI Image Reveal (<https://easyui.site/components/ai-image-reveal>): the moment an image is generated.
 //! While there is no image, a soft cloud of particles drifts and breathes; when the image arrives, every particle
 //! flies to a cell of it wearing that cell's color, a noisy mosaic that cleans up as it lands, and the image

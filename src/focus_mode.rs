@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! EasyUI's Focus Mode (<https://easyui.site/components/focus-mode>): a grid of cards where focusing one dims the
 //! others and shows a banner to leave focus mode.
 //!
