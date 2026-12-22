@@ -2063,21 +2063,30 @@ mod tests {
                 draw: std::rc::Rc::new(move || div().w(px(600.)).child(draw()).into_any_element()),
                 keys: Default::default(),
             });
-            for _ in 0..4 {
-                cx.update(|window, _| window.refresh());
-                cx.run_until_parked();
-            }
-            let row = cx
-                .debug_bounds(selector)
-                .unwrap_or_else(|| panic!("{selector} is drawn"));
-            let times = || crate::hover::frames::times(view.entity_id());
-            let before = times();
-            cx.simulate_mouse_move(row.center(), None, gpui::Modifiers::default());
-            cx.update(|_, _| {});
+            // How many frames were asked for as the pointer came to `at`, for the colors to move.
+            let mut frames = |at: Option<gpui::Point<gpui::Pixels>>| {
+                let times = || crate::hover::frames::times(view.entity_id());
+                let before = times();
+                if let Some(at) = at {
+                    cx.simulate_mouse_move(at, None, gpui::Modifiers::default());
+                }
+                for _ in 0..4 {
+                    cx.update(|window, _| window.refresh());
+                    cx.run_until_parked();
+                }
+                let asked = times() - before;
+                cx.executor().advance_clock(std::time::Duration::from_secs(1));
+                (asked, cx.debug_bounds(selector))
+            };
+            let row = frames(None).1.unwrap_or_else(|| panic!("{selector} is drawn"));
+            let over = frames(Some(row.center())).0;
+            // A row of `Earnings` under the pointer is the active one too, whose ground comes with a motion of its own.
             assert!(
-                times() > before,
-                "{selector} is on its way to its ground under the pointer"
+                over > 0 || selector == "earnings-source-0",
+                "{selector} takes its ground"
             );
+            let away = frames(Some(row.bottom_right() + gpui::point(px(300.), px(300.)))).0;
+            assert!(away > 0, "{selector} loses its ground");
         }
     }
 
