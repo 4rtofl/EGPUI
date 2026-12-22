@@ -1809,6 +1809,8 @@ mod tests {
             cx.debug_bounds("card-a").expect("drawn").size.height
         };
         assert_eq!(height(None), height(Some(14.)));
-        assert_eq!(height(None) - height(Some(12.)), px(4.));
+        // Its edges are drawn on the window's pixels, half a px apart.
+        let less = f32::from(height(None) - height(Some(12.)));
+        assert!((less - 4.).abs() <= 0.5, "{less}px less");
     }
 }
