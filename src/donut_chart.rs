@@ -24,7 +24,7 @@ use crate::motion::Spring;
 use crate::motion::{self, Transition, Tween};
 use crate::tailwind::TailwindText;
 use crate::tailwind::{NEUTRAL_50, NEUTRAL_900};
-use crate::text;
+use crate::text::TrackedText;
 use crate::theme::ActiveTheme;
 use crate::truncate::TruncatedText;
 
@@ -424,7 +424,7 @@ impl RenderOnce for DonutChart {
                 let k = key(&id, format!("total-{total_mounts}"));
                 let from = if anim { 0. } else { total as f32 };
                 let v = motion::animate_from(window, cx, k, from, total as f32, Tween::new(0.8, EASE_OUT));
-                (self.format_value)(v as f64)
+                (self.format_value)(chart::settled(v, total))
             }
         };
         let readout = div()
@@ -463,13 +463,16 @@ impl RenderOnce for DonutChart {
                     )
                     .child(
                         div()
+                            .debug_selector(|| "donut-chart-value".into())
+                            // `max-w-[70%]` in px: the text wraps at a width known before it is measured.
+                            .w(px(d * 0.7))
                             .tw_tabular_nums()
                             .font_weight(FontWeight::SEMIBOLD)
                             .line_height(relative(1.25))
                             .text_size(px(value_size))
                             .text_color(value_color)
                             // `tracking-[-0.03em]`
-                            .child(text::tracked(&value_text, value_size, -0.03)),
+                            .child(TrackedText::new(value_text, -0.03).wrap()),
                     )
                     .children(shown_seg.map(|seg| {
                         div()
@@ -764,5 +767,29 @@ mod tests {
         let (shown, opacity, dy, _) = readout.frame(Some(2), later);
         assert_eq!(shown, Some(2));
         assert!(opacity < 0.01 && dy > 3.9);
+    }
+
+    #[gpui::test]
+    fn a_total_wider_than_the_middle_breaks_at_its_spaces(cx: &mut gpui::TestAppContext) {
+        let mut height = |written: &'static str| {
+            let (_, cx) = cx.add_window_view(move |_, _| crate::focus::Holder {
+                draw: Rc::new(move || {
+                    let chart = DonutChart::new("d")
+                        .data(vec![DonutDatum::new("A", 3.), DonutDatum::new("B", 4.)])
+                        .size(120.)
+                        .animated(false)
+                        .format_value(move |_| written.into());
+                    div().w(px(200.)).child(chart).into_any_element()
+                }),
+                keys: Default::default(),
+            });
+            for _ in 0..3 {
+                cx.update(|window, _| window.refresh());
+                cx.run_until_parked();
+            }
+            f32::from(cx.debug_bounds("donut-chart-value").expect("drawn").size.height)
+        };
+        let line = height("7");
+        assert!((height("12,345,678 tokens") - line * 2.).abs() < 1., "a line is {line}");
     }
 }
