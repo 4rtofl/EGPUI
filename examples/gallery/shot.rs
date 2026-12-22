@@ -124,8 +124,10 @@ fn run(window: AnyWindowHandle, steps: Vec<Step>, cx: &mut App) {
                     // with by the next one, but not a longer stop.
                     let now = Instant::now();
                     next = (next + target.frame).max(now - target.frame);
+                    // At least 1 ms: GPUI's timer returns at once for 0, so when drawing takes longer than a frame,
+                    // the app's other tasks (reading a page's picture) would not run until the wait is over.
                     cx.background_executor()
-                        .timer(next.saturating_duration_since(now))
+                        .timer(next.saturating_duration_since(now).max(Duration::from_millis(1)))
                         .await;
                     // Without a display link to start a frame, what asks for the next frame (a color that fades) is
                     // never drawn: refresh the page, as the display link's frame would.
