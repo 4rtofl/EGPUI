@@ -38,6 +38,7 @@ mod circular_orbit;
 mod code_snippet_deck;
 mod combobox;
 mod command_menu;
+mod context_meter;
 mod cursor_follower;
 mod data_table;
 mod date_picker;
@@ -306,6 +307,11 @@ pub const PAGES: &[Page] = &[
         name: "Command Menu",
         slug: "command-menu",
         build: command_menu::build,
+    },
+    Page {
+        name: "Context Meter",
+        slug: "context-meter",
+        build: context_meter::build,
     },
     Page {
         name: "Cursor Follower",

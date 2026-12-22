@@ -110,6 +110,7 @@ pub mod circular_orbit;
 pub mod code_snippet_deck;
 pub mod combobox;
 pub mod command_menu;
+pub mod context_meter;
 pub mod cursor_follower;
 mod data;
 pub mod data_table;
@@ -278,6 +279,7 @@ pub use code_snippet_deck::{
 };
 pub use combobox::{Combobox, ComboboxAlign, ComboboxColors, ComboboxOption};
 pub use command_menu::CommandMenu;
+pub use context_meter::{ContextMeter, ContextMeterBreakdownItem, ContextMeterThresholds};
 pub use cursor_follower::CursorFollower;
 pub use data_table::{DataTable, DataTableColumn, DataTableLabels, DataTableRow, DeltaPill, Sparkline};
 pub use date_picker::{DatePicker, DatePickerAlign, DatePickerSide, DateRangePicker};
