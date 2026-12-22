@@ -82,6 +82,7 @@ mod vector;
 pub mod activity_feed;
 pub mod activity_heatmap;
 pub mod advanced_data_table;
+pub mod agenda_card;
 pub mod ai_agent_activity;
 pub mod ai_image_reveal;
 pub mod ai_response;
@@ -94,6 +95,7 @@ pub mod avatar_stack;
 pub mod badge;
 pub mod bar_chart;
 pub mod batch_gesture_tray;
+pub mod before_after_slider;
 pub mod book_call_button;
 pub mod bookshelf;
 pub mod branching_submenu;
@@ -110,6 +112,8 @@ pub mod circular_orbit;
 pub mod code_snippet_deck;
 pub mod combobox;
 pub mod command_menu;
+pub mod context_meter;
+pub mod crystal_prompt;
 pub mod cursor_follower;
 mod data;
 pub mod data_table;
@@ -117,10 +121,12 @@ pub mod date_picker;
 pub mod density_lens;
 pub mod dependency_trace;
 pub mod depth_corridor;
+pub mod developer_card;
 pub mod dialog;
 pub mod directional_tooltip;
 pub mod donut_chart;
 pub mod dot_field;
+pub mod dot_matrix_chart;
 pub mod dot_shader;
 pub mod drag_to_confirm;
 pub mod draw_checkbox;
@@ -142,6 +148,7 @@ pub mod gooey_menu;
 pub mod gravity_particle_burst;
 pub mod hamburger_menu;
 mod html_title;
+pub mod inbox_pulse;
 pub mod interactive_area_chart;
 pub mod interactive_timeline;
 pub mod intro_loader;
@@ -152,6 +159,7 @@ pub mod live_line_chart;
 pub mod loader;
 pub mod lock_input;
 pub mod login;
+pub mod lookbook_folder;
 pub mod mac_os_folder_cards;
 pub mod magnetic_button;
 pub mod meteors;
@@ -171,6 +179,7 @@ pub mod notification_bell;
 pub mod notification_stack;
 pub mod orbital_loading_ring;
 pub mod origin_dropdown;
+pub mod otp_card;
 pub mod otp_input;
 pub mod package_box;
 pub mod particle_delete;
@@ -210,6 +219,7 @@ pub mod spotlight_card;
 pub mod spotlight_search;
 pub mod spring_select;
 pub mod stack_unfold_panel;
+pub mod stacked_area_chart;
 pub mod stacked_cards;
 pub mod stat_card;
 pub mod stepper;
@@ -220,14 +230,17 @@ mod svg_path;
 pub mod text_input;
 pub mod text_scramble_decoder;
 pub mod thinking_orb;
+pub mod ticket_booking;
 pub mod torque_dial;
 pub mod traffic_card;
 pub mod typewriter_button;
 pub mod undo_toast;
 pub mod unfold_accordion;
 pub mod velocity_toast;
+pub mod waitlist_card;
 pub mod wallet_balance;
 pub mod wallet_card;
+pub mod wave_slider;
 pub mod wave_transition;
 
 pub use assets::{Assets, init};
@@ -239,6 +252,7 @@ pub use theme::{ActiveTheme, Appearance, Theme};
 pub use activity_feed::ActivityFeed;
 pub use activity_heatmap::{ActivityHeatmap, ActivityHeatmapColors, HeatDay, HeatmapMode};
 pub use advanced_data_table::{AdvancedDataTable, AdvancedDataTableRow, ColumnDef};
+pub use agenda_card::{AgendaCard, AgendaCardTheme, AgendaEvent, default_agenda_events};
 pub use ai_agent_activity::{
     AIAgentActivity, AIAgentActivityColors, AIAgentActivityMetrics, AIAgentActivityVariant, ActivityStatus,
     ActivityType, ActivityValue, AgentActivityDetails, AgentActivityIndicator, AgentActivityItemData, JsonValue,
@@ -257,6 +271,7 @@ pub use avatar_stack::{
 pub use badge::{Badge, BadgeColors, BadgeTone, BadgeVariant};
 pub use bar_chart::{BarChart, BarChartLabels, BarChartVariant, BarDatum, BarSeries};
 pub use batch_gesture_tray::{BatchAction, BatchActionColor, BatchGestureTray, BatchItem};
+pub use before_after_slider::{BeforeAfterImage, BeforeAfterSlider, BeforeAfterSliderOrientation};
 pub use book_call_button::BookCallButton;
 pub use bookshelf::{BookItem, BookTypeface, Bookshelf, CloseBook};
 pub use branching_submenu::{BranchingSubmenu, BranchingSubmenuChild, BranchingSubmenuItem};
@@ -278,16 +293,22 @@ pub use code_snippet_deck::{
 };
 pub use combobox::{Combobox, ComboboxAlign, ComboboxColors, ComboboxOption};
 pub use command_menu::CommandMenu;
+pub use context_meter::{ContextMeter, ContextMeterBreakdownItem, ContextMeterThresholds};
+pub use crystal_prompt::{
+    CrystalPrompt, CrystalPromptModel, CrystalPromptPalette, CrystalPromptSubmit, CrystalPromptTheme,
+};
 pub use cursor_follower::CursorFollower;
 pub use data_table::{DataTable, DataTableColumn, DataTableLabels, DataTableRow, DeltaPill, Sparkline};
 pub use date_picker::{DatePicker, DatePickerAlign, DatePickerSide, DateRangePicker};
 pub use density_lens::{DensityLens, LensPosition, LensShape};
 pub use dependency_trace::{DependencyTrace, TraceConnection, TraceNode, TraceNodeType};
 pub use depth_corridor::{DepthCorridor, DepthLayer};
+pub use developer_card::{DeveloperCard, DeveloperCardTheme};
 pub use dialog::{Dialog, DialogPlacement};
 pub use directional_tooltip::{DirectionalTooltip, TooltipAlign, TooltipSide};
 pub use donut_chart::{DonutChart, DonutChartVariant, DonutDatum};
 pub use dot_field::DotField;
+pub use dot_matrix_chart::{DotMatrixChart, DotMatrixEvent, DotMatrixPoint, DotMatrixSample, DotMatrixTheme};
 pub use dot_shader::DotShader;
 pub use drag_to_confirm::{DragConfirmActionType, DragConfirmSize, DragConfirmVariant, DragToConfirm};
 pub use draw_checkbox::DrawCheckbox;
@@ -311,6 +332,10 @@ pub use glyph_matrix::{GlyphMatrix, GlyphText};
 pub use gooey_menu::{GooeyMenu, GooeyMenuAlign, GooeyOptionColor};
 pub use gravity_particle_burst::GravityParticleBurst;
 pub use hamburger_menu::HamburgerMenu;
+pub use inbox_pulse::{
+    InboxActionIcon, InboxAutomationIcon, InboxAutomationItem, InboxCommandAction, InboxHourMetric, InboxPulse,
+    InboxPulseLayout, InboxPulseViewData, InboxSavedDay, InboxWaitingThread,
+};
 pub use interactive_area_chart::{AreaGoodWhen, ChartPoint, InteractiveAreaChart};
 pub use interactive_timeline::InteractiveTimeline;
 pub use intro_loader::{GreetingItem, IntroLoader};
@@ -321,6 +346,7 @@ pub use live_line_chart::{LiveLineChart, LivePush};
 pub use loader::{Loader, LoaderVariant};
 pub use lock_input::LockInput;
 pub use login::{Login, LoginFormData, SocialProvider};
+pub use lookbook_folder::LookbookFolder;
 pub use mac_os_folder_cards::{MacOSFolderCardItem, MacOSFolderCards};
 pub use magnetic_button::{MagneticButton, MagneticButtonSize, MagneticButtonVariant};
 pub use meteors::Meteors;
@@ -343,6 +369,7 @@ pub use notification_stack::{
 };
 pub use orbital_loading_ring::{OrbitalLoadingRing, OrbitalVariant};
 pub use origin_dropdown::{DropdownSide, OriginDropdown, OriginDropdownItem};
+pub use otp_card::{OtpCard, OtpCardStatus, OtpCardTheme};
 pub use otp_input::{OTPInput, OTPInputColors, OTPInputMetrics, OTPInputSelectors};
 pub use package_box::{PackageBox, PackageBoxColors, PackageSlip, PackageSlipItem};
 pub use particle_delete::{
@@ -413,6 +440,9 @@ pub use spotlight_search::{
 };
 pub use spring_select::{SpringSelect, SpringSelectOption};
 pub use stack_unfold_panel::{StackUnfoldPanel, StackUnfoldVariant};
+pub use stacked_area_chart::{
+    StackedAreaChart, StackedAreaMarker, StackedAreaPin, StackedAreaPoint, StackedAreaRange, StackedAreaSeries,
+};
 pub use stacked_cards::{StackedCard, StackedCards};
 pub use stat_card::{GoodWhen, StatCard, StatCardColors, StatCardMetrics, StatCardMotion, StatGrid};
 pub use stepper::{Step, StepPanels, StepState, Stepper, StepperColors, StepperMetrics, StepperOrientation};
@@ -422,6 +452,10 @@ pub use stretch_switch::{StretchSwitch, StretchSwitchColors, StretchSwitchMetric
 pub use text_input::{TextInput, TextInputEvent};
 pub use text_scramble_decoder::{ScrambleTrigger, TextScrambleDecoder};
 pub use thinking_orb::{ThinkingOrb, ThinkingOrbState};
+pub use ticket_booking::{
+    TicketBooking, TicketBookingSummary, TicketBookingTheme, TicketLegendLabels, TicketSeat, TicketSeatStatus,
+    TicketSelectionMode,
+};
 pub use torque_dial::TorqueDial;
 pub use traffic_card::{TrafficCard, TrafficChannel, TrafficPoint, TrafficRange};
 pub use typewriter_button::{TypewriterButton, TypewriterButtonVariant};
@@ -432,6 +466,8 @@ pub use unfold_accordion::{
     UnfoldAccordion, UnfoldAccordionColors, UnfoldAccordionItem, UnfoldAccordionMetrics, UnfoldAccordionVariant,
 };
 pub use velocity_toast::{VelocityToast, VelocityToastPosition, VelocityToastVariant};
+pub use waitlist_card::{WaitlistCard, WaitlistCardTheme, WaitlistFormValues};
 pub use wallet_balance::{WalletAccount, WalletBalance};
 pub use wallet_card::WalletCard;
+pub use wave_slider::{WakeSlider, WaveSlider};
 pub use wave_transition::{WavePalette, WaveSource, WaveTransition, WaveType};
