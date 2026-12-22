@@ -16,6 +16,8 @@ use gpui::{
     Keystroke, Modifiers, MouseButton, Pixels, ScrollHandle, Styled, WeakFocusHandle, Window, div, point, px,
 };
 
+use crate::theme::ActiveTheme;
+
 /// What a browser's page gives the focus, on the window's root element, which tracks `focus` (a handle of its own,
 /// focused when the window opens): Tab and Shift+Tab move the focus ([`tab`]), a click on nothing focusable gives the
 /// focus back to the root, and [`accepts_click`] can tell the element a key was pressed on. As in Chrome, a key
@@ -281,6 +283,25 @@ pub fn focus_visible(radius: Pixels, color: Hsla) -> Div {
     outline(radius, 2., 2., color)
 }
 
+/// Draws the page's outline of the parts of the charts and of [`DataTable`](crate::DataTable), and of the buttons that
+/// show a ring of their own as theirs do, in `color` in place of the theme's `indicator_active`. Transparent is none, for
+/// a page whose `outline-none` takes the outline away: their own rings stay, and a chart's plot without one then shows
+/// nothing. `None`, as at first, is the theme's.
+pub fn set_chart_outline(color: Option<Hsla>, cx: &mut App) {
+    cx.set_global(ChartOutline(color));
+}
+
+/// The color [`set_chart_outline`] gave, or the theme's.
+pub(crate) fn chart_outline(cx: &App) -> Hsla {
+    cx.try_global::<ChartOutline>()
+        .and_then(|outline| outline.0)
+        .unwrap_or_else(|| cx.theme().indicator_active)
+}
+
+struct ChartOutline(Option<Hsla>);
+
+impl Global for ChartOutline {}
+
 /// The `.focus-ring` outline: 1px of `accent_ring`, 1px out.
 pub fn focus_ring(radius: Pixels, color: Hsla) -> Div {
     outline(radius, 1., 1., color)
@@ -352,5 +373,20 @@ mod tests {
         ] {
             assert!(!held(keys), "{keys}");
         }
+    }
+
+    #[gpui::test]
+    fn the_outline_of_the_charts_is_the_themes_until_it_is_given_one(cx: &mut gpui::TestAppContext) {
+        use super::{chart_outline, set_chart_outline};
+        use crate::theme::ActiveTheme;
+
+        cx.update(|cx| {
+            let own = cx.theme().indicator_active;
+            assert_eq!(chart_outline(cx), own);
+            set_chart_outline(Some(gpui::red()), cx);
+            assert_eq!(chart_outline(cx), gpui::red());
+            set_chart_outline(None, cx);
+            assert_eq!(chart_outline(cx), own);
+        });
     }
 }

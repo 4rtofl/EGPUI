@@ -580,6 +580,8 @@ struct RowMotion<T> {
     row_height: f32,
     /// The heights of the cards or wrapping rows, as they were last drawn.
     heights: HashMap<RowId, f32>,
+    /// [`DataTable::reduce_motion`]: rows are at once in their new places.
+    reduce: bool,
 }
 
 impl<T> RowMotion<T> {
@@ -594,6 +596,7 @@ impl<T> RowMotion<T> {
             leaving: Vec::new(),
             row_height,
             heights: HashMap::new(),
+            reduce: false,
         }
     }
 
@@ -633,7 +636,7 @@ impl<T> RowMotion<T> {
             }
             for placed in &next {
                 match drawn.get(&placed.id) {
-                    Some(at) if (at - placed.top).abs() > 0.5 => {
+                    Some(at) if !self.reduce && (at - placed.top).abs() > 0.5 => {
                         self.glides.insert(
                             placed.id.clone(),
                             Glide {
@@ -989,6 +992,13 @@ impl<T: DataTableRow> DataTable<T> {
         self
     }
 
+    /// Whether the system asks for less motion (`prefers-reduced-motion`; GPUI does not read it): rows are at once in
+    /// their new places as the table is sorted or searched. Fades stay.
+    pub fn reduce_motion(mut self, reduce: bool) -> Self {
+        self.motion.reduce = reduce;
+        self
+    }
+
     /// Replaces the rows.
     pub fn set_rows(&mut self, rows: impl IntoIterator<Item = T>, cx: &mut Context<Self>) {
         self.rows = rows.into_iter().map(Rc::new).collect();
@@ -1195,6 +1205,7 @@ impl<T: DataTableRow> DataTable<T> {
         let theme = cx.theme().clone();
         let focus = keyed_focus(window, cx, child_id(&self.id, format!("focus-{key}")), true);
         let focused = crate::focus::is_focus_visible(&focus, window, cx);
+        let page_outline = crate::focus::chart_outline(cx);
         let on_key = click.clone();
         let own = focus.clone();
         element
@@ -1214,7 +1225,7 @@ impl<T: DataTableRow> DataTable<T> {
                 }
             })
             .when(focused, |element| {
-                element.children(data::focus_rings(radius, data::focus_ring_color(&theme), &theme))
+                element.children(data::focus_rings(radius, data::focus_ring_color(&theme), page_outline))
             })
     }
 
@@ -1877,6 +1888,7 @@ impl<T: DataTableRow> DataTable<T> {
             let p = BAR_ENTER.easing.apply((t / BAR_ENTER.duration).min(1.));
             (p, 6. * (1. - p))
         };
+        let y = if self.motion.reduce { 0. } else { y };
         if opacity < 1. || self.bar.leaving {
             window.request_animation_frame();
         }
@@ -2026,7 +2038,7 @@ impl<T: DataTableRow> DataTable<T> {
                     field.child(crate::focus::outline(radius, 2., 0., ring_color.opacity(ring)))
                 })
                 .when(focused, |field| {
-                    field.child(crate::focus::focus_visible(radius, theme.indicator_active))
+                    field.child(crate::focus::focus_visible(radius, crate::focus::chart_outline(cx)))
                 })
                 .into_any_element()
         } else {
@@ -2398,7 +2410,7 @@ impl<T: DataTableRow> Render for DataTable<T> {
                                     .right_0()
                                     .bottom(px(-4.))
                                     .h(px(2.))
-                                    .bg(theme.indicator_active),
+                                    .bg(crate::focus::chart_outline(cx)),
                             )
                         }),
                 )
@@ -2501,6 +2513,7 @@ fn checkbox(
     let mark = colors.pick(gpui::white(), hex(NEUTRAL_900));
     let focus = keyed_focus(window, cx, child_id(&id, "focus"), true);
     let focused = crate::focus::is_focus_visible(&focus, window, cx);
+    let page_outline = crate::focus::chart_outline(cx);
     let radius = px(6.);
     let keyboard = on_toggle.clone();
     let press = focus.clone();
@@ -2541,7 +2554,7 @@ fn checkbox(
                 }),
         )
         .when(focused, |element| {
-            element.children(data::focus_rings(radius, data::focus_ring_color(&theme), &theme))
+            element.children(data::focus_rings(radius, data::focus_ring_color(&theme), page_outline))
         });
     data::tab_button(element, &focus).on_click(move |event, window, cx| {
         if event.mouse_position().is_none() {
@@ -3129,5 +3142,12 @@ mod tests {
         assert_eq!(motion.offset(&2.into(), now), 0.);
         assert_eq!(motion.leaving.len(), 1);
         assert_eq!(motion.leaving[0].top, 0.);
+
+        // Where motion is reduced, 2 is at once in its new place, and 3 fades where it was.
+        motion.reduce = true;
+        let later = now + std::time::Duration::from_secs(5);
+        motion.reorder(place(&[2]), false, later);
+        assert_eq!(motion.offset(&2.into(), later), 0.);
+        assert_eq!(motion.leaving.len(), 1);
     }
 }

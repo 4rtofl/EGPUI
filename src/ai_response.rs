@@ -1908,7 +1908,7 @@ impl Flow<'_> {
                 element.children(data::focus_rings(
                     theme.rounded_sm(),
                     data::focus_ring_color(&theme),
-                    &theme,
+                    theme.indicator_active,
                 ))
             })
             // A link opens on Enter, not on Space.
