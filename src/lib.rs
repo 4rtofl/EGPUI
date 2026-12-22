@@ -142,6 +142,7 @@ pub mod gooey_menu;
 pub mod gravity_particle_burst;
 pub mod hamburger_menu;
 mod html_title;
+pub mod inbox_pulse;
 pub mod interactive_area_chart;
 pub mod interactive_timeline;
 pub mod intro_loader;
@@ -312,6 +313,10 @@ pub use glyph_matrix::{GlyphMatrix, GlyphText};
 pub use gooey_menu::{GooeyMenu, GooeyMenuAlign, GooeyOptionColor};
 pub use gravity_particle_burst::GravityParticleBurst;
 pub use hamburger_menu::HamburgerMenu;
+pub use inbox_pulse::{
+    InboxActionIcon, InboxAutomationIcon, InboxAutomationItem, InboxCommandAction, InboxHourMetric, InboxPulse,
+    InboxPulseLayout, InboxPulseViewData, InboxSavedDay, InboxWaitingThread,
+};
 pub use interactive_area_chart::{AreaGoodWhen, ChartPoint, InteractiveAreaChart};
 pub use interactive_timeline::InteractiveTimeline;
 pub use intro_loader::{GreetingItem, IntroLoader};
