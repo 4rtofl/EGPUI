@@ -82,6 +82,7 @@ mod vector;
 pub mod activity_feed;
 pub mod activity_heatmap;
 pub mod advanced_data_table;
+pub mod agenda_card;
 pub mod ai_agent_activity;
 pub mod ai_image_reveal;
 pub mod ai_response;
@@ -241,6 +242,7 @@ pub use theme::{ActiveTheme, Appearance, Theme};
 pub use activity_feed::ActivityFeed;
 pub use activity_heatmap::{ActivityHeatmap, ActivityHeatmapColors, HeatDay, HeatmapMode};
 pub use advanced_data_table::{AdvancedDataTable, AdvancedDataTableRow, ColumnDef};
+pub use agenda_card::{AgendaCard, AgendaCardTheme, AgendaEvent, default_agenda_events};
 pub use ai_agent_activity::{
     AIAgentActivity, AIAgentActivityColors, AIAgentActivityMetrics, AIAgentActivityVariant, ActivityStatus,
     ActivityType, ActivityValue, AgentActivityDetails, AgentActivityIndicator, AgentActivityItemData, JsonValue,

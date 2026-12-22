@@ -11,6 +11,7 @@ use gpui::{AnyView, App, IntoElement, ParentElement, Styled, Window, div};
 mod activity_feed;
 mod activity_heatmap;
 mod advanced_data_table;
+mod agenda_card;
 mod ai_agent_activity;
 mod ai_image_reveal;
 mod ai_response;
@@ -178,6 +179,11 @@ pub const PAGES: &[Page] = &[
         name: "Advanced Data Table",
         slug: "advanced-data-table",
         build: advanced_data_table::build,
+    },
+    Page {
+        name: "Agenda Card",
+        slug: "agenda-card",
+        build: agenda_card::build,
     },
     Page {
         name: "AI Agent Activity",
