@@ -89,6 +89,7 @@ pub struct DonutChart {
     show_legend: bool,
     legend_row_height: Option<f32>,
     animated: bool,
+    break_value: bool,
 }
 
 impl DonutChart {
@@ -105,6 +106,7 @@ impl DonutChart {
             show_legend: true,
             legend_row_height: None,
             animated: true,
+            break_value: false,
         }
     }
 
@@ -153,6 +155,13 @@ impl DonutChart {
     /// The height of each legend button in pixels (by default `h-10`, 2.5rem).
     pub fn legend_row_height(mut self, height: f32) -> Self {
         self.legend_row_height = Some(height);
+        self
+    }
+
+    /// Whether the value in the middle breaks inside a number with no space to break at, once it is wider than its room
+    /// (`overflow-wrap: break-word`). By default it does not, as EasyUI's, and the number runs past it.
+    pub fn break_value(mut self, anywhere: bool) -> Self {
+        self.break_value = anywhere;
         self
     }
 
@@ -472,7 +481,14 @@ impl RenderOnce for DonutChart {
                             .text_size(px(value_size))
                             .text_color(value_color)
                             // `tracking-[-0.03em]`
-                            .child(TrackedText::new(value_text, -0.03).wrap()),
+                            .child({
+                                let number = TrackedText::new(value_text, -0.03);
+                                if self.break_value {
+                                    number.wrap_anywhere()
+                                } else {
+                                    number.wrap()
+                                }
+                            }),
                     )
                     .children(shown_seg.map(|seg| {
                         div()
@@ -771,13 +787,14 @@ mod tests {
 
     #[gpui::test]
     fn a_total_wider_than_the_middle_breaks_at_its_spaces(cx: &mut gpui::TestAppContext) {
-        let mut height = |written: &'static str| {
+        let mut height = |written: &'static str, break_value: bool| {
             let (_, cx) = cx.add_window_view(move |_, _| crate::focus::Holder {
                 draw: Rc::new(move || {
                     let chart = DonutChart::new("d")
                         .data(vec![DonutDatum::new("A", 3.), DonutDatum::new("B", 4.)])
                         .size(120.)
                         .animated(false)
+                        .break_value(break_value)
                         .format_value(move |_| written.into());
                     div().w(px(200.)).child(chart).into_any_element()
                 }),
@@ -789,7 +806,13 @@ mod tests {
             }
             f32::from(cx.debug_bounds("donut-chart-value").expect("drawn").size.height)
         };
-        let line = height("7");
-        assert!((height("12,345,678 tokens") - line * 2.).abs() < 1., "a line is {line}");
+        let line = height("7", false);
+        assert!(
+            (height("12,345,678 tokens", false) - line * 2.).abs() < 1.,
+            "a line is {line}"
+        );
+        // A number with no space: on one line unless it may break inside.
+        assert!((height("123,456,789,012", false) - line).abs() < 1.);
+        assert!(height("123,456,789,012", true) > line * 1.5);
     }
 }

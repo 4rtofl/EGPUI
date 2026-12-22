@@ -162,6 +162,7 @@ pub struct StatCard {
     format: Format,
     color: Hsla,
     animated: bool,
+    break_value: bool,
     keep_on_press_outside: bool,
     tabular_value: bool,
     corner_ground: Option<Hsla>,
@@ -196,6 +197,7 @@ impl StatCard {
             format: Rc::new(chart::full_format),
             color: chart_color(0),
             animated: true,
+            break_value: false,
             keep_on_press_outside: false,
             tabular_value: true,
             corner_ground: None,
@@ -304,6 +306,13 @@ impl StatCard {
     /// Whether Tab stops at the card (by default it does): a card without a line has nothing for the keys.
     pub fn tab_stop(mut self, tab_stop: bool) -> Self {
         self.tab_stop = tab_stop;
+        self
+    }
+
+    /// Whether the value breaks inside a number with no space to break at, once it is wider than its room
+    /// (`overflow-wrap: break-word`). By default it does not, as EasyUI's, and the number runs past it.
+    pub fn break_value(mut self, anywhere: bool) -> Self {
+        self.break_value = anywhere;
         self
     }
 
@@ -797,7 +806,14 @@ impl RenderOnce for StatCard {
                     .line_height(relative(1.))
                     .text_color(value_color)
                     // `tracking-[-0.035em]`
-                    .child(TrackedText::new((self.format)(chart::settled(shown, value)), -0.035).wrap()),
+                    .child({
+                        let number = TrackedText::new((self.format)(chart::settled(shown, value)), -0.035);
+                        if self.break_value {
+                            number.wrap_anywhere()
+                        } else {
+                            number.wrap()
+                        }
+                    }),
             )
             .children(sub.map(|sub| {
                 div()
