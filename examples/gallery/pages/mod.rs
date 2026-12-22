@@ -39,6 +39,7 @@ mod circular_orbit;
 mod code_snippet_deck;
 mod combobox;
 mod command_menu;
+mod context_meter;
 mod cursor_follower;
 mod data_table;
 mod date_picker;
@@ -49,6 +50,7 @@ mod developer_card;
 mod directional_tooltip;
 mod donut_chart;
 mod dot_field;
+mod dot_matrix_chart;
 mod dot_shader;
 mod drag_to_confirm;
 mod draw_checkbox;
@@ -138,6 +140,7 @@ mod spotlight_card;
 mod spotlight_search;
 mod spring_select;
 mod stack_unfold_panel;
+mod stacked_area_chart;
 mod stacked_cards;
 mod stat_card;
 mod stepper;
@@ -317,6 +320,11 @@ pub const PAGES: &[Page] = &[
         build: command_menu::build,
     },
     Page {
+        name: "Context Meter",
+        slug: "context-meter",
+        build: context_meter::build,
+    },
+    Page {
         name: "Cursor Follower",
         slug: "cursor-follower",
         build: cursor_follower::build,
@@ -365,6 +373,11 @@ pub const PAGES: &[Page] = &[
         name: "Dot Field",
         slug: "dot-field",
         build: dot_field::build,
+    },
+    Page {
+        name: "Dot Matrix Chart",
+        slug: "dot-matrix-chart",
+        build: dot_matrix_chart::build,
     },
     Page {
         name: "Dot Shader",
@@ -805,6 +818,11 @@ pub const PAGES: &[Page] = &[
         name: "Stack Unfold Panel",
         slug: "stack-unfold-panel",
         build: stack_unfold_panel::build,
+    },
+    Page {
+        name: "Stacked Area Chart",
+        slug: "stacked-area-chart",
+        build: stacked_area_chart::build,
     },
     Page {
         name: "Stacked Cards",
