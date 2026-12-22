@@ -45,6 +45,7 @@ mod date_picker;
 mod density_lens;
 mod dependency_trace;
 mod depth_corridor;
+mod developer_card;
 mod directional_tooltip;
 mod donut_chart;
 mod dot_field;
@@ -343,6 +344,11 @@ pub const PAGES: &[Page] = &[
         name: "Depth Corridor",
         slug: "depth-corridor",
         build: depth_corridor::build,
+    },
+    Page {
+        name: "Developer Card",
+        slug: "developer-card",
+        build: developer_card::build,
     },
     Page {
         name: "DirectionalTooltip",

@@ -118,6 +118,7 @@ pub mod date_picker;
 pub mod density_lens;
 pub mod dependency_trace;
 pub mod depth_corridor;
+pub mod developer_card;
 pub mod dialog;
 pub mod directional_tooltip;
 pub mod donut_chart;
@@ -287,6 +288,7 @@ pub use date_picker::{DatePicker, DatePickerAlign, DatePickerSide, DateRangePick
 pub use density_lens::{DensityLens, LensPosition, LensShape};
 pub use dependency_trace::{DependencyTrace, TraceConnection, TraceNode, TraceNodeType};
 pub use depth_corridor::{DepthCorridor, DepthLayer};
+pub use developer_card::{DeveloperCard, DeveloperCardTheme};
 pub use dialog::{Dialog, DialogPlacement};
 pub use directional_tooltip::{DirectionalTooltip, TooltipAlign, TooltipSide};
 pub use donut_chart::{DonutChart, DonutChartVariant, DonutDatum};
