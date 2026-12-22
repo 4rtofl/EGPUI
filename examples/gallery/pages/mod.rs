@@ -11,6 +11,7 @@ use gpui::{AnyView, App, IntoElement, ParentElement, Styled, Window, div};
 mod activity_feed;
 mod activity_heatmap;
 mod advanced_data_table;
+mod agenda_card;
 mod ai_agent_activity;
 mod ai_image_reveal;
 mod ai_response;
@@ -103,6 +104,7 @@ mod notification_bell;
 mod notification_stack;
 mod orbital_loading_ring;
 mod origin_dropdown;
+mod otp_card;
 mod otp_input;
 mod package_box;
 mod particle_delete;
@@ -151,6 +153,7 @@ mod story_card;
 mod stretch_switch;
 mod text_scramble_decoder;
 mod thinking_orb;
+mod ticket_booking;
 mod torque_dial;
 mod traffic_card;
 mod typewriter_button;
@@ -186,6 +189,11 @@ pub const PAGES: &[Page] = &[
         name: "Advanced Data Table",
         slug: "advanced-data-table",
         build: advanced_data_table::build,
+    },
+    Page {
+        name: "Agenda Card",
+        slug: "agenda-card",
+        build: agenda_card::build,
     },
     Page {
         name: "AI Agent Activity",
@@ -638,6 +646,11 @@ pub const PAGES: &[Page] = &[
         build: origin_dropdown::build,
     },
     Page {
+        name: "OTP Card",
+        slug: "otp-card",
+        build: otp_card::build,
+    },
+    Page {
         name: "OTP Input",
         slug: "otp-input",
         build: otp_input::build,
@@ -876,6 +889,11 @@ pub const PAGES: &[Page] = &[
         name: "Thinking Orb",
         slug: "thinking-orb",
         build: thinking_orb::build,
+    },
+    Page {
+        name: "Ticket Booking",
+        slug: "ticket-booking",
+        build: ticket_booking::build,
     },
     Page {
         name: "Torque Dial",

@@ -82,6 +82,7 @@ mod vector;
 pub mod activity_feed;
 pub mod activity_heatmap;
 pub mod advanced_data_table;
+pub mod agenda_card;
 pub mod ai_agent_activity;
 pub mod ai_image_reveal;
 pub mod ai_response;
@@ -178,6 +179,7 @@ pub mod notification_bell;
 pub mod notification_stack;
 pub mod orbital_loading_ring;
 pub mod origin_dropdown;
+pub mod otp_card;
 pub mod otp_input;
 pub mod package_box;
 pub mod particle_delete;
@@ -228,6 +230,7 @@ mod svg_path;
 pub mod text_input;
 pub mod text_scramble_decoder;
 pub mod thinking_orb;
+pub mod ticket_booking;
 pub mod torque_dial;
 pub mod traffic_card;
 pub mod typewriter_button;
@@ -249,6 +252,7 @@ pub use theme::{ActiveTheme, Appearance, Theme};
 pub use activity_feed::ActivityFeed;
 pub use activity_heatmap::{ActivityHeatmap, ActivityHeatmapColors, HeatDay, HeatmapMode};
 pub use advanced_data_table::{AdvancedDataTable, AdvancedDataTableRow, ColumnDef};
+pub use agenda_card::{AgendaCard, AgendaCardTheme, AgendaEvent, default_agenda_events};
 pub use ai_agent_activity::{
     AIAgentActivity, AIAgentActivityColors, AIAgentActivityMetrics, AIAgentActivityVariant, ActivityStatus,
     ActivityType, ActivityValue, AgentActivityDetails, AgentActivityIndicator, AgentActivityItemData, JsonValue,
@@ -365,6 +369,7 @@ pub use notification_stack::{
 };
 pub use orbital_loading_ring::{OrbitalLoadingRing, OrbitalVariant};
 pub use origin_dropdown::{DropdownSide, OriginDropdown, OriginDropdownItem};
+pub use otp_card::{OtpCard, OtpCardStatus, OtpCardTheme};
 pub use otp_input::{OTPInput, OTPInputColors, OTPInputMetrics, OTPInputSelectors};
 pub use package_box::{PackageBox, PackageBoxColors, PackageSlip, PackageSlipItem};
 pub use particle_delete::{
@@ -447,6 +452,10 @@ pub use stretch_switch::{StretchSwitch, StretchSwitchColors, StretchSwitchMetric
 pub use text_input::{TextInput, TextInputEvent};
 pub use text_scramble_decoder::{ScrambleTrigger, TextScrambleDecoder};
 pub use thinking_orb::{ThinkingOrb, ThinkingOrbState};
+pub use ticket_booking::{
+    TicketBooking, TicketBookingSummary, TicketBookingTheme, TicketLegendLabels, TicketSeat, TicketSeatStatus,
+    TicketSelectionMode,
+};
 pub use torque_dial::TorqueDial;
 pub use traffic_card::{TrafficCard, TrafficChannel, TrafficPoint, TrafficRange};
 pub use typewriter_button::{TypewriterButton, TypewriterButtonVariant};
