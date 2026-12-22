@@ -708,7 +708,7 @@ fn dismiss(state: &Entity<StackState>, look: &Look, id: &SharedString, window: &
 
 /// `text` on `lines` lines at the most, cut with an ellipsis (`line-clamp-*`): GPUI's `line_clamp` alone cuts it with
 /// nothing, and leaves the lines of a text that has breaks of its own.
-fn clamp_lines(text: Div, lines: usize) -> Div {
+fn clamp_lines(text: gpui::Div, lines: usize) -> gpui::Div {
     text.line_clamp(lines).text_ellipsis()
 }
 
