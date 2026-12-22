@@ -4,7 +4,7 @@ EGPUI で作業するエージェント（Claude Code・Codex など）が守る
 
 ## 何を作るか
 
-[EasyUI](https://easyui.site) の部品を、GPUI 0.3.0（crates.io の `gpui`。gallery の窓は `gpui_platform` で開きます）で作り直します。元のソースは、EasyUI の commit `bffca39` を clone した `/Users/totosuki/Project/EGPUI-easyui-source` にあります。そこは読むだけにし、コマンドを実行しません。
+[EasyUI](https://easyui.site) の部品を、GPUI 0.3.0（crates.io の `gpui`。gallery の窓は `gpui_platform` で開きます）で作り直します。元のソースは、EasyUI の commit `7b8ea60` を clone した `/Users/totosuki/Project/EGPUI-easyui-source-7b8ea60` にあります。そこは読むだけにし、コマンドを実行しません。
 
 | 読むもの | 場所 |
 |---|---|
@@ -74,7 +74,7 @@ EGPUI で作業するエージェント（Claude Code・Codex など）が守る
 
 ## 文字入力
 
-文字入力の部品（`text_input` の `TextInput`）は、群 `inputs` のセッションが作ります。ほかの群は、文字入力の要る部品を受け持ちません。
+文字入力の要る部品は、`text_input` の `TextInput` を使います。1 桁ずつの欄は `otp_input` の `OTPInput` です。部品の中に文字入力を作り直しません。
 
 ## 確かめる
 
