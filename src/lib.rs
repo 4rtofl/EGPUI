@@ -112,6 +112,7 @@ pub mod code_snippet_deck;
 pub mod combobox;
 pub mod command_menu;
 pub mod context_meter;
+pub mod crystal_prompt;
 pub mod cursor_follower;
 mod data;
 pub mod data_table;
@@ -146,6 +147,7 @@ pub mod gooey_menu;
 pub mod gravity_particle_burst;
 pub mod hamburger_menu;
 mod html_title;
+pub mod inbox_pulse;
 pub mod interactive_area_chart;
 pub mod interactive_timeline;
 pub mod intro_loader;
@@ -232,6 +234,7 @@ pub mod typewriter_button;
 pub mod undo_toast;
 pub mod unfold_accordion;
 pub mod velocity_toast;
+pub mod waitlist_card;
 pub mod wallet_balance;
 pub mod wallet_card;
 pub mod wave_slider;
@@ -287,6 +290,9 @@ pub use code_snippet_deck::{
 pub use combobox::{Combobox, ComboboxAlign, ComboboxColors, ComboboxOption};
 pub use command_menu::CommandMenu;
 pub use context_meter::{ContextMeter, ContextMeterBreakdownItem, ContextMeterThresholds};
+pub use crystal_prompt::{
+    CrystalPrompt, CrystalPromptModel, CrystalPromptPalette, CrystalPromptSubmit, CrystalPromptTheme,
+};
 pub use cursor_follower::CursorFollower;
 pub use data_table::{DataTable, DataTableColumn, DataTableLabels, DataTableRow, DeltaPill, Sparkline};
 pub use date_picker::{DatePicker, DatePickerAlign, DatePickerSide, DateRangePicker};
@@ -322,6 +328,10 @@ pub use glyph_matrix::{GlyphMatrix, GlyphText};
 pub use gooey_menu::{GooeyMenu, GooeyMenuAlign, GooeyOptionColor};
 pub use gravity_particle_burst::GravityParticleBurst;
 pub use hamburger_menu::HamburgerMenu;
+pub use inbox_pulse::{
+    InboxActionIcon, InboxAutomationIcon, InboxAutomationItem, InboxCommandAction, InboxHourMetric, InboxPulse,
+    InboxPulseLayout, InboxPulseViewData, InboxSavedDay, InboxWaitingThread,
+};
 pub use interactive_area_chart::{AreaGoodWhen, ChartPoint, InteractiveAreaChart};
 pub use interactive_timeline::InteractiveTimeline;
 pub use intro_loader::{GreetingItem, IntroLoader};
@@ -447,6 +457,7 @@ pub use unfold_accordion::{
     UnfoldAccordion, UnfoldAccordionColors, UnfoldAccordionItem, UnfoldAccordionMetrics, UnfoldAccordionVariant,
 };
 pub use velocity_toast::{VelocityToast, VelocityToastPosition, VelocityToastVariant};
+pub use waitlist_card::{WaitlistCard, WaitlistCardTheme, WaitlistFormValues};
 pub use wallet_balance::{WalletAccount, WalletBalance};
 pub use wallet_card::WalletCard;
 pub use wave_slider::{WakeSlider, WaveSlider};

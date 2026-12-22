@@ -40,6 +40,7 @@ mod code_snippet_deck;
 mod combobox;
 mod command_menu;
 mod context_meter;
+mod crystal_prompt;
 mod cursor_follower;
 mod data_table;
 mod date_picker;
@@ -71,6 +72,7 @@ mod glyph_matrix;
 mod gooey_menu;
 mod gravity_particle_burst;
 mod hamburger_menu;
+mod inbox_pulse;
 mod interactive_area_chart;
 mod interactive_timeline;
 mod intro_loader;
@@ -155,6 +157,7 @@ mod typewriter_button;
 mod undo_toast;
 mod unfold_accordion;
 mod velocity_toast;
+mod waitlist_card;
 mod wallet_balance;
 mod wallet_card;
 mod wave_slider;
@@ -325,6 +328,11 @@ pub const PAGES: &[Page] = &[
         build: context_meter::build,
     },
     Page {
+        name: "Crystal Prompt",
+        slug: "crystal-prompt",
+        build: crystal_prompt::build,
+    },
+    Page {
         name: "Cursor Follower",
         slug: "cursor-follower",
         build: cursor_follower::build,
@@ -473,6 +481,11 @@ pub const PAGES: &[Page] = &[
         name: "Hamburger Menu",
         slug: "hamburger-menu",
         build: hamburger_menu::build,
+    },
+    Page {
+        name: "Inbox Pulse",
+        slug: "inbox-pulse",
+        build: inbox_pulse::build,
     },
     Page {
         name: "Interactive Area Chart",
@@ -893,6 +906,11 @@ pub const PAGES: &[Page] = &[
         name: "VelocityToast",
         slug: "velocity-toast",
         build: velocity_toast::build,
+    },
+    Page {
+        name: "Waitlist Card",
+        slug: "waitlist-card",
+        build: waitlist_card::build,
     },
     Page {
         name: "Wallet Balance",
