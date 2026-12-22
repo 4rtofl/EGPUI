@@ -229,6 +229,8 @@ pub struct NotificationStackMetrics {
     /// Whether a card let go is thrown on by the speed of the pointer, and one pressed stops where it is (framer-motion's
     /// `dragMomentum`). By default it stays where it was let go, inside its constraints.
     pub drag_throw: bool,
+    /// The space around what a card holds, inside its border, in px.
+    pub padding: f32,
     /// The space between a card's icon and its text, in px.
     pub icon_gap: f32,
     /// The line height of the text under the heading, as a multiple of its size. `None` leaves it as the parents give
@@ -259,6 +261,7 @@ impl NotificationStackMetrics {
             dismiss_distance: DISMISS_OFFSET,
             drag_distance: 0.,
             drag_throw: false,
+            padding: 14.,
             icon_gap: 10.,
             description_line_height: Some(1.375),
             description_lines: None,
@@ -974,7 +977,7 @@ impl RenderOnce for NotificationStack {
                     .left(px(-inset_x))
                     .top(px(-inset_y))
                     .w(px(width - 2.))
-                    .p(px(14.))
+                    .p(px(metrics.padding))
                     .child(measure)
                     .child(
                         div()
@@ -1795,5 +1798,17 @@ mod tests {
             top_of(cx, "card-c") - stacked > 10.,
             "still on its way back after 100ms"
         );
+    }
+
+    #[gpui::test]
+    fn the_space_around_what_a_card_holds_is_the_callers(cx: &mut TestAppContext) {
+        let mut height = |padding: Option<f32>| {
+            let cx = stack_window(cx, &Rc::default(), move |stack| {
+                stack.metrics(move |m| m.padding = padding.unwrap_or(m.padding))
+            });
+            cx.debug_bounds("card-a").expect("drawn").size.height
+        };
+        assert_eq!(height(None), height(Some(14.)));
+        assert_eq!(height(None) - height(Some(12.)), px(4.));
     }
 }
