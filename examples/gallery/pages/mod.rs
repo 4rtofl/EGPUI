@@ -38,6 +38,7 @@ mod circular_orbit;
 mod code_snippet_deck;
 mod combobox;
 mod command_menu;
+mod crystal_prompt;
 mod cursor_follower;
 mod data_table;
 mod date_picker;
@@ -308,6 +309,11 @@ pub const PAGES: &[Page] = &[
         name: "Command Menu",
         slug: "command-menu",
         build: command_menu::build,
+    },
+    Page {
+        name: "Crystal Prompt",
+        slug: "crystal-prompt",
+        build: crystal_prompt::build,
     },
     Page {
         name: "Cursor Follower",
