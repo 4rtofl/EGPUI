@@ -171,6 +171,7 @@ pub mod notification_bell;
 pub mod notification_stack;
 pub mod orbital_loading_ring;
 pub mod origin_dropdown;
+pub mod otp_card;
 pub mod otp_input;
 pub mod package_box;
 pub mod particle_delete;
@@ -343,6 +344,7 @@ pub use notification_stack::{
 };
 pub use orbital_loading_ring::{OrbitalLoadingRing, OrbitalVariant};
 pub use origin_dropdown::{DropdownSide, OriginDropdown, OriginDropdownItem};
+pub use otp_card::{OtpCard, OtpCardStatus, OtpCardTheme};
 pub use otp_input::{OTPInput, OTPInputColors, OTPInputMetrics, OTPInputSelectors};
 pub use package_box::{PackageBox, PackageBoxColors, PackageSlip, PackageSlipItem};
 pub use particle_delete::{

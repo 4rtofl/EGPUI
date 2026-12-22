@@ -96,6 +96,7 @@ mod notification_bell;
 mod notification_stack;
 mod orbital_loading_ring;
 mod origin_dropdown;
+mod otp_card;
 mod otp_input;
 mod package_box;
 mod particle_delete;
@@ -591,6 +592,11 @@ pub const PAGES: &[Page] = &[
         name: "OriginDropdown",
         slug: "origin-dropdown",
         build: origin_dropdown::build,
+    },
+    Page {
+        name: "OTP Card",
+        slug: "otp-card",
+        build: otp_card::build,
     },
     Page {
         name: "OTP Input",
