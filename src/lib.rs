@@ -229,6 +229,7 @@ pub mod unfold_accordion;
 pub mod velocity_toast;
 pub mod wallet_balance;
 pub mod wallet_card;
+pub mod wave_slider;
 pub mod wave_transition;
 
 pub use assets::{Assets, init};
@@ -436,4 +437,5 @@ pub use unfold_accordion::{
 pub use velocity_toast::{VelocityToast, VelocityToastPosition, VelocityToastVariant};
 pub use wallet_balance::{WalletAccount, WalletBalance};
 pub use wallet_card::WalletCard;
+pub use wave_slider::{WakeSlider, WaveSlider};
 pub use wave_transition::{WavePalette, WaveSource, WaveTransition, WaveType};

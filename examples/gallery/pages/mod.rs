@@ -152,6 +152,7 @@ mod unfold_accordion;
 mod velocity_toast;
 mod wallet_balance;
 mod wallet_card;
+mod wave_slider;
 mod wave_transition;
 
 /// A page: EasyUI's name of the component, its slug (easyui.site/components/<slug>), and how to build it.
@@ -872,6 +873,11 @@ pub const PAGES: &[Page] = &[
         name: "Wallet Card",
         slug: "wallet-card",
         build: wallet_card::build,
+    },
+    Page {
+        name: "Wave Slider",
+        slug: "wave-slider",
+        build: wave_slider::build,
     },
     Page {
         name: "Wave Transition",
