@@ -94,6 +94,7 @@ pub mod avatar_stack;
 pub mod badge;
 pub mod bar_chart;
 pub mod batch_gesture_tray;
+pub mod before_after_slider;
 pub mod book_call_button;
 pub mod bookshelf;
 pub mod branching_submenu;
@@ -257,6 +258,7 @@ pub use avatar_stack::{
 pub use badge::{Badge, BadgeColors, BadgeTone, BadgeVariant};
 pub use bar_chart::{BarChart, BarChartLabels, BarChartVariant, BarDatum, BarSeries};
 pub use batch_gesture_tray::{BatchAction, BatchActionColor, BatchGestureTray, BatchItem};
+pub use before_after_slider::{BeforeAfterImage, BeforeAfterSlider, BeforeAfterSliderOrientation};
 pub use book_call_button::BookCallButton;
 pub use bookshelf::{BookItem, BookTypeface, Bookshelf, CloseBook};
 pub use branching_submenu::{BranchingSubmenu, BranchingSubmenuChild, BranchingSubmenuItem};

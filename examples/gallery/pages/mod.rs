@@ -23,6 +23,7 @@ mod avatar_stack;
 mod badge;
 mod bar_chart;
 mod batch_gesture_tray;
+mod before_after_slider;
 mod book_call_button;
 mod bookshelf;
 mod branching_submenu;
@@ -236,6 +237,11 @@ pub const PAGES: &[Page] = &[
         name: "Batch Gesture Tray",
         slug: "batch-gesture-tray",
         build: batch_gesture_tray::build,
+    },
+    Page {
+        name: "Before After Slider",
+        slug: "before-after-slider",
+        build: before_after_slider::build,
     },
     Page {
         name: "Book Call Button",
