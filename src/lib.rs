@@ -221,6 +221,7 @@ mod svg_path;
 pub mod text_input;
 pub mod text_scramble_decoder;
 pub mod thinking_orb;
+pub mod ticket_booking;
 pub mod torque_dial;
 pub mod traffic_card;
 pub mod typewriter_button;
@@ -424,6 +425,10 @@ pub use stretch_switch::{StretchSwitch, StretchSwitchColors, StretchSwitchMetric
 pub use text_input::{TextInput, TextInputEvent};
 pub use text_scramble_decoder::{ScrambleTrigger, TextScrambleDecoder};
 pub use thinking_orb::{ThinkingOrb, ThinkingOrbState};
+pub use ticket_booking::{
+    TicketBooking, TicketBookingSummary, TicketBookingTheme, TicketLegendLabels, TicketSeat, TicketSeatStatus,
+    TicketSelectionMode,
+};
 pub use torque_dial::TorqueDial;
 pub use traffic_card::{TrafficCard, TrafficChannel, TrafficPoint, TrafficRange};
 pub use typewriter_button::{TypewriterButton, TypewriterButtonVariant};

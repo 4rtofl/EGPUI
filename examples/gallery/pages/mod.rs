@@ -144,6 +144,7 @@ mod story_card;
 mod stretch_switch;
 mod text_scramble_decoder;
 mod thinking_orb;
+mod ticket_booking;
 mod torque_dial;
 mod traffic_card;
 mod typewriter_button;
@@ -832,6 +833,11 @@ pub const PAGES: &[Page] = &[
         name: "Thinking Orb",
         slug: "thinking-orb",
         build: thinking_orb::build,
+    },
+    Page {
+        name: "Ticket Booking",
+        slug: "ticket-booking",
+        build: ticket_booking::build,
     },
     Page {
         name: "Torque Dial",
