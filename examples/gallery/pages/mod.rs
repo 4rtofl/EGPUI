@@ -23,6 +23,7 @@ mod avatar_stack;
 mod badge;
 mod bar_chart;
 mod batch_gesture_tray;
+mod before_after_slider;
 mod book_call_button;
 mod bookshelf;
 mod branching_submenu;
@@ -44,6 +45,7 @@ mod date_picker;
 mod density_lens;
 mod dependency_trace;
 mod depth_corridor;
+mod developer_card;
 mod directional_tooltip;
 mod donut_chart;
 mod dot_field;
@@ -77,6 +79,7 @@ mod live_line_chart;
 mod loader;
 mod lock_input;
 mod login;
+mod lookbook_folder;
 mod mac_os_folder_cards;
 mod magnetic_button;
 mod meteors;
@@ -151,6 +154,7 @@ mod unfold_accordion;
 mod velocity_toast;
 mod wallet_balance;
 mod wallet_card;
+mod wave_slider;
 mod wave_transition;
 
 /// A page: EasyUI's name of the component, its slug (easyui.site/components/<slug>), and how to build it.
@@ -236,6 +240,11 @@ pub const PAGES: &[Page] = &[
         name: "Batch Gesture Tray",
         slug: "batch-gesture-tray",
         build: batch_gesture_tray::build,
+    },
+    Page {
+        name: "Before After Slider",
+        slug: "before-after-slider",
+        build: before_after_slider::build,
     },
     Page {
         name: "Book Call Button",
@@ -336,6 +345,11 @@ pub const PAGES: &[Page] = &[
         name: "Depth Corridor",
         slug: "depth-corridor",
         build: depth_corridor::build,
+    },
+    Page {
+        name: "Developer Card",
+        slug: "developer-card",
+        build: developer_card::build,
     },
     Page {
         name: "DirectionalTooltip",
@@ -496,6 +510,11 @@ pub const PAGES: &[Page] = &[
         name: "Login",
         slug: "login",
         build: login::build,
+    },
+    Page {
+        name: "Lookbook Folder",
+        slug: "lookbook-folder",
+        build: lookbook_folder::build,
     },
     Page {
         name: "macOS Folder Cards",
@@ -866,6 +885,11 @@ pub const PAGES: &[Page] = &[
         name: "Wallet Card",
         slug: "wallet-card",
         build: wallet_card::build,
+    },
+    Page {
+        name: "Wave Slider",
+        slug: "wave-slider",
+        build: wave_slider::build,
     },
     Page {
         name: "Wave Transition",
