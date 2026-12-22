@@ -137,6 +137,7 @@ mod spotlight_card;
 mod spotlight_search;
 mod spring_select;
 mod stack_unfold_panel;
+mod stacked_area_chart;
 mod stacked_cards;
 mod stat_card;
 mod stepper;
@@ -798,6 +799,11 @@ pub const PAGES: &[Page] = &[
         name: "Stack Unfold Panel",
         slug: "stack-unfold-panel",
         build: stack_unfold_panel::build,
+    },
+    Page {
+        name: "Stacked Area Chart",
+        slug: "stacked-area-chart",
+        build: stacked_area_chart::build,
     },
     Page {
         name: "Stacked Cards",

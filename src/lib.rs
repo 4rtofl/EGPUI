@@ -212,6 +212,7 @@ pub mod spotlight_card;
 pub mod spotlight_search;
 pub mod spring_select;
 pub mod stack_unfold_panel;
+pub mod stacked_area_chart;
 pub mod stacked_cards;
 pub mod stat_card;
 pub mod stepper;
@@ -417,6 +418,9 @@ pub use spotlight_search::{
 };
 pub use spring_select::{SpringSelect, SpringSelectOption};
 pub use stack_unfold_panel::{StackUnfoldPanel, StackUnfoldVariant};
+pub use stacked_area_chart::{
+    StackedAreaChart, StackedAreaMarker, StackedAreaPin, StackedAreaPoint, StackedAreaRange, StackedAreaSeries,
+};
 pub use stacked_cards::{StackedCard, StackedCards};
 pub use stat_card::{GoodWhen, StatCard, StatCardColors, StatCardMetrics, StatCardMotion, StatGrid};
 pub use stepper::{Step, StepPanels, StepState, Stepper, StepperColors, StepperMetrics, StepperOrientation};
