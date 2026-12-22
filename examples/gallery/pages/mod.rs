@@ -149,6 +149,7 @@ mod typewriter_button;
 mod undo_toast;
 mod unfold_accordion;
 mod velocity_toast;
+mod waitlist_card;
 mod wallet_balance;
 mod wallet_card;
 mod wave_transition;
@@ -856,6 +857,11 @@ pub const PAGES: &[Page] = &[
         name: "VelocityToast",
         slug: "velocity-toast",
         build: velocity_toast::build,
+    },
+    Page {
+        name: "Waitlist Card",
+        slug: "waitlist-card",
+        build: waitlist_card::build,
     },
     Page {
         name: "Wallet Balance",

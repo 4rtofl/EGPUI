@@ -226,6 +226,7 @@ pub mod typewriter_button;
 pub mod undo_toast;
 pub mod unfold_accordion;
 pub mod velocity_toast;
+pub mod waitlist_card;
 pub mod wallet_balance;
 pub mod wallet_card;
 pub mod wave_transition;
@@ -432,6 +433,7 @@ pub use unfold_accordion::{
     UnfoldAccordion, UnfoldAccordionColors, UnfoldAccordionItem, UnfoldAccordionMetrics, UnfoldAccordionVariant,
 };
 pub use velocity_toast::{VelocityToast, VelocityToastPosition, VelocityToastVariant};
+pub use waitlist_card::{WaitlistCard, WaitlistCardTheme, WaitlistFormValues};
 pub use wallet_balance::{WalletAccount, WalletBalance};
 pub use wallet_card::WalletCard;
 pub use wave_transition::{WavePalette, WaveSource, WaveTransition, WaveType};
