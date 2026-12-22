@@ -235,7 +235,8 @@ impl BarChart {
     }
 
     /// Whether the system asks for less motion (`prefers-reduced-motion`, which GPUI does not read):
-    /// nothing grows in, and the bars and the band under the pointer are at once where they go. Fades stay.
+    /// nothing grows in, the bars are at once where they go, and the band under the pointer is there at once, without
+    /// its fade. The other bars still dim.
     pub fn reduce_motion(mut self, reduce: bool) -> Self {
         self.reduce_motion = reduce;
         self
