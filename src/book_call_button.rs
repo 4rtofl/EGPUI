@@ -1,12 +1,13 @@
 //! EasyUI's Book Call Button (<https://easyui.site/components/book-call-button>).
 //!
-//! ## EasyUI との違い
+//! ## Differences from EasyUI
 //!
-//! - framer-motion の `scale`（hover の 1.01 と押した 0.975）は、ボタンの中のすべての長さ（カプセルの位置・文字の大きさ・
-//!   アイコン・フォーカスの枠）に掛けて、中心を保って大きさを変えています
-//! - 電話のアイコンの `scale` と `rotate` は、`canvas` で点を回して描いています
-//! - 根の `box-shadow: inset 0 0 0 3px #111` は、EasyUI でも上に重なる黒い層に隠れて見えないので、描いていません
-//! - `prefers-reduced-motion` はありません
+//! - framer-motion's `scale` (1.01 on hover and 0.975 when pressed) multiplies every length in the button (the
+//!   capsule's position, the font size, the icon and the focus ring), resizing it about its center.
+//! - The phone icon's `scale` and `rotate` are drawn on a `canvas` with the points turned.
+//! - The root's `box-shadow: inset 0 0 0 3px #111` is not drawn, since in EasyUI too it is hidden by the black layer
+//!   over it.
+//! - `prefers-reduced-motion` is not followed.
 
 use gpui::{
     App, Bounds, ClickEvent, ElementId, FontWeight, Hsla, IntoElement, KeyboardButton, ParentElement, PathBuilder,

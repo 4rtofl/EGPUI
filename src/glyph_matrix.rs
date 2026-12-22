@@ -2,22 +2,32 @@
 //! rain, each led by a glowing head and leaving a fading trail. Near the pointer the columns fall faster and their
 //! glyphs brighten. It fills its parent; its children are centered over the rain.
 //!
-//! # EasyUI との違い
+//! # Differences from EasyUI
 //!
-//! - 元は canvas に字を重ねて描き、毎フレーム背景の色を `fadeRate` の不透明度で塗って、前のフレームの字を薄くする。
-//!   GPUI には前のフレームの絵を残す仕組みが無いので、マスごとに、描いた字とその不透明度を古い順に持ち、毎フレームすべて描く。
-//!   薄くするときは、どの字の不透明度にも `1 - fadeRate` を掛ける。同じマスに同じ字を同じ色で描いたときは、
-//!   canvas と同じく 1 つの字の不透明度を上げる
-//! - 元の canvas は色を 8 ビットで持つので、薄くした字は背景との差が 8/255 ほどで止まり、薄い跡が消えずに残る。
-//!   ここでは、その不透明度まで下がった字を消す。1 マスに持つ字は、新しい順に 12 個までにする
-//! - 先頭の字の光（canvas の `shadowBlur: 8`）は、字の大きさの四角い影をぼかして、字の下に描く
-//! - 元と同じく、描くたびに字を 1 回薄くし、列の動きと字の入れ替えは経過時間（1 回に 0.1 秒まで）で進める。
-//!   なので、跡の長さは画面の描く速さで変わる（120 Hz の画面では 60 Hz の半分の時間で消える。Chrome の元も同じ）
-//! - 元と同じく、props が変わると、描いた字を消して列を作り直す（`paused` を変えたときも同じなので、止めると何も描かれない）
-//! - ref で呼ぶ `reset`・`togglePause` は無い。止めるときは `paused` を使う
-//! - `full_page` は受け取るだけで、何もしない（元も props の型にあるだけで使っていない）
-//! - 色は CSS の文字列の代わりに `Hsla` で受ける。流れる字と背景の色は、元の `hexToRgba` と同じく、色の不透明度を使わない
-//! - 画面の外に出たときに止める IntersectionObserver の働きと、`prefers-reduced-motion` で止まった字を描く働きは無い
+//! - The original draws characters over one another on a canvas, and every frame paints the background color at an
+//!   opacity of `fadeRate`, which fades the characters of the previous frames. GPUI has no way to keep the previous
+//!   frame's picture, so each cell keeps the characters drawn in it with their opacities, oldest first, and all of them
+//!   are drawn every frame. To fade, the opacity of every character is multiplied by `1 - fadeRate`. When the same
+//!   character is drawn in the same cell in the same color, the opacity of that one character is raised, as on the
+//!   canvas.
+//! - The original canvas holds its colors in 8 bits, so a faded character stops at a difference of about 8/255 from the
+//!   background, and a faint trace stays without going away. Here a character that has faded to that opacity is
+//!   removed. A cell keeps up to 12 characters, the newest ones.
+//! - The glow of the leading character (the canvas's `shadowBlur: 8`) is drawn under the character as a blurred
+//!   rectangular shadow of the character's size.
+//! - As in the original, every draw fades the characters once, while the movement of the columns and the changing of
+//!   the characters go by the elapsed time (up to 0.1 seconds each time). The length of the trails therefore depends on
+//!   how fast the screen draws (on a 120 Hz screen they disappear in half the time they take at 60 Hz, and so does the
+//!   original in Chrome).
+//! - As in the original, when the props change, the characters drawn are erased and the columns are made again (this
+//!   includes a change of `paused`, so when it is paused nothing is drawn).
+//! - There is no `reset` or `togglePause` to call through a ref. `paused` is used to pause it.
+//! - `full_page` is only accepted and does nothing (in the original too it is only in the type of the props and is not
+//!   used).
+//! - The colors take `Hsla` instead of CSS strings. The opacity of the falling characters' color and of the background
+//!   color is not used, as with the original's `hexToRgba`.
+//! - There is no IntersectionObserver to stop it when it leaves the screen, and still characters are not drawn under
+//!   `prefers-reduced-motion`.
 
 use std::{collections::HashMap, time::Instant};
 

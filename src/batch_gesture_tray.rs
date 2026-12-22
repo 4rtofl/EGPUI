@@ -1,6 +1,6 @@
 //! EasyUI's Batch Gesture Tray (<https://easyui.site/components/batch-gesture-tray>).
 //!
-//! ## EasyUI との違い
+//! ## Differences from EasyUI
 //!
 //! - framer-motion's `whileHover` and `whileTap` scales grow and shrink an item's and a button's box about its
 //!   center, and the tray's entering `scale: 0.96` narrows it about its center; the text inside keeps its size, as

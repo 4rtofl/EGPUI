@@ -1,6 +1,6 @@
 //! EasyUI's Donut Chart (<https://easyui.site/components/donut-chart>).
 //!
-//! # EasyUI との違い
+//! # Differences from EasyUI
 //!
 //! - The legend row height can be set in pixels instead of the default 2.5rem.
 //! - The SVG arcs are drawn on GPUI's `canvas` as filled outlines of the same round-ended strokes.

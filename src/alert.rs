@@ -1,10 +1,12 @@
 //! EasyUI's Alert (<https://easyui.site/components/alert>).
 //!
-//! ## EasyUI との違い
+//! ## Differences from EasyUI
 //!
-//! - `icon`（EasyUI では ReactNode か `false`）は、[`IconName`] で受け、[`Alert::no_icon`] で消します
-//! - 閉じるときに高さを 0 にする動き（`height: "auto"` から 0）は、前のフレームで測った高さから縮めています
-//! - 閉じる button を押したときの 0.95 倍は、button の地とフォーカスの輪と枠に掛け、× の大きさは変えていません
+//! - `icon` (a ReactNode or `false` in EasyUI) takes an [`IconName`], and [`Alert::no_icon`] removes it.
+//! - The motion that takes the height to 0 on closing (`height: "auto"` to 0) shrinks it from the height measured in
+//!   the previous frame.
+//! - The 0.95 scale of the close button while it is pressed applies to the button's background, focus ring and outline;
+//!   the size of the × does not change.
 
 use std::rc::Rc;
 

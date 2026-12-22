@@ -15,7 +15,7 @@
 //! });
 //! ```
 //!
-//! # EasyUI との違い
+//! # Differences from EasyUI
 //!
 //! - The day headers of the time grid stay above the hours as a row of their own instead of `sticky top-0` inside
 //!   the scrolled area, which shows the same. The time grid draws easyui.site's 6px scrollbar (its

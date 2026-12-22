@@ -1,20 +1,25 @@
 //! EasyUI's Butterfly (<https://easyui.site/components/butterfly>).
 //!
-//! ## EasyUI との違い
+//! ## Differences from EasyUI
 //!
-//! - SVG と `<pre>` は `canvas` に描く。3 色の `linearGradient` の線は、色の境目で切って 2 色ずつのグラデーションで描く
-//! - `vector-effect: non-scaling-stroke` の線の太さは、窓の上の px のまま描く。線の端（`strokeLinecap="round"`）は丸くない
-//! - ASCII の字は、字の場所を -35° と揺れの分だけ回して置き、字そのものは回さない（GPUI の字は回せない）
-//! - ASCII の `background-clip: text` のグラデーションは、字ごとに、字の中心の位置の 1 色にした
-//! - 画面の外や裏のタブで止まる動き（`IntersectionObserver`・`visibilitychange`）と、`prefers-reduced-motion` で止まる
-//!   動きは無い
-//! - `aria_label` は読み上げ用で、GPUI には読み上げが無いので使わない
+//! - The SVG and the `<pre>` are drawn on a `canvas`. A line with a three-color `linearGradient` is cut where the
+//!   colors meet and drawn with gradients of two colors each.
+//! - The line width of `vector-effect: non-scaling-stroke` is drawn as it is, in px of the window. The ends of the
+//!   lines (`strokeLinecap="round"`) are not round.
+//! - The ASCII characters are placed with their positions turned by -35° and the sway, and the characters themselves
+//!   are not turned (GPUI's text cannot be rotated).
+//! - The gradient of the ASCII's `background-clip: text` is one color per character, the one at the position of the
+//!   character's center.
+//! - The motion does not stop off the screen or in a background tab (`IntersectionObserver`, `visibilitychange`), nor
+//!   under `prefers-reduced-motion`.
+//! - `aria_label` is for screen readers and is not used, since GPUI has no screen reader support.
 //!
-//! easyui.site と同じに写したところ（EasyUI の不具合に見えるが、そのままにした）:
+//! Parts copied just as on easyui.site (they look like bugs in EasyUI, but were left as they are):
 //!
-//! - 動き出すと、左の線の翼は、外側の `scale(-1 1)` と内側の `scale(-s …)` で 2 回反転して右側に描かれる
-//! - 触角は、`transform` 属性の `rotate(a 98 78)` に CSS の `transform-origin: 98px 78px` が重なり、(196, 156) の
-//!   周りで回る（右は (204, 156)）
+//! - Once the motion starts, the left wing, drawn in lines, is flipped twice, by the outer `scale(-1 1)` and the inner
+//!   `scale(-s …)`, and is drawn on the right.
+//! - For the antennae, the CSS `transform-origin: 98px 78px` is added to the `rotate(a 98 78)` of the `transform`
+//!   attribute, so they turn about (196, 156) (the right one about (204, 156)).
 
 mod ascii;
 

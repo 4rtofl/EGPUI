@@ -35,7 +35,7 @@
 //! }
 //! ```
 //!
-//! # EasyUI との違い
+//! # Differences from EasyUI
 //!
 //! - `isOpen` is [`CommandMenu::set_open`]. When the menu asks to close, it closes itself before it runs `onClose`
 //!   ([`CommandMenu::on_close`]): GPUI does not let the parent change the menu from inside the menu's own call.

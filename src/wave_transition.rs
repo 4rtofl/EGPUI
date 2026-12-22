@@ -1,21 +1,27 @@
 //! EasyUI's Wave Transition (<https://easyui.site/components/wave-transition>).
 //!
-//! ## EasyUI との違い
+//! ## Differences from EasyUI
 //!
-//! - `clip-path: ellipse()` は無い。次の画面は、楕円の代わりに四角で切り抜く。四角の角は、はじめは色の波の輪の外側の
-//!   縁に置き、終わりに近づくほど楕円の外接の四角に近づける
-//! - 2 つの画面の `scale`（元の画面が縮み、次の画面が 1.06 倍から戻る動き）は無い
-//! - 色の波の `filter: blur(7px)` は無い。`saturate(1.35)` は色に掛けた。`conic-gradient` と `mask-image` は、
-//!   角度と半径で分けた小さな四角形を 1 つずつ塗って代えた
-//! - 縁の光り（`inset` の `box-shadow`）は、内側へ少しずつ薄くなる角丸の枠を重ねて代えた
-//! - `source`（React の ref）は [`WaveSource`] で受ける。波が出る要素の中に [`WaveSource::marker`] を置く
-//! - 2 つの画面は CSS grid で重なる。ここでは、元の画面が大きさを決め、次の画面はその上に同じ大きさで重ねる
-//! - `inert` は、フォーカスとポインターだけを写す。Tab は inert の画面の中で止まらず、inert になった画面の中にあった
-//!   フォーカスは、ページの代わりに Wave Transition の箱に移る（GPUI は描かれた要素にしかキーを送らないので、箱が
-//!   受けて窓へ送る）。次の画面が出ている間は、元の画面にポインターが届かない。戻る途中の次の画面は、inert でも
-//!   ポインターを受け、その下の元の画面には届かない
-//! - `aria-hidden` は読み上げ用で、GPUI には読み上げが無いので使わない
-//! - `prefers-reduced-motion` で短くなる動きは無い
+//! - There is no `clip-path: ellipse()`. The next view is clipped to a rectangle in place of the ellipse. The
+//!   rectangle's corners start on the outer edge of the ring of the colored wave, and come closer to the ellipse's
+//!   bounding rectangle toward the end.
+//! - The `scale` of the two views (the first view shrinks, and the next one comes back from 1.06) is not drawn.
+//! - The `filter: blur(7px)` of the colored wave is not drawn. `saturate(1.35)` is applied to the colors.
+//!   `conic-gradient` and `mask-image` are replaced by painting small quadrilaterals, divided by angle and radius, one
+//!   by one.
+//! - The glow of the edge (an `inset` `box-shadow`) is replaced with rounded borders laid over each other, which grow
+//!   fainter toward the inside.
+//! - `source` (a React ref) is taken as a [`WaveSource`]. [`WaveSource::marker`] is put inside the element the wave
+//!   comes out of.
+//! - The two views overlap in a CSS grid. Here the first view decides the size, and the next view is laid over it in
+//!   the same size.
+//! - Of `inert`, only the focus and the pointer are carried over. Tab does not stop inside an inert view, and a focus
+//!   that was in a view when it became inert goes to the Wave Transition's box in place of the page (GPUI sends keys
+//!   only to an element that is drawn, so the box receives them and sends them on to the window). While the next view
+//!   is shown, the pointer does not reach the first view. On the way back, the next view takes the pointer even though
+//!   it is inert, and the pointer does not reach the first view under it.
+//! - `aria-hidden` is for screen readers. It is not used, as GPUI has nothing that reads aloud.
+//! - The motion does not get shorter under `prefers-reduced-motion`.
 
 use std::cell::Cell;
 use std::rc::Rc;

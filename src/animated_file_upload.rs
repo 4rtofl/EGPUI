@@ -28,7 +28,7 @@
 //! # }
 //! ```
 //!
-//! # EasyUI との違い
+//! # Differences from EasyUI
 //!
 //! - The `<input type="file">` is the system's file picker ([`App::prompt_for_paths`]). It cannot be told what
 //!   `accept` takes, so the files it gives that `accept` does not take are left out afterwards; dropped files are not

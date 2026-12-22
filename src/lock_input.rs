@@ -28,7 +28,7 @@
 //! }
 //! ```
 //!
-//! # EasyUI との違い
+//! # Differences from EasyUI
 //!
 //! - The ring's `scale` (0.94 to 1) moves its four edges in toward its center by a share of its size, and scales
 //!   its radius and spread with it (GPUI has no `transform`).

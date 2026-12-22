@@ -34,7 +34,7 @@
 //! # }
 //! ```
 //!
-//! # EasyUI との違い
+//! # Differences from EasyUI
 //!
 //! - `payload` (`Record<string, any>`) is a list of keys and [`PayloadValue`]s, which the inspector prints as
 //!   `JSON.stringify(payload, null, 2)` does.

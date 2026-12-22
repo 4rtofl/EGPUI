@@ -1,12 +1,16 @@
 //! EasyUI's Breadcrumb (<https://easyui.site/components/breadcrumb>).
 //!
-//! ## EasyUI との違い
+//! ## Differences from EasyUI
 //!
-//! - リンク（`<a>` と `as`）の代わりに、押されたリンクの `href` を [`Breadcrumb::on_navigate`] に渡す。
-//! - 項目の `icon`（ReactNode）は [`IconName`] で受ける。文字の色に合わせて塗るため（GPUI の svg は親の文字の色を使わない）。
-//! - hover の背景が項目の間を動く `layoutId` は、項目の位置を毎フレーム測り、背景の位置と大きさを spring で動かす。
-//! - 隠れた項目を開いたとき、後ろの項目が新しい位置へ動く `layout="position"` は無い（すぐ新しい位置に出る）。
-//! - `aria-*` は無い。
+//! - Instead of links (`<a>` and `as`), the `href` of the link that was pressed is passed to
+//!   [`Breadcrumb::on_navigate`].
+//! - An item's `icon` (a ReactNode) takes an [`IconName`], so that it can be painted to match the text color (GPUI's
+//!   svg does not use its parent's text color).
+//! - The `layoutId` that moves the hover background between the items is done by measuring the items' positions every
+//!   frame and moving the background's position and size with a spring.
+//! - There is no `layout="position"`, which moves the later items to their new positions when the hidden items are
+//!   opened (they appear in their new positions at once).
+//! - There is no `aria-*`.
 
 use std::rc::Rc;
 

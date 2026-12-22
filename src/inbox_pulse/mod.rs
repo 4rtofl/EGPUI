@@ -27,7 +27,7 @@
 //! # }
 //! ```
 //!
-//! # EasyUI との違い
+//! # Differences from EasyUI
 //!
 //! - The clock is painted on a `canvas`, its arcs as lines. The pointer finds the hour from its angle.
 //! - The cards go side by side from 580px of the component's own width, measured as it is drawn: the first frame of a

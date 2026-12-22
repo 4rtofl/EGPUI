@@ -1,6 +1,6 @@
 //! EasyUI's Wallet Balance (<https://easyui.site/components/wallet-balance>).
 //!
-//! # EasyUI との違い
+//! # Differences from EasyUI
 //!
 //! - EasyUI draws a 340×400 stage and scales it to the width with `transform: scale`. GPUI has no transform, so
 //!   every length (positions, sizes, text, corners, shadows) is multiplied by the scale. The cards' own `scale` (0.89
@@ -10,8 +10,8 @@
 //!   `aria-label`).
 //! - The pouch and the eye are drawn on GPUI's `canvas`. The pouch's `drop-shadow` is the shadow of a box with its
 //!   corners under it. The stitches' round ends are 1px longer square ends.
-//! - Letter spacing (`tracking-*`) is drawn by `text::TrackedText`, which paints each glyph after the spacing of the characters before it. The
-//!   label, a `<p>` that wraps, is drawn by its `wrap()`.
+//! - Letter spacing (`tracking-*`) is drawn by `text::TrackedText`, which paints each glyph after the spacing of the
+//!   characters before it. The label, a `<p>` that wraps, is drawn by its `wrap()`.
 //! - The cross-fade between a value and its mask fades the opacity only: GPUI has no `filter: blur`.
 //! - A card's `inset` top highlight is a 1px top border on the card's corners.
 //! - A card's `overflow-hidden` clips its content to its round corners. GPUI clips to a square, so the layer of the

@@ -1,6 +1,6 @@
 //! EasyUI's Context Meter (<https://easyui.site/components/context-meter>).
 //!
-//! # EasyUI との違い
+//! # Differences from EasyUI
 //!
 //! - The card shows no ring, at rest or under the pointer, as on easyui.site: its `ring-1` is a box shadow, which the
 //!   inline `boxShadow` replaces.

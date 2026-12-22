@@ -10,26 +10,31 @@
 //! - framer-motion gives the wheels' SVG groups `transform-box: fill-box`, so their `originX: "81px"` is measured
 //!   from each wheel's top left corner: the wheels turn about points away from the car.
 //!
-//! # EasyUI との違い
+//! # Differences from EasyUI
 //!
-//! - 元は車を SVG で描き、その `<div>` を CSS で回す。GPUI は要素を回せないので、毎フレーム、その時の車の向き・車輪の
-//!   回り方を書き込んだ SVG を作り、GPUI の SVG の描き方（resvg）で画像にして描く。SVG の画像は画面に出ている部分と、
-//!   影が届く範囲だけを作る
-//! - 車の影（CSS の `drop-shadow`）は、SVG の filter（`feDropShadow`）にすると 1 回 30〜55ms かかるので、車の画像の
-//!   透明度を 4 × 4 画素ずつまとめ、3 回の box blur でぼかして、別の画像として車の下に描く。release の build で車と影を
-//!   1 回 4〜8ms で作る。debug の build では resvg が遅く、1 回 0.3〜1 秒かかるので、車がとびとびに描かれる
-//! - 車の SVG の `<div>` は、元は文字の行の中に置かれるので、SVG の下に文字の下がりの分の隙間ができ、回る中心が
-//!   その分（数 px）下にある。ここでは SVG の中心で回す
-//! - 煙の canvas は、元は 300 × 150 の画素に描いてから引き伸ばすので、ぼやける。ここでは同じ形と色を、引き伸ばした
-//!   大きさで直に描くので、煙と線の縁がはっきりしている。煙の粒の `rotation` は、円の放射グラデーションの見た目を
-//!   変えないので持たない
-//! - 煙・あと・線の動きは、元と同じく描くたびに 1 歩進める（120 Hz の画面では 60 Hz の 2 倍の速さで動く。Chrome の元も同じ）
-//! - 初めのボタンの `tracking-tight` は、`text::TrackedText` で字の間を詰める
-//! - 押している間の `active:scale-95`、読み上げ用の `aria-*` は無い。`prefers-reduced-motion` で車を
-//!   出さずに覆うだけにする働きも無い
-//! - トリガーの中の要素に click の処理があると、その要素にフォーカスがあるときの Enter・Space で、車が走り出すのと一緒に
-//!   その click も呼ばれる。元は `keydown` で `preventDefault` するので、中の `<button>` の click は起きない。GPUI は
-//!   フォーカスのある要素の click を `keyup` で呼び、`keydown` の `prevent_default` を見ないため
+//! - The original draws the car as an SVG and turns its `<div>` with CSS. GPUI cannot rotate an element, so every frame
+//!   an SVG is made with the car's heading and the turn of its wheels at that moment written into it, and is drawn as
+//!   an image by GPUI's SVG renderer (resvg). Only the part of the SVG's image that shows on the screen, and the area
+//!   its shadow reaches, are made.
+//! - The car's shadow (CSS `drop-shadow`) takes 30 to 55ms each time as an SVG filter (`feDropShadow`), so the opacity
+//!   of the car's image is gathered in blocks of 4 × 4 pixels, blurred with three box blurs, and drawn under the car as
+//!   a separate image. A release build makes the car and the shadow in 4 to 8ms each time. In a debug build resvg is
+//!   slow and takes 0.3 to 1 second each time, so the car is drawn in jumps.
+//! - In the original, the `<div>` of the car's SVG holds it in a line of text, so there is a gap under the SVG for the
+//!   text's descent, and the center it turns about is lower by that much (a few px). Here it turns about the center of
+//!   the SVG.
+//! - The original draws the smoke's canvas in 300 × 150 pixels and then stretches it, so it is blurry. Here the same
+//!   shapes and colors are drawn directly at the stretched size, so the edges of the smoke and the lines are sharp. A
+//!   smoke puff's `rotation` is not kept, since it does not change the look of a circle's radial gradient.
+//! - The smoke, the skid marks and the lines move one step each time they are drawn, as in the original (on a 120 Hz
+//!   screen they move twice as fast as at 60 Hz, and so does the original in Chrome).
+//! - The default button's `tracking-tight` is done by tightening the letter spacing with `text::TrackedText`.
+//! - There is no `active:scale-95` while pressed, and no `aria-*` for screen readers. Nor is there the behavior under
+//!   `prefers-reduced-motion`, which only covers the window without sending the car.
+//! - When an element inside the trigger handles clicks, Enter or Space while that element has the focus calls its click
+//!   as well as sending the car off. In the original, `keydown` calls `preventDefault`, so the click of a `<button>`
+//!   inside does not happen. GPUI calls the click of a focused element on `keyup`, and does not look at the
+//!   `prevent_default` of `keydown`.
 
 use std::{f32::consts::PI, fmt::Write, rc::Rc, sync::Arc, time::Instant};
 

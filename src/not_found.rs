@@ -1,7 +1,7 @@
 //! EasyUI's Not Found (<https://easyui.site/components/not-found>): a 404 page, with a frosted-glass folder over a
 //! large "404".
 //!
-//! ## EasyUI との違い
+//! ## Differences from EasyUI
 //!
 //! - The illustration is drawn on a canvas. Its gradients with more than two stops are drawn as thin slices of the
 //!   shape, each in the color the gradient has there.

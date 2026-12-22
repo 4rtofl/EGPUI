@@ -1,7 +1,7 @@
 //! EasyUI's Selection Basket (<https://easyui.site/components/selection-basket>): a toolbar of bulk actions that
 //! rises in while something is selected.
 //!
-//! ## EasyUI との違い
+//! ## Differences from EasyUI
 //!
 //! - `Fixed` lays the toolbar over the window with `anchored`, as GPUI has no `position: fixed`.
 //! - The toolbar scales by its rem size, which its spacing and text are set in; the icons are scaled with it.

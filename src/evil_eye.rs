@@ -1,14 +1,15 @@
 //! EasyUI's Evil Eye (<https://easyui.site/components/evil-eye>).
 //!
-//! ## EasyUI との違い
+//! ## Differences from EasyUI
 //!
-//! - SVG は `canvas` に描く。3 色以上の `linearGradient` は色の間ごとの帯に分けて塗り、`radialGradient` は 1 色ずつの
-//!   輪を重ねて塗る
-//! - 紐の点線の丸い端（`strokeLinecap="round"` の `strokeDasharray="3 3"`）は、端の丸みの分を長くした点線
-//!   （4.6 と 1.4）で代えた
-//! - 層が回る中心は、easyui.site で測った値（framer-motion が各層の外形の中心に置く）にした
-//! - `caption` は画面の外の読み上げ用で、GPUI には読み上げが無いので使わない
-//! - `prefers-reduced-motion` で止まる動きは無い
+//! - The SVG is drawn on a `canvas`. A `linearGradient` of three or more colors is painted in separate bands, one
+//!   between each two colors, and a `radialGradient` as rings of one color each laid over one another.
+//! - The round ends of the cord's dashes (`strokeDasharray="3 3"` with `strokeLinecap="round"`) are replaced by dashes
+//!   made longer by the roundness of the ends (4.6 and 1.4).
+//! - The centers the layers turn about are the values measured on easyui.site (framer-motion puts them at the center of
+//!   each layer's bounds).
+//! - `caption` is for screen readers, off the screen, and is not used, since GPUI has no screen reader support.
+//! - The motion does not stop under `prefers-reduced-motion`.
 
 use gpui::{App, ElementId, IntoElement, RenderOnce, SharedString, Window};
 

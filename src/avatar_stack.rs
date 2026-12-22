@@ -1,28 +1,35 @@
 //! EasyUI's Avatar Stack (<https://easyui.site/components/avatar-stack>).
 //!
-//! ## EasyUI との違い
+//! ## Differences from EasyUI
 //!
-//! - 重なりの順（`z-index`）を描く順で表すために、丸は `absolute` で横に並べています。並びの幅は、丸の数と大きさと
-//!   重なりから決めています
-//! - hover した丸の 1.25 倍は、丸の中心を保って幅・高さと頭文字の大きさを変えています。名札の 0.85 倍からの出方も、
-//!   名札の大きさと文字の大きさを変えています
-//! - GPUI は四角の辺をそれぞれ画素に丸めて描くので、丸は、両側に同じ整数の画素だけ大きくし、整数の画素だけ上げます。
-//!   字の大きさも、その大きさから決めます。小数のまま変えると、辺の丸め方がフレームごとに変わり、中心が前後して震えます
-//! - [`AvatarStackItem::emoji`] の 1 字の絵文字は、字の形の範囲（`typographic_bounds`）の真ん中を丸の真ん中に置きます。
-//!   GPUI は行の書体の ascent と descent の箱を真ん中に置き、絵文字の形がその箱のどこにあるかは書体で違うので
-//!   （Windows の Segoe UI Emoji は ascent と descent が大きい）、ずれます。字の形の範囲が取れないとき（Linux の
-//!   cosmic-text は送り幅の箱を返します）と、ZWJ の並びや異体字セレクター付きの絵文字は、行の箱で置きます
-//! - 名札の下の三角（`rotate-45` の四角）は `canvas` で描いています
-//! - `src` の画像は GPUI の `img` で読みます。URL の画像は、アプリに HTTP の client があるときに読めます。読めない
-//!   間は頭文字を出します
-//! - `object-cover` は、読んだ画像の真ん中の正方形を切り出して描いています。GPUI の `ObjectFit::Cover` は画像全体を
-//!   丸より大きな四角に描き、丸で切らないので、縦長の写真が丸の上下にはみ出します
-//! - 次は EasyUI に無い指定です。何も指定しなければ EasyUI のままです。丸を薄く描く [`AvatarStackItem::dim`]、
-//!   右上の点 [`AvatarStackItem::dot`]、名札の文 [`AvatarStackItem::tip`]、絵文字の頭文字 [`AvatarStackItem::emoji`]、
-//!   押したとき [`AvatarStack::on_click`]、「+N」に足すもの [`AvatarStack::wrap_more`]・[`AvatarStack::more_open`]、
-//!   色と寸法 [`AvatarStack::colors`]・[`AvatarStack::metrics`]、名札の出し方
-//!   [`AvatarStack::tooltip_motion`]・[`AvatarStack::tooltip_arrow`]・[`AvatarStack::tooltip_in_window`]、影の濃さを
-//!   浮く量に合わせる [`AvatarStack::shadow_follows_lift`]、動きを止める [`AvatarStack::animated`]
+//! - The circles are placed side by side with `absolute`, so that the order they are drawn in gives the order they
+//!   overlap in (`z-index`). The width of the row is worked out from the number of circles, their size and the overlap.
+//! - The 1.25 scale of a hovered circle changes its width, its height and the font size of its initials, keeping its
+//!   center. The tooltip's entrance from 0.85 changes the tooltip's size and font size in the same way.
+//! - GPUI draws a rectangle with each of its edges rounded to a pixel, so a circle grows by the same whole number of
+//!   pixels on both sides, and rises by a whole number of pixels. The font size is worked out from that size too. If
+//!   they changed by fractions, the edges would round differently from frame to frame, and the center would shake back
+//!   and forth.
+//! - The single emoji of [`AvatarStackItem::emoji`] is placed with the middle of its glyph's bounds
+//!   (`typographic_bounds`) at the middle of the circle. GPUI centers the box of the ascent and descent of the line's
+//!   typeface, and where in that box the emoji's shape lies differs by typeface (Windows' Segoe UI Emoji has a large
+//!   ascent and descent), so it would be off center. When the glyph's bounds are not available (cosmic-text on Linux
+//!   returns a box of the advance width), and for an emoji with a ZWJ sequence or a variation selector, the line's box
+//!   is used.
+//! - The triangle under the tooltip (a `rotate-45` square) is drawn on a `canvas`.
+//! - The image of `src` is loaded with GPUI's `img`. An image at a URL can be loaded when the app has an HTTP client.
+//!   While it cannot be loaded, the initials are shown.
+//! - For `object-cover`, the square in the middle of the loaded image is cut out and drawn. GPUI's `ObjectFit::Cover`
+//!   draws the whole image in a rectangle larger than the circle and does not cut it to the circle, so a tall photo
+//!   would run over the top and bottom of the circle.
+//! - The following options are not in EasyUI. With none of them given, the stack stays as EasyUI's.
+//!   [`AvatarStackItem::dim`] draws a circle faintly, [`AvatarStackItem::dot`] is the dot at the top right,
+//!   [`AvatarStackItem::tip`] is the tooltip's text, [`AvatarStackItem::emoji`] is an emoji for the initials,
+//!   [`AvatarStack::on_click`] is for a press, [`AvatarStack::wrap_more`] and [`AvatarStack::more_open`] are what is
+//!   added to the "+N", [`AvatarStack::colors`] and [`AvatarStack::metrics`] are the colors and sizes,
+//!   [`AvatarStack::tooltip_motion`], [`AvatarStack::tooltip_arrow`] and [`AvatarStack::tooltip_in_window`] are how the
+//!   tooltip is shown, [`AvatarStack::shadow_follows_lift`] matches the shadow's strength to the lift, and
+//!   [`AvatarStack::animated`] stops the motion.
 
 use gpui::{
     Anchor, AnimationExt, AnyElement, App, Bounds, BoxShadow, Element, ElementId, FontId, FontWeight, GlobalElementId,

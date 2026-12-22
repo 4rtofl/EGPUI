@@ -1,7 +1,7 @@
 //! EasyUI's Morphing Dialog (<https://easyui.site/components/morphing-dialog>): a dialog opened by a trigger of your
 //! own, whose title, subtitle and body come in one after another.
 //!
-//! # EasyUI との違い
+//! # Differences from EasyUI
 //!
 //! - The panel has no shared-layout (`layoutId`) motion. On easyui.site it has none either: no element of the trigger
 //!   shares the panel's `layoutId`, so the panel appears where it opens.

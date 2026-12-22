@@ -1,13 +1,14 @@
 //! EasyUI's Morphing Button (<https://easyui.site/components/morphing-button>).
 //!
-//! ## EasyUI との違い
+//! ## Differences from EasyUI
 //!
-//! - 押したときの 0.97 倍は、地・枠・影・フォーカスの枠に掛けて中心を保って大きさを変え、中身の大きさは変えていません
-//! - 成功と失敗の中身が出入りするときの `scale`（0.8 倍から）は、ボタンの幅が動かないように付けず、opacity だけで
-//!   出入りさせています
-//! - 中身の上下の動き（`y`）は、`relative()` の `top` を動かしています
-//! - フォーカスのあるボタンが読み込み中（disabled）になると、ブラウザーはフォーカスを外します。ここではボタンが
-//!   フォーカスを持ったまま枠を消し、キーを受けなくなります。次の Tab は、ブラウザーと同じくボタンの次へ移ります
+//! - The 0.97 scale when pressed applies to the background, border, shadow and focus ring, resizing them about the
+//!   center; the size of the contents does not change.
+//! - The `scale` (from 0.8) with which the success and error contents come and go is left out, so that the button's
+//!   width does not move, and they come and go with opacity alone.
+//! - The vertical movement of the contents (`y`) moves the `top` of `relative()`.
+//! - When the focused button starts loading (disabled), the browser drops the focus. Here the button keeps the focus
+//!   but hides the ring, and no longer takes keys. The next Tab moves on to what follows the button, as in the browser.
 
 use gpui::{
     AnimationExt, AnyElement, App, ClickEvent, ElementId, FontWeight, Hsla, IntoElement, ParentElement, RenderOnce,

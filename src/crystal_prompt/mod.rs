@@ -30,7 +30,7 @@
 //! # }
 //! ```
 //!
-//! # EasyUI との違い
+//! # Differences from EasyUI
 //!
 //! - The text is the view's: the parent reads it with [`CrystalPrompt::value`] and changes it with
 //!   [`CrystalPrompt::set_value`], in place of a controlled `value`. `listening` and `model` can be the parent's.

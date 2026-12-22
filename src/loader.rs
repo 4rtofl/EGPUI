@@ -1,7 +1,7 @@
 //! EasyUI's Loader (<https://easyui.site/components/loader>): a quiet loading mark that keeps moving: a turning arc,
 //! three breathing dots, a sliding line or rings that spread out.
 //!
-//! # EasyUI との違い
+//! # Differences from EasyUI
 //!
 //! - The arc is drawn with `canvas` (a background ring and an arc a third of the way round, both 3/40 of the size
 //!   wide), turned a little each frame: GPUI cannot turn an `svg` drawn from a string.

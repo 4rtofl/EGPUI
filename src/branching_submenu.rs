@@ -1,19 +1,22 @@
 //! EasyUI's Branching Submenu (<https://easyui.site/components/branching-submenu>).
 //!
-//! ## EasyUI との違い
+//! ## Differences from EasyUI
 //!
-//! - フォーカスとキー操作（↓・↑・→・Enter・Escape）のために、`Entity`（[`Render`]）です。
-//!   `cx.new(BranchingSubmenu::new)` で作ります
-//! - フォーカスのある右の項目が消えると（Escape で閉じたときや、左の項目にマウスを載せたとき）、ブラウザーでは
-//!   フォーカスが外れます。ここでは部品の最後にある、Tab で止まらない要素にフォーカスを移し、キーを無視します。
-//!   次の Tab と Shift+Tab は、ブラウザーと同じく、部品の次の要素と左の最後の項目へ移ります
-//! - 選んだ項目の下地（framer-motion の `layoutId` で項目から項目へ動く）は、左の列の上に 1 枚置き、項目の位置と高さを
-//!   測って `top` と `height` を springMorph で動かしています
-//! - 右の枠の大きさの変化（`layout`）は、中身の高さを測って、枠の高さを springGentle で動かしています。外枠の位置の
-//!   変化（`layout="position"`）はありません
-//! - 右の中身が入れ替わるときの 0.98 倍（`scale`）は、文字の大きさを変えずに、opacity と上下の動きだけにしています
-//! - `label`（読み上げ用の名前）は画面に出ないので、ありません
-//! - `prefers-reduced-motion` はありません
+//! - It is an `Entity` ([`Render`]), for its focus and keys (↓, ↑, →, Enter and Escape). It is made with
+//!   `cx.new(BranchingSubmenu::new)`.
+//! - When the focused item on the right goes away (on closing with Escape, or when the pointer moves onto an item on
+//!   the left), the browser drops the focus. Here the focus moves to an element at the end of the component that Tab
+//!   does not stop at, and keys are ignored. The next Tab and Shift+Tab go, as in the browser, to the element after the
+//!   component and to the last item on the left.
+//! - The background of the selected item (which moves from item to item with framer-motion's `layoutId`) is a single
+//!   one placed over the left column: the items' positions and heights are measured, and its `top` and `height` are
+//!   moved with springMorph.
+//! - The right panel's change of size (`layout`) is done by measuring the height of its contents and moving the panel's
+//!   height with springGentle. There is no change of position of the outer frame (`layout="position"`).
+//! - As the contents on the right are swapped, the 0.98 scale (`scale`) does not change the font size: only the opacity
+//!   and the vertical movement are animated.
+//! - There is no `label` (the name for screen readers), since it does not appear on the screen.
+//! - `prefers-reduced-motion` is not followed.
 
 use gpui::{
     App, Bounds, ClickEvent, Context, ElementId, FocusHandle, Focusable, FontWeight, Hsla, IntoElement, KeyDownEvent,

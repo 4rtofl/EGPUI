@@ -4,7 +4,7 @@
 //! [`Sheet`] is EasyUI's `Sheet` and `SheetContent` in one: its children are the panel's. Lay them out with
 //! [`SheetHeader`] (holding [`SheetTitle`] and [`SheetDescription`]), [`SheetBody`] and [`SheetFooter`].
 //!
-//! # EasyUI との違い
+//! # Differences from EasyUI
 //!
 //! - The parent keeps whether the sheet is open ([`Sheet::open`] and [`Sheet::on_open_change`]): there is no
 //!   `defaultOpen`, `SheetTrigger` or `SheetClose`. Open and close it from your own buttons' clicks.

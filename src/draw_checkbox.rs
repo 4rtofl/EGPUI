@@ -1,7 +1,7 @@
 //! EasyUI's DrawCheckbox (<https://easyui.site/components/draw-checkbox>): the checkmark draws itself and settles
 //! with a tiny overshoot, and the box pops from 0.9 to 1.04 to 1 when it is checked.
 //!
-//! # EasyUI との違い
+//! # Differences from EasyUI
 //!
 //! - The box's `scale` keyframes change its width and height about its center (GPUI has no `transform`), and the
 //!   checkmark's `scale` the size it is drawn at.

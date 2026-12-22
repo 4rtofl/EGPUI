@@ -1,7 +1,7 @@
 //! EasyUI's SettleModal (<https://easyui.site/components/settle-modal>): a modal whose panel settles in, a little
 //! below where it ends and see-through, and whose content follows a moment later.
 //!
-//! # EasyUI との違い
+//! # Differences from EasyUI
 //!
 //! - The panel's `scale` (0.94 → 1.02 → 1) and the content's (0.98 → 1) are not drawn: GPUI cannot scale a `div` and
 //!   its text. The panel and the content still fade in and rise (8px and 4px) on EasyUI's tween.

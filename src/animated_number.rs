@@ -1,6 +1,6 @@
 //! EasyUI's Animated Number Morph (<https://easyui.site/components/animated-number>).
 //!
-//! ## EasyUI との違い
+//! ## Differences from EasyUI
 //!
 //! - `tracking-tight` (letter-spacing) is drawn by `text::TrackedText`, which paints each glyph after the spacing of
 //!   the characters before it: GPUI has no letter-spacing. The `em` lengths are worked out from the size of the text

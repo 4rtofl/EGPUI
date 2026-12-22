@@ -1,6 +1,6 @@
 //! EasyUI's Candlestick Chart (<https://easyui.site/components/candlestick-chart>).
 //!
-//! # EasyUI との違い
+//! # Differences from EasyUI
 //!
 //! - EasyUI draws the plot with TradingView's lightweight-charts. Here it is drawn on GPUI's `canvas` with the same
 //!   look and the same arithmetic (in [`scale`]): a price axis as wide as its labels, a 26px time axis, 10px labels,

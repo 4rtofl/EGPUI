@@ -5,7 +5,7 @@
 //! keep their own focused card; [`FocusMode::focused_id`] sets it whenever its value changes, as EasyUI's
 //! `focusedId` does.
 //!
-//! # EasyUI との違い
+//! # Differences from EasyUI
 //!
 //! - The focused card's `scale` (1.02) is not drawn: GPUI cannot scale a `div` and its content. Its border, shadow and
 //!   the other cards' opacity still change on `springGentle`.

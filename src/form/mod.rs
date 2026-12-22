@@ -41,7 +41,7 @@
 //! }
 //! ```
 //!
-//! # EasyUI との違い
+//! # Differences from EasyUI
 //!
 //! - The fields are [`egpui::form`](self) items (`egpui::form::Input`…), and only the `Form…` pieces are at the crate
 //!   root: names such as `Input` and `Switch` would read as the only ones of their kind there.

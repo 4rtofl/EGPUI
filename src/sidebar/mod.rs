@@ -1,38 +1,51 @@
 //! EasyUI's Sidebar (<https://easyui.site/components/sidebar>).
 //!
-//! ## EasyUI との違い
+//! ## Differences from EasyUI
 //!
-//! - 項目の `icon`（ReactNode）は [`IconName`] で受け、項目の文字の色で 18px に描く。
-//! - `header`・`footer` は、畳まれているかを受け取って要素を返す関数で受ける（`useSidebar` の代わり）。EasyUI は、
-//!   畳まれているとき `header` の 2 つ目からの子を CSS で隠すが、GPUI では子を選んで隠せないので、関数の側で出し分ける。
-//! - `className` は [`Styled`] で受け、広い画面の `aside` に足す。
-//! - `md:`（768px）は、ウィンドウの幅で分ける。
-//! - 今の項目の背景・子の点（`layoutId`）と hover の背景は、項目の位置を毎フレーム測って動かす。hover の背景は、
-//!   hover したときの位置ではなく、その項目の今の位置へ動く。
-//! - 狭い画面の引き出しを左へドラッグして閉じる動き（framer-motion の `drag`）は、マウスの位置を追って写す（3px 動いて
-//!   から追い、`dragElastic` 0.5 で半分だけ動き、離したときに 80px より左か 400px/s より速く左へ動いていれば閉じ、
-//!   そうでなければ spring 200/40 で戻る）。開いている間に背景のスクロールを止める動き（`body` の `overflow: hidden`）と、
-//!   `backdrop-blur-[2px]` は無い。引き出しはウィンドウの最後に描くので、Tab で引き出しの項目へ移る順も、ページの
-//!   ほかの要素の後になる（EasyUI は `aside` のすぐ後）。
-//! - ⌘B / Ctrl+B と Esc は、フォーカスの場所によらず受け取る（GPUI の `observe_keystrokes`）。
-//! - `aria-*` は無い。`tabular-nums` は `SidebarMetrics` の `tabular_nums` で付けられる（既定では付けない）。
+//! - An item's `icon` (ReactNode) is taken as an [`IconName`] and drawn at 18px in the color of the item's text.
+//! - `header` and `footer` are taken as functions that receive whether the sidebar is collapsed and return an element
+//!   (in place of `useSidebar`). While collapsed, EasyUI hides the children of `header` from the second one on with
+//!   CSS. GPUI cannot pick out children to hide, so the function chooses what to show.
+//! - `className` is taken through [`Styled`] and added to the `aside` of wide windows.
+//! - `md:` (768px) goes by the window's width.
+//! - The current item's background, the child's dot (`layoutId`) and the hover background are moved by measuring the
+//!   items' positions every frame. The hover background moves to where the item is now, not to where it was when the
+//!   pointer came over it.
+//! - Closing the drawer of narrow windows by dragging it to the left (framer-motion's `drag`) is done by following the
+//!   position of the mouse: the drawer follows after the mouse has moved 3px, moves by only half for a `dragElastic` of
+//!   0.5, and on release closes if it is more than 80px to the left or is moving left faster than 400px/s; otherwise it
+//!   goes back by the spring 200/40. Stopping the background's scrolling while the drawer is open (`overflow: hidden`
+//!   on `body`) and `backdrop-blur-[2px]` are left out. The drawer is drawn last in the window, so Tab also reaches the
+//!   drawer's items after the other elements of the page (in EasyUI, right after the `aside`).
+//! - ⌘B / Ctrl+B and Esc are received wherever the focus is (GPUI's `observe_keystrokes`).
+//! - `aria-*` is not set. `tabular-nums` can be set with the `tabular_nums` of `SidebarMetrics` (by default it is not).
 //!
-//! ## 選択肢（Gasho.GPUI のサイドバーのために足したもの。既定は EasyUI のまま）
+//! ## Options (added for the sidebar of Gasho.GPUI; the defaults stay as in EasyUI)
 //!
-//! - [`Sidebar::colors`]・[`Sidebar::metrics`]・[`Sidebar::selectors`]・[`Sidebar::animated`]: 色・大きさと動き方・窓の試験が探す名前・動きを止める指定。
-//! - [`SidebarSection::pinned`]: 一覧がスクロールしても上に残る区画。残る部分と一覧のそれぞれに、hover の背景と今の項目の背景が滑る。
-//!   [`SidebarMetrics::scroll_edge`] で、一覧が残る部分の下へスクロールされている間、線と影が落ちる。
-//! - [`SidebarSection::content`]: 呼ぶ側が行を並べる所。行は [`SidebarRow`] で作り、項目と同じく背景が滑る。
-//! - [`Sidebar::tip_face`]・[`Sidebar::toggle_icon`]・[`Sidebar::chevron_icon`]・[`SidebarItem::icon_with`]: 呼ぶ側の要素で置き換える所。
-//! - [`Sidebar::width_follows`] は、幅を端のドラッグで変えている間、幅がばねを通さずに付いてくる指定。
-//! - [`Sidebar::scroll_handle`]: 一覧の `ScrollHandle` を呼ぶ側が持つ。
-//! - `SidebarMetrics` の `tip_slide`: tooltip が出るときの 4px の動きを、透明度と別の曲線にする。
-//! - `SidebarMetrics` の `drawer_closes_on_press`: 引き出しの背景を、押した瞬間に閉じる（既定は、押して離したときに閉じる）。
-//! - `SidebarMetrics` の `tabular_nums`: 数の印の数字を同じ幅にする（OpenType の `tnum`）。
+//! - [`Sidebar::colors`], [`Sidebar::metrics`], [`Sidebar::selectors`] and [`Sidebar::animated`]: the colors, the sizes
+//!   and how it moves, the names a window test looks for, and whether the motion is stopped.
+//! - [`SidebarSection::pinned`]: a section that stays at the top while the list scrolls. The hover background and the
+//!   current item's background glide in the part that stays and in the list, each on its own. With
+//!   [`SidebarMetrics::scroll_edge`], a line and a shadow fall on the list while it is scrolled under the part that
+//!   stays.
+//! - [`SidebarSection::content`]: where the caller lays out rows. A row is made with [`SidebarRow`], and the
+//!   backgrounds glide to it as to an item.
+//! - [`Sidebar::tip_face`], [`Sidebar::toggle_icon`], [`Sidebar::chevron_icon`] and [`SidebarItem::icon_with`]: the
+//!   parts replaced with the caller's elements.
+//! - [`Sidebar::width_follows`] makes the width follow without going through the spring while it is changed by dragging
+//!   the edge.
+//! - [`Sidebar::scroll_handle`]: the caller keeps the list's `ScrollHandle`.
+//! - `tip_slide` of `SidebarMetrics`: gives the 4px motion of the tooltip as it appears a curve different from its
+//!   opacity's.
+//! - `drawer_closes_on_press` of `SidebarMetrics`: closes the drawer the moment its backdrop is pressed (by default, it
+//!   closes when the press is released).
+//! - `tabular_nums` of `SidebarMetrics`: makes the digits of the count badges the same width (OpenType's `tnum`).
 //!
-//! EasyUI との違い（下の選択肢で変えたときも残るもの）:
+//! Differences from EasyUI (those that remain when it is changed with these options too):
 //!
-//! - 呼ぶ側の行（[`SidebarRow`]）へ滑る hover の背景・今の項目の背景・tooltip は、行が前のフレームに測られた場所へ向かう。行が動いた最初のフレームは 1 フレーム遅れる。
+//! - The hover background, the current item's background and the tooltip that glide to a caller's row ([`SidebarRow`])
+//!   head for where the row was measured in the previous frame. In the first frame in which the row has moved, they are
+//!   one frame late.
 
 use std::collections::HashSet;
 use std::rc::Rc;
@@ -381,8 +394,8 @@ impl Sidebar {
         self
     }
 
-    /// Whether the sidebar moves (true, the default): the width, the drawer, the grounds, the labels, the tooltip, the shadow of the pinned part.
-    /// Without it, they change in the frame they are asked to.
+    /// Whether the sidebar moves (true, the default): the width, the drawer, the grounds, the labels, the tooltip, the
+    /// shadow of the pinned part. Without it, they change in the frame they are asked to.
     pub fn animated(mut self, animated: bool) -> Self {
         self.animated = animated;
         self

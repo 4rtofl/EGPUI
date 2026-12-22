@@ -6,7 +6,7 @@
 //! [`InteractiveTimeline::default_selected_id`], or the first. A click on a step's node or card selects it and opens or
 //! closes it.
 //!
-//! # EasyUI との違い
+//! # Differences from EasyUI
 //!
 //! - `animate-spin` and `animate-ping` are drawn by turning the loader icon and by changing the ping's size around its
 //!   middle.

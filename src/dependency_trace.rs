@@ -1,6 +1,6 @@
 //! EasyUI's Dependency Trace (<https://easyui.site/components/dependency-trace>).
 //!
-//! ## EasyUI との違い
+//! ## Differences from EasyUI
 //!
 //! - The graph is drawn on a `canvas` in the same 400 × 280 units as EasyUI's `<svg viewBox>`, fitted and centered
 //!   as `preserveAspectRatio="xMidYMid meet"` does.

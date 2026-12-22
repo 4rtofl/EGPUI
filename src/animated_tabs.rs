@@ -1,13 +1,14 @@
 //! EasyUI's Animated Tabs (<https://easyui.site/components/animated-tabs>).
 //!
-//! ## EasyUI との違い
+//! ## Differences from EasyUI
 //!
-//! - 選んだタブの背景が動く `layoutId` は、タブの位置を毎フレーム測り、背景の位置と大きさを spring で動かす。
-//!   別の Animated Tabs と背景を共有する `layoutId` の prop は無い。
-//! - タブの `icon`（ReactNode）は [`IconName`] で受け、タブの文字の色で塗る。
-//! - `backdrop-blur-xl` は無い。
-//! - `aria-*` と `role` は無い。
-//! - `className`・`tabsContainerClassName` は無い。
+//! - The `layoutId` that moves the selected tab's background is done by measuring the tabs' positions every frame and
+//!   moving the background's position and size with a spring. There is no `layoutId` prop, which shares the background
+//!   with another Animated Tabs.
+//! - A tab's `icon` (a ReactNode) takes an [`IconName`] and is painted in the tab's text color.
+//! - There is no `backdrop-blur-xl`.
+//! - There is no `aria-*` or `role`.
+//! - `className` and `tabsContainerClassName` are not offered.
 
 use std::rc::Rc;
 

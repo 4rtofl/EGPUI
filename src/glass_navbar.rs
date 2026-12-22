@@ -1,22 +1,26 @@
 //! EasyUI's Glass Navbar (<https://easyui.site/components/glass-navbar>).
 //!
-//! ## EasyUI との違い
+//! ## Differences from EasyUI
 //!
-//! - バーの地は 90% の不透明さで、その下に影が透けて少し暗くなる。GPUI の `BoxShadow` は要素の下にも描き、CSS の
-//!   `box-shadow` は要素の外だけに描くため。
-//! - リンク（`<a href>`・`brandHref`・`target="_blank"`）の代わりに、押されたリンクの `href` を
-//!   [`GlassNavbar::on_navigate`] に渡す。
-//! - `sticky` は、[`GlassNavbar::scroll`] に渡したスクロールする要素の上端で止まるように、毎フレーム位置をずらす（親の
-//!   下端では止まらない）。止まったヘッダーは、後ろの要素より上に描くため（`z-50`）、ウィンドウの最後に、スクロールする
-//!   要素の範囲で切り取って描く。そのため Tab で移る順も、ページのほかの要素の後になる。スクロールする要素を渡さない
-//!   ときは動かない。
-//! - hover と今の項目の背景が動く `layoutId` は、項目の位置を毎フレーム測り、背景の位置と大きさを spring で動かす。
-//! - 項目の `icon`（ReactNode）は [`IconName`] で受け、項目の文字の色で塗る。
-//! - 狭い画面のメニューの `height: auto` への動きは、中身の高さを測って高さを動かす。開いている間に背景のスクロールを
-//!   止める（`body` の `overflow: hidden`）動きは無い。
-//! - `md:`（768px）・`sm:`（640px）は、ウィンドウの幅で分ける。640px 以上 768px 未満でメニューを開いたときは、`cta` を
-//!   メニューの中に出さない（GPUI では 1 つの要素を 2 か所に描けない）。
-//! - `backdrop-blur-md` と `aria-*`・`className` は無い。
+//! - The bar's background is 90% opaque, and the shadow shows through from under it and darkens it a little. This is
+//!   because GPUI's `BoxShadow` is drawn under the element too, while CSS's `box-shadow` is drawn only outside the
+//!   element.
+//! - Instead of links (`<a href>`, `brandHref`, `target="_blank"`), the `href` of the link that was pressed is passed
+//!   to [`GlassNavbar::on_navigate`].
+//! - `sticky` shifts the bar's position every frame so that it stops at the top of the scrolled element given to
+//!   [`GlassNavbar::scroll`] (it does not stop at the bottom of its parent). To be drawn above the elements after it
+//!   (`z-50`), the stuck header is drawn last in the window, cut to the bounds of the scrolled element. The order Tab
+//!   moves in therefore also puts it after the page's other elements. When no scrolled element is given, it does not
+//!   move.
+//! - The `layoutId` that moves the backgrounds of the hovered item and the current one is done by measuring the items'
+//!   positions every frame and moving each background's position and size with a spring.
+//! - An item's `icon` (a ReactNode) takes an [`IconName`] and is painted in the item's text color.
+//! - The motion of the narrow screen's menu to `height: auto` is done by measuring the height of the contents and
+//!   moving the height. The scrolling of the background is not stopped while the menu is open (`overflow: hidden` on
+//!   `body`).
+//! - `md:` (768px) and `sm:` (640px) go by the width of the window. When the menu is opened at 640px or more and less
+//!   than 768px, `cta` is not shown in the menu (in GPUI one element cannot be drawn in 2 places).
+//! - There is no `backdrop-blur-md` or `aria-*`, and `className` is not offered.
 
 use std::rc::Rc;
 

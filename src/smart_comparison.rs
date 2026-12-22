@@ -34,7 +34,7 @@
 //! # }
 //! ```
 //!
-//! # EasyUI との違い
+//! # Differences from EasyUI
 //!
 //! - A value given as an element ([`ComparisonFeature::value_with`]) always counts as a difference for "Differences
 //!   only": EasyUI compares `JSON.stringify` of the values, which a GPUI element has none of.

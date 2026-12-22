@@ -1,8 +1,8 @@
 //! EasyUI's StretchSwitch (<https://easyui.site/components/stretch-switch>).
 //!
-//! ## EasyUI との違い
+//! ## Differences from EasyUI
 //!
-//! - 押している間の横 1.18 倍・縦 0.86 倍は、つまみの中心を保って幅と高さを変えています
+//! - The scale of 1.18 across and 0.86 down while pressed changes the thumb's width and height about its center.
 
 use std::rc::Rc;
 

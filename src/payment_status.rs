@@ -5,7 +5,7 @@
 //! The parent says the [`PaymentLifecycleStatus`]; the card animates its badge when the status changes, and the
 //! details (or the failed payment's buttons) leave before the next ones come, as `AnimatePresence mode="wait"` does.
 //!
-//! # EasyUI との違い
+//! # Differences from EasyUI
 //!
 //! - The spinners of `processing` and `verifying` are drawn with `canvas` (a faint ring and a bright quarter at its
 //!   top, turning): GPUI cannot turn a `div`.

@@ -1,9 +1,10 @@
 //! EasyUI's SlidePagination (<https://easyui.site/components/slide-pagination>).
 //!
-//! ## EasyUI との違い
+//! ## Differences from EasyUI
 //!
-//! - 今のページの背景が動く `layoutId` は、ボタンの位置を毎フレーム測り、背景の位置と大きさを spring で動かす。
-//! - `aria-*` と `className` は無い。
+//! - For the `layoutId` that moves the current page's background, the buttons' positions are measured every frame, and
+//!   the background's position and size are moved by a spring.
+//! - `aria-*` and `className` are not offered.
 
 use std::rc::Rc;
 

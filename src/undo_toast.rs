@@ -1,7 +1,7 @@
 //! EasyUI's Undo Toast (<https://easyui.site/components/undo-toast>): a toast at an edge of the window with an Undo
 //! button and a bar counting down to its closing; the pointer over it stops the count.
 //!
-//! # EasyUI との違い
+//! # Differences from EasyUI
 //!
 //! - The toast's `scale` (0.96 when it enters, 0.94 when it leaves) is not drawn: GPUI cannot scale a `div` and its
 //!   text. It still fades and moves 16px in and 10px out on `springSnappy`.

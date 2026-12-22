@@ -1,6 +1,6 @@
 //! EasyUI's Depth Corridor (<https://easyui.site/components/depth-corridor>).
 //!
-//! ## EasyUI との違い
+//! ## Differences from EasyUI
 //!
 //! - The 3D scene is projected by hand: a card's `z` (with `perspective`) and `scale` shrink its offset from the
 //!   middle and its size by `perspective / (perspective - z)`, and the card is drawn with a rem size as much

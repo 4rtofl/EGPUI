@@ -4,7 +4,7 @@
 //!
 //! The accordion keeps which sections are open; [`UnfoldAccordion::default_open`] says which are open at first.
 //!
-//! # EasyUI との違い
+//! # Differences from EasyUI
 //!
 //! - The content's height is measured while drawing: the first frame of a section open at first is drawn closed.
 //! - No `aria-expanded`.

@@ -29,7 +29,7 @@
 //! # }
 //! ```
 //!
-//! # EasyUI との違い
+//! # Differences from EasyUI
 //!
 //! - `onSend` returns whether it took the message: `false` (EasyUI's throw or reject) puts it back in the box. It,
 //!   `onStop` and `onModelChange` run after the composer's own update, so they may call

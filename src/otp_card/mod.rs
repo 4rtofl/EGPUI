@@ -37,7 +37,7 @@
 //! # }
 //! ```
 //!
-//! # EasyUI との違い
+//! # Differences from EasyUI
 //!
 //! - `value` is [`OtpCard::set_value`], and `status` can be changed with [`OtpCard::set_status`]. React's controlled
 //!   `value` would also stop the boxes from changing until the parent passes a new one.

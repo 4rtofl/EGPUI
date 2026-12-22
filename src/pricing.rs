@@ -1,6 +1,6 @@
 //! EasyUI's Pricing (<https://easyui.site/components/pricing>): a free and a pro tier, side by side.
 //!
-//! ## EasyUI との違い
+//! ## Differences from EasyUI
 //!
 //! - The pro button's sheen, which fades in to its middle and out, is two gradients; the beam that crosses it on
 //!   hover is clipped to its box, not to its rounded corners.

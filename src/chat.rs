@@ -39,7 +39,7 @@
 //! # }
 //! ```
 //!
-//! # EasyUI との違い
+//! # Differences from EasyUI
 //!
 //! - The compound parts (`ChatHeader`, `ChatSidebar`, `ChatMessages`, `ChatComposer`, `useChat`) and `children` are
 //!   not separate: their props are the view's builders ([`Chat::title`], [`Chat::subtitle`], [`Chat::model_badge`],

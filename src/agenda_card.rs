@@ -20,7 +20,7 @@
 //! # }
 //! ```
 //!
-//! # EasyUI との違い
+//! # Differences from EasyUI
 //!
 //! - It is an entity, as its form has text fields. [`AgendaCard::events`] gives it events that only its owner changes,
 //!   with [`AgendaCard::set_events`].

@@ -2,23 +2,29 @@
 //! pad. Pressing it or the button below flies it up, bursts confetti from above it, and leaves a button to launch
 //! again.
 //!
-//! # EasyUI との違い
+//! # Differences from EasyUI
 //!
-//! - 紙吹雪の `<canvas>` の代わりに、`gpui::canvas` の paint で、紙と丸を三角形に分けた path で描く。元と同じく、紙吹雪は
-//!   画面の画素（CSS の px に devicePixelRatio を掛けた単位）で動かし、重力（1 フレームに 0.2）にだけ倍率を掛けない
-//! - 元の canvas は、紙吹雪を出したときの大きさで絵を持ち、そのあと部品の高さが変わっても絵の大きさを変えない。そのため、
-//!   打ち上げのあと部品が低くなると、紙吹雪は縦に縮んで見える。これも同じにしてある
-//! - 紙吹雪は、元と同じく描くたびに 1 歩進める（120 Hz の画面では 60 Hz の 2 倍の速さで動く。Chrome の元も同じ）
-//! - 打ち上げ台と「Launch again」の出入りの `scale`（0.98・0.95 から 1）は無く、不透明度だけを動かす
-//! - ロケットの `scale`（1 から 1.1）は、中心を保って、箱・アイコン・炎の大きさを動かす。炎の `scale`・`scaleY` は、
-//!   炎の場所の大きさを変えずに、描く大きさを変える
-//! - 炎の `bg-gradient-to-b`（Tailwind v4 では oklab で色を混ぜる）は、sRGB で混ぜた色の帯で描く。`blur-[0.5px]` は無い
-//! - ロケットの箱の `shadow-inner`（内側の影）と、押している間の `active:scale-[0.97]`、hover の色の変化の時間
-//!   （`transition`）は無い
-//! - 元は `title`・`description`・`metric` を使わず、そのまま `<div>` に渡す。`title` は、部品に重ねたポインターの横に出る
-//!   説明（HTML の `title`）になるので、同じく出す。`description` と `metric` は何も出さない
-//! - コールバックの `on_launch`・`on_reset` は、渡すものが無いので `Fn(&mut Window, &mut App)` にする
-//! - `prefers-reduced-motion` で紙吹雪を出さない働きは無い
+//! - In place of the confetti's `<canvas>`, the paint of `gpui::canvas` draws the pieces of paper and the circles as
+//!   paths cut into triangles. As in the original, the confetti moves in the pixels of the screen (CSS px multiplied by
+//!   devicePixelRatio), and only gravity (0.2 per frame) is not multiplied by that ratio.
+//! - The original's canvas holds its picture in the size it had when the confetti was launched, and does not change the
+//!   picture's size when the component's height changes later. So when the component becomes shorter after a launch,
+//!   the confetti looks squeezed vertically. This is kept the same too.
+//! - As in the original, the confetti moves one step each time it is drawn (on a 120 Hz screen it moves twice as fast
+//!   as at 60 Hz, and so does the original in Chrome).
+//! - The `scale` of the launch pad and of "Launch again" as they come and go (from 0.98 and 0.95 to 1) is not drawn,
+//!   and only their opacity moves.
+//! - The rocket's `scale` (from 1 to 1.1) moves the sizes of the box, the icon and the flame about the center. The
+//!   flame's `scale` and `scaleY` change the size the flame is drawn in, without changing the size of its place.
+//! - The flame's `bg-gradient-to-b` (Tailwind v4 mixes its colors in oklab) is drawn in bands of colors mixed in sRGB.
+//!   `blur-[0.5px]` is not drawn.
+//! - The `shadow-inner` of the rocket's box (a shadow inside it), the `active:scale-[0.97]` while pressed and the
+//!   duration of the color changes on hover (`transition`) are left out.
+//! - The original does not use `title`, `description` and `metric`, but passes them on to the `<div>` as they are.
+//!   `title` becomes the description shown beside the pointer when it is over the component (HTML's `title`), so it is
+//!   shown here too. `description` and `metric` show nothing.
+//! - The callbacks `on_launch` and `on_reset` have nothing to pass, so they are `Fn(&mut Window, &mut App)`.
+//! - Leaving out the confetti under `prefers-reduced-motion` is not offered.
 
 use std::{f32::consts::PI, rc::Rc, time::Duration, time::Instant};
 

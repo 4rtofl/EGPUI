@@ -1,11 +1,12 @@
 //! EasyUI's Magnetic Button (<https://easyui.site/components/magnetic-button>).
 //!
-//! ## EasyUI との違い
+//! ## Differences from EasyUI
 //!
-//! - 引き寄せる動き（`x`・`y`）は、`relative()` の `left`・`top` を動かしています
-//! - 押したときの 0.96 倍は、地・枠・影・フォーカスの枠に掛けて中心を保って大きさを変え、中身の大きさは変えていません
-//! - hover の光り（`blur-sm` の掛かった 3 色のグラデーション）は、ぼかさずに、2 色のグラデーションを左右に 2 つ並べて
-//!   描いています
+//! - The pull toward the pointer (`x`, `y`) moves the `left` and `top` of `relative()`.
+//! - The 0.96 scale when pressed applies to the background, border, shadow and focus ring, resizing them about the
+//!   center; the size of the contents does not change.
+//! - The hover glow (a three-color gradient with `blur-sm`) is not blurred, and is drawn as 2 two-color gradients side
+//!   by side.
 
 use gpui::{
     AnyElement, App, ClickEvent, ElementId, FontWeight, Hsla, IntoElement, ParentElement, Pixels, RenderOnce, Styled,

@@ -36,7 +36,7 @@
 //! }
 //! ```
 //!
-//! # EasyUI との違い
+//! # Differences from EasyUI
 //!
 //! - It is EasyUI's `AdvancedDataTable`: the toolbar, the filters, the content and the pagination in that order. The
 //!   parts (`DataTableToolbar`, `DataTableFilters`, `DataTableContent`, `DataTablePagination`) cannot be put together

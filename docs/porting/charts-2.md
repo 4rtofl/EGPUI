@@ -1,75 +1,75 @@
-# 群 charts-2 の報告
+# Report of group charts-2
 
-EasyUI の `7b8ea60` で増えたグラフの 3 部品を、ブランチ `feat/charts-2` に作りました。部品ごとに 1 つずつ commit してあります（push はしていません）。gallery の撮影を直した `b76285a` も、統合のセッションの依頼で取り込んであります（`ebe3bd5`）。
+The 3 chart components added in EasyUI's `7b8ea60` were built on the branch `feat/charts-2`. There is one commit for each component (not pushed). `b76285a`, which fixed the gallery's capturing, has also been merged in at the request of the integration session (`ebe3bd5`).
 
-## 部品
+## Components
 
-部品の型は `egpui` の直下に `pub use` してあります。各モジュールの doc の最後に、同じ内容の「EasyUI との違い」を英語で書いてあります。
+The components' types are `pub use`d directly under `egpui`. The same "Differences from EasyUI" are written in English at the end of each module's doc.
 
-### Context Meter（`context-meter`）
+### Context Meter (`context-meter`)
 
-- 型: `ContextMeter`・`ContextMeterBreakdownItem`・`ContextMeterThresholds`（`src/context_meter.rs`）
-- EasyUI との違い
-  - カードの `ring-1` は描きません。inline の `boxShadow` が上書きするので、easyui.site でも見えません
-  - 数の字の間隔（-0.035em）は `text::TrackedText` で写しました。その行の `items-baseline` は `text::baseline_margins` の余白でそろえます
-  - ポインターの下の区切りは高さを 1.3 倍にし、端を新しい高さの半分の丸みにします。CSS の `scaleY` は元の丸みを縦に伸ばすので、端が少し平たくなります
-  - Compact ボタンの `active:scale-[0.96]` は、地・枠・icon・文字を 0.96 倍で描きます。easyui.site と同じく、すぐに切り替わります
-  - `role="progressbar"`・`aria-*`・読み上げ用の文・`className` は省きました
-  - `prefers-reduced-motion` は読みません。動きは `ContextMeter::animated` で止めます
+- Types: `ContextMeter`, `ContextMeterBreakdownItem` and `ContextMeterThresholds` (`src/context_meter.rs`)
+- Differences from EasyUI
+  - The card's `ring-1` is not drawn. The inline `boxShadow` overrides it, so it is not visible on easyui.site either
+  - The number's letter spacing (-0.035em) was copied with `text::TrackedText`. The `items-baseline` of its row is aligned with the margins of `text::baseline_margins`
+  - A segment under the pointer is made 1.3 times as high, with ends rounded by half the new height. CSS's `scaleY` stretches the original rounding vertically, so its ends come out slightly flatter
+  - For the Compact button's `active:scale-[0.96]`, the background, ring, icon and text are drawn at 0.96 times their size. It switches at once, as on easyui.site
+  - `role="progressbar"`, `aria-*`, the text for screen readers and `className` were left out
+  - `prefers-reduced-motion` is not read. The motion is turned off with `ContextMeter::animated`
 
-### Dot Matrix Chart（`dot-matrix-chart`）
+### Dot Matrix Chart (`dot-matrix-chart`)
 
-- 型: `DotMatrixChart`・`DotMatrixEvent`・`DotMatrixPoint`・`DotMatrixSample`・`DotMatrixTheme`（`src/dot_matrix_chart.rs`）
-- EasyUI との違い
-  - 点は、元の `<canvas>` と同じ計算で窓の倍率の画像に描き、変わるまで使い回します。GPUI の `paint_quad` は位置と大きさを画面の画素に丸めるので、点の大きさが数種類になってしまうためです
-  - イベントの `hour` と `x` は 1 つの `x` にしました。`data` は、系列が 1 つの `data` と、期間ごとの `ranges` の 2 つのメソッドです。色は `Hsla` で、alpha は使いません（EasyUI も hex の alpha を使いません）
-  - `theme="auto"` は EGPUI の `Theme` に従います。テーマの切り替えは、`transition-colors duration-200` を付けずにすぐ描きます
-  - Ctrl・Alt・Cmd を押しながらの矢印は、部品では受けず、外側の要素に渡します。EasyUI は、このときも印を動かします
-  - タッチはマウスと同じ扱いです。EasyUI は、指を離すと印の hover を消します
-  - カードの `ring-1`（easyui.site でも見えない）・`role`・`aria-label`・`className` は省きました
+- Types: `DotMatrixChart`, `DotMatrixEvent`, `DotMatrixPoint`, `DotMatrixSample` and `DotMatrixTheme` (`src/dot_matrix_chart.rs`)
+- Differences from EasyUI
+  - The dots are drawn, with the same calculation as the original `<canvas>`, into an image at the window's scale factor, which is reused until they change. This is because GPUI's `paint_quad` rounds positions and sizes to the screen's pixels, which would leave the dots in a few different sizes
+  - An event's `hour` and `x` became one `x`. `data` is 2 methods: `data` for a single series, and `ranges` for one series per range. Colors are `Hsla`, and their alpha is not used (EasyUI does not use the alpha of a hex color either)
+  - `theme="auto"` follows EGPUI's `Theme`. A change of theme is drawn at once, without `transition-colors duration-200`
+  - Arrow keys pressed with Ctrl, Alt or Cmd are not taken by the component and are passed to the outer element. EasyUI moves the marker in this case too
+  - Touch is treated the same as the mouse. EasyUI clears the marker's hover when the finger is lifted
+  - The card's `ring-1` (not visible on easyui.site either), `role`, `aria-label` and `className` were left out
 
-### Stacked Area Chart（`stacked-area-chart`）
+### Stacked Area Chart (`stacked-area-chart`)
 
-- 型: `StackedAreaChart`・`StackedAreaSeries`・`StackedAreaPoint`・`StackedAreaRange`・`StackedAreaPin`・`StackedAreaMarker`（`src/stacked_area_chart.rs`）。見本のデータは `StackedAreaChart::default_series()` と `default_ranges()` です
-- EasyUI との違い
-  - ピンは、左端を線に合わせます。元の class は中央に合わせる `-translate-x-1/2` ですが、framer-motion の `transform` が上書きするので、easyui.site でも左端が線に合っています
-  - 値の一覧と吹き出しの `backdrop-blur-sm` はありません（地の不透明度は 95%）
-  - 大きくなったピンの絵がポインターを受けるのは、元の 24px の範囲です
-  - Ctrl・Alt・Cmd を押しながらの矢印は、部品では受けず、外側の要素に渡します。EasyUI は、このときも十字線を動かします
-  - `areaClassName` の代わりに、明るい表示と暗い表示の色を渡す `StackedAreaSeries::area_colors` があります。期間の `label` とピンの `seriesKeys` は、EasyUI が読んでいないので省きました
-  - テーマの切り替えは、`transition-colors duration-200` を付けずにすぐ描きます
-  - `sm:` は、窓の幅が 640px 以上のときです
-  - カードの `ring-1`（easyui.site でも見えない）・`role`・`aria-*`・`ariaLabel`・`className` は省きました。`prefers-reduced-motion` は読みません
-- 不透明な面は、上の面から順に、下の面の縁の 1px 下まで塗って重ねます。隣り合う面を別々に塗ると、境目の画素に背景の色が混ざり、暗い線が見えたためです（easyui.site では見えません）
+- Types: `StackedAreaChart`, `StackedAreaSeries`, `StackedAreaPoint`, `StackedAreaRange`, `StackedAreaPin` and `StackedAreaMarker` (`src/stacked_area_chart.rs`). The demo's data are `StackedAreaChart::default_series()` and `default_ranges()`
+- Differences from EasyUI
+  - A pin has its left edge on the line. The original class is `-translate-x-1/2`, which would center it, but framer-motion's `transform` overrides it, so on easyui.site too the left edge is on the line
+  - The list of values and the tooltip have no `backdrop-blur-sm` (their background is 95% opaque)
+  - The enlarged picture of a pin receives the pointer in its original 24px area
+  - Arrow keys pressed with Ctrl, Alt or Cmd are not taken by the component and are passed to the outer element. EasyUI moves the crosshair in this case too
+  - In place of `areaClassName`, there is `StackedAreaSeries::area_colors`, which takes the colors for the light theme and the dark theme. A range's `label` and a pin's `seriesKeys` were left out, as EasyUI does not read them
+  - A change of theme is drawn at once, without `transition-colors duration-200`
+  - `sm:` applies when the window is 640px wide or more
+  - The card's `ring-1` (not visible on easyui.site either), `role`, `aria-*`, `ariaLabel` and `className` were left out. `prefers-reduced-motion` is not read
+- Opaque areas are painted in order from the top one, each down to 1px below the edge of the area under it, so that they overlap. This is because painting adjacent areas separately mixed the background color into the pixels on their boundary, and a dark line was visible (it is not visible on easyui.site)
 
-## 共通の部分への提案
+## Suggestions for the shared parts
 
-どれも直していません。部品の中で対応してあります。
+None of these have been fixed. They are handled inside the components.
 
-- `chart::to_fixed` と `animated_number::to_fixed` は、10 進の表記を見て丸めるので、JavaScript の `toFixed` と違う結果になることがあります（1.45 を小数 1 桁にすると、JavaScript は `1.4`）。Context Meter と Dot Matrix Chart は `context_meter::one_decimal`、Stacked Area Chart は `two_decimals` で丸めています
-- `PathIcon` は、半透明の色で線を描くと、線の端の丸が二重に塗られて濃くなります。Stacked Area Chart のチップの「＋」と「×」は、1 つの `Mesh` にまとめて塗っています。また、view box が 24 に固定なので、16 や 12 の icon は path を拡大して渡す必要があります
-- `chart::Baseline` に、canvas の `textBaseline` の `middle` と `top` に当たるものがありません
-- `chart::focus_outlines` は、ページ共通の枠も必ず描きます。`focus-visible:outline-none` で枠を消している部品では使えず、`focus::outline` を直接使いました
-- 内側の枠（`ring-inset`）を描く共通の関数がありません
-- `EGPUI_SCRIPT` の `click` は、いつも 1 回目のクリックとして届くので、ダブルクリックを試せません
+- `chart::to_fixed` and `animated_number::to_fixed` round by looking at the decimal notation, so their result can differ from JavaScript's `toFixed` (with 1.45 to 1 decimal place, JavaScript gives `1.4`). Context Meter and Dot Matrix Chart round with `context_meter::one_decimal`, and Stacked Area Chart with `two_decimals`
+- When `PathIcon` draws lines in a half-transparent color, the round ends of the lines are painted twice and become darker. The "+" and "×" of Stacked Area Chart's chips are painted as one `Mesh`. Also, the view box is fixed at 24, so icons of 16 or 12 need their paths passed enlarged
+- `chart::Baseline` has nothing that corresponds to `middle` and `top` of the canvas's `textBaseline`
+- `chart::focus_outlines` always draws the page's common outline as well. It cannot be used in components that remove that outline with `focus-visible:outline-none`, so `focus::outline` was used directly
+- There is no shared function that draws an inner ring (`ring-inset`)
+- The `click` of `EGPUI_SCRIPT` always arrives as the first click, so double clicks cannot be tried
 
-## 確かめたこと
+## What was checked
 
-- `AGENTS.md` の「確かめる」の 4 つのコマンドが通ること
-- 3 つのページを `EGPUI_SCRIPT="wait 5000"` で動かし、落ちずに終わり、ログに何も出ないこと
-- 暗い表示と明るい表示の画像を easyui.site の見本と並べ、大きさ・色・余白が同じこと
-- 操作のあとの画像が見本と同じこと
-  - Context Meter: hover・クリック・Tab・Compact
-  - Dot Matrix Chart: hover・印の固定・ドラッグ・Tab・矢印・Escape・見出しと期間を付けた形
-  - Stacked Area Chart: 図とピンの hover、ピンのクリック、期間・チップ・switch の切り替え、Tab の枠、矢印、`smooth`・`legend_order`・`format_value`・`following_label` を渡した形。期間と隠す系列を親が持つ形は、コールバックが届いて表示が変わること
-- Stacked Area Chart の動き（値の一覧・吹き出し・ピンの出入り、期間の選択の地、switch のつまみ）をログに書き、見本で毎フレーム読んだ値と並べて、始まりの 1〜2 フレームのずれを除いて同じこと
+- The 4 commands under "Checking" in `AGENTS.md` pass
+- The 3 pages, run with `EGPUI_SCRIPT="wait 5000"`, end without a crash, and nothing is written to the log
+- With images of the dark theme and the light theme set beside easyui.site's demos, the sizes, colors and spacing are the same
+- The images after operations are the same as the demos'
+  - Context Meter: hover, click, Tab and Compact
+  - Dot Matrix Chart: hover, pinning the marker, drag, Tab, arrows, Escape, and the form with a heading and ranges
+  - Stacked Area Chart: hover on the plot and the pins, clicking a pin, switching ranges, chips and the switch, the Tab ring, arrows, and the form given `smooth`, `legend_order`, `format_value` and `following_label`. For the form where the parent holds the range and the hidden series, that the callbacks arrive and the display changes
+- The motions of Stacked Area Chart (the list of values, the tooltip and the pins entering and leaving, the background of the range selection, the switch's thumb) were written to the log and set beside the values read from the demo at every frame, and they are the same except for a shift of 1 to 2 frames at the start
 
-見本の字の間隔（body の `-0.011em`）は、EGPUI の決まりどおり付けていません。文の幅は、その分だけ見本より広くなります。
+The demo's letter spacing (`-0.011em` on the body) is not applied, following EGPUI's rule. Text is wider than the demo's by that amount.
 
-## 確かめていないこと
+## What was not checked
 
-- Dot Matrix Chart のダブルクリック（gallery の手順では送れません）
-- Context Meter の動きの途中の値。止まった形は見本と比べましたが、途中の値をログでは比べていません
-- タッチの操作と、macOS 以外での見た目
-- Stacked Area Chart の、写真を渡したピン（`StackedAreaPin::avatar`）と、窓の幅が 640px 未満のときの形を、見本の画像と並べて比べること。gallery では撮り、元の class の値どおりの大きさと並びになることを見ました
-- Dot Matrix Chart の、期間のボタンの色が変わる途中の値
+- The double click of Dot Matrix Chart (it cannot be sent with the gallery's steps)
+- The values in the middle of Context Meter's motions. The forms at rest were compared with the demo, but the values in the middle were not compared through the log
+- Touch operation, and the look on anything other than macOS
+- Setting the pin given a photo (`StackedAreaPin::avatar`) and the form for a window less than 640px wide of Stacked Area Chart beside the demo's images. They were captured in the gallery, and were seen to have the sizes and layout that the values of the original classes give
+- The values in the middle of the color change of Dot Matrix Chart's range buttons

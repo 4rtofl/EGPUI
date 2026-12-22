@@ -1,14 +1,16 @@
 //! EasyUI's Cursor Follower (<https://easyui.site/components/cursor-follower>).
 //!
-//! ## EasyUI との違い
+//! ## Differences from EasyUI
 //!
-//! - `position: fixed` は、`deferred` の中の `anchored` で代えた。`anchored` は窓からはみ出す位置を窓の内側へ寄せるので、
-//!   窓の端では、元のように半分はみ出さずに端で止まる
-//! - 動いている間の拡大（`scale: 1.15`）は、枠の大きさと既定の中の点の大きさを変えて代えた。`children` の文字や
-//!   アイコンは大きくならない
-//! - 窓からポインターが出たとき（`mouseleave`）と、窓が前面でなくなったとき（`blur`）に隠し、次にポインターが動くとまた
-//!   出す。GPUI の macOS では、ポインターが窓を出たことは窓が前面にある間だけ分かる
-//! - `prefers-reduced-motion` でばねを省く動きは無い
+//! - `position: fixed` is replaced by `anchored` inside `deferred`. `anchored` moves a position that runs over the
+//!   window's edge back inside the window, so at the window's edges the follower stops at the edge instead of running
+//!   half over it as in the original.
+//! - The enlargement while moving (`scale: 1.15`) is replaced by changing the size of the ring and of the default dot
+//!   inside it. Text and icons in `children` do not grow.
+//! - It is hidden when the pointer leaves the window (`mouseleave`) and when the window is no longer in front (`blur`),
+//!   and is shown again the next time the pointer moves. On macOS, GPUI learns that the pointer has left the window
+//!   only while the window is in front.
+//! - The spring is not skipped under `prefers-reduced-motion`.
 
 use std::time::{Duration, Instant};
 

@@ -1,6 +1,6 @@
 //! EasyUI's Button (<https://easyui.site/components/button>).
 //!
-//! # EasyUI との違い
+//! # Differences from EasyUI
 //!
 //! - `whileTap`'s `scale: 0.97` shrinks the ground, the border and the shadow about the center; the label and the
 //!   icons keep their size (GPUI cannot scale an element with its text).

@@ -27,7 +27,7 @@
 //! # }
 //! ```
 //!
-//! # EasyUI との違い
+//! # Differences from EasyUI
 //!
 //! - `logo` and `termsText` are functions that build the element ([`SignUp::logo`], [`SignUp::terms_text`]);
 //!   `logo={null}` is [`SignUp::without_logo`].

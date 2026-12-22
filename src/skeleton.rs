@@ -1,12 +1,14 @@
 //! EasyUI's Skeleton (<https://easyui.site/components/skeleton>).
 //!
-//! ## EasyUI との違い
+//! ## Differences from EasyUI
 //!
-//! - 大きさと形は、EasyUI の `className` のかわりに、[`Skeleton`] の `Styled` のメソッド（`h_4()`・`rounded_full()`
-//!   など）で決めます
-//! - 光の帯（透明・白・透明の 3 色のグラデーション）は、GPUI のグラデーションが 2 色なので、左右の半分に分けて
-//!   `canvas` で描いています。角丸の内側だけに出すように、半分ずつ角丸の四角として塗り、帯の中央で切っています
-//! - [`SkeletonReveal`] の中身が出るときのぼかし（`blur(4px)` から）はありません。opacity と上下の動きだけです
+//! - Its size and shape are set with the `Styled` methods of [`Skeleton`] (`h_4()`, `rounded_full()` and so on), in
+//!   place of EasyUI's `className`.
+//! - The band of light (a gradient of 3 colors: transparent, white and transparent) is drawn with `canvas` in two
+//!   halves, left and right, as GPUI's gradients have 2 colors. To show it only inside the rounded corners, each half
+//!   is painted as a rounded rectangle and cut at the middle of the band.
+//! - The blur of the content of [`SkeletonReveal`] as it appears (from `blur(4px)`) is not drawn. Only its opacity and
+//!   its vertical motion are.
 
 use gpui::{
     AbsoluteLength, AnimationExt, AnyElement, App, Bounds, ContentMask, Corners, Div, ElementId, Hsla, IntoElement,

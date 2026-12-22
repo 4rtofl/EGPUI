@@ -4,7 +4,7 @@
 //! The tooltip shows a moment ([`DirectionalTooltip::delay_duration`]) after the pointer comes over the trigger, and
 //! hides as soon as it leaves. It is drawn over the rest of the window.
 //!
-//! # EasyUI との違い
+//! # Differences from EasyUI
 //!
 //! - The tooltip's `scale` (0.94 when it shows, 0.96 when it hides) is not drawn: GPUI cannot scale a `div` and its
 //!   text. It still fades and moves on `springSnappy`.

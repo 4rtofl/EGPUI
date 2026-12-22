@@ -1,14 +1,17 @@
 //! EasyUI's Gravity Particle Burst (<https://easyui.site/components/gravity-particle-burst>): a button that throws
 //! a ring of particles from where it is pressed, which fall back under gravity.
 //!
-//! # EasyUI との違い
+//! # Differences from EasyUI
 //!
-//! - `<canvas>` の代わりに、`gpui::canvas` の paint で、粒を角の丸い quad で描く。粒は、元と同じく画面の画素（CSS の px に
-//!   devicePixelRatio を掛けた単位）で動かす。重力（1 フレームに 0.16）にだけ倍率を掛けないことも同じにしてある
-//! - 粒は、元と同じく描くたびに 1 歩進める（120 Hz の画面では 60 Hz の 2 倍の速さで動く。Chrome の元も同じ）
-//! - 粒を出すのは左のボタンを押したとき（元は `pointerdown` なので、どのボタンでも出る）
-//! - 押している間に 0.97 倍に縮む `active:scale-[0.97]` と、hover の色の 150ms の変化（`transition`）は無い
-//! - `prefers-reduced-motion` で粒を出さない働きは無い（GPUI はこの設定を読まない）
+//! - Instead of a `<canvas>`, the particles are drawn as quads with rounded corners in the paint of `gpui::canvas`. As
+//!   in the original, the particles move in the screen's pixels (units of CSS px multiplied by devicePixelRatio). That
+//!   only gravity (0.16 per frame) is not multiplied by that ratio is kept the same too.
+//! - As in the original, the particles move one step each time they are drawn (on a 120 Hz screen they move twice as
+//!   fast as at 60 Hz, and so does the original in Chrome).
+//! - The particles come out when the left button is pressed (the original uses `pointerdown`, so any button does it).
+//! - There is no `active:scale-[0.97]`, which shrinks it to 0.97 while pressed, and no 150ms change of the hover color
+//!   (`transition`).
+//! - The particles are not held back under `prefers-reduced-motion` (GPUI does not read this setting).
 
 use gpui::{
     AnyElement, App, ContentMask, ElementId, FontWeight, IntoElement, MouseButton, ParentElement, Pixels, Point,

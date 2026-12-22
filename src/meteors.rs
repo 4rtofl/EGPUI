@@ -1,10 +1,10 @@
 //! EasyUI's Meteors (<https://easyui.site/components/meteors>).
 //!
-//! ## EasyUI との違い
+//! ## Differences from EasyUI
 //!
-//! - CSS の `@keyframes`（`rotate(angle) translateX(-600px)`）は、毎フレーム `canvas` に、回した位置で流れ星の頭と
-//!   尾を描いて代えた
-//! - `prefers-reduced-motion` で流れ星を消す動きは無い（GPUI はこの設定を読めない）
+//! - The CSS `@keyframes` (`rotate(angle) translateX(-600px)`) are replaced by drawing each meteor's head and tail at
+//!   the rotated position on a `canvas` every frame.
+//! - The meteors are not removed under `prefers-reduced-motion` (GPUI cannot read this setting).
 
 use std::time::Instant;
 

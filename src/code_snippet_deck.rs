@@ -32,7 +32,7 @@
 //! # }
 //! ```
 //!
-//! # EasyUI との違い
+//! # Differences from EasyUI
 //!
 //! - `code` is a text ([`SnippetItem::new`]) or a function of the parameters ([`SnippetItem::code_with`]), which
 //!   reads them through [`SnippetParams`] as JavaScript reads `p.stream ? … : …` and `p.env || …`.

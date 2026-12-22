@@ -1,15 +1,16 @@
 //! EasyUI's Liquid Toggle (<https://easyui.site/components/liquid-toggle>).
 //!
-//! ## EasyUI との違い
+//! ## Differences from EasyUI
 //!
-//! - フォーカスとキー操作（Space・Enter・矢印）のために、`Entity`（[`Render`]）です。
-//!   `cx.new(|cx| LiquidToggle::new(cx).width(88.).height(44.))` で作ります
-//! - 塊の放射状のグラデーション（`radialGradient`、中心 35%・35%、半径 85%、opacity 1 から 0.75）は、GPUI に無いので、
-//!   塊を中心のほうへ縮めた形を 6 枚重ねて、中心ほど濃くしています
-//! - 動いている間に塊を伸ばす量は、EasyUI と同じく 1 フレーム（framer-motion の `change` の 1 回、GPUI では描く 1 回）の
-//!   進みの 6 倍です。EasyUI と同じく、画面の書き換えが速いほど 1 フレームの進みが小さく、伸びも小さくなります
-//! - `offLabel`・`onLabel` は読み上げ用の名前で、画面に出ないので、ありません
-//! - `prefers-reduced-motion` はありません
+//! - It is an `Entity` ([`Render`]), for its focus and keys (Space, Enter and the arrows). It is made with
+//!   `cx.new(|cx| LiquidToggle::new(cx).width(88.).height(44.))`.
+//! - GPUI has no radial gradient, so for the blob's (`radialGradient`, center 35%, 35%, radius 85%, opacity 1 to 0.75),
+//!   6 copies of the blob shrunk toward the center are laid over one another, which makes it denser toward the center.
+//! - The amount the blob stretches while it moves is, as in EasyUI, 6 times its progress in 1 frame (1 `change` in
+//!   framer-motion, 1 draw in GPUI). As in EasyUI, the faster the screen refreshes, the smaller the progress in 1
+//!   frame, and the smaller the stretch.
+//! - There is no `offLabel` or `onLabel`, since they are names for screen readers and do not appear on the screen.
+//! - `prefers-reduced-motion` is not followed.
 
 use std::rc::Rc;
 use std::time::Instant;

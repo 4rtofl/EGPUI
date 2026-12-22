@@ -24,7 +24,7 @@
 //! # }
 //! ```
 //!
-//! # EasyUI との違い
+//! # Differences from EasyUI
 //!
 //! - `onBook` returns a [`Task`] of a [`gpui::Result`], where EasyUI takes nothing or a `Promise`; an error is a
 //!   rejected `Promise`.

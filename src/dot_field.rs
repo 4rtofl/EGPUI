@@ -1,11 +1,12 @@
 //! EasyUI's Dot Field (<https://easyui.site/components/dot-field>): a still grid of small dots, colored by a linear
 //! gradient from the top left corner to the bottom right one. It fills its parent.
 //!
-//! # EasyUI との違い
+//! # Differences from EasyUI
 //!
-//! - `<canvas>` に一度だけ描く代わりに、`gpui::canvas` の paint で、点を角の丸い quad として毎回描く。色は、点の中心での
-//!   グラデーションの色にする（点 1 つの中ではグラデーションの色の差はほとんど無い）
-//! - 色は CSS の文字列の代わりに `Hsla` で受ける
+//! - Instead of being drawn once on a `<canvas>`, the dots are drawn every time as quads with rounded corners in the
+//!   paint of `gpui::canvas`. A dot takes the gradient's color at its center (within one dot the gradient's color
+//!   hardly differs).
+//! - The colors take `Hsla` instead of CSS strings.
 
 use gpui::{
     App, ContentMask, ElementId, Hsla, IntoElement, ParentElement, RenderOnce, Rgba, Styled, Window, canvas, div,

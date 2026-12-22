@@ -1,36 +1,61 @@
-# 開発
+# Development
 
-Rust は `rust-toolchain.toml` の版を使います。
+Rust is the version in `rust-toolchain.toml`.
 
 ```sh
 cargo run --example gallery
 cargo fmt --all --check
 cargo clippy --all-targets --locked -- -D warnings
 cargo test --locked
+pipx run reuse==6.3.0 lint
 ```
 
-Linux では GPUI の build に次のライブラリーが要ります（Debian・Ubuntu の名前）。
+On Linux, building GPUI needs these libraries (Debian's and Ubuntu's names):
 
 ```sh
 sudo apt-get install libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libx11-xcb-dev libfontconfig-dev libfreetype-dev
 ```
 
-macOS では Xcode（Metal のシェーダーを build する）が要ります。Xcode が無いときは、`--features gpui_platform/runtime_shaders` を付けると、シェーダーを起動時にコンパイルします（`cargo package` は窓を開く crate を build しないので、付けません）。
+On macOS, it needs Xcode, which builds the Metal shaders. Without Xcode, add `--features gpui_platform/runtime_shaders`, and the shaders are compiled when the app starts. Leave the feature out of `cargo package`, which does not build the crate that opens windows.
 
-gallery の窓の画像は、`EGPUI_SHOT=<画像>.png`（書き出して終わる）か、`EGPUI_SCRIPT`（押す手順と `shot`）で書き出せます（詳しくは `AGENTS.md`）。どちらも、窓を画面に出さず、キーボードの入力も取りません。
+The gallery can write pictures of its window, with `EGPUI_SHOT=<picture>.png` (writes one and quits) or `EGPUI_SCRIPT` (steps that press things, with `shot` among them); `AGENTS.md` has the details. Neither shows the window on the screen or takes the keyboard.
 
-## 版を出す
+## Language
 
-1. `Cargo.toml` の `version` を上げる PR を、main に入れます
-2. main のその commit に、`v<版>` のタグを付けて push します（例: `git tag v0.2.0 origin/main && git push origin v0.2.0`）
-3. `.github/workflows/release.yml` が、タグと `Cargo.toml` の版が同じことと、その commit が main にあることを確かめてから、crates.io に上げます
+Everything in the repository is in English: the documents, the docs and comments in the code, and the gallery. Japanese appears only as data, such as the `ja-JP` dates of Candlestick Chart and the strings of a test.
 
-crates.io へは Trusted Publishing で上げるので、リポジトリに crates.io のトークンを置きません。一度上げた版は消せません（yank すると、新しく選ばれなくなるだけです）。
+## Copyright and license
 
-crates.io は、まだ無い crate を Trusted Publishing で上げられません。そこで初めての版だけは、次のようにトークンで上げます。
+Every file states its copyright and license as [REUSE](https://reuse.software/) specifies. The `fmt` job of the CI runs `reuse lint`, which fails when a file does not.
 
-1. crates.io の Account Settings → API Tokens で、スコープ `publish-new` と `trusted-publishing`、crate `egpui` のトークンを作ります（期限は短くてかまいません）
-2. `gh secret set CRATES_IO_TOKEN -R 4rtofl/EGPUI` で、トークンをリポジトリの secret に置きます
-3. 上の 2 と 3 のとおりにタグを push します。workflow がトークンで上げ、そのあと自分を crates.io の egpui の Trusted Publisher に登録します
-4. `gh secret delete CRATES_IO_TOKEN -R 4rtofl/EGPUI` で secret を消し、crates.io でトークンを取り消します
+- Add the notice at the top of each new file:
 
+  ```sh
+  pipx run reuse==6.3.0 annotate --copyright 4rtofl --year <this year> --license MPL-2.0 <file>
+  ```
+
+- A file derived from EasyUI (a component, its gallery page) names EasyUI's author and license too:
+
+  ```sh
+  pipx run reuse==6.3.0 annotate --copyright 4rtofl --copyright "Suraj Maurya" --year 2026 --license MPL-2.0 --license MIT <file>
+  ```
+
+- A file that cannot hold a comment (a lock file, a picture, a font) goes into `REUSE.toml`.
+- What others made (fonts, icons, code taken from a library) keeps its own authors and license. Put the text of a license that is new here into `LICENSES/` with `pipx run reuse==6.3.0 download <SPDX id>`, and add the work to the README's "License".
+- Look at the diff after `reuse annotate`: it replaces the first notice it finds, even one in the middle of the file (`src/model_picker.rs` quotes the license of Lobe Icons).
+- `reuse` finds a file's encoding with libmagic, which macOS does not have: run `brew install libmagic` first. Its other ways (`reuse[charset-normalizer]`, `reuse[chardet]`) misread some files here and report them as having no notice.
+
+## Releasing a version
+
+1. Merge a pull request that raises `version` in `Cargo.toml` into main.
+2. Tag that commit of main `v<version>` and push the tag (for example, `git tag v0.2.0 origin/main && git push origin v0.2.0`).
+3. `.github/workflows/release.yml` checks that the tag matches the version in `Cargo.toml` and that the commit is on main, then publishes the crate to crates.io.
+
+The workflow publishes with crates.io's Trusted Publishing, so the repository keeps no crates.io token. A published version cannot be deleted: yanking it only keeps it from being newly picked.
+
+crates.io does not accept a crate it does not have yet through Trusted Publishing, so the very first version goes out with a token:
+
+1. In crates.io's Account Settings → API Tokens, make a token with the scopes `publish-new` and `trusted-publishing` for the crate `egpui`. A short expiry is fine.
+2. Put it into the repository's secrets with `gh secret set CRATES_IO_TOKEN -R 4rtofl/EGPUI`.
+3. Push the tag as in steps 2 and 3 above. The workflow publishes with the token, then registers itself as the Trusted Publisher of egpui on crates.io.
+4. Delete the secret with `gh secret delete CRATES_IO_TOKEN -R 4rtofl/EGPUI`, and revoke the token on crates.io.

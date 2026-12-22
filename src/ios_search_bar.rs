@@ -27,7 +27,7 @@
 //! # }
 //! ```
 //!
-//! # EasyUI との違い
+//! # Differences from EasyUI
 //!
 //! - `value` and `onChange` are a controlled pair in React; here the bar holds the text in its [`TextInput`] and
 //!   reports each change to [`IOSSearchBar::on_change`]. [`IOSSearchBar::set_value`] puts a value in from outside.

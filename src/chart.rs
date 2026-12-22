@@ -2,7 +2,7 @@
 //! card and the segmented control) and `src/lib/dashboard-chart-utils.ts` (the monotone curve and the helpers of a
 //! streaming line), with what drawing them on GPUI's `canvas` needs (curves made into points, text, circles).
 //!
-//! # EasyUI との違い
+//! # Differences from EasyUI
 //!
 //! - framer-motion's `{ type: "spring", duration, bounce }` is turned into a stiffness and a damping as
 //!   framer-motion's `findSpring` does, with a starting velocity of 0.

@@ -1,20 +1,23 @@
 //! EasyUI's Scroll Progress Navigation (<https://easyui.site/components/scroll-progress-nav>).
 //!
-//! ## EasyUI との違い
+//! ## Differences from EasyUI
 //!
-//! - バーの地は 95% の不透明さで、その下に影が透けて少し暗くなる。GPUI の `BoxShadow` は要素の下にも描き、CSS の
-//!   `box-shadow` は要素の外だけに描くため。
-//! - ページ（`window`）のスクロールは無いので、スクロールする要素の [`ScrollHandle`] を必ず受ける（`containerRef`）。
-//!   節は `#id` で探す代わりに、その要素の子を順に節とする（`sections` の i 番目が i 番目の子）。
-//! - 節へ・先頭へのスクロールの `behavior: "smooth"` は、0.45 秒の ease-in-out で offset を動かす（ブラウザーの速さは
-//!   決まっていない）。途中で利用者がスクロールすると止まる。
-//! - `mode` の `fixed` は、親の中の `absolute` に置く（親を画面いっぱいにすると `fixed` と同じ）。`sticky` は、
-//!   スクロールする要素の上から 12px の所で止まるように、毎フレーム位置をずらす（親の下端では止まらない）。後ろの要素より
-//!   上に描くため（`z-20`）、ウィンドウの最後に、スクロールする要素の範囲で切り取って描く。そのため Tab で移る順も、
-//!   ページのほかの要素の後になる。
-//! - 上の縁の進み具合の線は、丸い角で切り取る代わりに、角の丸みにかかる左右を除いて描く。
-//! - 大きさが変わるときの `layout` の動きと、`transition-all` は無い。`backdrop-blur-md` と `aria-*` は無い。
-//! - 768px 未満で小さな表示に変わる `md:` は、ウィンドウの幅で分ける。
+//! - The bar's ground is 95% opaque, and it is a little darker as the shadow shows through from under it: GPUI's
+//!   `BoxShadow` is also drawn under the element, while CSS's `box-shadow` is drawn only outside it.
+//! - The page (`window`) does not scroll, so the [`ScrollHandle`] of the scrolled element is always required
+//!   (`containerRef`). In place of looking the sections up by `#id`, the children of that element are taken as the
+//!   sections in order (the i-th of `sections` is the i-th child).
+//! - The `behavior: "smooth"` of scrolling to a section or to the top moves the offset with an ease-in-out of 0.45
+//!   seconds (how fast a browser does it is not specified). It stops when the user scrolls on the way.
+//! - The `fixed` of `mode` is placed as `absolute` in the parent (the same as `fixed` when the parent fills the
+//!   screen). `sticky` is shifted every frame so that it stops 12px below the top of the scrolled element (it does not
+//!   stop at the parent's bottom edge). To lie over the elements behind it (`z-20`), it is drawn last in the window,
+//!   clipped to the area of the scrolled element. So Tab also reaches it after the other elements of the page.
+//! - The progress line along the top edge is drawn without the parts at its left and right that lie in the rounded
+//!   corners, in place of being clipped by those corners.
+//! - The `layout` motion as the size changes and `transition-all` are left out. `backdrop-blur-md` and `aria-*` are
+//!   left out too.
+//! - `md:`, which changes to a small display below 768px, goes by the window's width.
 
 use std::rc::Rc;
 

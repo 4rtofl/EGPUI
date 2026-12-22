@@ -6,7 +6,7 @@
 //! over the whole window; inline, it is 320px tall (384px from 640px wide) and a Replay Intro button takes its place
 //! when it ends.
 //!
-//! # EasyUI との違い
+//! # Differences from EasyUI
 //!
 //! - The blurs are not drawn: the ambient light is a circle's soft `BoxShadow`, and a greeting and the leaving screen do
 //!   not blur. A greeting's `scale` (0.94 to 1) changes its font size instead; the leaving screen's (1.02) and the

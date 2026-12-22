@@ -1,104 +1,110 @@
-# エージェントへの決まり（EGPUI）
+# Rules for agents (EGPUI)
 
-EGPUI で作業するエージェント（Claude Code・Codex など）が守ることです。`CLAUDE.md` は、このファイルを読み込むだけです。
+What agents (Claude Code, Codex and others) follow when they work on EGPUI. `CLAUDE.md` only loads this file.
 
-## 何を作るか
+## What is built
 
-[EasyUI](https://easyui.site) の部品を、GPUI 0.3.0（crates.io の `gpui`。gallery の窓は `gpui_platform` で開きます）で作り直します。元のソースは、EasyUI の commit `7b8ea60` を clone した `/Users/totosuki/Project/EGPUI-easyui-source-7b8ea60` にあります。そこは読むだけにし、コマンドを実行しません。
+[EasyUI](https://easyui.site)'s components, rebuilt with GPUI 0.3.0 (`gpui` on crates.io; the gallery opens its window with `gpui_platform`). The original source is EasyUI's commit `7b8ea60`, cloned at `/Users/totosuki/Project/EGPUI-easyui-source-7b8ea60`. Only read it: run no command there.
 
-| 読むもの | 場所 |
+| To read | Where |
 |---|---|
-| 部品のソース | `src/components/ui/<Name>.tsx`（部品ごとのファイルは `registry.json` の `files`） |
-| props・特徴・説明 | `src/components/registry/details/<slug>.ts` |
-| easyui.site の部品のページで動く見本 | `src/components/docs/detail/demos/items/<slug>.demo.tsx`。中身が `INLINE_DEMO_COMPONENTS` を返すだけなら、`docs/detail/inline-demo-registry.tsx` が指す `docs/detail/demos/<slug>.demo.tsx` |
-| 部品の一覧に出す小さな絵 | `src/components/registry/previews/items/<slug>.tsx`（部品を使わない模型が多いので、gallery の見本にしない） |
-| 共通の部品 | `src/lib/`（`chart-primitives.tsx`・`AccessibleDialog.tsx`・`dashboard-chart-utils.ts`・`motion-tokens.ts`） |
-| 色と角丸 | `src/styles/tokens.css` と `src/styles/index.css` の `@theme`（EGPUI の `Theme` に移してある） |
+| A component's source | `src/components/ui/<Name>.tsx` (each component's files are in `files` of `registry.json`) |
+| Props, features and descriptions | `src/components/registry/details/<slug>.ts` |
+| The demo that runs on the component's page on easyui.site | `src/components/docs/detail/demos/items/<slug>.demo.tsx`. When it only returns `INLINE_DEMO_COMPONENTS`, the `docs/detail/demos/<slug>.demo.tsx` that `docs/detail/inline-demo-registry.tsx` points to |
+| The small picture in the list of components | `src/components/registry/previews/items/<slug>.tsx` (most are mock-ups that do not use the component, so do not take them as the gallery's demo) |
+| Shared parts | `src/lib/` (`chart-primitives.tsx`, `AccessibleDialog.tsx`, `dashboard-chart-utils.ts`, `motion-tokens.ts`) |
+| Colors and corner radii | `src/styles/tokens.css` and the `@theme` of `src/styles/index.css` (already in EGPUI's `Theme`) |
 
-元のコードの値（props と既定値・variant・size・状態・色・余白・角丸・影・アニメーションの spring と時間と遅延）を、そのまま写します。見た目は easyui.site の暗い表示（`.dark`）を正にし、明るい表示も `Theme::light()` で切り替わるようにします。
+Copy the values of the original code as they are: props and their defaults, variants, sizes, states, colors, spacing, corner radii, shadows, and the springs, durations and delays of animations. The look to match is easyui.site's dark theme (`.dark`); `Theme::light()` switches to the light one.
 
-## 置き場所と名前
+## Language
 
-- 部品 1 つにモジュール 1 つ: `src/<slug を snake_case にした名前>.rs`（`smooth-accordion` なら `src/smooth_accordion.rs`）。1 ファイルに収まらなければ `src/<名前>/mod.rs` と下のファイルにします
-- `src/lib.rs` の部品の節に `pub mod <名前>;` を英字順の位置に足し、主な型を下の `pub use` の節に足します
-- 自分の群の部品だけが使う共通の部分（グラフの軸、ダイアログの土台など）は、群の中のモジュールに置きます（`src/chart.rs` など）。先に、既にある `motion`・`icon`・`theme`・`tailwind` で済まないかを見ます
-- gallery: `examples/gallery/pages/<名前>.rs` に `pub fn build(window: &mut Window, cx: &mut App) -> AnyView` を書き、`examples/gallery/pages/mod.rs` に `mod` の行と `PAGES` の項目を英字順の位置に足します。中身は easyui.site の部品のページで動く見本（`demos/items/<slug>.demo.tsx`）と同じにします
-- `cargo run --example gallery -- <slug>` で、その部品のページから開きます
+Write everything in the repository in English: documents, reports, the docs and comments in the code, and the gallery. Japanese stays only as data (the `ja-JP` locale of Candlestick Chart, the strings of a test).
 
-## API の形
+## Places and names
 
-- `Name::new(id)` と、React の props を snake_case にした builder のメソッド。既定値は React の既定と同じにします
-- 選択肢（variant・tone・size）は `#[non_exhaustive]` の enum にします
-- コールバックは `on_<名前>(impl Fn(&<渡すもの>, &mut Window, &mut App) + 'static)` にします
-- children（ReactNode）は `impl IntoElement` で受け、`AnyElement` で持ちます
-- 親が持つ状態（開いているか、選んでいる値）は props で受けます。部品の中だけの状態（hover、閉じる途中）は、`window.use_keyed_state` に部品の id から作った key で持ちます。フォーカスや文字入力が要る部品は `Entity`（`Render`）にします
-- 色は `cx.theme()` から取ります。Tailwind の名前の付いた色（`rose-500`）は `egpui::tailwind::ROSE_500` です。`dark:` は `theme.is_dark()` で分けます。`bg-[var(--surface)]`・`bg-surface` は `theme.surface` です（EasyUI の `tailwind.config.js` は使われていないので、`bg-surface` などは easyui.site では色が付いていません。元の意図どおり Theme の色にします）
-- 角丸は `Theme` の `rounded*()` です。EasyUI では `rounded` 4px、`rounded-sm` 8.4px、`rounded-md` 11.2px、`rounded-lg` 14px、`rounded-xl` 19.6px、`rounded-2xl` 25.2px です（2026-12-13 に easyui.site で測った値。Tailwind の既定と違います）。`rounded-[10px]` などの値は、その px のままにします
-- 書体は `theme.font_sans`（Geist）と `theme.font_mono`（JetBrains Mono）です。gallery の一番外側で `font_sans` を指定してあります
-- アイコンは `Icon::new(IconName::…)` です。lucide-react の名前と `IconName` の対応は `src/icon_names.rs` の doc にあります（`Loader2` は `LoaderCircle`）。GPUI の svg は親の文字の色を使わないので、`.color()` を必ず指定します。`strokeWidth` は `.stroke_width()` です
-- アニメーションは `egpui::motion` です
-  - 状態が変わったら動く値（framer-motion の `animate`）: `motion::animate(window, cx, key, target, Spring::SNAPPY)`。`initial` があれば `motion::animate_from`
+- One module per component: `src/<the slug in snake_case>.rs` (`src/smooth_accordion.rs` for `smooth-accordion`). When it does not fit in one file, `src/<name>/mod.rs` and files under it
+- Add `pub mod <name>;` to the components' section of `src/lib.rs` at its alphabetical place, and the main types to the `pub use` section below
+- Shared parts that only the components of your own group use (a chart's axes, the base of a dialog) go into a module of the group (such as `src/chart.rs`). First see whether the existing `motion`, `icon`, `theme` and `tailwind` are enough
+- Gallery: write `pub fn build(window: &mut Window, cx: &mut App) -> AnyView` in `examples/gallery/pages/<name>.rs`, and add the `mod` line and the entry of `PAGES` to `examples/gallery/pages/mod.rs` at their alphabetical places. Its content is the same as the demo that runs on the component's page on easyui.site (`demos/items/<slug>.demo.tsx`)
+- `cargo run --example gallery -- <slug>` opens at that component's page
+- Every new file starts with its copyright and license ("Copyright and license" in `CONTRIBUTING.md`). A component and its gallery page also name EasyUI's author and MIT
+
+## The form of the API
+
+- `Name::new(id)`, and builder methods named after React's props in snake_case. The defaults are React's
+- Choices (variant, tone, size) are `#[non_exhaustive]` enums
+- Callbacks are `on_<name>(impl Fn(&<what it hands over>, &mut Window, &mut App) + 'static)`
+- children (ReactNode) are taken as `impl IntoElement` and kept as `AnyElement`
+- State the parent holds (whether it is open, the value picked) comes in as props. State only the component has (hover, being on its way to closed) is kept in `window.use_keyed_state`, under a key made from the component's id. A component that needs focus or text input is an `Entity` (`Render`)
+- Colors come from `cx.theme()`. Tailwind's named colors (`rose-500`) are `egpui::tailwind::ROSE_500`. `dark:` is a branch on `theme.is_dark()`. `bg-[var(--surface)]` and `bg-surface` are `theme.surface` (EasyUI's `tailwind.config.js` is not used, so `bg-surface` and the like have no color on easyui.site; use the Theme's color, as was meant)
+- Corner radii are the `rounded*()` of `Theme`. In EasyUI, `rounded` is 4px, `rounded-sm` 8.4px, `rounded-md` 11.2px, `rounded-lg` 14px, `rounded-xl` 19.6px and `rounded-2xl` 25.2px (measured on easyui.site on 2026-12-13; they differ from Tailwind's defaults). A value such as `rounded-[10px]` stays that many px
+- Typefaces are `theme.font_sans` (Geist) and `theme.font_mono` (JetBrains Mono). The gallery's outermost element sets `font_sans`
+- Icons are `Icon::new(IconName::…)`. The docs of `src/icon_names.rs` tell which `IconName` a lucide-react name is (`Loader2` is `LoaderCircle`). GPUI's svg does not take its parent's text color, so always give `.color()`. `strokeWidth` is `.stroke_width()`
+- Animations are `egpui::motion`
+  - A value that moves when the state changes (framer-motion's `animate`): `motion::animate(window, cx, key, target, Spring::SNAPPY)`. With an `initial`, `motion::animate_from`
   - `AnimatePresence`: `motion::presence`
-  - 繰り返す動き・最初に出るときだけの動き: GPUI の `with_animation(id, Spring::…​.animation() か Tween::new(…).animation(), |element, delta| …)`。`repeat: Infinity` は `.repeat()`
-  - `motion-tokens.ts` の名前は `Spring::GENTLE`・`Tween::EASE_SOFT` などです。transition の値（stiffness・damping・mass・duration・ease・delay）は元のままにします
-  - 値の補間は `motion::lerp`、色は `motion::mix` です
+  - A motion that repeats, or that runs only when the element first appears: GPUI's `with_animation(id, Spring::….animation() or Tween::new(…).animation(), |element, delta| …)`. `repeat: Infinity` is `.repeat()`
+  - The names of `motion-tokens.ts` are `Spring::GENTLE`, `Tween::EASE_SOFT` and so on. Keep a transition's values (stiffness, damping, mass, duration, ease, delay) as in the original
+  - Interpolate values with `motion::lerp` and colors with `motion::mix`
 
-## GPUI 0.3.0 に無いものと、代わりのやり方
+## What GPUI 0.3.0 lacks, and what to do instead
 
-| CSS・ブラウザの機能 | 代わり |
+| CSS or browser feature | Instead |
 |---|---|
-| div の `transform`（translate・scale・rotate） | translate は `relative()`・`absolute()` の `left`・`top` か margin を動かす。scale は中心を保って幅・高さ（と文字の大きさ）を動かすか、opacity にする。rotate は `Icon::rotate`（svg だけ）か、`canvas` で回した点を描く |
-| `filter: blur`・`backdrop-filter` | 光りは `theme::gaussian_shadow`（`filter: blur(r)` の r をそのまま渡す）。すりガラスは半透明の背景 |
-| `box-shadow`・`shadow-*` | `theme::shadow(x, y, blur, spread, color)` に CSS の数をそのまま渡す（GPUI の `blur_radius` は標準偏差で、CSS は blur の半分を標準偏差にするので、半分にして渡している）。Tailwind の `shadow-*` は `.tw_shadow_*()`。GPUI の `.shadow_*()` と、CSS の数を入れた `BoxShadow { .. }` は 2 倍ぼけるので使わない。GPUI の影は要素の内側も塗るので、`ring-*` は `focus::outline` で描く。`inset` の影は `BoxShadow` の `inset: true` で描ける |
-| `outline`・`ring-*`・`focus-visible:*` | `focus::outline`・`focus_visible`・`focus_ring`。GPUI は absolute の子を枠の内側から置くので、枠（border）のある箱では `focus::outline_with_border` |
-| `position: absolute`（`top`・`left` 無し） | GPUI の div は、`.flex()` が無いと子を block で縦に並べ、`top`・`left` の無い absolute の子は前の子の後ろに置く。また、inset の無い absolute の子は親の padding の内側に置かれる（`.absolute().size_full()` は padding の分ずれてはみ出す）。`top_0()`・`left_0()`・`inset_0()` などを付ける |
-| flex の行の中の文（`min-w-0` の無いもの） | GPUI の文は、min-content の幅を測られると折り返さない 1 行の幅を返すので、縮まずにはみ出し、隣の要素が押しつぶされる。文の要素に `min_w_0()`、隣の点や icon に `flex_none()` を付ける |
-| 枠（border）に重なる子（数の印など） | GPUI は枠を子の後に描くので、子が枠の線に横切られる。枠の外の兄弟にして重ねる |
-| `overflow-hidden` と `rounded-*` で角を切る | GPUI の `overflow_hidden()` は四角に切り、角の丸みでは切らない。はみ出す子の角も同じ丸みにするか、子を内側に収める |
-| `opacity` を掛けた色 | `Hsla::opacity(f)` は今の alpha に `f` を掛ける。`c.opacity(c.a * t)` と書くと alpha が 2 回掛かるので、`c.opacity(t)` と書く |
-| 高さの決まらない grid の `grid-rows-*`（`minmax(0, 1fr)`） | GPUI の `grid_rows(n)` の行は、grid の高さが決まらないと 0 になり、中身が重なる。行を flex の列にするか、grid に高さを決める |
-| `grid-cols-*`（`minmax(0, 1fr)`）の列の比 | basis 0 の flex で写すと、各列の左右の余白が basis に足されて比がずれる。セルを余白の無い列の箱に入れ、余白はその中に付ける |
-| framer-motion の spring で動かす値 | `motion::WithMotion::with_motion(id, spring, animator)` で動かし、ばねの値は animator の中で受け取る（GPUI 0.3.0 の `with_animation` は、easing の値が 0〜1 を出ても動く） |
-| 半透明のパスを重ねて描く光やグラデーション | GPUI 0.2.2 はパスを 8 bit の中間の texture に描いたので、重ねると色相がずれ、今の部品は各画素を 1 回だけ塗っている（内の円を抜いた輪を並べる）。0.3.0 はパスを直接描く。元と同じように重ねて描くときは、色を画像で確かめる |
-| `max-w-*` の中で折り返す行や文 | taffy 0.9 は、幅の決まっていない flex の要素の子を `max_w` で狭める前の幅で並べ、その高さを使い続ける。外側の要素に幅を決めるか、`max_w` を block の div に付けて中の flex を `w_full` にする |
-| 3 色以上のグラデーション・radial | `gpui::linear_gradient` は 2 色なので、重ねた div か `canvas` で描く |
-| `<canvas>` の 2D・WebGL | `gpui::canvas` の paint で `window.paint_quad`・`window.paint_path`（`gpui::PathBuilder`）を使い、`window.request_animation_frame()` で毎フレーム描く |
-| `letter-spacing`・`mix-blend-mode`・`clip-path`・`mask` | 無い。近い見た目にする |
-| パスの線の端と角（`stroke-linecap`・`stroke-linejoin`） | `PathBuilder` の `PathStyle::Stroke(StrokeOptions { line_cap, line_join, .. })`。`LineCap`・`LineJoin` は `gpui` にある |
-| `role`・`aria-*`・読み上げ | `div` の `role()`・`aria_label()` など（`accesskit`）。今の部品は付けていない |
-| `-webkit-font-smoothing: antialiased`（文字を太らせない） | 無い。GPUI 0.3.0 は macOS で、文字の色が明るいほど線を太く描く。部品ごとには切れず、アプリ全体の `AppleFontSmoothing` を 0 にすると切れる。そのままだと、EasyUI の `antialiased` より太くなる |
-| 字の縦の位置（1px より細かい指定） | GPUI 0.3.0 は、字の縦の位置を 1px 単位に丸めて描く（0.2.2 は macOS で 1/4px 単位）。字が最大 1px（0.5pt）下がることがある |
-| スクロール量・クリップボード | `ScrollHandle`・`cx.write_to_clipboard` |
+| A div's `transform` (translate, scale, rotate) | For translate, move `left` and `top` of a `relative()` or `absolute()` element, or its margin. For scale, animate the width and height (and the text size) around the center, or use opacity. For rotate, use `Icon::rotate` (svg only), or draw the turned points in a `canvas` |
+| `filter: blur`, `backdrop-filter` | A glow is `theme::gaussian_shadow` (pass the r of `filter: blur(r)` as it is). Frosted glass is a translucent background |
+| `box-shadow`, `shadow-*` | Pass CSS's numbers as they are to `theme::shadow(x, y, blur, spread, color)` (GPUI's `blur_radius` is the standard deviation, and CSS takes half of its blur as the standard deviation, so the function passes on half). Tailwind's `shadow-*` are `.tw_shadow_*()`. GPUI's `.shadow_*()`, and a `BoxShadow { .. }` with CSS's numbers, blur twice as much: do not use them. GPUI's shadow also fills the inside of the element, so draw `ring-*` with `focus::outline`. An `inset` shadow can be drawn with `inset: true` of `BoxShadow` |
+| `outline`, `ring-*`, `focus-visible:*` | `focus::outline`, `focus_visible` and `focus_ring`. GPUI places absolute children from the inside of the border, so use `focus::outline_with_border` on a box with a border |
+| `position: absolute` (without `top` and `left`) | Without `.flex()`, a GPUI div stacks its children as blocks, and puts an absolute child without `top` and `left` after the child before it. An absolute child without an inset is also placed inside its parent's padding (`.absolute().size_full()` is off by the padding and sticks out). Add `top_0()`, `left_0()`, `inset_0()` and so on |
+| Text in a flex row (without `min-w-0`) | Asked for its min-content width, GPUI's text gives the width of its one unwrapped line, so it does not shrink: it overflows and squeezes the elements next to it. Give the text's element `min_w_0()`, and the dot or icon next to it `flex_none()` |
+| A child over a border (a count badge, for example) | GPUI draws a border after the children, so the border's line crosses the child. Make it a sibling outside the bordered element, laid on top |
+| Cutting corners with `overflow-hidden` and `rounded-*` | GPUI's `overflow_hidden()` cuts to a rectangle, not along the rounded corners. Give the child that reaches the corners the same radius, or keep the child inside |
+| A color with `opacity` | `Hsla::opacity(f)` multiplies the current alpha by `f`. `c.opacity(c.a * t)` applies the alpha twice: write `c.opacity(t)` |
+| `grid-rows-*` (`minmax(0, 1fr)`) in a grid without a set height | The rows of GPUI's `grid_rows(n)` become 0 high when the grid's height is not set, and their contents overlap. Make the rows a flex column, or give the grid a height |
+| The proportions of `grid-cols-*` (`minmax(0, 1fr)`) | Copied as flex with a basis of 0, each column's horizontal padding is added to its basis and the proportions are off. Put the cell in a column box without padding, and the padding inside it |
+| A value moved by framer-motion's spring | Move it with `motion::WithMotion::with_motion(id, spring, animator)` and take the spring's value in the animator (GPUI 0.3.0's `with_animation` works even when the easing leaves 0 to 1) |
+| Light or a gradient drawn by laying translucent paths over each other | GPUI 0.2.2 drew paths into an 8-bit intermediate texture, so the hue shifted where they overlapped, and today's components paint each pixel only once (rings side by side, each without the circle inside it). 0.3.0 draws paths directly. To overlap them as the original does, check the colors in a picture |
+| Rows or text that wrap inside a `max-w-*` | taffy 0.9 lays out the children of a flex element without a set width at the width before `max_w` narrows it, and keeps using the heights it found. Give the outer element a width, or put `max_w` on a block div and make the flex inside it `w_full` |
+| Gradients of three or more colors, radial gradients | `gpui::linear_gradient` takes two colors: draw with divs laid over each other, or a `canvas` |
+| A `<canvas>`'s 2D and WebGL | Draw in the paint of `gpui::canvas` with `window.paint_quad` and `window.paint_path` (`gpui::PathBuilder`), every frame with `window.request_animation_frame()` |
+| `letter-spacing`, `mix-blend-mode`, `clip-path`, `mask` | Not there. Make it look close |
+| The ends and corners of a path's line (`stroke-linecap`, `stroke-linejoin`) | `PathBuilder`'s `PathStyle::Stroke(StrokeOptions { line_cap, line_join, .. })`. `LineCap` and `LineJoin` are in `gpui` |
+| `role`, `aria-*`, screen readers | `div`'s `role()`, `aria_label()` and so on (`accesskit`). Today's components do not set them |
+| `-webkit-font-smoothing: antialiased` (text not thickened) | Not there. On macOS, GPUI 0.3.0 draws lines thicker the lighter the text's color is. It cannot be turned off for one component; setting the whole app's `AppleFontSmoothing` to 0 turns it off. Left as it is, text is thicker than with EasyUI's `antialiased` |
+| The vertical position of glyphs (finer than 1px) | GPUI 0.3.0 draws glyphs at a vertical position rounded to 1px (0.2.2 to 1/4px on macOS). A glyph can sit up to 1px (0.5pt) lower |
+| Scroll offsets, the clipboard | `ScrollHandle`, `cx.write_to_clipboard` |
 
-代えたところは、部品のモジュールの doc の最後に「EasyUI との違い」の節を作り、何を何で代えたかを箇条書きにします。
+For whatever was replaced, add a "Differences from EasyUI" section at the end of the component's module docs, and list what was replaced with what.
 
-## 文字入力
+## Text input
 
-文字入力の要る部品は、`text_input` の `TextInput` を使います。1 桁ずつの欄は `otp_input` の `OTPInput` です。部品の中に文字入力を作り直しません。
+A component that needs text input uses `TextInput` of `text_input`. Fields of one digit each are `OTPInput` of `otp_input`. Do not write text input again inside a component.
 
-## 確かめる
+## Checking
 
-この Mac には Xcode が無いので、`--features gpui_platform/runtime_shaders` を付けます（CI の macOS では付けずに通ります）。
+This Mac has no Xcode, so add `--features gpui_platform/runtime_shaders` (the CI's macOS passes without it). It has neither pipx nor libmagic, so run `reuse` with uv and the libmagic of `pylibmagic`.
 
 ```sh
 cargo fmt --all
 cargo clippy --all-targets --locked --features gpui_platform/runtime_shaders -- -D warnings
 cargo test --locked --features gpui_platform/runtime_shaders
 cargo build --example gallery --features gpui_platform/runtime_shaders
+uvx --from reuse==6.3.0 --with pylibmagic python -c 'import pylibmagic; from reuse.cli.main import main; main()' lint
 ```
 
-- 作った部品ごとに、`EGPUI_SCRIPT="wait 5000" ./target/debug/examples/gallery <slug>` で 5 秒動かし、落ちずに終わることと、ログに panic が無いことを確かめます。`EGPUI_SCRIPT` も `EGPUI_SHOT` も付けずに起動すると、窓が前に出て、この Mac で作業している人の邪魔になります
-- 見た目は、`EGPUI_THEME=dark EGPUI_SHOT=<画像>.png ./target/debug/examples/gallery <slug>` で窓の画像を書き出して確かめます（`examples/gallery/shot.rs`。画面収録の許可は要りません）。`EGPUI_SHOT` か `EGPUI_SCRIPT` を付けると、窓を画面に出さず、キーボードの入力も取らないので、撮っている間もこの Mac で作業できます（押してから撮るときも同じ）。画像は、画面からではなく GPUI の `Window::render_to_image` で描きます。画像は 2 倍の大きさで、sRGB です。runtime_shaders の build は起動直後のフレームが遅いので、待つ時間（`EGPUI_SHOT_DELAY_MS`）は既定で 4000 です
-- 押したあとの動きの途中は、`EGPUI_SCRIPT` で決まった時刻に押して写します。例: `EGPUI_SCRIPT="wait 3000; click 486 194; wait 120; shot a.png; key tab; wait 400; shot b.png"`。手順は `wait <ms>`・`at <ms>`（手順を始めてから `ms` まで待つ。`shot` は 20ms ほどかかり、その後の `wait` はその分遅れるので、時刻をそろえて何枚も写すときは `at` を使う）・`move`・`down`・`up`・`click <x> <y>`（動かして 50ms 待ち、押して 80ms 待って離す）・`key <キー>`（`tab`・`enter`・`shift-tab` など）・`shot <画像>`（写るのは、書いた時刻の形。PNG は別のスレッドで書く）で、座標は窓の中身の左上からの pt（画像の px の半分）です。動きの途中（押してから 100〜200ms）の画像は回ごとに違います（ほかの群の build で load average が 5〜7 のとき）。止まった形は 300ms 以上待って比べ、途中の形は何回か写して比べます。起動ごとに、押してから写すまでの時刻がずれるので、動きの曲線を比べるときは、部品の値と時刻を一時的にログへ書き、見本の `requestAnimationFrame` で読んだ値と並べる方が確かです（見本は click から次のフレームまで 10〜17ms 遅れて動き始めます）
-- GPUI は画面の display link が動く間だけ窓を描き、画面に出していない窓では動きません。そこで gallery は、GPUI が画面の 1 フレーム（この Mac では 1/120 秒）の間に描かなかったときに自分でフレームを描き、写す直前にもう一度描きます（`EGPUI_SHOT`・`EGPUI_SCRIPT` のどちらも）
-- 元のコードが `requestAnimationFrame` のたびに 1 歩進めるもの（canvas の部品など）は、GPUI でも描くたびに 1 歩進めます。この Mac の Chrome は 1 秒に約 120 回描くので、見本もその速さで動きます
-- 元のコードから見た目や動きが読み取れないときは、Chrome（Claude in Chrome）で `https://easyui.site/components/<slug>` を開いて確かめてかまいません。開いたタブは閉じます
-- テストは、壊れても気付けない計算（座標・補間・並べ方）にだけ書きます
+- For each component made, run `EGPUI_SCRIPT="wait 5000" ./target/debug/examples/gallery <slug>` for its 5 seconds, and check that it ends without crashing and that the log has no panic. Started with neither `EGPUI_SCRIPT` nor `EGPUI_SHOT`, the window comes to the front and gets in the way of whoever is working on this Mac
+- Check the look by writing a picture of the window with `EGPUI_THEME=dark EGPUI_SHOT=<picture>.png ./target/debug/examples/gallery <slug>` (`examples/gallery/shot.rs`; it needs no permission to record the screen). With `EGPUI_SHOT` or `EGPUI_SCRIPT`, the window is not shown on the screen and takes no keyboard input, so work on this Mac can go on while it runs (also when it presses before the picture). The picture is drawn by GPUI's `Window::render_to_image`, not taken from the screen. It is twice the size, in sRGB. A runtime_shaders build is slow in its first frames, so the wait (`EGPUI_SHOT_DELAY_MS`) is 4000 by default
+- For the middle of a motion after a press, press and take pictures at set times with `EGPUI_SCRIPT`. Example: `EGPUI_SCRIPT="wait 3000; click 486 194; wait 120; shot a.png; key tab; wait 400; shot b.png"`. The steps are `wait <ms>`; `at <ms>` (waits until `ms` after the script began; a `shot` takes about 20ms and delays the `wait` after it by as much, so use `at` for several pictures at matching times); `move`; `down`; `up`; `click <x> <y>` (moves, waits 50ms, presses, waits 80ms and releases); `key <key>` (`tab`, `enter`, `shift-tab` and so on); and `shot <picture>` (it shows the state at the time it is written in the script; the PNG is written on another thread). Coordinates are in pt from the top left of the window's content (half the picture's px). Pictures of the middle of a motion (100 to 200ms after the press) differ from run to run (seen while other groups' builds held the load average at 5 to 7). Compare the settled state after 300ms or more, and take several pictures of a state in between. The time from the press to the picture shifts with each start, so to compare the curve of a motion it is surer to log the component's values and times for the moment, and set them beside values read from the demo in `requestAnimationFrame` (the demo starts moving 10 to 17ms after the click, on the next frame)
+- GPUI draws a window only while the screen's display link runs, and does not for a window that is not on the screen. So the gallery draws a frame itself whenever GPUI has drawn none within one frame of the screen (1/120 of a second on this Mac), and draws once more right before a picture (with `EGPUI_SHOT` and with `EGPUI_SCRIPT`)
+- What the original steps once per `requestAnimationFrame` (components on a canvas, for example) steps once per draw in GPUI too. Chrome on this Mac draws about 120 times a second, so the demo also runs at that speed
+- When the original code does not tell how something looks or moves, you may open `https://easyui.site/components/<slug>` in Chrome (Claude in Chrome) and look. Close the tab you opened
+- Write tests only for calculations that could break without anyone noticing (coordinates, interpolation, arrangement)
 
-## commit
+## Commits
 
-- 部品ごとに commit します。題は「<EasyUI の名前> を作る」のような「〜する」で終わる日本語の文、本文は 1〜2 行です。末尾に `Co-Authored-By: Claude …` の trailer を付けます
-- push しません。PR を作りません
-- ほかの群の部品のファイルを変えません。共通のファイル（`src/lib.rs`・`examples/gallery/pages/mod.rs`）には、自分の行を足すだけにします
-- 共通の部分（`motion`・`icon`・`icon_names`・`theme`・`tailwind`・`assets`・`button`・gallery の `main.rs`）を直したいときは、直さずに、群の報告に書きます。統合する側が直します
-- 群の報告は `docs/porting/<群の名前>.md` に書いて commit します。部品ごとに、作った型の名前と、「EasyUI との違い」を書きます
+- One commit per component. The title is a Japanese sentence that ends in a verb, such as 「<EasyUI's name> を作る」, and the body is 1 or 2 lines. End with a `Co-Authored-By: Claude …` trailer
+- Do not push. Do not open a pull request
+- Do not change files of another group's components. In shared files (`src/lib.rs`, `examples/gallery/pages/mod.rs`), only add your own lines
+- When you want a change in the shared parts (`motion`, `icon`, `icon_names`, `theme`, `tailwind`, `assets`, `button`, the gallery's `main.rs`), do not make it: write it in the group's report. The integrator makes it
+- Write the group's report in `docs/porting/<group>.md` and commit it. For each component, give the names of the types made and its "Differences from EasyUI"

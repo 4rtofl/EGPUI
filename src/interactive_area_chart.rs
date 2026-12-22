@@ -1,6 +1,6 @@
 //! EasyUI's Interactive Area Chart (<https://easyui.site/components/interactive-area-chart>).
 //!
-//! # EasyUI との違い
+//! # Differences from EasyUI
 //!
 //! - The SVG is drawn on GPUI's `canvas`; the left-to-right reveal is a clip of the same width.
 //! - When the range changes twice within 0.2s, only the last two axes cross-fade (`AnimatePresence` can fade out

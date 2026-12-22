@@ -1,6 +1,6 @@
 //! EasyUI's Density Lens (<https://easyui.site/components/density-lens>).
 //!
-//! ## EasyUI との違い
+//! ## Differences from EasyUI
 //!
 //! - The content is built by a function, which the lens calls again for its magnified copy, where EasyUI renders
 //!   the same children twice.

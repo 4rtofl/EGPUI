@@ -31,7 +31,7 @@
 //! # }
 //! ```
 //!
-//! # EasyUI との違い
+//! # Differences from EasyUI
 //!
 //! - `value` is [`Combobox::set_value`], which changes the option picked from outside; `defaultValue` is
 //!   [`Combobox::default_value`]. `onValueChange` gets the value picked, never `null` (EasyUI calls it with picked

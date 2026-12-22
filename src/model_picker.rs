@@ -32,7 +32,7 @@
 //! # }
 //! ```
 //!
-//! # EasyUI との違い
+//! # Differences from EasyUI
 //!
 //! - [`ModelPicker::on_change`] runs after the picker's own update, so it may call [`ModelPicker::set_value`].
 //! - `transform: scale` is left out: the popover only fades and moves (`scale` 0.97 and 0.98), and the trigger does

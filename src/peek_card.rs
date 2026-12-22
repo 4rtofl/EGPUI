@@ -5,7 +5,7 @@
 //! them; a click on the trigger shows or hides it, and a click elsewhere hides it. It is drawn over the rest of the
 //! window.
 //!
-//! # EasyUI との違い
+//! # Differences from EasyUI
 //!
 //! - The card's `scale` (0.96) is not drawn: GPUI cannot scale a `div` and its text. It still fades and moves 6px in
 //!   (4px out).

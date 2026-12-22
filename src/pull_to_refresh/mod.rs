@@ -1,7 +1,7 @@
 //! EasyUI's Pull to Refresh (<https://easyui.site/components/pull-to-refresh>): content that is pulled down with the
 //! mouse and refreshes when let go far enough, over a financial card when given no content.
 //!
-//! ## EasyUI との違い
+//! ## Differences from EasyUI
 //!
 //! - The pointer is the mouse: a press on the content starts the pull, and the tabs, chart and buttons of the card
 //!   keep their presses to themselves. In content given as children, a press on an element that takes the focus

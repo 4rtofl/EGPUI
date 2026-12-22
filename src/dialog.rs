@@ -54,7 +54,7 @@
 //! drawn, and to the popup's first tab stop the frame after, unless something on the popup has taken the focus by
 //! then (Command Menu's search field).
 //!
-//! # EasyUI との違い
+//! # Differences from EasyUI
 //!
 //! - `backdrop-blur-sm` (blurring the page under the backdrop) is not drawn: GPUI has no `backdrop-filter`. The backdrop
 //!   is only the dimming color.

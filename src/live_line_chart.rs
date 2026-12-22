@@ -1,6 +1,6 @@
 //! EasyUI's Live Line Chart (<https://easyui.site/components/live-line-chart>).
 //!
-//! # EasyUI との違い
+//! # Differences from EasyUI
 //!
 //! - `source(push)` returns a cleanup function in EasyUI; here it gets a [`LivePush`] and returns the [`Task`] that
 //!   feeds it, which is dropped (and so stopped) when the chart goes away.

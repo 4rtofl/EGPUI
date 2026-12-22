@@ -46,7 +46,7 @@
 //! }
 //! ```
 //!
-//! # EasyUI との違い
+//! # Differences from EasyUI
 //!
 //! - A bounded table uses `uniform_list`, so even a custom cell must keep to one height. With [`DataTable::wrap_rows`]
 //!   the table grows with the rows on the current page and they are measured individually.

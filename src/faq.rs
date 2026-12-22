@@ -31,7 +31,7 @@
 //! # }
 //! ```
 //!
-//! # EasyUI との違い
+//! # Differences from EasyUI
 //!
 //! - `openIds` (controlled) is [`FAQ::open_ids`] and [`FAQ::set_open_ids`]. A press then only runs
 //!   [`FAQ::on_open_change`]; to show the new ids, set them from there through `window.defer`, as GPUI does not let

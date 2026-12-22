@@ -32,7 +32,7 @@
 //! # }
 //! ```
 //!
-//! # EasyUI との違い
+//! # Differences from EasyUI
 //!
 //! - `avatar` and `icon` (`ReactNode`) are an [`Avatar`]: text (an emoji, or an image's address), a Lucide icon,
 //!   Dribbble's ball (`BallIcon`), or an element built by a function. A transaction's `date` is a [`SystemTime`].

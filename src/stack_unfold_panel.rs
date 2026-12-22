@@ -5,7 +5,7 @@
 //! With [`StackUnfoldPanel::on_expanded_change`], a click only reports the new ids, as in EasyUI: the parent then
 //! passes them back with `expanded_ids`.
 //!
-//! # EasyUI との違い
+//! # Differences from EasyUI
 //!
 //! - The body's height is measured while drawing: the first frame of an open card is drawn closed.
 //! - No `aria-expanded`/`aria-controls`.
