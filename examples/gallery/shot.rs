@@ -8,12 +8,12 @@
 //!   `down <x> <y>`, `up <x> <y>`, `click <x> <y>`, `key <keystroke>` (GPUI's `Keystroke::parse`: `tab`, `enter`,
 //!   `shift-tab`, `cmd-k`) and `shot <file.png>`. `x` and `y` are in the window's pixels from the top left of its
 //!   content, under the title bar: the picture's pixels halved on a Retina screen, as the picture leaves the title bar
-//!   out. A `shot` a few frames after a `click` shows the motion it starts. A `shot` shows the page 50 to 75ms after
-//!   its time (the window server takes the frame a moment after it is drawn) and takes that long and more, so the
+//!   out. A `shot` a few frames after a `click` shows the motion it starts. A `shot` takes a few frames' time, so the
 //!   steps after it come later by as much: `at` keeps them at their times.
 //!
-//! macOS lets an app take a picture of its own windows without the Screen Recording permission, so this works where
-//! `screencapture` cannot. The pictures are sRGB, as the components are drawn.
+//! Neither shows the window: GPUI draws the page into a picture itself (`Window::render_to_image`), so the person using
+//! the Mac sees nothing of it, and no Screen Recording permission is needed. The pictures are sRGB, as the components
+//! are drawn.
 
 use std::{
     cell::Cell,
@@ -24,15 +24,10 @@ use std::{
 
 use gpui::{AnyWindowHandle, App, Keystroke, OperatingSystem, Point, point, px};
 
-/// Whether the window opens behind the other windows, without the keyboard: when `EGPUI_SHOT` or `EGPUI_SCRIPT` is
-/// set, but not both. A window behind the others gets no new picture from macOS after an input, so a script that takes
-/// pictures (`EGPUI_SCRIPT` with `shot`, or both variables) runs in front.
-pub fn behind() -> bool {
-    let shot = std::env::var_os("EGPUI_SHOT").is_some();
-    match std::env::var("EGPUI_SCRIPT") {
-        Ok(steps) => !shot && !steps.split(';').any(|step| step.trim().starts_with("shot")),
-        Err(_) => shot,
-    }
+/// Whether the gallery runs without showing its window: when `EGPUI_SHOT` or `EGPUI_SCRIPT` is set. The pictures come
+/// from GPUI's own drawing, not from the screen, so the person using the Mac is not interrupted.
+pub fn hidden() -> bool {
+    std::env::var_os("EGPUI_SHOT").is_some() || std::env::var_os("EGPUI_SCRIPT").is_some()
 }
 
 pub fn after_delay(window: AnyWindowHandle, path: PathBuf, cx: &mut App) {
@@ -102,8 +97,8 @@ fn parse(script: &str) -> Result<Vec<Step>, String> {
 
 fn run(window: AnyWindowHandle, steps: Vec<Step>, cx: &mut App) {
     cx.spawn(async move |cx| {
-        // GPUI draws its windows only while the screen's display link runs, and here it often does not (a window
-        // under others): count GPUI's frames, and draw one whenever a frame's time went by without any, so that a
+        // GPUI draws its windows only while the screen's display link runs, which it does not for a window that is not
+        // on the screen: count GPUI's frames, and draw one whenever a frame's time went by without any, so that a
         // component that steps once a frame (as the demos' `requestAnimationFrame` loops do) keeps the screen's speed.
         let frames = Rc::new(Cell::new(0u64));
         let Ok(Some(target)) = window.update(cx, |_, window, _| {
@@ -113,10 +108,8 @@ fn run(window: AnyWindowHandle, steps: Vec<Step>, cx: &mut App) {
             eprintln!("EGPUI_SCRIPT: the window has no AppKit view");
             std::process::exit(1);
         };
-        if behind() {
-            target.send_to_back();
-        }
         let mut seen = frames.get();
+        let mut next = Instant::now();
         // AppKit's events and frames go through GPUI's own update of the app, so they are sent between updates.
         let fail = |error: Box<dyn std::error::Error>| -> ! {
             eprintln!("EGPUI_SCRIPT: {error}");
@@ -127,9 +120,15 @@ fn run(window: AnyWindowHandle, steps: Vec<Step>, cx: &mut App) {
             ($ms:expr) => {{
                 let end = Instant::now() + Duration::from_millis($ms);
                 while Instant::now() < end {
-                    cx.background_executor().timer(target.frame).await;
-                    // A window behind the others has no display link to start a frame, so what asks for the next frame
-                    // (a color that fades) is never drawn: refresh the page, as the display link's frame would.
+                    // Drawing takes part of a frame's time: wait only for the rest of it. A late frame is caught up
+                    // with by the next one, but not a longer stop.
+                    let now = Instant::now();
+                    next = (next + target.frame).max(now - target.frame);
+                    cx.background_executor()
+                        .timer(next.saturating_duration_since(now))
+                        .await;
+                    // Without a display link to start a frame, what asks for the next frame (a color that fades) is
+                    // never drawn: refresh the page, as the display link's frame would.
                     if frames.get() == seen {
                         let _ = window.update(cx, |_, window, _| window.refresh());
                         target.draw();
@@ -179,36 +178,18 @@ fn run(window: AnyWindowHandle, steps: Vec<Step>, cx: &mut App) {
                     target.key_up(&keystroke)
                 }
                 Step::Shot(path) => {
-                    let mut tries = 0;
-                    loop {
-                        // What the display link draws can be missing from the picture (with the screen asleep, the
-                        // window server shows none of it): draw the page once more, presented as AppKit's own frames
-                        // are, before taking it.
-                        let _ = window.update(cx, |_, window, _| window.refresh());
-                        target.draw();
-                        // The window server takes the frame a moment after Core Animation sends it.
-                        cx.background_executor().timer(Duration::from_millis(50)).await;
-                        let picture = window
-                            .update(cx, |_, window, _| capture(window))
-                            .unwrap_or_else(|error| Err(error.into()));
-                        tries += 1;
-                        match picture {
-                            // Now and then the window server hands the window part transparent (the page's #1c1c1f
-                            // came as #070708): take it again.
-                            Ok(picture) if !picture.opaque && tries < 10 => continue,
-                            Ok(picture) => {
-                                if !picture.opaque {
-                                    eprintln!("EGPUI_SHOT: {} is part transparent", path.display());
-                                }
-                                saving.push(std::thread::spawn(move || {
-                                    picture
-                                        .save(&path)
-                                        .map_err(|error| format!("{}: {error}", path.display()))
-                                }));
-                                break Ok(());
-                            }
-                            Err(error) => break Err(error),
+                    let _ = window.update(cx, |_, window, _| window.refresh());
+                    target.draw();
+                    match window.update(cx, |_, window, _| window.render_to_image()) {
+                        Ok(Ok(picture)) => {
+                            saving.push(std::thread::spawn(move || {
+                                picture
+                                    .save(&path)
+                                    .map_err(|error| format!("{}: {error}", path.display()))
+                            }));
+                            Ok(())
                         }
+                        Ok(Err(error)) | Err(error) => Err(error.into()),
                     }
                 }
             };
@@ -274,6 +255,7 @@ mod input {
 
     pub struct Target {
         window: *mut Object,
+        view: *mut Object,
         layer: *mut Object,
         height: f64,
         /// A frame of the window's screen: 1/120 s on a ProMotion screen.
@@ -301,17 +283,11 @@ mod input {
             };
             Some(Self {
                 window: ns_window,
+                view,
                 layer,
                 height: f32::from(window.viewport_size().height) as f64,
                 frame: Duration::from_secs_f64(1. / fps.max(1) as f64),
             })
-        }
-
-        /// Moves the window behind every other window, as `EGPUI_SHOT` and `EGPUI_SCRIPT` run without being in front.
-        pub fn send_to_back(&self) {
-            unsafe {
-                let _: () = msg_send![self.window, orderBack: std::ptr::null_mut::<Object>()];
-            }
         }
 
         /// Draws a frame now, as AppKit does when it resizes the window: the layer asks the view, which runs GPUI's
@@ -348,7 +324,13 @@ mod input {
                 if event.is_null() {
                     return Err("NSEvent made no mouse event".into());
                 }
-                let _: () = msg_send![self.window, sendEvent: event];
+                // AppKit hands no mouse event on to a window that is not on the screen: give it to GPUI's view.
+                match kind {
+                    DOWN => msg_send![self.view, mouseDown: event],
+                    UP => msg_send![self.view, mouseUp: event],
+                    DRAGGED => msg_send![self.view, mouseDragged: event],
+                    _ => msg_send![self.view, mouseMoved: event],
+                }
             }
             Ok(())
         }
@@ -418,8 +400,6 @@ mod input {
             })
         }
 
-        pub fn send_to_back(&self) {}
-
         pub fn draw(&self) {}
 
         pub fn mouse(&self, _: u64, _: Point<Pixels>) -> Result {
@@ -430,99 +410,4 @@ mod input {
             Err("EGPUI_SCRIPT sends input only on macOS".into())
         }
     }
-}
-
-struct Picture {
-    rgba: Vec<u8>,
-    width: usize,
-    height: usize,
-    /// Whether every pixel came opaque, as the window is.
-    opaque: bool,
-}
-
-impl Picture {
-    fn save(&self, path: &std::path::Path) -> Result<(), Box<dyn std::error::Error>> {
-        image::save_buffer(
-            path,
-            &self.rgba,
-            self.width as u32,
-            self.height as u32,
-            image::ExtendedColorType::Rgba8,
-        )?;
-        Ok(())
-    }
-}
-
-#[cfg(target_os = "macos")]
-// objc 0.2's `msg_send!` checks `feature = "cargo-clippy"`, which this crate does not declare.
-#[allow(unexpected_cfgs)]
-fn capture(window: &gpui::Window) -> Result<Picture, Box<dyn std::error::Error>> {
-    use core_graphics::base::{kCGBitmapByteOrder32Big, kCGImageAlphaPremultipliedLast};
-    use core_graphics::color_space::{CGColorSpace, kCGColorSpaceSRGB};
-    use core_graphics::context::CGContext;
-    use core_graphics::display::{
-        CGDisplay, CGPoint, CGRect, CGSize, kCGWindowImageBestResolution, kCGWindowImageBoundsIgnoreFraming,
-        kCGWindowListOptionIncludingWindow,
-    };
-    use objc::{msg_send, runtime::Object, sel, sel_impl};
-    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
-
-    let RawWindowHandle::AppKit(handle) = HasWindowHandle::window_handle(window)
-        .map_err(|error| format!("{error:?}"))?
-        .as_raw()
-    else {
-        return Err("the window is not an AppKit window".into());
-    };
-    let view = handle.ns_view.as_ptr() as *mut Object;
-    let number: isize = unsafe {
-        let ns_window: *mut Object = msg_send![view, window];
-        msg_send![ns_window, windowNumber]
-    };
-    // CGRectNull: the smallest rectangle that holds the window.
-    let bounds = CGRect::new(&CGPoint::new(f64::INFINITY, f64::INFINITY), &CGSize::new(0., 0.));
-    let image = CGDisplay::screenshot(
-        bounds,
-        kCGWindowListOptionIncludingWindow,
-        number as u32,
-        kCGWindowImageBoundsIgnoreFraming | kCGWindowImageBestResolution,
-    )
-    .ok_or("CGWindowListCreateImage returned no image")?;
-    // The window server hands the pixels in the display's color space (Display P3 on recent Macs). Drawing them into
-    // an sRGB bitmap converts them back to the sRGB the components are drawn in and the browser's screenshots use.
-    let (width, height) = (image.width(), image.height());
-    let srgb = CGColorSpace::create_with_name(unsafe { kCGColorSpaceSRGB }).ok_or("no sRGB color space")?;
-    let mut context = CGContext::create_bitmap_context(
-        None,
-        width,
-        height,
-        8,
-        width * 4,
-        &srgb,
-        kCGImageAlphaPremultipliedLast | kCGBitmapByteOrder32Big,
-    );
-    let rect = CGRect::new(&CGPoint::new(0., 0.), &CGSize::new(width as f64, height as f64));
-    context.draw_image(rect, &image);
-    // The window is opaque, so the premultiplied alpha should be all 255. The title bar is above the content: leave it
-    // out, so that the picture's pixels are the window's coordinates times the scale.
-    let content = (f32::from(window.viewport_size().height) * window.scale_factor()).round() as usize;
-    let title_bar = height.saturating_sub(content);
-    let rgba = context.data()[title_bar * width * 4..].to_vec();
-    // The window's corners are rounded, and transparent outside the curve: look inside them.
-    let inset = 40.min(width / 4).min((height - title_bar) / 4);
-    let opaque = (inset..height - title_bar - inset).step_by(8).all(|y| {
-        (inset..width - inset)
-            .step_by(8)
-            .all(|x| rgba[(y * width + x) * 4 + 3] == 255)
-    });
-    Ok(Picture {
-        rgba,
-        width,
-        height: height - title_bar,
-        opaque,
-    })
-}
-
-#[cfg(not(target_os = "macos"))]
-fn capture(_: &gpui::Window) -> Result<Picture, Box<dyn std::error::Error>> {
-    Err("EGPUI_SHOT works only on macOS".into())
 }
