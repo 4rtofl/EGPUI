@@ -5,6 +5,8 @@
 //! use std::time::Duration;
 //!
 //! use egpui::TicketBooking;
+//! use gpui::AppContext;
+//!
 //! # fn card() -> impl gpui::IntoElement {
 //! TicketBooking::new("booking")
 //!     .title("Doomsday")
