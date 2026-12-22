@@ -139,6 +139,7 @@ pub struct PromptChipsMetrics {
 
 type Edit<T> = Box<dyn Fn(&mut T)>;
 type RemoveHandler = Rc<dyn Fn(usize, &mut Window, &mut App) + 'static>;
+type OpenHandler = Rc<dyn Fn(usize, &mut Window, &mut App) + 'static>;
 type FocusFor = Rc<dyn Fn(usize) -> Option<FocusHandle>>;
 type RemoveButton = Rc<dyn Fn(usize, PromptToolButton) -> PromptToolButton>;
 
@@ -157,6 +158,8 @@ pub struct PromptChips {
     id: ElementId,
     chips: Vec<PromptChip>,
     on_remove: Option<RemoveHandler>,
+    on_open: Option<OpenHandler>,
+    openable: Option<Rc<dyn Fn(usize) -> bool>>,
     focusable: bool,
     focus: Option<FocusFor>,
     remove_button: Option<RemoveButton>,
@@ -173,6 +176,9 @@ pub struct PromptChips {
 pub struct PromptChipsSelectors {
     /// The chips, named `<chip>-<id>` (the chip with the id 3 is `<chip>-3`).
     pub chip: Option<SharedString>,
+    /// The part of a chip that opens it ([`PromptChips::on_open`]), named `<open>-<id>`. A chip that does not open has
+    /// none.
+    pub open: Option<SharedString>,
 }
 
 impl PromptChips {
@@ -182,6 +188,8 @@ impl PromptChips {
             id: id.into(),
             chips: chips.into_iter().collect(),
             on_remove: None,
+            on_open: None,
+            openable: None,
             focusable: true,
             focus: None,
             remove_button: None,
@@ -201,6 +209,21 @@ impl PromptChips {
     /// Runs `handler` with the id of the chip whose remove button is clicked.
     pub fn on_remove(mut self, handler: impl Fn(usize, &mut Window, &mut App) + 'static) -> Self {
         self.on_remove = Some(Rc::new(handler));
+        self
+    }
+
+    /// Runs `handler` with the id of the chip whose picture (or icon), or name and size, is clicked. The remove button
+    /// does not open the chip, nor does a chip that is leaving. This is for the pointer only: the Tab key does not stop
+    /// there, and no key opens a chip.
+    pub fn on_open(mut self, handler: impl Fn(usize, &mut Window, &mut App) + 'static) -> Self {
+        self.on_open = Some(Rc::new(handler));
+        self
+    }
+
+    /// Which chips [`on_open`](Self::on_open) opens, by their ids (all of them by default). The others take no click
+    /// and keep the pointer as it is.
+    pub fn openable(mut self, which: impl Fn(usize) -> bool + 'static) -> Self {
+        self.openable = Some(Rc::new(which));
         self
     }
 
@@ -351,7 +374,9 @@ impl RenderOnce for PromptChips {
                 gone.push(chip.id);
                 continue;
             }
-            let element = self.chip(&chip, shown_now, &colors, &metrics, &selectors, &theme, window, cx);
+            let element = self.chip(
+                &chip, present, shown_now, &colors, &metrics, &selectors, &theme, window, cx,
+            );
             chips.push(match metrics.slide {
                 Some(spring) => layout_motion(
                     ElementId::NamedChild(
@@ -387,6 +412,7 @@ impl PromptChips {
     fn chip(
         &self,
         chip: &PromptChip,
+        present: bool,
         shown: f32,
         colors: &PromptChipsColors,
         metrics: &PromptChipsMetrics,
@@ -461,6 +487,17 @@ impl PromptChips {
             .font_weight(metrics.name_weight)
             .text_color(colors.name)
             .child(TruncatedText::new(chip.name.clone()));
+        let text = div().min_w_0().pr_1().line_height(relative(1.25)).child(name).child(
+            div()
+                .text_size(px(metrics.size_size))
+                .text_color(colors.size)
+                .child(chip.size.clone()),
+        );
+        // A chip that is leaving is not among the caller's any more: `openable` is not asked about it.
+        let open = self
+            .on_open
+            .clone()
+            .filter(|_| present && self.openable.as_ref().is_none_or(|openable| openable(id)));
         let mut face = div();
         if metrics.enter_scale.is_some() {
             face = scaled(scale).rounded(radius * scale).bg(colors.background);
@@ -503,15 +540,28 @@ impl PromptChips {
                     }
                 }
             })
-            .child(thumbnail)
-            .child(
-                div().min_w_0().pr_1().line_height(relative(1.25)).child(name).child(
+            .map(|chip| match open {
+                // One box round both, so the gap between them opens the chip too. It shrinks as the text in it does.
+                Some(open) => chip.child(
                     div()
-                        .text_size(px(metrics.size_size))
-                        .text_color(colors.size)
-                        .child(chip.size.clone()),
+                        .id(ElementId::NamedChild(
+                            std::sync::Arc::new(child_id(&self.id, "open")),
+                            format!("{id}").into(),
+                        ))
+                        .when_some(selectors.open.clone(), |open, prefix| {
+                            open.debug_selector(move || format!("{prefix}-{id}"))
+                        })
+                        .min_w_0()
+                        .flex()
+                        .items_center()
+                        .gap(px(metrics.gap))
+                        .cursor_pointer()
+                        .on_click(move |_, window, cx| open(id, window, cx))
+                        .child(thumbnail)
+                        .child(text),
                 ),
-            )
+                None => chip.child(thumbnail).child(text),
+            })
             .child(remove)
             .children(colors.ring.map(|ring| outline(radius, 1., 0., ring)))
             .into_any_element()
