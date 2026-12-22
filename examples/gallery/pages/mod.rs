@@ -79,6 +79,7 @@ mod live_line_chart;
 mod loader;
 mod lock_input;
 mod login;
+mod lookbook_folder;
 mod mac_os_folder_cards;
 mod magnetic_button;
 mod meteors;
@@ -509,6 +510,11 @@ pub const PAGES: &[Page] = &[
         name: "Login",
         slug: "login",
         build: login::build,
+    },
+    Page {
+        name: "Lookbook Folder",
+        slug: "lookbook-folder",
+        build: lookbook_folder::build,
     },
     Page {
         name: "macOS Folder Cards",
