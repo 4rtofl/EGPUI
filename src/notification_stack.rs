@@ -240,6 +240,9 @@ pub struct NotificationStackMetrics {
     pub description_lines: Option<usize>,
     /// Whether the heading of a card stays on one line, cut with an ellipsis, with the time after it at its own width.
     pub title_ellipsis: bool,
+    /// Whether such a heading takes all the room of its line, with the time at the end of it (the default). Otherwise it
+    /// is as wide as its words where they fit, and the time comes right after them.
+    pub title_fills: bool,
     /// Whether the buttons of the heading and the cards are boxes of a 1px border that takes the color of the focus
     /// ring while a key has the focus, in place of a ring drawn outside them.
     pub focus_as_border: bool,
@@ -266,6 +269,7 @@ impl NotificationStackMetrics {
             description_line_height: Some(1.375),
             description_lines: None,
             title_ellipsis: false,
+            title_fills: true,
             focus_as_border: false,
             actions_gap: 8.,
             toggle_from: 0,
@@ -952,10 +956,13 @@ impl RenderOnce for NotificationStack {
                     .tw_text_xs()
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(colors.title)
-                    .when(metrics.title_ellipsis, |title| title.flex_1().truncate())
+                    .debug_selector(|| format!("notification-title-{}", item.id))
+                    .when(metrics.title_ellipsis, |title| title.truncate())
+                    .when(metrics.title_ellipsis && metrics.title_fills, |title| title.flex_1())
                     .child(item.title.clone());
                 let time = item.time.clone().map(|time| {
                     div()
+                        .debug_selector(|| format!("notification-time-{}", item.id))
                         .when(metrics.title_ellipsis, |time| time.flex_none())
                         .when(!metrics.title_ellipsis, |time| time.min_w_0())
                         .text_size(px(10.))
@@ -1812,5 +1819,43 @@ mod tests {
         // Its edges are drawn on the window's pixels, half a px apart.
         let less = f32::from(height(None) - height(Some(12.)));
         assert!((less - 4.).abs() <= 0.5, "{less}px less");
+    }
+
+    #[gpui::test]
+    fn the_time_comes_right_after_a_title_that_does_not_fill_its_line(cx: &mut TestAppContext) {
+        let mut line = |title: &'static str, fills: bool| {
+            let cx = stack_window(cx, &Rc::default(), move |stack| {
+                stack
+                    .notifications(vec![NotificationItem::new("a", title, "One.").time("5 分前")])
+                    .metrics(move |m| {
+                        m.title_ellipsis = true;
+                        m.title_fills = fills;
+                    })
+            });
+            ["notification-title-a", "notification-time-a", "x-a"].map(|part| cx.debug_bounds(part).expect("drawn"))
+        };
+        let gap = |left: gpui::Bounds<Pixels>, right: gpui::Bounds<Pixels>| f32::from(right.left() - left.right());
+
+        let [title, time, dismiss] = line("Done", false);
+        assert!((gap(title, time) - 8.).abs() <= 0.5, "{title:?}, then {time:?}");
+        assert!(gap(time, dismiss) > 100., "the rest of the line is after the time");
+
+        let [long, after, dismiss] = line(
+            "A title far too long to stay on one line of a card with its time",
+            false,
+        );
+        assert!(long.size.width > title.size.width);
+        assert!((gap(long, after) - 8.).abs() <= 0.5, "{long:?}, then {after:?}");
+        assert!(
+            (after.size.width - time.size.width).abs() <= px(0.5),
+            "the time is whole"
+        );
+        assert!(gap(after, dismiss) >= 0., "{after:?}, then {dismiss:?}");
+
+        let [_, time, dismiss] = line("Done", true);
+        assert!(
+            gap(time, dismiss) < 20.,
+            "by default the time is at the end of the line"
+        );
     }
 }
