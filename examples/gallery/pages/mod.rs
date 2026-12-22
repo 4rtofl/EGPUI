@@ -48,6 +48,7 @@ mod depth_corridor;
 mod directional_tooltip;
 mod donut_chart;
 mod dot_field;
+mod dot_matrix_chart;
 mod dot_shader;
 mod drag_to_confirm;
 mod draw_checkbox;
@@ -357,6 +358,11 @@ pub const PAGES: &[Page] = &[
         name: "Dot Field",
         slug: "dot-field",
         build: dot_field::build,
+    },
+    Page {
+        name: "Dot Matrix Chart",
+        slug: "dot-matrix-chart",
+        build: dot_matrix_chart::build,
     },
     Page {
         name: "Dot Shader",

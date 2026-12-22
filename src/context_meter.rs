@@ -260,7 +260,7 @@ fn format_tokens(tokens: f64) -> String {
 
 /// JavaScript's `toFixed(1)` of a number that is not negative: from its exact value, as Rust writes it, with a tie
 /// (only a quarter can be one) rounded up where Rust rounds it to even.
-fn one_decimal(value: f64) -> String {
+pub(crate) fn one_decimal(value: f64) -> String {
     let tie = value.fract() == 0.25;
     format!("{:.1}", if tie { value + 0.01 } else { value })
 }
