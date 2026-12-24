@@ -1,6 +1,6 @@
 # EGPUI
 
-[EasyUI](https://easyui.site) の部品 142 個を、[GPUI](https://www.gpui.rs/) で作り直した Rust の crate です。色・角丸・variant・size・アニメーションは EasyUI と同じです。
+[EasyUI](https://easyui.site) の部品 155 個を、[GPUI](https://www.gpui.rs/) で作り直した Rust の crate です。色・角丸・variant・size・アニメーションは EasyUI と同じです。
 
 ```sh
 cargo run --example gallery                     # すべての部品を見る
@@ -71,7 +71,7 @@ fn main() {
 部品ごとに、同じ名前のモジュールがあります。主な型は crate の直下にもあります（`egpui::SmoothAccordion`）。gallery のページの名前は、easyui.site の URL の最後の部分と同じです。
 
 <details>
-<summary>部品の一覧（142 個）</summary>
+<summary>部品の一覧（155 個）</summary>
 
 <!-- components:start -->
 | EasyUI の部品 | モジュール |
@@ -79,6 +79,7 @@ fn main() {
 | [Activity Feed](https://easyui.site/components/activity-feed) | `egpui::activity_feed` |
 | [Activity Heatmap](https://easyui.site/components/activity-heatmap) | `egpui::activity_heatmap` |
 | [Advanced Data Table](https://easyui.site/components/advanced-data-table) | `egpui::advanced_data_table` |
+| [Agenda Card](https://easyui.site/components/agenda-card) | `egpui::agenda_card` |
 | [AI Agent Activity](https://easyui.site/components/ai-agent-activity) | `egpui::ai_agent_activity` |
 | [AI Image Reveal](https://easyui.site/components/ai-image-reveal) | `egpui::ai_image_reveal` |
 | [AI Response](https://easyui.site/components/ai-response) | `egpui::ai_response` |
@@ -91,6 +92,7 @@ fn main() {
 | [Badge](https://easyui.site/components/badge) | `egpui::badge` |
 | [Bar Chart](https://easyui.site/components/bar-chart) | `egpui::bar_chart` |
 | [Batch Gesture Tray](https://easyui.site/components/batch-gesture-tray) | `egpui::batch_gesture_tray` |
+| [Before After Slider](https://easyui.site/components/before-after-slider) | `egpui::before_after_slider` |
 | [Book Call Button](https://easyui.site/components/book-call-button) | `egpui::book_call_button` |
 | [Bookshelf](https://easyui.site/components/bookshelf) | `egpui::bookshelf` |
 | [Branching Submenu](https://easyui.site/components/branching-submenu) | `egpui::branching_submenu` |
@@ -105,15 +107,19 @@ fn main() {
 | [Code Snippet Deck](https://easyui.site/components/code-snippet-deck) | `egpui::code_snippet_deck` |
 | [Combobox](https://easyui.site/components/combobox) | `egpui::combobox` |
 | [Command Menu](https://easyui.site/components/command-menu) | `egpui::command_menu` |
+| [Context Meter](https://easyui.site/components/context-meter) | `egpui::context_meter` |
+| [Crystal Prompt](https://easyui.site/components/crystal-prompt) | `egpui::crystal_prompt` |
 | [Cursor Follower](https://easyui.site/components/cursor-follower) | `egpui::cursor_follower` |
 | [Data Table](https://easyui.site/components/data-table) | `egpui::data_table` |
 | [Date Picker](https://easyui.site/components/date-picker) | `egpui::date_picker` |
 | [Density Lens](https://easyui.site/components/density-lens) | `egpui::density_lens` |
 | [Dependency Trace](https://easyui.site/components/dependency-trace) | `egpui::dependency_trace` |
 | [Depth Corridor](https://easyui.site/components/depth-corridor) | `egpui::depth_corridor` |
+| [Developer Card](https://easyui.site/components/developer-card) | `egpui::developer_card` |
 | [DirectionalTooltip](https://easyui.site/components/directional-tooltip) | `egpui::directional_tooltip` |
 | [Donut Chart](https://easyui.site/components/donut-chart) | `egpui::donut_chart` |
 | [Dot Field](https://easyui.site/components/dot-field) | `egpui::dot_field` |
+| [Dot Matrix Chart](https://easyui.site/components/dot-matrix-chart) | `egpui::dot_matrix_chart` |
 | [Dot Shader](https://easyui.site/components/dot-shader) | `egpui::dot_shader` |
 | [Drag to Confirm](https://easyui.site/components/drag-to-confirm) | `egpui::drag_to_confirm` |
 | [DrawCheckbox](https://easyui.site/components/draw-checkbox) | `egpui::draw_checkbox` |
@@ -133,6 +139,7 @@ fn main() {
 | [Gooey Menu](https://easyui.site/components/gooey-menu) | `egpui::gooey_menu` |
 | [Gravity Particle Burst](https://easyui.site/components/gravity-particle-burst) | `egpui::gravity_particle_burst` |
 | [Hamburger Menu](https://easyui.site/components/hamburger-menu) | `egpui::hamburger_menu` |
+| [Inbox Pulse](https://easyui.site/components/inbox-pulse) | `egpui::inbox_pulse` |
 | [Interactive Area Chart](https://easyui.site/components/interactive-area-chart) | `egpui::interactive_area_chart` |
 | [Interactive Timeline](https://easyui.site/components/interactive-timeline) | `egpui::interactive_timeline` |
 | [Intro Loader](https://easyui.site/components/intro-loader) | `egpui::intro_loader` |
@@ -143,6 +150,7 @@ fn main() {
 | [Loader](https://easyui.site/components/loader) | `egpui::loader` |
 | [LockInput](https://easyui.site/components/lock-input) | `egpui::lock_input` |
 | [Login](https://easyui.site/components/login) | `egpui::login` |
+| [Lookbook Folder](https://easyui.site/components/lookbook-folder) | `egpui::lookbook_folder` |
 | [macOS Folder Cards](https://easyui.site/components/mac-os-folder-cards) | `egpui::mac_os_folder_cards` |
 | [Magnetic Button](https://easyui.site/components/magnetic-button) | `egpui::magnetic_button` |
 | [Meteors](https://easyui.site/components/meteors) | `egpui::meteors` |
@@ -162,6 +170,7 @@ fn main() {
 | [Notification Stack](https://easyui.site/components/notification-stack) | `egpui::notification_stack` |
 | [Orbital Loading Ring](https://easyui.site/components/orbital-loading-ring) | `egpui::orbital_loading_ring` |
 | [OriginDropdown](https://easyui.site/components/origin-dropdown) | `egpui::origin_dropdown` |
+| [OTP Card](https://easyui.site/components/otp-card) | `egpui::otp_card` |
 | [OTP Input](https://easyui.site/components/otp-input) | `egpui::otp_input` |
 | [Package Box](https://easyui.site/components/package-box) | `egpui::package_box` |
 | [Particle Delete](https://easyui.site/components/particle-delete) | `egpui::particle_delete` |
@@ -201,6 +210,7 @@ fn main() {
 | [Spotlight Search](https://easyui.site/components/spotlight-search) | `egpui::spotlight_search` |
 | [SpringSelect](https://easyui.site/components/spring-select) | `egpui::spring_select` |
 | [Stack Unfold Panel](https://easyui.site/components/stack-unfold-panel) | `egpui::stack_unfold_panel` |
+| [Stacked Area Chart](https://easyui.site/components/stacked-area-chart) | `egpui::stacked_area_chart` |
 | [Stacked Cards](https://easyui.site/components/stacked-cards) | `egpui::stacked_cards` |
 | [Stat Card](https://easyui.site/components/stat-card) | `egpui::stat_card` |
 | [Stepper](https://easyui.site/components/stepper) | `egpui::stepper` |
@@ -209,14 +219,17 @@ fn main() {
 | [StretchSwitch](https://easyui.site/components/stretch-switch) | `egpui::stretch_switch` |
 | [Text Scramble Decoder](https://easyui.site/components/text-scramble-decoder) | `egpui::text_scramble_decoder` |
 | [Thinking Orb](https://easyui.site/components/thinking-orb) | `egpui::thinking_orb` |
+| [Ticket Booking](https://easyui.site/components/ticket-booking) | `egpui::ticket_booking` |
 | [Torque Dial](https://easyui.site/components/torque-dial) | `egpui::torque_dial` |
 | [Traffic Card](https://easyui.site/components/traffic-card) | `egpui::traffic_card` |
 | [Typewriter Button](https://easyui.site/components/typewriter-button) | `egpui::typewriter_button` |
 | [Undo Toast](https://easyui.site/components/undo-toast) | `egpui::undo_toast` |
 | [UnfoldAccordion](https://easyui.site/components/unfold-accordion) | `egpui::unfold_accordion` |
 | [VelocityToast](https://easyui.site/components/velocity-toast) | `egpui::velocity_toast` |
+| [Waitlist Card](https://easyui.site/components/waitlist-card) | `egpui::waitlist_card` |
 | [Wallet Balance](https://easyui.site/components/wallet-balance) | `egpui::wallet_balance` |
 | [Wallet Card](https://easyui.site/components/wallet-card) | `egpui::wallet_card` |
+| [Wave Slider](https://easyui.site/components/wave-slider) | `egpui::wave_slider` |
 | [Wave Transition](https://easyui.site/components/wave-transition) | `egpui::wave_transition` |
 <!-- components:end -->
 

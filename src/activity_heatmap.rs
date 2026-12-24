@@ -11,12 +11,16 @@
 //!   accessibility tree.
 //! - `prefers-reduced-motion` is not read: turn the motion off with [`ActivityHeatmap::animated`].
 //! - Escape with a day chosen drops the choice and is not passed on to what holds the chart.
+//! - A calendar can keep the weeks that do not fit and scroll sideways through them
+//!   ([`ActivityHeatmap::scroll_weeks`]); EasyUI drops them. GPUI has no `mask`, so the weeks fade out at an edge under
+//!   a gradient of the ground's color ([`ActivityHeatmapColors::edge`]).
 
 use std::{collections::HashMap, rc::Rc, time::Instant};
 
 use gpui::{
-    App, ElementId, FocusHandle, FontWeight, Hsla, IntoElement, KeyDownEvent, ParentElement, RenderOnce, SharedString,
-    Styled, Window, canvas, div, point, prelude::*, px, relative,
+    App, ElementId, FocusHandle, FontWeight, Hsla, IntoElement, KeyDownEvent, ParentElement, RenderOnce, ScrollEvent,
+    ScrollHandle, SharedString, Styled, Window, canvas, div, linear_color_stop, linear_gradient, point, prelude::*, px,
+    relative,
 };
 
 use crate::chart::{self, Anchor, Baseline, EASE_OUT, TextStyle, Tooltip, key, muted, strong};
@@ -35,6 +39,7 @@ type BestPrefix = Rc<dyn Fn(&str) -> String>;
 type DayTitle = Rc<dyn Fn(i64, u32, u32, usize) -> String>;
 type ColorsEdit = Box<dyn Fn(&mut ActivityHeatmapColors)>;
 type AppearedAt = Rc<dyn Fn(&str) -> Instant>;
+type OnWeeksScroll = Box<dyn Fn(&ScrollEvent, &mut Window, &mut App)>;
 
 /// The colors of an [`ActivityHeatmap`], as [`ActivityHeatmap::colors`] gets them.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -56,6 +61,9 @@ pub struct ActivityHeatmapColors {
     pub focus_ring: Hsla,
     /// The page's outline around that ring. Transparent hides it.
     pub focus_outline: Hsla,
+    /// The ground behind the heatmap, into which the weeks of [`ActivityHeatmap::scroll_weeks`] fade at an edge with
+    /// more of them past it.
+    pub edge: Hsla,
 }
 
 /// A day's value in an [`ActivityHeatmap`] calendar.
@@ -89,8 +97,8 @@ pub enum HeatmapMode {
 /// The first day of the calendar's weeks: the same type as the calendar's.
 pub use crate::calendar::WeekStart;
 
-/// A grid of cells shaded by value: a calendar of days, or a week of hours. Narrow screens show fewer weeks; hovering
-/// a cell shows its value.
+/// A grid of cells shaded by value: a calendar of days, or a week of hours. Narrow screens show fewer weeks, or scroll
+/// through them ([`ActivityHeatmap::scroll_weeks`]); hovering a cell shows its value.
 ///
 /// ```no_run
 /// use egpui::{ActivityHeatmap, HeatDay};
@@ -126,6 +134,8 @@ pub struct ActivityHeatmap {
     colors: Option<ColorsEdit>,
     tooltip_in_window: bool,
     appeared_at: Option<AppearedAt>,
+    scroll_weeks: bool,
+    on_weeks_scroll: Option<OnWeeksScroll>,
 }
 
 impl ActivityHeatmap {
@@ -161,6 +171,8 @@ impl ActivityHeatmap {
             colors: None,
             tooltip_in_window: true,
             appeared_at: None,
+            scroll_weeks: false,
+            on_weeks_scroll: None,
         }
     }
 
@@ -304,6 +316,21 @@ impl ActivityHeatmap {
         self
     }
 
+    /// Whether a calendar keeps all its weeks where they do not fit at the smallest cell, and scrolls sideways through
+    /// them (by default the oldest are dropped). It starts at the latest week, and again when its width changes; the
+    /// day being read is brought into view. The weekday names, the line above the grid and the legend stay put.
+    pub fn scroll_weeks(mut self, scroll: bool) -> Self {
+        self.scroll_weeks = scroll;
+        self
+    }
+
+    /// Called when the wheel or the trackpad scrolls over the weeks of [`ActivityHeatmap::scroll_weeks`] that do not
+    /// fit, before what holds the heatmap hears of it.
+    pub fn on_weeks_scroll(mut self, on_scroll: impl Fn(&ScrollEvent, &mut Window, &mut App) + 'static) -> Self {
+        self.on_weeks_scroll = Some(Box::new(on_scroll));
+        self
+    }
+
     /// The focus handle of the grid, to focus it or to scroll to it, in place of one of its own.
     pub fn focus_handle(mut self, handle: &FocusHandle) -> Self {
         self.focus = Some(handle.clone());
@@ -334,6 +361,7 @@ impl ActivityHeatmap {
                 chart::hex(NEUTRAL_400).opacity(0.6)
             },
             focus_outline: theme.indicator_active,
+            edge: chart::card_ground(theme),
         };
         if let Some(edit) = &self.colors {
             edit(&mut colors);
@@ -363,6 +391,8 @@ impl ActivityHeatmap {
 
 const LEVEL_MIX: [f32; 5] = [0., 28., 52., 76., 100.];
 const TOP: f32 = 18.;
+/// How far from an edge with more weeks past it the weeks fade out.
+const EDGE: f32 = 16.;
 
 #[derive(Clone)]
 struct HeatCell {
@@ -539,14 +569,40 @@ fn month_labels(first: i64, cols: usize, names: &[SharedString; 12], skip_short_
     out
 }
 
+/// The cell of `cols` weeks in `room`, and the width they take: 1px on each side for the frame around the cell being
+/// read. They do not fit in the room when the cell would be smaller than `min_cell`.
+fn scrolled_weeks(room: f32, cols: usize, gap: f32, min_cell: f32) -> (f32, f32) {
+    let gaps = (cols as f32 - 1.) * gap;
+    let cell = ((room - 2. - gaps) / cols as f32).max(min_cell).min(16.);
+    (cell, cols as f32 * cell + gaps + 2.)
+}
+
+/// Where weeks scrolled to `x` in `room` are scrolled to, to show the whole of the column at `left`.
+fn reveal(x: f32, left: f32, cell: f32, room: f32) -> f32 {
+    if left < x {
+        left
+    } else if left + cell > x + room {
+        left + cell + 2. - room
+    } else {
+        x
+    }
+}
+
 struct HeatState {
     active: Option<(usize, usize)>,
+    /// The scroll of [`ActivityHeatmap::scroll_weeks`].
+    scroll: ScrollHandle,
+    /// The width of the weeks and of the room for them that the scroll was last put at the latest week for.
+    placed: Option<(f32, f32)>,
+    /// The cell last brought into view.
+    revealed: Option<(usize, usize)>,
     focus: FocusHandle,
     had_focus: bool,
 }
 
 struct Geometry {
-    lw: f32,
+    /// Where the first column starts.
+    left: f32,
     gap: f32,
     cw: f32,
     ch: f32,
@@ -555,7 +611,7 @@ struct Geometry {
 
 impl Geometry {
     fn gx(&self, c: usize) -> f32 {
-        self.lw + c as f32 * (self.cw + self.gap)
+        self.left + c as f32 * (self.cw + self.gap)
     }
 
     fn gy(&self, r: usize) -> f32 {
@@ -564,7 +620,7 @@ impl Geometry {
 
     /// The cell under `(x, y)`, if any.
     fn locate(&self, model: &Model, (x, y): chart::P) -> Option<(usize, usize)> {
-        let c = ((x - self.lw) / (self.cw + self.gap)).floor();
+        let c = ((x - self.left) / (self.cw + self.gap)).floor();
         let r = ((y - TOP) / (self.ch + self.gap)).floor();
         if c < 0. || r < 0. || c as usize >= self.cols || r > 6. {
             return None;
@@ -589,7 +645,6 @@ type Band = (f32, f32, f32, f32, f32);
 struct Scene {
     cells: Vec<PaintedCell>,
     top_labels: Vec<(f32, String)>,
-    row_names: Vec<(f32, String)>,
     bands: Option<[Band; 2]>,
     ring: (f32, f32, f32, f32, f32, f32),
 }
@@ -600,6 +655,9 @@ impl RenderOnce for ActivityHeatmap {
         let id = self.id.clone();
         let state = window.use_keyed_state(key(&id, "state"), cx, |_, cx| HeatState {
             active: None,
+            scroll: ScrollHandle::new(),
+            placed: None,
+            revealed: None,
             // `tabIndex={0}`
             focus: self.focus.clone().unwrap_or_else(|| cx.focus_handle()).tab_stop(true),
             had_focus: false,
@@ -627,24 +685,64 @@ impl RenderOnce for ActivityHeatmap {
         let colors = self.resolved_colors(&theme);
         let gap = if hours && narrow { 2. } else { 3. };
         let inner_w = (width - lw).max(40.);
+        let scrolling = self.scroll_weeks && !hours;
         let cols = if hours {
             24
+        } else if scrolling {
+            self.weeks
         } else {
             let fit = ((inner_w + gap) / (self.min_cell + gap)).floor().max(0.) as usize;
             self.weeks.min(fit).clamp(4.min(self.weeks), self.weeks)
         };
         let column_w = (inner_w - (cols as f32 - 1.) * gap) / cols as f32;
+        let (scrolled_cell, weeks_w) = scrolled_weeks(inner_w, cols, gap, self.min_cell);
         let (cw, ch) = if hours {
             (column_w, column_w.clamp(10., 22.))
         } else {
-            let cell = column_w.min(16.);
+            let cell = if scrolling { scrolled_cell } else { column_w.min(16.) };
             (cell, cell)
         };
-        let geo = Geometry { lw, gap, cw, ch, cols };
+        // The weeks that scroll are in a box of their own, past the weekday names.
+        let left = if scrolling { 1. } else { lw };
+        let geo = Geometry {
+            left,
+            gap,
+            cw,
+            ch,
+            cols,
+        };
         let svg_h = TOP + 7. * ch + 6. * gap + 2.;
         let model = Rc::new(build_model(&self, cols));
         let active = state.read(cx).active.filter(|(c, r)| model.find(*c, *r).is_some());
         let cur = active.and_then(|(c, r)| model.find(c, r)).cloned();
+
+        // How far the weeks run past their room, and are scrolled into it.
+        let over = if scrolling && weeks_w > inner_w + 0.5 {
+            weeks_w - inner_w
+        } else {
+            0.
+        };
+        let scroll_x = if measured && scrolling {
+            state.update(cx, |s, _| {
+                let placed = Some((weeks_w, inner_w));
+                let mut x = if s.placed == placed {
+                    (-f32::from(s.scroll.offset().x)).clamp(0., over)
+                } else {
+                    over
+                };
+                s.placed = placed;
+                if s.revealed != active {
+                    s.revealed = active;
+                    if let Some((c, _)) = active {
+                        x = reveal(x, geo.gx(c), cw, inner_w).clamp(0., over);
+                    }
+                }
+                s.scroll.set_offset(point(px(-x), px(0.)));
+                x
+            })
+        } else {
+            0.
+        };
 
         let top_labels: Vec<(f32, String)> = if hours {
             let every = if cw < 14. { 6 } else { 3 };
@@ -751,7 +849,7 @@ impl RenderOnce for ActivityHeatmap {
                 fade,
             );
             [
-                (lw - 2., band_y, 24. * (cw + gap), ch + 4., opacity),
+                (left - 2., band_y, 24. * (cw + gap), ch + 4., opacity),
                 (band_x, TOP - 2., cw + 4., 7. * (ch + gap), opacity),
             ]
         });
@@ -785,7 +883,6 @@ impl RenderOnce for ActivityHeatmap {
         let scene = Rc::new(Scene {
             cells,
             top_labels,
-            row_names,
             bands,
             ring,
         });
@@ -826,10 +923,33 @@ impl RenderOnce for ActivityHeatmap {
         let ring_color = colors.cursor;
         let band_color = colors.band;
         let muted_color = colors.muted;
+        let names = canvas(
+            |_, _, _| {},
+            move |bounds, _, window, cx| {
+                if !measured {
+                    return;
+                }
+                let row = TextStyle::new(cx, 10.5, muted_color);
+                for (y, text) in &row_names {
+                    chart::text(
+                        window,
+                        cx,
+                        bounds.origin,
+                        (0., *y),
+                        text,
+                        Anchor::Start,
+                        Baseline::Middle,
+                        &row,
+                    );
+                }
+            },
+        )
+        .absolute()
+        .inset_0();
         let plot = {
             let state = state.clone();
             let model = model.clone();
-            let surface = (lw, TOP, cols as f32 * (cw + gap), 7. * (ch + gap));
+            let surface = (left, TOP, cols as f32 * (cw + gap), 7. * (ch + gap));
             canvas(
                 move |bounds, window, _| {
                     let surface = gpui::Bounds::new(
@@ -856,19 +976,6 @@ impl RenderOnce for ActivityHeatmap {
                             &label,
                         );
                     }
-                    let row = TextStyle::new(cx, 10.5, muted_color);
-                    for (y, text) in &scene.row_names {
-                        chart::text(
-                            window,
-                            cx,
-                            origin,
-                            (0., *y),
-                            text,
-                            Anchor::Start,
-                            Baseline::Middle,
-                            &row,
-                        );
-                    }
                     if let Some(bands) = scene.bands {
                         for (x, y, w, h, opacity) in bands {
                             chart::rect(window, origin, x, y, w, h, 5., band_color.opacity(opacity));
@@ -891,7 +998,13 @@ impl RenderOnce for ActivityHeatmap {
                     }
                     let move_state = state.clone();
                     let move_model = model.clone();
-                    let move_geo = Geometry { lw, gap, cw, ch, cols };
+                    let move_geo = Geometry {
+                        left,
+                        gap,
+                        cw,
+                        ch,
+                        cols,
+                    };
                     chart::on_pointer_move(window, &hitbox, bounds, move |p, _, _, cx| {
                         let next = p.and_then(|p| move_geo.locate(&move_model, p));
                         move_state.update(cx, |s, cx| {
@@ -903,7 +1016,13 @@ impl RenderOnce for ActivityHeatmap {
                     });
                     let down_state = state.clone();
                     let down_model = model.clone();
-                    let down_geo = Geometry { lw, gap, cw, ch, cols };
+                    let down_geo = Geometry {
+                        left,
+                        gap,
+                        cw,
+                        ch,
+                        cols,
+                    };
                     chart::on_pointer_down(window, &hitbox, bounds, move |p, _, _, cx| {
                         let next = p.and_then(|p| down_geo.locate(&down_model, p));
                         down_state.update(cx, |s, cx| {
@@ -917,10 +1036,49 @@ impl RenderOnce for ActivityHeatmap {
             )
             .size_full()
         };
+        let plot = if scrolling {
+            let scroll = state.read(cx).scroll.clone();
+            let on_scroll = self.on_weeks_scroll;
+            div()
+                .id(key(&id, "weeks"))
+                .debug_selector(|| "activity-heatmap-room".into())
+                .absolute()
+                .top_0()
+                .left(px(lw))
+                .w(px(inner_w))
+                .h(px(svg_h))
+                .when(over > 0., |room| {
+                    room.overflow_x_scroll()
+                        .restrict_scroll_to_axis()
+                        .track_scroll(&scroll)
+                        .when_some(on_scroll, |room, on_scroll| room.on_scroll(on_scroll))
+                })
+                .child(
+                    div()
+                        .debug_selector(|| "activity-heatmap-weeks".into())
+                        .w(px(weeks_w))
+                        .h(px(svg_h))
+                        .child(plot),
+                )
+                .into_any_element()
+        } else {
+            plot.into_any_element()
+        };
+        let edge = |angle: f32| {
+            div().absolute().top_0().h(px(svg_h)).w(px(EDGE)).bg(linear_gradient(
+                angle,
+                linear_color_stop(colors.edge, 0.),
+                linear_color_stop(colors.edge.opacity(0.), 1.),
+            ))
+        };
+        let more_before = (scroll_x > 1.).then(|| edge(90.).left(px(lw)));
+        let more_after = (scroll_x < over - 1.).then(|| edge(270.).left(px(lw + inner_w - EDGE)));
 
+        // From the box of the weeks that scroll to the grid.
+        let shift = if scrolling { lw - scroll_x } else { 0. };
         let tooltip = Tooltip::new(
             key(&id, "tooltip"),
-            active.map(|(c, r)| (geo.gx(c) + cw / 2., geo.gy(r))),
+            active.map(|(c, r)| (geo.gx(c) + cw / 2. + shift, geo.gy(r))),
             width,
         )
         .ring(colors.tooltip_ring)
@@ -1020,7 +1178,10 @@ impl RenderOnce for ActivityHeatmap {
                             cx.notify();
                         });
                     })
+                    .child(names)
                     .child(plot)
+                    .children(more_before)
+                    .children(more_after)
                     .child(tooltip)
                     .when(focus_visible, |grid| {
                         grid.child(focus::outline(theme.rounded_md(), 2., 0., colors.focus_ring))
@@ -1124,5 +1285,121 @@ mod tests {
         asked.sort();
         assert_eq!(asked.first().map(String::as_str), Some("2026-03-01"));
         assert_eq!(asked.len(), 7);
+    }
+
+    #[test]
+    fn weeks_that_scroll_fill_their_room_up_to_a_cell_of_16px() {
+        // 53 weeks at the smallest cell: 53 * 11 + 52 * 3 + 2.
+        assert_eq!(scrolled_weeks(300., 53, 3., 11.), (11., 741.));
+        let (cell, width) = scrolled_weeks(900., 53, 3., 11.);
+        assert!(
+            (cell - 14.).abs() < 0.001 && (width - 900.).abs() < 0.01,
+            "{cell}, {width}"
+        );
+        assert_eq!(scrolled_weeks(900., 4, 3., 11.), (16., 75.));
+    }
+
+    #[test]
+    fn a_column_is_revealed_only_when_it_is_not_all_in_view() {
+        assert_eq!(reveal(100., 101., 11., 300.), 100.);
+        assert_eq!(reveal(100., 389., 11., 300.), 100.);
+        assert_eq!(reveal(100., 99., 11., 300.), 99.);
+        assert_eq!(reveal(100., 390., 11., 300.), 103.);
+    }
+
+    /// A year up to Saturday 2026-03-07 that scrolls, in a box of `width`, and the times it told of a scroll.
+    struct Scrolled {
+        width: Rc<std::cell::Cell<f32>>,
+        told: Rc<std::cell::Cell<usize>>,
+        focus: FocusHandle,
+    }
+
+    fn scrolled(cx: &mut gpui::TestAppContext) -> (Scrolled, &mut gpui::VisualTestContext) {
+        let year = Scrolled {
+            width: Rc::new(std::cell::Cell::new(320.)),
+            told: Rc::default(),
+            focus: cx.update(|cx| cx.focus_handle()),
+        };
+        let (width, told, focus) = (year.width.clone(), year.told.clone(), year.focus.clone());
+        let (_, cx) = cx.add_window_view(move |_, _| crate::focus::Holder {
+            draw: Rc::new(move || {
+                let told = told.clone();
+                let heatmap = ActivityHeatmap::new("map")
+                    .end_date("2026-03-07")
+                    .label_width(20.)
+                    .animated(false)
+                    .focus_handle(&focus)
+                    .scroll_weeks(true)
+                    .on_weeks_scroll(move |_, _, _| told.set(told.get() + 1));
+                div().w(px(width.get())).child(heatmap).into_any_element()
+            }),
+            keys: Default::default(),
+        });
+        redraw(cx);
+        (year, cx)
+    }
+
+    /// The weeks are drawn once the width is measured.
+    fn redraw(cx: &mut gpui::VisualTestContext) {
+        for _ in 0..3 {
+            cx.update(|window, _| window.refresh());
+            cx.run_until_parked();
+        }
+    }
+
+    /// The left and right edges of the weeks, from those of the room for them.
+    fn weeks_in_room(cx: &mut gpui::VisualTestContext) -> (f32, f32) {
+        redraw(cx);
+        let room = cx.debug_bounds("activity-heatmap-room").expect("the room is drawn");
+        let weeks = cx.debug_bounds("activity-heatmap-weeks").expect("the weeks are drawn");
+        (
+            f32::from(weeks.left() - room.left()),
+            f32::from(weeks.right() - room.right()),
+        )
+    }
+
+    fn scroll(cx: &mut gpui::VisualTestContext, x: f32, y: f32) {
+        let room = cx.debug_bounds("activity-heatmap-room").expect("the room is drawn");
+        cx.simulate_event(ScrollEvent {
+            position: room.center(),
+            delta: gpui::ScrollDelta::Pixels(point(px(x), px(y))),
+            ..Default::default()
+        });
+    }
+
+    #[gpui::test]
+    fn weeks_that_do_not_fit_scroll_from_the_latest_and_again_as_the_width_changes(cx: &mut gpui::TestAppContext) {
+        let (year, cx) = scrolled(cx);
+        assert_eq!(weeks_in_room(cx), (300. - 741., 0.));
+
+        scroll(cx, 0., 40.);
+        assert_eq!(weeks_in_room(cx).1, 0., "up and down is not the weeks'");
+        scroll(cx, 40., 0.);
+        assert_eq!(weeks_in_room(cx).1, 40.);
+        assert_eq!(year.told.get(), 2);
+
+        year.width.set(420.);
+        assert_eq!(weeks_in_room(cx), (400. - 741., 0.));
+        year.width.set(900.);
+        assert_eq!(weeks_in_room(cx).0, 0., "they fit");
+    }
+
+    #[gpui::test]
+    fn the_day_the_keys_choose_is_brought_into_view(cx: &mut gpui::TestAppContext) {
+        let (year, cx) = scrolled(cx);
+        cx.update(|window, cx| year.focus.focus(window, cx));
+        // From the latest week, 21 columns are all in view.
+        for _ in 0..20 {
+            cx.simulate_keystrokes("left");
+        }
+        assert_eq!(weeks_in_room(cx).1, 0.);
+        for _ in 0..40 {
+            cx.simulate_keystrokes("left");
+        }
+        assert_eq!(weeks_in_room(cx).0, -1., "the first column, 1px in");
+        for _ in 0..60 {
+            cx.simulate_keystrokes("right");
+        }
+        assert_eq!(weeks_in_room(cx).1, 0.);
     }
 }

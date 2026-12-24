@@ -229,6 +229,8 @@ pub struct NotificationStackMetrics {
     /// Whether a card let go is thrown on by the speed of the pointer, and one pressed stops where it is (framer-motion's
     /// `dragMomentum`). By default it stays where it was let go, inside its constraints.
     pub drag_throw: bool,
+    /// The space around what a card holds, inside its border, in px.
+    pub padding: f32,
     /// The space between a card's icon and its text, in px.
     pub icon_gap: f32,
     /// The line height of the text under the heading, as a multiple of its size. `None` leaves it as the parents give
@@ -238,6 +240,9 @@ pub struct NotificationStackMetrics {
     pub description_lines: Option<usize>,
     /// Whether the heading of a card stays on one line, cut with an ellipsis, with the time after it at its own width.
     pub title_ellipsis: bool,
+    /// Whether such a heading takes all the room of its line, with the time at the end of it (the default). Otherwise it
+    /// is as wide as its words where they fit, and the time comes right after them.
+    pub title_fills: bool,
     /// Whether the buttons of the heading and the cards are boxes of a 1px border that takes the color of the focus
     /// ring while a key has the focus, in place of a ring drawn outside them.
     pub focus_as_border: bool,
@@ -259,10 +264,12 @@ impl NotificationStackMetrics {
             dismiss_distance: DISMISS_OFFSET,
             drag_distance: 0.,
             drag_throw: false,
+            padding: 14.,
             icon_gap: 10.,
             description_line_height: Some(1.375),
             description_lines: None,
             title_ellipsis: false,
+            title_fills: true,
             focus_as_border: false,
             actions_gap: 8.,
             toggle_from: 0,
@@ -699,6 +706,12 @@ fn dismiss(state: &Entity<StackState>, look: &Look, id: &SharedString, window: &
     }
 }
 
+/// `text` on `lines` lines at the most, cut with an ellipsis (`line-clamp-*`): GPUI's `line_clamp` alone cuts it with
+/// nothing, and leaves the lines of a text that has breaks of its own.
+fn clamp_lines(text: gpui::Div, lines: usize) -> gpui::Div {
+    text.line_clamp(lines).text_ellipsis()
+}
+
 impl RenderOnce for NotificationStack {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let id = self.id.clone();
@@ -949,10 +962,13 @@ impl RenderOnce for NotificationStack {
                     .tw_text_xs()
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(colors.title)
-                    .when(metrics.title_ellipsis, |title| title.flex_1().truncate())
+                    .debug_selector(|| format!("notification-title-{}", item.id))
+                    .when(metrics.title_ellipsis, |title| title.truncate())
+                    .when(metrics.title_ellipsis && metrics.title_fills, |title| title.flex_1())
                     .child(item.title.clone());
                 let time = item.time.clone().map(|time| {
                     div()
+                        .debug_selector(|| format!("notification-time-{}", item.id))
                         .when(metrics.title_ellipsis, |time| time.flex_none())
                         .when(!metrics.title_ellipsis, |time| time.min_w_0())
                         .text_size(px(10.))
@@ -966,7 +982,7 @@ impl RenderOnce for NotificationStack {
                         text.line_height(relative(height))
                     })
                     .text_color(colors.description)
-                    .when_some(metrics.description_lines, |text, lines| text.line_clamp(lines))
+                    .when_some(metrics.description_lines, clamp_lines)
                     .child(item.description.clone());
 
                 let content = div()
@@ -974,7 +990,7 @@ impl RenderOnce for NotificationStack {
                     .left(px(-inset_x))
                     .top(px(-inset_y))
                     .w(px(width - 2.))
-                    .p(px(14.))
+                    .p(px(metrics.padding))
                     .child(measure)
                     .child(
                         div()
@@ -1794,6 +1810,101 @@ mod tests {
         assert!(
             top_of(cx, "card-c") - stacked > 10.,
             "still on its way back after 100ms"
+        );
+    }
+
+    #[gpui::test]
+    fn the_space_around_what_a_card_holds_is_the_callers(cx: &mut TestAppContext) {
+        let mut height = |padding: Option<f32>| {
+            let cx = stack_window(cx, &Rc::default(), move |stack| {
+                stack.metrics(move |m| m.padding = padding.unwrap_or(m.padding))
+            });
+            cx.debug_bounds("card-a").expect("drawn").size.height
+        };
+        assert_eq!(height(None), height(Some(14.)));
+        // Its edges are drawn on the window's pixels, half a px apart.
+        let less = f32::from(height(None) - height(Some(12.)));
+        assert!((less - 4.).abs() <= 0.5, "{less}px less");
+    }
+
+    #[gpui::test]
+    fn a_text_of_more_lines_than_it_may_take_ends_with_an_ellipsis(cx: &mut TestAppContext) {
+        let cut = |cx: &mut TestAppContext, text: &'static str| {
+            let layouts: Rc<RefCell<Vec<gpui::TextLayout>>> = Rc::default();
+            let drawn = layouts.clone();
+            let (_, cx) = cx.add_window_view(move |_, _| crate::focus::Holder {
+                draw: Rc::new(move || {
+                    let text = gpui::StyledText::new(text);
+                    drawn.borrow_mut().push(text.layout().clone());
+                    clamp_lines(div().w(px(200.)).text_size(px(11.)), 2)
+                        .child(text)
+                        .into_any_element()
+                }),
+                keys: Default::default(),
+            });
+            cx.run_until_parked();
+            let layout = layouts.borrow().last().expect("drawn").clone();
+            layout.wrapped_text()
+        };
+        for long in [
+            "One line of text that is a good deal too long to be told on the two lines that it may take on a card",
+            "The first line.\nThe second line.\nThe third line.",
+        ] {
+            let shown = cut(cx, long);
+            assert_eq!(shown.lines().count(), 2, "{shown:?}");
+            assert!(shown.ends_with('…'), "{shown:?}");
+        }
+        assert_eq!(cut(cx, "Short."), "Short.");
+    }
+
+    #[gpui::test]
+    fn a_card_is_as_high_as_the_lines_its_text_may_take(cx: &mut TestAppContext) {
+        // The text of "a" has breaks of its own.
+        let mut height = |lines: Option<usize>| {
+            let cx = stack_window(cx, &Rc::default(), move |stack| {
+                stack.metrics(move |m| m.description_lines = lines)
+            });
+            f32::from(cx.debug_bounds("card-a").expect("drawn").size.height)
+        };
+        let line = 11. * 1.375;
+        assert!((height(Some(3)) - height(Some(2)) - line).abs() <= 1.);
+    }
+
+    #[gpui::test]
+    fn the_time_comes_right_after_a_title_that_does_not_fill_its_line(cx: &mut TestAppContext) {
+        let mut line = |title: &'static str, fills: bool| {
+            let cx = stack_window(cx, &Rc::default(), move |stack| {
+                stack
+                    .notifications(vec![NotificationItem::new("a", title, "One.").time("5 分前")])
+                    .metrics(move |m| {
+                        m.title_ellipsis = true;
+                        m.title_fills = fills;
+                    })
+            });
+            ["notification-title-a", "notification-time-a", "x-a"].map(|part| cx.debug_bounds(part).expect("drawn"))
+        };
+        let gap = |left: gpui::Bounds<Pixels>, right: gpui::Bounds<Pixels>| f32::from(right.left() - left.right());
+
+        let [title, time, dismiss] = line("Done", false);
+        assert!((gap(title, time) - 8.).abs() <= 0.5, "{title:?}, then {time:?}");
+        assert!(gap(time, dismiss) > 100., "the rest of the line is after the time");
+
+        let [long, after, dismiss] = line(
+            "A title far too long to stay on one line of a card with its time",
+            false,
+        );
+        assert!(long.size.width > title.size.width);
+        assert!((gap(long, after) - 8.).abs() <= 0.5, "{long:?}, then {after:?}");
+        assert!(
+            (after.size.width - time.size.width).abs() <= px(0.5),
+            "the time is whole"
+        );
+        assert!(gap(after, dismiss) >= 0., "{after:?}, then {dismiss:?}");
+
+        let [_, time, dismiss] = line("Done", true);
+        assert!(
+            gap(time, dismiss) < 20.,
+            "by default the time is at the end of the line"
         );
     }
 }

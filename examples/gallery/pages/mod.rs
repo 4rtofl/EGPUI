@@ -11,6 +11,7 @@ use gpui::{AnyView, App, IntoElement, ParentElement, Styled, Window, div};
 mod activity_feed;
 mod activity_heatmap;
 mod advanced_data_table;
+mod agenda_card;
 mod ai_agent_activity;
 mod ai_image_reveal;
 mod ai_response;
@@ -23,6 +24,7 @@ mod avatar_stack;
 mod badge;
 mod bar_chart;
 mod batch_gesture_tray;
+mod before_after_slider;
 mod book_call_button;
 mod bookshelf;
 mod branching_submenu;
@@ -38,15 +40,19 @@ mod circular_orbit;
 mod code_snippet_deck;
 mod combobox;
 mod command_menu;
+mod context_meter;
+mod crystal_prompt;
 mod cursor_follower;
 mod data_table;
 mod date_picker;
 mod density_lens;
 mod dependency_trace;
 mod depth_corridor;
+mod developer_card;
 mod directional_tooltip;
 mod donut_chart;
 mod dot_field;
+mod dot_matrix_chart;
 mod dot_shader;
 mod drag_to_confirm;
 mod draw_checkbox;
@@ -67,6 +73,7 @@ mod glyph_matrix;
 mod gooey_menu;
 mod gravity_particle_burst;
 mod hamburger_menu;
+mod inbox_pulse;
 mod interactive_area_chart;
 mod interactive_timeline;
 mod intro_loader;
@@ -77,6 +84,7 @@ mod live_line_chart;
 mod loader;
 mod lock_input;
 mod login;
+mod lookbook_folder;
 mod mac_os_folder_cards;
 mod magnetic_button;
 mod meteors;
@@ -96,6 +104,7 @@ mod notification_bell;
 mod notification_stack;
 mod orbital_loading_ring;
 mod origin_dropdown;
+mod otp_card;
 mod otp_input;
 mod package_box;
 mod particle_delete;
@@ -135,6 +144,7 @@ mod spotlight_card;
 mod spotlight_search;
 mod spring_select;
 mod stack_unfold_panel;
+mod stacked_area_chart;
 mod stacked_cards;
 mod stat_card;
 mod stepper;
@@ -143,14 +153,17 @@ mod story_card;
 mod stretch_switch;
 mod text_scramble_decoder;
 mod thinking_orb;
+mod ticket_booking;
 mod torque_dial;
 mod traffic_card;
 mod typewriter_button;
 mod undo_toast;
 mod unfold_accordion;
 mod velocity_toast;
+mod waitlist_card;
 mod wallet_balance;
 mod wallet_card;
+mod wave_slider;
 mod wave_transition;
 
 /// A page: EasyUI's name of the component, its slug (easyui.site/components/<slug>), and how to build it.
@@ -176,6 +189,11 @@ pub const PAGES: &[Page] = &[
         name: "Advanced Data Table",
         slug: "advanced-data-table",
         build: advanced_data_table::build,
+    },
+    Page {
+        name: "Agenda Card",
+        slug: "agenda-card",
+        build: agenda_card::build,
     },
     Page {
         name: "AI Agent Activity",
@@ -236,6 +254,11 @@ pub const PAGES: &[Page] = &[
         name: "Batch Gesture Tray",
         slug: "batch-gesture-tray",
         build: batch_gesture_tray::build,
+    },
+    Page {
+        name: "Before After Slider",
+        slug: "before-after-slider",
+        build: before_after_slider::build,
     },
     Page {
         name: "Book Call Button",
@@ -308,6 +331,16 @@ pub const PAGES: &[Page] = &[
         build: command_menu::build,
     },
     Page {
+        name: "Context Meter",
+        slug: "context-meter",
+        build: context_meter::build,
+    },
+    Page {
+        name: "Crystal Prompt",
+        slug: "crystal-prompt",
+        build: crystal_prompt::build,
+    },
+    Page {
         name: "Cursor Follower",
         slug: "cursor-follower",
         build: cursor_follower::build,
@@ -338,6 +371,11 @@ pub const PAGES: &[Page] = &[
         build: depth_corridor::build,
     },
     Page {
+        name: "Developer Card",
+        slug: "developer-card",
+        build: developer_card::build,
+    },
+    Page {
         name: "DirectionalTooltip",
         slug: "directional-tooltip",
         build: directional_tooltip::build,
@@ -351,6 +389,11 @@ pub const PAGES: &[Page] = &[
         name: "Dot Field",
         slug: "dot-field",
         build: dot_field::build,
+    },
+    Page {
+        name: "Dot Matrix Chart",
+        slug: "dot-matrix-chart",
+        build: dot_matrix_chart::build,
     },
     Page {
         name: "Dot Shader",
@@ -448,6 +491,11 @@ pub const PAGES: &[Page] = &[
         build: hamburger_menu::build,
     },
     Page {
+        name: "Inbox Pulse",
+        slug: "inbox-pulse",
+        build: inbox_pulse::build,
+    },
+    Page {
         name: "Interactive Area Chart",
         slug: "interactive-area-chart",
         build: interactive_area_chart::build,
@@ -496,6 +544,11 @@ pub const PAGES: &[Page] = &[
         name: "Login",
         slug: "login",
         build: login::build,
+    },
+    Page {
+        name: "Lookbook Folder",
+        slug: "lookbook-folder",
+        build: lookbook_folder::build,
     },
     Page {
         name: "macOS Folder Cards",
@@ -591,6 +644,11 @@ pub const PAGES: &[Page] = &[
         name: "OriginDropdown",
         slug: "origin-dropdown",
         build: origin_dropdown::build,
+    },
+    Page {
+        name: "OTP Card",
+        slug: "otp-card",
+        build: otp_card::build,
     },
     Page {
         name: "OTP Input",
@@ -788,6 +846,11 @@ pub const PAGES: &[Page] = &[
         build: stack_unfold_panel::build,
     },
     Page {
+        name: "Stacked Area Chart",
+        slug: "stacked-area-chart",
+        build: stacked_area_chart::build,
+    },
+    Page {
         name: "Stacked Cards",
         slug: "stacked-cards",
         build: stacked_cards::build,
@@ -828,6 +891,11 @@ pub const PAGES: &[Page] = &[
         build: thinking_orb::build,
     },
     Page {
+        name: "Ticket Booking",
+        slug: "ticket-booking",
+        build: ticket_booking::build,
+    },
+    Page {
         name: "Torque Dial",
         slug: "torque-dial",
         build: torque_dial::build,
@@ -858,6 +926,11 @@ pub const PAGES: &[Page] = &[
         build: velocity_toast::build,
     },
     Page {
+        name: "Waitlist Card",
+        slug: "waitlist-card",
+        build: waitlist_card::build,
+    },
+    Page {
         name: "Wallet Balance",
         slug: "wallet-balance",
         build: wallet_balance::build,
@@ -866,6 +939,11 @@ pub const PAGES: &[Page] = &[
         name: "Wallet Card",
         slug: "wallet-card",
         build: wallet_card::build,
+    },
+    Page {
+        name: "Wave Slider",
+        slug: "wave-slider",
+        build: wave_slider::build,
     },
     Page {
         name: "Wave Transition",
