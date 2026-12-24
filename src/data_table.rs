@@ -80,7 +80,7 @@
 //!   when its row comes back into view (GPUI builds only the rows in view).
 //! - Dates show as `M/D/YYYY` in UTC (`toLocaleDateString()` uses the browser's locale and time zone), and sort and
 //!   search as EasyUI does. Text sorts as `localeCompare(…, { numeric: true, sensitivity: "base" })` for Latin
-//!   letters, digits, spaces and punctuation; other scripts sort by code point.
+//!   letters, kana (as in Japanese), digits, spaces and punctuation; other scripts sort by code point.
 //! - The letter spacing the texts take from easyui.site's `body` (-0.011em) is left out, so they are about 2% longer.
 //! - `useReducedMotion` is not followed: GPUI does not read the system's setting.
 
@@ -2640,7 +2640,15 @@ fn collation_keys(text: &str) -> Vec<CollationKey> {
         } else if c.is_whitespace() {
             keys.push(CollationKey::Space);
         } else if c.is_alphanumeric() {
-            keys.push(CollationKey::Letter(base_letter(c)));
+            let before = match keys.last() {
+                Some(CollationKey::Letter(letter)) => Some(*letter),
+                _ => None,
+            };
+            let letter = match (c, before.and_then(kana_vowel)) {
+                ('ー', Some(vowel)) => vowel,
+                _ => base_letter(c),
+            };
+            keys.push(CollationKey::Letter(letter));
         } else if c.is_ascii_punctuation() && !"$+<=>^`|~".contains(c) {
             keys.push(CollationKey::Punctuation(c));
         } else {
@@ -2650,11 +2658,30 @@ fn collation_keys(text: &str) -> Vec<CollationKey> {
     keys
 }
 
-/// A letter without its case and its accent (Latin-1's accented letters).
+/// The vowel a kana of [`base_letter`] ends in, which `ー` after it makes longer (`ん` has none).
+fn kana_vowel(kana: char) -> Option<char> {
+    const ROWS: [(char, &str); 5] = [
+        ('あ', "あかさたなはまやらわ"),
+        ('い', "いきしちにひみりゐ"),
+        ('う', "うくすつぬふむゆる"),
+        ('え', "えけせてねへめれゑ"),
+        ('お', "おこそとのほもよろを"),
+    ];
+    ROWS.iter().find(|(_, row)| row.contains(kana)).map(|&(vowel, _)| vowel)
+}
+
+/// A letter without its case and its accent (Latin-1's accented letters); a kana as the large hiragana without its
+/// voicing mark.
 fn base_letter(c: char) -> char {
     const LATIN1: &str = "aaaaaaaceeeeiiiidnooooo\u{d7}ouuuuyts";
+    // From `ぁ` (U+3041) to `ゖ` (U+3096); the katakana are in the same order from `ァ` (U+30A1).
+    const KANA: &str = "ああいいううええおおかかききくくけけここささししすすせせそそたたちちつつつててとと\
+                        なにぬねのはははひひひふふふへへへほほほまみむめもややゆゆよよらりるれろわわゐゑをんうかけ";
     let lower = c.to_lowercase().next().unwrap_or(c);
+    let kana = |first: u32| KANA.chars().nth((lower as u32 - first) as usize).unwrap_or(lower);
     match lower as u32 {
+        0x3041..=0x3096 => kana(0x3041),
+        0x30a1..=0x30f6 => kana(0x30a1),
         0xe0..=0xff => {
             let base = LATIN1.chars().nth((lower as u32 - 0xe0) as usize).unwrap_or(lower);
             if lower == '\u{f7}' { lower } else { base }
@@ -2966,7 +2993,10 @@ impl GoodWhen {
 pub struct DeltaPill {
     value: f32,
     good_when: GoodWhen,
+    label: Option<PillLabel>,
 }
+
+type PillLabel = Box<dyn FnOnce(SharedString) -> AnyElement>;
 
 impl DeltaPill {
     /// A pill of `value` percent (12.4, −3.1).
@@ -2974,12 +3004,20 @@ impl DeltaPill {
         Self {
             value,
             good_when: GoodWhen::Up,
+            label: None,
         }
     }
 
     /// Which way is good news.
     pub fn good_when(mut self, good_when: GoodWhen) -> Self {
         self.good_when = good_when;
+        self
+    }
+
+    /// Draws the pill's text (`12.4%`), in place of the plain text: one the pointer can select, for one. It takes the
+    /// pill's size, weight and color.
+    pub fn label<E: IntoElement>(mut self, label: impl FnOnce(SharedString) -> E + 'static) -> Self {
+        self.label = Some(Box::new(move |text| label(text).into_any_element()));
         self
     }
 }
@@ -3024,7 +3062,13 @@ impl RenderOnce for DeltaPill {
                         .flip(r < 0.),
                 )
             })
-            .child(format!("{:.1}%", r.abs()))
+            .child({
+                let text = SharedString::from(format!("{:.1}%", r.abs()));
+                match self.label {
+                    Some(label) => label(text),
+                    None => text.into_any_element(),
+                }
+            })
             .tw_tabular_nums()
     }
 }
@@ -3041,6 +3085,27 @@ mod tests {
         assert_eq!(natural_cmp("a b", "ab"), Ordering::Less);
         assert_eq!(natural_cmp("9 lives", "Alpha"), Ordering::Less);
         assert_eq!(natural_cmp("007", "7"), Ordering::Equal);
+    }
+
+    // As `Intl.Collator("ja", { numeric: true, sensitivity: "base" })` of ICU 78 has them.
+    #[test]
+    fn kana_sort_together_in_the_order_of_the_syllabary() {
+        let mut words = ["みかん", "アップル", "いちご", "オレンジ", "かき", "Banana", "東京"];
+        words.sort_by(|a, b| natural_cmp(a, b));
+        assert_eq!(
+            words,
+            ["Banana", "アップル", "いちご", "オレンジ", "かき", "みかん", "東京"]
+        );
+        for (a, b) in [
+            ("データ", "テエタ"),
+            ("サーバー", "さあばあ"),
+            ("ッャ", "つや"),
+            ("ヴ", "う"),
+        ] {
+            assert_eq!(natural_cmp(a, b), Ordering::Equal, "{a} and {b}");
+        }
+        assert_eq!(natural_cmp("ゖ", "け"), Ordering::Equal);
+        assert_eq!(natural_cmp("コー", "コウ"), Ordering::Greater);
     }
 
     #[test]

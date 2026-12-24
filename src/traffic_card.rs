@@ -453,14 +453,15 @@ impl RenderOnce for TrafficCard {
 
         // The headline counts up from 0 when first shown, and moves to each new total.
         let shown = if anim {
-            motion::animate_from(
+            let counted = motion::animate_from(
                 window,
                 cx,
                 key(&id, "total"),
                 0.,
                 total as f32,
                 Tween::new(0.9, EASE_OUT),
-            ) as f64
+            );
+            chart::settled(counted, total)
         } else {
             total
         };

@@ -387,6 +387,11 @@ pub fn pct_text(x: f64) -> String {
     }
 }
 
+/// The value a tween shows now: the exact `value` once it has arrived (`f32` would round the cents).
+pub(crate) fn settled(shown: f32, value: f64) -> f64 {
+    if shown == value as f32 { value } else { f64::from(shown) }
+}
+
 /// JavaScript's `Math.round`: halves go up.
 pub fn js_round(x: f64) -> f64 {
     (x + 0.5).floor()
@@ -1984,6 +1989,22 @@ pub(crate) fn build_frame(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_number_that_arrived_is_the_one_given_and_not_its_f32() {
+        for value in [
+            123_456_789.,
+            1_234_567.89,
+            -1_234_567.89,
+            2.35,
+            9_007_199_254_740_991.,
+            0.,
+        ] {
+            assert_eq!(settled(value as f32, value), value);
+        }
+        // On the way, what the tween shows.
+        assert_eq!(settled(61_728_396., 123_456_789.), 61_728_396.);
+    }
 
     #[gpui::test]
     fn a_tooltip_at_the_right_edge_keeps_its_line(cx: &mut gpui::TestAppContext) {

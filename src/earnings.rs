@@ -39,7 +39,7 @@ use crate::tailwind::{
     ROSE_600,
 };
 use crate::text;
-use crate::theme::ActiveTheme;
+use crate::theme::{ActiveTheme, Theme};
 use crate::truncate::TruncatedText;
 
 /// `SOURCE_COLORS`: the colors of the sources that have none, in order.
@@ -316,6 +316,11 @@ impl Earnings {
         self
     }
 
+    /// The card's ground, which the dot on the line is cut out of too.
+    fn ground(&self, theme: &Theme) -> Hsla {
+        self.background.unwrap_or_else(|| card_ground(theme))
+    }
+
     /// Replaces the card shadows, including any outer ring.
     pub fn shadow(mut self, shadow: Vec<BoxShadow>) -> Self {
         self.shadow = Some(shadow);
@@ -423,11 +428,6 @@ fn money(amount: f64, whole: bool, code: &str, format: Option<&Money>) -> String
     }
 }
 
-/// The value a tween shows now: the exact `value` once it has arrived (`f32` would round the cents).
-fn settled(shown: f32, value: f64) -> f64 {
-    if shown == value as f32 { value } else { f64::from(shown) }
-}
-
 struct EarningsState {
     period: SharedString,
     active: Option<SharedString>,
@@ -484,6 +484,7 @@ impl RenderOnce for Earnings {
         let spark_bounds = size_state.bounds(cx);
         let width = size_state.width(cx, 480.);
 
+        let ground = self.ground(&theme);
         let mut periods = self.periods;
         let period_id = state.read(cx).period.clone();
         let Some(index) = periods
@@ -572,7 +573,7 @@ impl RenderOnce for Earnings {
             value as f32,
             Transition::from(Tween::new(if quick { 0.25 } else { 0.9 }, EASE_OUT)).unless(reduce),
         );
-        let shown = settled(shown, value);
+        let shown = chart::settled(shown, value);
         let readout_text = if value == total && !quick {
             money(shown, big, &self.currency, self.format_money.as_ref())
         } else {
@@ -629,7 +630,8 @@ impl RenderOnce for Earnings {
             } else {
                 chart::black(0.2)
             };
-            let ring = card_ground(&theme);
+            // The dot is cut out of the card it is on.
+            let ring = ground;
             canvas(
                 |_, _, _| {},
                 move |bounds, _, window, _| {
@@ -1108,7 +1110,7 @@ impl RenderOnce for Earnings {
                                     .text_size(px(13.5))
                                     .font_weight(FontWeight::MEDIUM)
                                     .text_color(strong_color)
-                                    .child(money_exact(settled(amount, amount_target))),
+                                    .child(money_exact(chart::settled(amount, amount_target))),
                             ),
                     )
                     .child(
@@ -1206,7 +1208,7 @@ impl RenderOnce for Earnings {
             .w_full()
             .min_w_0()
             .rounded(px(22.))
-            .bg(self.background.unwrap_or_else(|| card_ground(&theme)))
+            .bg(ground)
             .p(px(if self.compact { 16. } else { 24. }))
             .text_color(chart::body(&theme))
             .line_height(relative(1.5))
@@ -1232,6 +1234,13 @@ mod tests {
             assert_eq!(favorable(GoodWhen::Up, rising), rising);
             assert_ne!(favorable(GoodWhen::Down, rising), rising);
         }
+    }
+
+    #[test]
+    fn the_ground_is_the_callers_or_the_cards() {
+        let theme = Theme::dark();
+        assert_eq!(Earnings::new("t").ground(&theme), card_ground(&theme));
+        assert_eq!(Earnings::new("t").background(gpui::red()).ground(&theme), gpui::red());
     }
 
     #[test]
