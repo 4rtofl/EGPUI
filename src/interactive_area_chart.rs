@@ -97,6 +97,12 @@ fn favorable(direction: Option<AreaGoodWhen>, delta: f64) -> Option<bool> {
     }
 }
 
+/// How much `value` is over `first`, as a part of it. A change from 0 has no such part: EasyUI writes `+Infinity%`.
+fn change(first: f64, value: f64) -> Option<f64> {
+    let change = (value - first) / first;
+    change.is_finite().then_some(change)
+}
+
 type Format = Rc<dyn Fn(f64) -> String>;
 type AxisDate = Rc<dyn Fn(f64, usize, bool) -> String>;
 
@@ -572,12 +578,11 @@ impl RenderOnce for InteractiveAreaChart {
 
         let shown = m.points[hover.unwrap_or(len - 1)];
         let tip_point = m.points[state.read(cx).last_hover.min(len - 1)];
-        let delta = (shown.value - m.points[0].value) / m.points[0].value;
+        let delta = change(m.points[0].value, shown.value);
         let stacked = self.stacked_header;
         let format_tick = self.format_tick;
         let format_axis_date = self.format_axis_date;
         let calendar = self.calendar_ticks;
-        let up = delta >= 0.;
         let header = div()
             .mb_4()
             .flex()
@@ -622,16 +627,15 @@ impl RenderOnce for InteractiveAreaChart {
                             // `text-xs sm:text-[13px]`: the size from `sm:`, the line height of `text-xs`.
                             .tw_text_xs()
                             .when(!stacked, |delta| delta.text_size(px(13.)))
-                            .text_color(match favorable(self.good_when, delta) {
+                            .text_color(match delta.and_then(|delta| favorable(self.good_when, delta)) {
                                 Some(true) => chart::pick(&theme, EMERALD_600, EMERALD_400),
                                 Some(false) => chart::pick(&theme, ROSE_600, ROSE_400),
                                 None => chart::pick(&theme, NEUTRAL_600, NEUTRAL_300),
                             })
-                            .child(format!(
-                                "{}{}%",
-                                if up { "+" } else { "" },
-                                chart::to_fixed(delta * 100., 1)
-                            ))
+                            .children(delta.map(|delta| {
+                                let sign = if delta >= 0. { "+" } else { "" };
+                                format!("{sign}{}%", chart::to_fixed(delta * 100., 1))
+                            }))
                             .child(div().text_color(muted()).child(match hover {
                                 Some(_) => (self.format_date)(shown.date),
                                 None => format!("{}{}", self.range_prefix, m.key),
@@ -905,6 +909,14 @@ impl RenderOnce for InteractiveAreaChart {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_change_from_0_has_no_percent() {
+        assert_eq!(change(50., 75.), Some(0.5));
+        assert_eq!(change(50., 25.), Some(-0.5));
+        assert_eq!(change(0., 12.), None);
+        assert_eq!(change(0., 0.), None);
+    }
 
     #[test]
     fn nice_scales_cover_the_data_with_round_ticks() {
