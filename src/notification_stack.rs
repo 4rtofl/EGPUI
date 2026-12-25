@@ -1422,7 +1422,10 @@ impl Pipe for ElementId {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use gpui::{Modifiers, MouseButton, TestAppContext, VisualTestContext, point};
+    use gpui::{
+        Modifiers, MouseButton, ScrollDelta, ScrollEvent, ScrollHandle, TestAppContext, TouchEvent, TouchId,
+        TouchPhase, VisualTestContext, point,
+    };
     use std::cell::{Cell, RefCell};
 
     // Expanded cards are moved down 74px more for each card before them, on top of their place in the list.
@@ -1473,6 +1476,17 @@ mod tests {
         told: &Rc<Told>,
         edit: impl Fn(NotificationStack) -> NotificationStack + 'static,
     ) -> &'a mut VisualTestContext {
+        window_of(cx, told, move |stack| {
+            div().w(px(384.)).child(edit(stack)).into_any_element()
+        })
+    }
+
+    /// The same stack in what `hold` draws around it.
+    fn window_of<'a>(
+        cx: &'a mut TestAppContext,
+        told: &Rc<Told>,
+        hold: impl Fn(NotificationStack) -> AnyElement + 'static,
+    ) -> &'a mut VisualTestContext {
         let told = told.clone();
         let (_, cx) = cx.add_window_view(move |_, _| crate::focus::Holder {
             draw: Rc::new(move || {
@@ -1499,7 +1513,7 @@ mod tests {
                         s.card = Some("card-".into());
                         s.dismiss = Some("x-".into());
                     });
-                div().w(px(384.)).child(edit(stack)).into_any_element()
+                hold(stack)
             }),
             keys: Default::default(),
         });
@@ -1617,6 +1631,206 @@ mod tests {
             );
             assert_eq!(*told.selected.borrow(), ["a"], "{layout:?}");
         }
+    }
+
+    // The same of the hover: the border of the card over the others alone is lit.
+    #[gpui::test]
+    fn only_the_card_over_the_others_is_hovered_where_they_overlap(cx: &mut TestAppContext) {
+        let lit: Hsla = gpui::rgb(0xff0000).into();
+        for layout in [StackLayout::EasyUI, StackLayout::FirstCard] {
+            let told = Rc::new(Told::default());
+            let cx = stack_window(cx, &told, move |stack| {
+                stack
+                    .metrics(move |m| m.stack_layout = layout)
+                    .colors(move |c| c.card_border_hover = lit)
+            });
+            come_to_rest(cx);
+            let card = cx.debug_bounds("card-a").expect("drawn");
+            let at = point(card.left() + px(40.), card.top() + card.size.height / 2.);
+            cx.simulate_mouse_move(at, None, Modifiers::none());
+            draw_again(cx);
+            let borders = cx.update(|window, _| {
+                let scale = window.scale_factor();
+                let mut borders: Vec<f32> = window
+                    .painted_quads()
+                    .into_iter()
+                    .filter(|quad| quad.border_color == lit)
+                    .map(|quad| quad.bounds.size.width.0 / scale)
+                    .collect();
+                // GPUI paints a box with round corners in pieces, each with the bounds of the whole.
+                borders.dedup();
+                borders
+            });
+            assert_eq!(borders.len(), 1, "{layout:?}");
+            // The cards behind are narrower.
+            assert!(
+                (borders[0] - f32::from(card.size.width)).abs() < 1.,
+                "{layout:?}: {borders:?}"
+            );
+        }
+    }
+
+    /// The stack at the top of a page 200px high which scrolls down, with how far it is scrolled.
+    fn page_window<'a>(cx: &'a mut TestAppContext, told: &Rc<Told>) -> (&'a mut VisualTestContext, ScrollHandle) {
+        let scroll = ScrollHandle::new();
+        let handle = scroll.clone();
+        let cx = window_of(cx, told, move |stack| {
+            div()
+                .id("page")
+                .w(px(384.))
+                .h(px(200.))
+                .overflow_y_scroll()
+                .track_scroll(&handle)
+                .child(stack.metrics(|m| {
+                    m.stack_layout = StackLayout::FirstCard;
+                    m.drag_distance = 3.;
+                }))
+                .child(div().h(px(1000.)))
+                .into_any_element()
+        });
+        come_to_rest(cx);
+        (cx, scroll)
+    }
+
+    /// Where the cards overlap.
+    fn on_the_cards(cx: &mut VisualTestContext) -> gpui::Point<Pixels> {
+        let card = cx.debug_bounds("card-a").expect("drawn");
+        point(card.left() + px(40.), card.top() + card.size.height / 2.)
+    }
+
+    fn left_of(cx: &mut VisualTestContext, name: &'static str) -> f32 {
+        f32::from(cx.debug_bounds(name).expect("drawn").left())
+    }
+
+    /// The finger `id` goes down at the first of `path`, through the others, and is not let go. The window is drawn after
+    /// each move.
+    fn finger(cx: &mut VisualTestContext, id: u64, path: &[gpui::Point<Pixels>]) {
+        for (index, at) in path.iter().enumerate() {
+            let phase = if index == 0 {
+                TouchPhase::Started
+            } else {
+                TouchPhase::Moved
+            };
+            touch(cx, id, phase, *at);
+            draw_again(cx);
+        }
+    }
+
+    fn touch(cx: &mut VisualTestContext, id: u64, phase: TouchPhase, position: gpui::Point<Pixels>) {
+        cx.simulate_event(TouchEvent {
+            id: TouchId(id),
+            phase,
+            position,
+            predicted_position: None,
+            force: None,
+        });
+    }
+
+    /// Some frames of what goes on by itself: the speed the finger was let go at.
+    fn some_frames(cx: &mut VisualTestContext) {
+        for _ in 0..5 {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+            cx.update(|window, cx| window.simulate_next_frame(cx));
+            draw_again(cx);
+        }
+    }
+
+    #[gpui::test]
+    fn the_wheel_over_a_card_scrolls_the_page_it_is_in(cx: &mut TestAppContext) {
+        let told = Rc::new(Told::default());
+        let (cx, scroll) = page_window(cx, &told);
+        let position = on_the_cards(cx);
+        cx.simulate_event(ScrollEvent {
+            position,
+            delta: ScrollDelta::Pixels(point(px(0.), px(-30.))),
+            ..Default::default()
+        });
+        assert_eq!(scroll.offset().y, px(-30.));
+    }
+
+    #[gpui::test]
+    fn a_finger_moved_down_or_up_over_a_card_scrolls_the_page_and_leaves_the_card(cx: &mut TestAppContext) {
+        let told = Rc::new(Told::default());
+        let (cx, scroll) = page_window(cx, &told);
+        let (from, left) = (on_the_cards(cx), left_of(cx, "card-a"));
+        let to = |x: f32, y: f32| from + point(px(x), px(y));
+        // Not straight up: what it goes across as it goes up is not the card's.
+        finger(cx, 1, &[from, to(4., -20.), to(20., -40.), to(70., -60.)]);
+        assert_eq!(scroll.offset().y, px(-60.));
+        assert_eq!(left_of(cx, "card-a"), left);
+        touch(cx, 1, TouchPhase::Ended, to(70., -60.));
+        cx.run_until_parked();
+        assert!(told.dismissed.borrow().is_empty());
+        assert!(told.selected.borrow().is_empty());
+    }
+
+    #[gpui::test]
+    fn a_finger_moved_across_a_card_drags_it_and_leaves_the_page(cx: &mut TestAppContext) {
+        for (by, dismissed) in [(50., 0), (80., 1)] {
+            let told = Rc::new(Told::default());
+            let (cx, scroll) = page_window(cx, &told);
+            // Where the page could go both ways.
+            let down = point(px(0.), px(-10.));
+            scroll.set_offset(down);
+            draw_again(cx);
+            let (from, left, behind) = (on_the_cards(cx), left_of(cx, "card-a"), left_of(cx, "card-b"));
+            let to = |x: f32, y: f32| from + point(px(x), px(y));
+            // Past where the card was under the finger, too: it is the card's until it is let go.
+            finger(cx, 1, &[from, to(20., 4.), to(by, 40.)]);
+            assert_eq!(left_of(cx, "card-a"), left + by);
+            assert_eq!(left_of(cx, "card-b"), behind, "the card behind it stays");
+            assert!(told.dismissed.borrow().is_empty(), "not let go yet");
+            touch(cx, 1, TouchPhase::Ended, to(by, 40.));
+            // The speed it was let go at is not the page's either.
+            some_frames(cx);
+            assert_eq!(scroll.offset(), down);
+            assert_eq!(told.dismissed.borrow().len(), dismissed, "dragged {by}px");
+            assert!(told.selected.borrow().is_empty());
+        }
+    }
+
+    // The finger that stops the page as it still moves is told of before it moved either way.
+    #[gpui::test]
+    fn a_finger_that_catches_the_page_on_a_card_drags_the_card_only_as_it_goes_across(cx: &mut TestAppContext) {
+        for across in [true, false] {
+            let told = Rc::new(Told::default());
+            let (cx, scroll) = page_window(cx, &told);
+            let under = point(px(200.), px(190.));
+            finger(cx, 1, &[under, under - point(px(0.), px(10.))]);
+            touch(cx, 1, TouchPhase::Ended, under - point(px(0.), px(10.)));
+            // Back where it was, for the card to be under the finger.
+            scroll.set_offset(point(px(0.), px(0.)));
+            draw_again(cx);
+            let (from, left) = (on_the_cards(cx), left_of(cx, "card-a"));
+            let to = |by: f32| {
+                from + if across {
+                    point(px(by), px(0.))
+                } else {
+                    point(px(0.), px(-by))
+                }
+            };
+            finger(cx, 2, &[from, to(20.), to(40.)]);
+            let (moved, scrolled) = if across { (40., 0.) } else { (0., -40.) };
+            assert_eq!(left_of(cx, "card-a"), left + moved, "across: {across}");
+            assert_eq!(scroll.offset().y, px(scrolled), "across: {across}");
+        }
+    }
+
+    #[gpui::test]
+    fn a_card_whose_finger_was_taken_away_is_not_dismissed(cx: &mut TestAppContext) {
+        let told = Rc::new(Told::default());
+        let (cx, _) = page_window(cx, &told);
+        let from = on_the_cards(cx);
+        let to = |x: f32| from + point(px(x), px(0.));
+        finger(cx, 1, &[from, to(20.), to(80.)]);
+        touch(cx, 1, TouchPhase::Cancelled, to(80.));
+        some_frames(cx);
+        assert!(told.dismissed.borrow().is_empty());
+        // And it is let go: the pointer moves nothing.
+        let left = left_of(cx, "card-a");
+        cx.simulate_mouse_move(to(200.), None, Modifiers::none());
+        draw_again(cx);
+        assert!(left_of(cx, "card-a") <= left);
     }
 
     // Behind the first card, each is as tall as the first in its layout, and shorter by its scale in EasyUI's.
@@ -1777,6 +1991,14 @@ mod tests {
     fn draw_again(cx: &mut VisualTestContext) {
         cx.update(|window, _| window.refresh());
         cx.run_until_parked();
+    }
+
+    /// The cards have come in, and stay where they are.
+    fn come_to_rest(cx: &mut VisualTestContext) {
+        for _ in 0..2 {
+            cx.executor().advance_clock(std::time::Duration::from_secs(3));
+            draw_again(cx);
+        }
     }
 
     // Expanded, a card goes from where it was to its place in the list with the spring, in all of the way (framer-motion's
