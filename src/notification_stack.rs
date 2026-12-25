@@ -13,6 +13,8 @@
 //!   (framer-motion's `dragMomentum`) after it.
 //! - The stack is as wide as `max-w-sm` (384px) lets it, also while the cards are stacked; on easyui.site it is then
 //!   as wide as its header.
+//! - A finger drags a card only as it goes across it: down or up, it scrolls the page (EasyUI's cards take a touch both
+//!   ways).
 //!
 //! A page that keeps its notifications itself (Gasho's home) gives them with [`NotificationStack::notifications`]
 //! and hears of a card read or opened by [`NotificationStack::on_dismiss`] and [`NotificationStack::on_select`];
@@ -26,8 +28,8 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use gpui::{
     AnyElement, App, ClickEvent, CursorStyle, ElementId, Entity, FocusHandle, FontWeight, Hsla, InteractiveElement,
-    IntoElement, MouseButton, ParentElement, Pixels, Point, Refineable, RenderOnce, SharedString, StyleRefinement,
-    Styled, Window, div, prelude::*, px, relative, rgb,
+    IntoElement, MouseButton, ParentElement, Pixels, Point, Refineable, RenderOnce, ScrollEvent, ScrollSource,
+    SharedString, StyleRefinement, Styled, TouchPhase, Window, canvas, div, prelude::*, px, relative, rgb,
 };
 
 use crate::focus::{is_focus_visible, keyed_focus};
@@ -582,9 +584,63 @@ struct StackState {
     heights: HashMap<SharedString, f32>,
     width: f32,
     drag: Option<Drag>,
+    swipe: Swipe,
 }
 
-/// A press on a card, followed while the button is held.
+/// What the finger now moving is to the cards. GPUI tells of a finger that moves as of a scroll, each of its moves at
+/// the place it went down at, and either across or down for as long as it is down.
+#[derive(Default)]
+enum Swipe {
+    /// Nothing: it scrolls the page, or no finger moves.
+    #[default]
+    None,
+    /// It went down on this card and stopped the page, which still moved: it is told of before it goes either way.
+    Caught(SharedString),
+    /// It went across a card, and drags it ([`StackState::drag`]).
+    Drag,
+    /// It let go of the card. What GPUI still tells of is the speed it had, which is not for the page to go on with.
+    Over,
+}
+
+impl StackState {
+    /// The finger that went down on the card `id` drags it from now on, the pointer at `start`.
+    fn start_swipe(&mut self, id: SharedString, start: Point<Pixels>, throw: bool) {
+        let from = self.press(&id, throw);
+        self.drag = Some(Drag {
+            id,
+            start,
+            from,
+            offset: 0.,
+            started: true,
+            trail: Vec::new(),
+        });
+        self.swipe = Swipe::Drag;
+    }
+
+    /// The finger went `by` further across.
+    fn swipe_by(&mut self, by: f32) {
+        if let Some(drag) = &mut self.drag {
+            drag.offset += by;
+            if by != 0. {
+                drag.trail.push((Instant::now(), f32::from(drag.start.x) + drag.offset));
+            }
+        }
+    }
+
+    /// Where the card `id` is as it is pressed. With `throw`, it stops there.
+    fn press(&mut self, id: &SharedString, throw: bool) -> f32 {
+        let from = self.x.get(id).map(|x| x.value().0).unwrap_or(0.);
+        if throw {
+            self.x
+                .entry(id.clone())
+                .or_insert_with(|| SpringValue::new(0.))
+                .set(from);
+        }
+        from
+    }
+}
+
+/// A press on a card, followed while the button is held or the finger is down.
 struct Drag {
     id: SharedString,
     start: Point<Pixels>,
@@ -693,6 +749,118 @@ struct Look {
     on_dismiss: Option<IdHandler>,
 }
 
+/// How far `event` goes across, when it goes further across than down.
+fn across(event: &ScrollEvent, window: &Window) -> Option<f32> {
+    let delta = event.delta.pixel_delta(window.line_height());
+    (delta.x.abs() > delta.y.abs()).then(|| f32::from(delta.x))
+}
+
+/// The card dragged is let go where it is: dismissed if it was dragged far enough.
+fn let_go(state: &Entity<StackState>, look: &Look, window: &mut Window, cx: &mut App) {
+    let metrics = &look.metrics;
+    let mut dismissed = None;
+    state.update(cx, |state, cx| {
+        let Some(drag) = state.drag.take() else { return };
+        let offset = if drag.started { drag.offset } else { 0. };
+        let x = elastic(drag.from + offset, metrics.drag_limit, metrics.drag_elastic);
+        let dismissing = drag.started && offset > metrics.dismiss_distance;
+        let velocity = if drag.started { drag.velocity() } else { 0. };
+        let value = state.x.entry(drag.id.clone()).or_insert_with(|| SpringValue::new(0.));
+        value.set(x);
+        if metrics.drag_throw {
+            value.throw(velocity, 0., metrics.drag_limit);
+        } else if dismissing && !look.controlled {
+            // It leaves.
+        } else if x > metrics.drag_limit {
+            value.spring_to(metrics.drag_limit, BOUNCE);
+        } else if x < 0. {
+            value.spring_to(0., BOUNCE);
+        }
+        if dismissing {
+            dismissed = Some(drag.id.clone());
+        }
+        cx.notify();
+    });
+    if let Some(id) = dismissed {
+        dismiss(state, look, &id, window, cx);
+    }
+}
+
+/// The card dragged goes back to where it was: its finger was taken away (by the system, or by another gesture).
+fn give_back(state: &Entity<StackState>, look: &Look, cx: &mut App) {
+    state.update(cx, |state, cx| {
+        let Some(drag) = state.drag.take() else { return };
+        let x = elastic(
+            drag.from + drag.offset,
+            look.metrics.drag_limit,
+            look.metrics.drag_elastic,
+        );
+        let value = state.x.entry(drag.id).or_insert_with(|| SpringValue::new(0.));
+        value.set(x);
+        value.spring_to(drag.from.clamp(0., look.metrics.drag_limit), BOUNCE);
+        cx.notify();
+    });
+}
+
+/// Follows the finger that drags a card, wherever it goes, and keeps the page from scrolling with it. Drawn after the
+/// cards, to be told before them, and always: what a finger does before the next frame counts too.
+fn follow_swipe(state: Entity<StackState>, look: Rc<Look>) -> impl IntoElement {
+    canvas(
+        |_, _, _| {},
+        move |_, _, window, _| {
+            window.on_mouse_event(move |event: &ScrollEvent, phase, window, cx| {
+                if !phase.bubble() || event.source != ScrollSource::Touch {
+                    return;
+                }
+                if event.touch_phase == TouchPhase::Started {
+                    // Another finger: a card it went down on takes it next.
+                    state.update(cx, |state, _| {
+                        if matches!(std::mem::take(&mut state.swipe), Swipe::Drag) {
+                            state.drag = None;
+                        }
+                    });
+                    return;
+                }
+                let by = across(event, window);
+                let over = matches!(event.touch_phase, TouchPhase::Ended | TouchPhase::Cancelled);
+                let dragging = state.update(cx, |state, cx| {
+                    if let Swipe::Caught(id) = &state.swipe {
+                        let id = id.clone();
+                        if by.is_some() {
+                            state.start_swipe(id, event.position, look.metrics.drag_throw);
+                        } else if over || event.delta.pixel_delta(px(1.)) != Point::default() {
+                            state.swipe = Swipe::None;
+                        }
+                    }
+                    match state.swipe {
+                        Swipe::None | Swipe::Caught(_) => None,
+                        Swipe::Over => Some(false),
+                        Swipe::Drag => {
+                            state.swipe_by(by.unwrap_or(0.));
+                            if over {
+                                state.swipe = Swipe::Over;
+                            }
+                            cx.notify();
+                            Some(true)
+                        }
+                    }
+                });
+                let Some(dragging) = dragging else { return };
+                cx.stop_propagation();
+                if dragging {
+                    match event.touch_phase {
+                        TouchPhase::Ended => let_go(&state, &look, window, cx),
+                        TouchPhase::Cancelled => give_back(&state, &look, cx),
+                        TouchPhase::Started | TouchPhase::Moved => {}
+                    }
+                }
+            });
+        },
+    )
+    .absolute()
+    .size_0()
+}
+
 /// Dismisses the card `id`: out of the stack's own list unless the page keeps it, and told to the page.
 fn dismiss(state: &Entity<StackState>, look: &Look, id: &SharedString, window: &mut Window, cx: &mut App) {
     if !look.controlled {
@@ -754,6 +922,7 @@ impl RenderOnce for NotificationStack {
             heights: HashMap::new(),
             width: 384.,
             drag: None,
+            swipe: Swipe::None,
         });
         if look.controlled {
             state.update(cx, |state, _| {
@@ -838,7 +1007,8 @@ impl RenderOnce for NotificationStack {
         }
 
         let mut moving = false;
-        let pressed = state.read(cx).drag.is_some();
+        // By the mouse: a finger is followed by `follow_swipe`.
+        let pressed = state.read(cx).drag.is_some() && !matches!(state.read(cx).swipe, Swipe::Drag);
         let dragging = state
             .read(cx)
             .drag
@@ -1023,21 +1193,45 @@ impl RenderOnce for NotificationStack {
                             .child(dismiss_button),
                     );
 
+                let start_swipe = {
+                    let state = state.clone();
+                    let throw = metrics.drag_throw;
+                    let item_id = item.id.clone();
+                    move |event: &ScrollEvent, window: &mut Window, cx: &mut App| {
+                        if event.source != ScrollSource::Touch || event.touch_phase != TouchPhase::Started {
+                            return;
+                        }
+                        let by = across(event, window);
+                        let still = event.delta.pixel_delta(px(1.)) == Point::default();
+                        let taken = state.update(cx, |state, cx| {
+                            // The cards behind are told too: the one over them has the finger.
+                            if !matches!(state.swipe, Swipe::None) {
+                                return false;
+                            }
+                            if let Some(by) = by {
+                                state.start_swipe(item_id.clone(), event.position, throw);
+                                state.swipe_by(by);
+                                cx.notify();
+                                return true;
+                            }
+                            if still {
+                                state.swipe = Swipe::Caught(item_id.clone());
+                            }
+                            false
+                        });
+                        if taken {
+                            cx.stop_propagation();
+                        }
+                    }
+                };
                 let start_drag = {
                     let state = state.clone();
                     let throw = metrics.drag_throw;
                     let started = metrics.drag_distance <= 0.;
                     move |event: &gpui::MouseDownEvent, _: &mut Window, cx: &mut App| {
                         state.update(cx, |state, cx| {
-                            let from = state.x.get(&item_id).map(|x| x.value().0).unwrap_or(0.);
-                            if throw {
-                                // A card pressed stops where it is.
-                                state
-                                    .x
-                                    .entry(item_id.clone())
-                                    .or_insert_with(|| SpringValue::new(0.))
-                                    .set(from);
-                            }
+                            let from = state.press(&item_id, throw);
+                            state.swipe = Swipe::None;
                             state.drag = Some(Drag {
                                 id: item_id.clone(),
                                 start: event.position,
@@ -1076,8 +1270,10 @@ impl RenderOnce for NotificationStack {
                         CursorStyle::OpenHand
                     })
                     // Where cards overlap, the one drawn over the others takes the pointer, as the topmost element does in a
-                    // browser: the hover (the border), the press and the click are its alone.
-                    .when(!leaving, |card| card.occlude())
+                    // browser: the hover (the border), the press and the click are its alone. What scrolls goes on to the
+                    // page, but for a finger that goes across.
+                    .when(!leaving, |card| card.block_mouse_except_scroll())
+                    .when(!leaving, |card| card.on_scroll(start_swipe))
                     .when(!leaving, |card| card.on_mouse_down(MouseButton::Left, start_drag))
                     .when(!leaving, |card| match &on_select {
                         Some(on_select) => {
@@ -1125,37 +1321,12 @@ impl RenderOnce for NotificationStack {
                 {
                     let look = look.clone();
                     move |event, window, cx| {
-                        let metrics = &look.metrics;
-                        let mut dismissed = None;
-                        released.update(cx, |state, cx| {
-                            let Some(drag) = state.drag.take() else { return };
-                            let offset = if drag.started {
-                                f32::from(event.position.x - drag.start.x)
-                            } else {
-                                0.
-                            };
-                            let x = elastic(drag.from + offset, metrics.drag_limit, metrics.drag_elastic);
-                            let dismissing = drag.started && offset > metrics.dismiss_distance;
-                            let velocity = if drag.started { drag.velocity() } else { 0. };
-                            let value = state.x.entry(drag.id.clone()).or_insert_with(|| SpringValue::new(0.));
-                            value.set(x);
-                            if metrics.drag_throw {
-                                value.throw(velocity, 0., metrics.drag_limit);
-                            } else if dismissing && !look.controlled {
-                                // It leaves.
-                            } else if x > metrics.drag_limit {
-                                value.spring_to(metrics.drag_limit, BOUNCE);
-                            } else if x < 0. {
-                                value.spring_to(0., BOUNCE);
+                        released.update(cx, |state, _| {
+                            if let Some(drag) = &mut state.drag {
+                                drag.offset = f32::from(event.position.x - drag.start.x);
                             }
-                            if dismissing {
-                                dismissed = Some(drag.id.clone());
-                            }
-                            cx.notify();
                         });
-                        if let Some(id) = dismissed {
-                            dismiss(&released, &look, &id, window, cx);
-                        }
+                        let_go(&released, &look, window, cx);
                     }
                 },
             )
@@ -1281,7 +1452,8 @@ impl RenderOnce for NotificationStack {
                     .children(empty)
                     .children(stops)
                     .children(card_elements)
-                    .children(drag_tracker),
+                    .children(drag_tracker)
+                    .child(follow_swipe(state.clone(), look.clone())),
             );
         root.style().refine(&self.style);
         match &selectors.root {
