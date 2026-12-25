@@ -8,8 +8,8 @@
 //! - The value's `tracking-tight`: GPUI has no letter spacing, so it is drawn by `text::TrackedText`, which paints each glyph after the spacing of the characters before it.
 //! - The range buttons' `active:scale-[0.97]` is left out: GPUI has no transform.
 //! - `role="img"`, `aria-label`s and `className` are left out: EGPUI fills no accessibility tree.
-//! - `prefers-reduced-motion` is not read. The caller can skip the entrance and customize the date and amount
-//!   formats, calendar ticks, change colors and stacked header.
+//! - `prefers-reduced-motion` is not read: pass it on with [`InteractiveAreaChart::reduce_motion`]. The caller can
+//!   customize the date and amount formats, calendar ticks, change colors and stacked header.
 
 use std::{rc::Rc, time::Instant};
 
@@ -130,6 +130,7 @@ pub struct InteractiveAreaChart {
     calendar_ticks: bool,
     good_when: Option<AreaGoodWhen>,
     animated: bool,
+    reduce_motion: bool,
     stacked_header: bool,
 }
 
@@ -150,6 +151,7 @@ impl InteractiveAreaChart {
             calendar_ticks: false,
             good_when: None,
             animated: true,
+            reduce_motion: false,
             stacked_header: false,
         }
     }
@@ -217,6 +219,13 @@ impl InteractiveAreaChart {
     /// Whether the line sweeps in and the initial axes fade in. Range changes stay interactive.
     pub fn animated(mut self, animated: bool) -> Self {
         self.animated = animated;
+        self
+    }
+
+    /// Whether the system asks for less motion (`prefers-reduced-motion`, which GPUI does not read):
+    /// the line does not sweep in, and takes another range's shape at once. Fades stay.
+    pub fn reduce_motion(mut self, reduce: bool) -> Self {
+        self.reduce_motion = reduce;
         self
     }
 
@@ -430,14 +439,15 @@ impl AreaState {
     }
 
     /// Changes the range, morphing from what is on screen now.
-    fn change_range(&mut self, next: usize, ny: Rc<Vec<f64>>) {
+    /// With `reduce`, it is there at once.
+    fn change_range(&mut self, next: usize, ny: Rc<Vec<f64>>, reduce: bool) {
         if next == self.range {
             return;
         }
         let now = Instant::now();
         self.from = Rc::new(self.shown(now));
         self.to = ny;
-        self.morph_start = Some(now);
+        self.morph_start = (!reduce).then_some(now);
         self.range = next;
         self.hover = None;
         self.axes.retain(|axes| axes.left.is_none());
@@ -501,6 +511,9 @@ fn sample_y(shown: &[f64], frac: f32, inner_h: f32) -> f32 {
 impl RenderOnce for InteractiveAreaChart {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.theme().clone();
+        let page_outline = focus::chart_outline(cx);
+        let reduce = self.reduce_motion;
+        let anim = self.animated && !reduce;
         let id = self.id.clone();
         let models = Rc::new(build_model(&self.data));
         if models.is_empty() {
@@ -518,7 +531,7 @@ impl RenderOnce for InteractiveAreaChart {
             reveal_start: None,
             axes: vec![Axes {
                 range: first,
-                entered: self.animated.then(Instant::now),
+                entered: anim.then(Instant::now),
                 left: None,
             }],
             // `tabIndex={0}`
@@ -548,7 +561,7 @@ impl RenderOnce for InteractiveAreaChart {
         let shown_values = state.read(cx).shown(now);
         let morphing = state.read(cx).morph(now) < 1.;
         let reveal = state.update(cx, |s, _| {
-            if !self.animated {
+            if !anim {
                 return 1.;
             }
             if !measured {
@@ -654,7 +667,7 @@ impl RenderOnce for InteractiveAreaChart {
                 .on_change(move |next: &usize, _, cx| {
                     let ny = switch_models[*next].ny.clone();
                     switch_state.update(cx, |s, cx| {
-                        s.change_range(*next, ny);
+                        s.change_range(*next, ny, reduce);
                         cx.notify();
                     })
                 })
@@ -900,7 +913,7 @@ impl RenderOnce for InteractiveAreaChart {
                     .child(size_state.probe())
                     .children(plot)
                     .children(tooltip)
-                    .children(chart::focus_outlines(focus_visible, px(0.), None, 1., &theme)),
+                    .children(chart::focus_outlines(focus_visible, px(0.), None, 1., page_outline)),
             )
             .into_any_element()
     }
@@ -972,5 +985,27 @@ mod tests {
         assert_eq!(axis_date(day, 30, true), "10/13");
         assert_eq!(axis_date(day, 30, false), "Oct 13");
         assert_eq!(axis_date(day, 365, false), "Oct");
+    }
+
+    #[gpui::test]
+    fn another_range_has_its_shape_at_once_where_motion_is_reduced(cx: &mut gpui::TestAppContext) {
+        let next = Rc::new(vec![1.; N]);
+        for (reduce, shape) in [(true, 1.), (false, 0.)] {
+            let mut state = AreaState {
+                range: 0,
+                hover: None,
+                last_hover: 0,
+                from: Rc::new(vec![0.; N]),
+                to: Rc::new(vec![0.; N]),
+                morph_start: None,
+                reveal_start: None,
+                axes: Vec::new(),
+                focus: cx.update(|cx| cx.focus_handle()),
+                had_focus: false,
+            };
+            let before = Instant::now();
+            state.change_range(1, next.clone(), reduce);
+            assert_eq!(state.shown(before), vec![shape; N]);
+        }
     }
 }

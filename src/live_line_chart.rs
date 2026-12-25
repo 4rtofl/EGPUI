@@ -273,6 +273,7 @@ struct Scrub {
 impl RenderOnce for LiveLineChart {
     fn render(mut self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.theme().clone();
+        let page_outline = focus::chart_outline(cx);
         let id = self.id.clone();
         let delay = self.interval_ms;
         let win = self.window_seconds * 1000.;
@@ -501,7 +502,7 @@ impl RenderOnce for LiveLineChart {
                             px(9999.),
                             Some(chart::button_ring(&theme)),
                             1.,
-                            &theme,
+                            page_outline,
                         ))
                         .on_click(move |_, _, cx| {
                             toggle.update(cx, |s, cx| {
