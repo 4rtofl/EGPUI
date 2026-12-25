@@ -6,6 +6,11 @@ SPDX-License-Identifier: MPL-2.0
 
 # EGPUI
 
+[![crates.io](https://img.shields.io/crates/v/egpui.svg)](https://crates.io/crates/egpui)
+[![docs.rs](https://img.shields.io/docsrs/egpui)](https://docs.rs/egpui)
+[![CI](https://github.com/4rtofl/EGPUI/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/4rtofl/EGPUI/actions/workflows/ci.yml?query=branch%3Amain)
+[![License: MPL-2.0](https://img.shields.io/crates/l/egpui.svg)](LICENSE)
+
 A Rust crate with [EasyUI](https://easyui.site)'s 155 components, rebuilt for [GPUI](https://www.gpui.rs/). The colors, corner radii, variants, sizes and animations are EasyUI's.
 
 ```sh
@@ -14,6 +19,8 @@ cargo run --example gallery -- smooth-accordion # open at one component
 ```
 
 ## Install
+
+EGPUI is on [crates.io](https://crates.io/crates/egpui), and its API docs are on [docs.rs](https://docs.rs/egpui).
 
 ```toml
 [dependencies]
