@@ -1,9 +1,16 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! EasyUI's PressButton (<https://easyui.site/components/press-button>).
 //!
-//! ## EasyUI との違い
+//! ## Differences from EasyUI
 //!
-//! - 押したときに横と縦で違う倍率に縮む動き（`scaleX`・`scaleY` と `whileTap` の `scale: 0.97`）は、地・枠・フォーカスの
-//!   枠に掛けて中心を保って大きさを変え、中身の大きさは変えていません
+//! - The motion of a press, which shrinks the button by different factors across and down (`scaleX`, `scaleY` and the
+//!   `scale: 0.97` of `whileTap`), is applied to the ground, the border and the focus ring, which change size about
+//!   their center. The content keeps its size.
 
 use gpui::{
     AnyElement, App, ClickEvent, ElementId, FontWeight, Hsla, IntoElement, ParentElement, Pixels, RenderOnce, Styled,

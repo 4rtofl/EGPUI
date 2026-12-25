@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! EasyUI's AI Response (`AIResponse.tsx`): an answer of an AI model that can be streamed in. A header with the
 //! model's name and state, the answer's Markdown (headings, paragraphs, code with a copy button, lists, quotes,
 //! tables and rules, with inline code, bold, italics and links), its sources, the tools it used, and buttons to
@@ -26,7 +32,7 @@
 //! Every link, in the Markdown and in the sources' URLs, goes through [`safe_href`]: only `http`, `https` and
 //! `mailto` links (and relative ones) become links; the rest show as plain text.
 //!
-//! # EasyUI との違い
+//! # Differences from EasyUI
 //!
 //! - Text is laid out word by word, each word a box that the line wraps between: inline code, links and bold keep
 //!   their own font, size and background (GPUI's text runs share one size). Spaces at the start of a wrapped line are

@@ -1,27 +1,41 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! EasyUI's AI Image Reveal (<https://easyui.site/components/ai-image-reveal>): the moment an image is generated.
 //! While there is no image, a soft cloud of particles drifts and breathes; when the image arrives, every particle
 //! flies to a cell of it wearing that cell's color, a noisy mosaic that cleans up as it lands, and the image
 //! resolves out of the mosaic.
 //!
-//! # EasyUI との違い
+//! # Differences from EasyUI
 //!
-//! - 粒は、元と同じく画素の配列に上書きで描き（`putImageData`）、それを 32 bit の BMP にして、GPUI の画像として描く。
-//!   画面の 1 画素に配列の 1 画素が当たるように、配列は画面の倍率（Retina では 2 倍）の大きさで作る。release の build で
-//!   1 回 3ms ほど、debug の build では BMP の読み込み（`image` crate）が遅く、1 回 150ms ほどかかる
-//! - 角の丸い箱は、元は中身を角の丸みで切る。GPUI は四角にしか切れないので、粒の画像と完成した画像を、それぞれ角を
-//!   丸めて描く。完成した画像を大きく描いている間（`scale` 1.05 から 1）は、画像の角の丸みが箱の角の外に出るので、
-//!   箱の角が四角く見える
-//! - 画像の `object-fit: cover` は、画像を箱の縦横の比に切り抜いてから描く。GPUI の `ObjectFit::Cover` は、箱から
-//!   はみ出した画像の大きさで角を丸めるので、そのままでは箱の角が四角くなるため
-//! - 画像の `filter: blur(22px)` から `blur(0)` への変化は無い。不透明度と大きさだけを動かす
-//! - 画像の色を読むところ（`averageCells`）は、元はブラウザーが縮めて描いた画像から読む。ここでは、箱の画素ごとに、画像の
-//!   いちばん近い画素の色を読んで平均する（`object-fit: cover` と同じ当てはめ）
-//! - `src` は URL の文字列の代わりに GPUI の `ImageSource` で受ける。`crossOrigin` は無い（画素はいつも読める）
-//! - 待っている間の印の `ring-1` は、要素の外に 1px の枠を重ねて描く（GPUI の影は要素の下にも描かれ、半透明の地を
-//!   明るくするため）。`backdrop-blur` は無い。`generating_label` と、読み上げ用の文（`sr-only`・`aria-live`）は、
-//!   受け取るが出さない（元も画面には出さない）
-//! - ref で呼ぶ `replay` は無い。読み込めなかったときの「Try again」は、元と同じく読み込み直す
-//! - 画面の外に出たとき・タブが隠れたときに止める働きと、`prefers-reduced-motion` で粒の代わりに明滅させる働きは無い
+//! - As in the original, the particles are written over one another into an array of pixels (`putImageData`); that
+//!   array is then made into a 32-bit BMP and drawn as a GPUI image. The array is made at the screen's scale (2x on
+//!   Retina), so that one pixel of the array falls on one pixel of the screen. Each time takes about 3ms in a release
+//!   build, and about 150ms in a debug build, where loading the BMP (the `image` crate) is slow.
+//! - The original cuts the contents of the rounded box to its rounded corners. GPUI can only cut to a rectangle, so the
+//!   particles' image and the finished image are each drawn with rounded corners. While the finished image is drawn
+//!   enlarged (`scale` 1.05 to 1), its rounded corners fall outside the box's corners, so the box's corners look
+//!   square.
+//! - The image's `object-fit: cover` is done by cropping the image to the box's aspect ratio before drawing it. GPUI's
+//!   `ObjectFit::Cover` rounds the corners at the size of the image that runs over the box, which would leave the box's
+//!   corners square.
+//! - There is no change from `filter: blur(22px)` to `blur(0)` on the image. Only its opacity and size are animated.
+//! - Where the image's colors are read (`averageCells`), the original reads them from the image as the browser has
+//!   drawn it scaled down. Here the color of the image's nearest pixel is read for each pixel of the box, and those are
+//!   averaged (with the same fit as `object-fit: cover`).
+//! - `src` takes GPUI's `ImageSource` instead of a URL string. There is no `crossOrigin` (the pixels can always be
+//!   read).
+//! - The `ring-1` of the badge shown while waiting is drawn as a 1px border laid around the outside of the element
+//!   (GPUI's shadows are drawn under the element too, and would brighten its half-transparent background). There is no
+//!   `backdrop-blur`. `generating_label` and the text for screen readers (`sr-only`, `aria-live`) are accepted but not
+//!   shown (the original does not show them on the screen either).
+//! - There is no `replay` to call through a ref. "Try again", shown when the image could not be loaded, loads it again,
+//!   as in the original.
+//! - It does not stop when it leaves the screen or its tab is hidden, and it does not pulse in place of the particles
+//!   under `prefers-reduced-motion`.
 
 use std::{f32::consts::TAU, rc::Rc, sync::Arc, time::Instant};
 

@@ -1,19 +1,27 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! EasyUI's Split Button (<https://easyui.site/components/split-button>).
 //!
-//! ## EasyUI との違い
+//! ## Differences from EasyUI
 //!
-//! - フォーカスとキー操作（menu の上下・Home・End・Enter・Space・Escape・Tab）のために、`Entity`（[`Render`]）です。
-//!   `cx.new(|cx| SplitButton::new("Deploy", cx).options(…))` で作ります
-//! - menu で Tab を押すと、EasyUI では menu が閉じる途中の最初の項目にフォーカスが移り、menu が消えるとフォーカスが
-//!   外れます（次の Tab は Split Button の次の要素へ移ります）。ここでは、すぐに Split Button の次の要素へ移します。
-//!   menu の項目は Tab で止まりません（GPUI は menu を最後に描くので、項目が Tab の並びの最後に入るからです）
-//! - menu の項目のアイコン（EasyUI の `icon` は ReactNode）は、[`IconName`] で受けます
-//! - menu の `scale`（0.96 倍から、右上を中心に）は、menu の地・枠・影に掛け、項目の大きさは変えていません。上下の
-//!   動き（`y`）は `relative()` の `top` を動かしています
-//! - 押したときの 0.98 倍（`active:scale`）は、それぞれのボタンの地とフォーカスの輪に掛け、中身の大きさは変えていません
-//! - ボタンの影（`shadow-*`）は、EasyUI でもボタンを包む `overflow-hidden` に切られてほとんど見えないので、描いて
-//!   いません
-//! - `prefers-reduced-motion` はありません
+//! - It is an `Entity` ([`Render`]), for the focus and the keys (up and down, Home, End, Enter, Space, Escape and Tab
+//!   in the menu). It is made with `cx.new(|cx| SplitButton::new("Deploy", cx).options(…))`.
+//! - When Tab is pressed in the menu, in EasyUI the focus moves to the first item of the menu, which is closing, and is
+//!   dropped when the menu disappears (the next Tab goes to the element after the Split Button). Here the focus goes to
+//!   the element after the Split Button at once. Tab does not stop at the menu's items (GPUI draws the menu last, so
+//!   the items would come last in the Tab order).
+//! - The icons of the menu's items (`icon` is a ReactNode in EasyUI) are taken as an [`IconName`].
+//! - The menu's `scale` (from 0.96, about its top right) is applied to the menu's ground, border and shadow, and the
+//!   items keep their size. The vertical motion (`y`) moves the `top` of a `relative()`.
+//! - The 0.98 scale of a press (`active:scale`) is applied to each button's ground and focus ring, and the content
+//!   keeps its size.
+//! - The buttons' shadows (`shadow-*`) are not drawn, as in EasyUI too they are cut off by the `overflow-hidden` around
+//!   the buttons and can hardly be seen.
+//! - `prefers-reduced-motion` is not followed.
 
 use std::rc::Rc;
 use std::sync::Arc;

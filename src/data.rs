@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! What the components of EasyUI's data group share (Data Table, Advanced Data Table, Schedule Planner and AI
 //! Response): framer-motion's springs given by `duration` and `bounce`, icons drawn from SVG path data,
 //! buttons that Tab reaches and the rings of their `focus` classes, colors laid over a ground, and a native

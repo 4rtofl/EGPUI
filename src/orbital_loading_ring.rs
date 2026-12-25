@@ -1,14 +1,20 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! EasyUI's Orbital Loading Ring (<https://easyui.site/components/orbital-loading-ring>): a loading mark of glowing
 //! dots circling a pulsing core, the outer one clockwise and the inner one the other way.
 //!
-//! # EasyUI との違い
+//! # Differences from EasyUI
 //!
 //! - The orbits are not turned `div`s: each dot is placed on its circle by its angle at the moment. The two faint
 //!   tracks (dashed outside, solid inside) are drawn with `canvas`.
 //! - The core's `scale` (0.96 to 1.04) is drawn by changing its size around its middle.
 //! - It keeps moving when the system asks for reduced motion: GPUI does not read `prefers-reduced-motion`.
-//! - `label` is kept for screen readers in EasyUI (`sr-only`, `role="status"`); EGPUI fills no accessibility tree, so it
-//!   is not drawn.
+//! - `label` is kept for screen readers in EasyUI (`sr-only`, `role="status"`); EGPUI fills no accessibility tree, so
+//!   it is not drawn.
 
 use std::f32::consts::{FRAC_PI_2, TAU};
 use std::time::Duration;

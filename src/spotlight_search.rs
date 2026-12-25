@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! EasyUI's Spotlight Search (<https://easyui.site/components/spotlight-search>): a search box over the window that
 //! filters EasyUI's components, docs and actions (or items of your own) as you type, and runs the one picked.
 //!
@@ -57,7 +63,7 @@
 //! }
 //! ```
 //!
-//! # EasyUI との違い
+//! # Differences from EasyUI
 //!
 //! - `open` is [`SpotlightSearch::set_open`], and the search keeps whether it is open, with or without `open` in
 //!   EasyUI. When it asks to close, it closes itself before it runs `onOpenChange(false)` and `onClose`: GPUI does not
@@ -815,8 +821,8 @@ impl SpotlightSearchHighlight {
     }
 }
 
-/// How far a list scrolled `scrolled` and showing `view` is to be scrolled for the row at `top`, `height` high, to be in
-/// view, `margin` from its edge: nothing when it is in view.
+/// How far a list scrolled `scrolled` and showing `view` is to be scrolled for the row at `top`, `height` high, to be
+/// in view, `margin` from its edge: nothing when it is in view.
 fn follow_to(top: f32, height: f32, scrolled: f32, view: f32, margin: f32) -> Option<f32> {
     if top < scrolled {
         Some(top - margin)

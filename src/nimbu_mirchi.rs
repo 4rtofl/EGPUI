@@ -1,12 +1,19 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! EasyUI's Nimbu Mirchi (<https://easyui.site/components/nimbu-mirchi>).
 //!
-//! ## EasyUI との違い
+//! ## Differences from EasyUI
 //!
-//! - SVG は `canvas` に描く。3 色以上の `linearGradient` は色の間ごとの帯に分けて塗り、`radialGradient` は 1 色ずつの
-//!   輪を重ねて塗る
-//! - 層が回る中心は、easyui.site で測った値（framer-motion が各層の外形の中心に置く）にした
-//! - `caption` は画面の外の読み上げ用で、GPUI には読み上げが無いので使わない
-//! - `prefers-reduced-motion` で止まる動きは無い
+//! - The SVG is drawn on a `canvas`. A `linearGradient` of 3 or more colors is painted in bands, one between each two
+//!   colors, and a `radialGradient` as rings of one color each, laid over each other.
+//! - The centers the layers turn about are the values measured on easyui.site (framer-motion puts them at the center of
+//!   each layer's bounds).
+//! - `caption` is for screen readers and is off the screen. It is not used, as GPUI has nothing that reads aloud.
+//! - The motion does not stop under `prefers-reduced-motion`.
 
 use gpui::{App, ElementId, Hsla, IntoElement, RenderOnce, SharedString, Window};
 

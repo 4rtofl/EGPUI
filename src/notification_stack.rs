@@ -1,10 +1,16 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! EasyUI's Notification Stack (<https://easyui.site/components/notification-stack>): notifications stacked as cards,
 //! each behind the one before it, that expand into a list; a card dragged right far enough is dismissed.
 //!
 //! The stack keeps its notifications: it starts from [`NotificationStack::initial_notifications`], and its header
 //! adds a sample one ("+ Simulate") and expands or stacks the cards.
 //!
-//! # EasyUI との違い
+//! # Differences from EasyUI
 //!
 //! - A card's `scale` (smaller for each card behind, 0.95 entering and 0.9 leaving) is drawn by narrowing and
 //!   shortening the card about its middle without shrinking its content, which the card clips: GPUI cannot scale a
@@ -228,8 +234,8 @@ pub struct NotificationStackMetrics {
     /// How far the pointer goes before a press becomes a drag, in px (framer-motion's `distanceThreshold`); 0 makes
     /// it one at once.
     pub drag_distance: f32,
-    /// Whether a card let go is thrown on by the speed of the pointer, and one pressed stops where it is (framer-motion's
-    /// `dragMomentum`). By default it stays where it was let go, inside its constraints.
+    /// Whether a card let go is thrown on by the speed of the pointer, and one pressed stops where it is
+    /// (framer-motion's `dragMomentum`). By default it stays where it was let go, inside its constraints.
     pub drag_throw: bool,
     /// The space around what a card holds, inside its border, in px.
     pub padding: f32,
@@ -486,8 +492,8 @@ impl NotificationStack {
         self
     }
 
-    /// Fills `stops` with the places Tab stops at in this stack, at each frame, so that the page can move the focus to the
-    /// first or the last of them.
+    /// Fills `stops` with the places Tab stops at in this stack, at each frame, so that the page can move the focus to
+    /// the first or the last of them.
     pub fn stops(mut self, stops: &NotificationFocus) -> Self {
         self.stops = Some(stops.clone());
         self

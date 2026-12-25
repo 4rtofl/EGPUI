@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! EasyUI's Combobox (<https://easyui.site/components/combobox>): a button that opens a searchable list of options,
 //! one highlight gliding to the active row and the picked option checked.
 //!
@@ -31,7 +37,7 @@
 //! # }
 //! ```
 //!
-//! # EasyUI との違い
+//! # Differences from EasyUI
 //!
 //! - `value` is [`Combobox::set_value`], which changes the option picked from outside; `defaultValue` is
 //!   [`Combobox::default_value`]. `onValueChange` gets the value picked, never `null` (EasyUI calls it with picked

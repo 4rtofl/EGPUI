@@ -1,18 +1,27 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! EasyUI's Dot Shader (<https://easyui.site/components/dot-shader>): a grid of dots that rolls in a slow wave,
 //! moves away from the pointer and takes the accent color near it. Its children are centered over the dots.
 //!
-//! # EasyUI との違い
+//! # Differences from EasyUI
 //!
-//! - 元は WebGL の頂点シェーダーで点の位置と大きさを、フラグメントシェーダーで色を決める。ここでは同じ式を CPU で点ごとに計算し、
-//!   点を角の丸い quad で描く。`spacing` が 14px でも 768×380px の中に約 1,700 個で、毎フレーム描いて間に合う
-//! - 点の縁は、元は半径の 0.76 倍から 1 倍で薄くなる（`smoothstep(0.5, 0.38, …)`）。この幅は 1px に満たないので、
-//!   その真ん中の半径（0.88 倍）の円にする
-//! - WebGL の canvas は、点の色を `SRC_ALPHA, ONE_MINUS_SRC_ALPHA` で重ねたあと、乗算済みの色として表示されるので、
-//!   後ろの色が少しだけ多く残る（後ろの色に掛かる値が `1 - a` ではなく `1 - a²` になる）。ここでは普通の重ね方にする
-//! - 縁の暗がり（`overlay`）の Tailwind の `bg-radial` は、楕円を同心の色の輪に分けて描く
-//! - 元は高さを `className` で決める。ここでは親の大きさいっぱいに広がる（中身があれば、中身の高さになる）
-//! - 色は CSS の文字列の代わりに `Hsla` で受ける
-//! - 画面の外に出たとき・タブが隠れたときに止める働きと、`prefers-reduced-motion` で止める働きは無い
+//! - In the original, a WebGL vertex shader decides the dots' positions and sizes, and a fragment shader their colors.
+//!   Here the same formulas are computed on the CPU for each dot, and the dots are drawn as quads with rounded corners.
+//!   Even with a `spacing` of 14px there are about 1,700 of them in 768×380px, which can be drawn every frame in time.
+//! - In the original, a dot's edge fades from 0.76 to 1 times its radius (`smoothstep(0.5, 0.38, …)`). That width is
+//!   less than 1px, so a circle with the radius in the middle of it (0.88 times) is drawn.
+//! - The WebGL canvas blends the dots' colors with `SRC_ALPHA, ONE_MINUS_SRC_ALPHA` and is then shown as premultiplied
+//!   color, so slightly more of the color behind remains (the color behind is multiplied by `1 - a²` instead of
+//!   `1 - a`). Here the ordinary blending is used.
+//! - Tailwind's `bg-radial` of the dark edges (`overlay`) is drawn by dividing the ellipse into concentric rings of
+//!   color.
+//! - The original's height is set with `className`. Here it fills its parent (with contents, it takes their height).
+//! - The colors take `Hsla` instead of CSS strings.
+//! - It does not stop when it leaves the screen or its tab is hidden, nor under `prefers-reduced-motion`.
 
 use std::time::Instant;
 

@@ -1,309 +1,315 @@
-# 群 cards の報告
+<!--
+SPDX-FileCopyrightText: 2026 4rtofl
 
-群 cards の 12 部品を、ブランチ `feat/cards` で作りました。部品ごとに 1 つの commit です。push と PR はしていません。
+SPDX-License-Identifier: MPL-2.0
+-->
 
-そのあと `feat/easyui-all` に進め、12 部品の Tab で止まる要素・フォーカスの枠・キーの操作を EasyUI に合わせました。共通の部分に入った `motion`（`Spring::from_duration` など）と `TailwindText` を使い、群の中の同じ写し（`TextSize`・`mix_srgb`・Tailwind の曲線や framer-motion の既定の spring の定数）は消しました。
+# Report of group cards
 
-## 確かめたこと
+The 12 components of group cards were made on the branch `feat/cards`. Each component is one commit. Nothing was pushed, and no PR was made.
 
-- `cargo fmt --all`・`cargo clippy --all-targets --locked --features gpui/runtime_shaders -- -D warnings`・`cargo test --locked --features gpui/runtime_shaders`・`cargo build --example gallery --features gpui/runtime_shaders` が通ります（`CARGO_BUILD_JOBS=4` で流し、test は 228 件と 143 件が通り、1 件は ignore）。
-- 12 部品の gallery のページを、それぞれ `./target/debug/examples/gallery <slug>` で 5 秒動かし、落ちずに動き続けること、ログに panic が無いことを確かめました。
-- 見た目は、`EGPUI_SHOT` と `EGPUI_SCRIPT` で暗い表示と明るい表示の窓の画像を写し、easyui.site の見本と比べました（「見本との見た目の比較」）。
+After that the branch was moved forward to `feat/easyui-all`, and the tab stops, focus rings and keys of the 12 components were matched to EasyUI. The `motion` that went into the shared parts (`Spring::from_duration` and so on) and `TailwindText` are used, and the group's own copies of the same things (`TextSize`, `mix_srgb`, and the constants for Tailwind's curves and framer-motion's default spring) were removed.
 
-## 統合する側に直してほしいところ
+## What was checked
 
-共通の部分は直さずに、群の中で代わりを作りました。前に書いた `spring_for` と `TextSize` は、統合する側が `Spring::from_duration` と `TailwindText` にしたので、群の中から消しました。
+- `cargo fmt --all`, `cargo clippy --all-targets --locked --features gpui/runtime_shaders -- -D warnings`, `cargo test --locked --features gpui/runtime_shaders` and `cargo build --example gallery --features gpui/runtime_shaders` pass (run with `CARGO_BUILD_JOBS=4`; in the tests, 228 and 143 pass and 1 is ignored).
+- The gallery pages of the 12 components were each run for 5 seconds with `./target/debug/examples/gallery <slug>`, to check that they keep running without crashing and that the log has no panic.
+- For the look, the window was captured in the dark theme and the light theme with `EGPUI_SHOT` and `EGPUI_SCRIPT`, and compared with the demos on easyui.site ("Visual comparison with the demo").
 
-1. `focus::is_focus_visible` は、Tab や `focus_from_key` が最後にフォーカスを移した handle を覚えたままで、mouse でフォーカスが移っても消えません。Tab で X に移り、ほかを click し、もう一度 X を click すると、X に枠が出ます（Button も同じです）。browser では click で移ったフォーカスに `:focus-visible` は当たりません。root の `on_mouse_down` で覚えた handle を消すか、`focus::focus_from_mouse` のような関数があると直ります。群の中では、1 つの handle で日の並び全体を受ける Calendar と、本ごとの handle を持つ Bookshelf が、click されたことを自分で覚えて枠を消しています。Date Picker は、日を選んで閉じたとき、そのときのフォーカスが `is_focus_visible` かで trigger の枠を決めるので、Tab で日の並びに入ってから mouse で日を選ぶと trigger に枠が出ます。
-2. GPUI は、フォーカスのある要素の `on_click` を Enter と Space の key up で呼びます。browser のリンク（`<a href>`）は Enter だけで開くので、群の中では、Space の click（`ClickEvent::Keyboard` の `KeyboardButton::Space`）を除いて開いています（Profile Card・Stacked Cards・Story Cards）。ほかの群にもリンクがあれば、`focus` に「リンクとして click を受けるか」を返す関数があると、同じ形で書けます。
-3. GPUI の Tab は、フォーカスのある要素が描かれなくなると、window の最初の tab stop へ進みます。browser は消えた要素の位置の次へ進みます。群の中では、macOS Folder Cards が、消えた側の handle を大きさの無い要素に持たせて、browser と同じ所へ進むようにしています。
-4. `src/card_canvas.rs`（3D の面を写して前後を決めて描く `Scene3`、放射状のグラデーション、グラデーションの帯、canvas に文字を描く関数）は、群の中だけで使っています（`pub` でない `mod card_canvas;`）。ほかの群も要るなら、共通の場所へ移してください。
-5. easyui.site の Preview の欄（`relative min-h-[360px]`）は、見本を `w-full flex items-center justify-center` の中に置くので、見本は中身の幅に縮み、高さ 360px 以上の欄の中で上下の真ん中に来ます。gallery のページは上から並べ、幅いっぱいに広げます。幅で形の変わる Reveal Card は、ページの側で同じ形に包みました。`examples/gallery/main.rs` でページを同じ形の中に置くと、部品ごとに包まなくて済みます。
-6. `EGPUI_SCRIPT` について 2 つです。(a) 画像全体の透明度が下がって写ることがありました（#1c1c1f の所が #070708 で、白地に重ねると白っぽく見えます）。同じ手順を流し直すと直りました（Bookshelf・Date Picker・AI Agent Activity・明るい表示の AI Agent Activity で 1 回ずつ）。(b) `click` だけでは押されないページがありました（Bookshelf の本、AI Agent Activity の Collapse all）。先に `move` して 300ms 以上待つと Bookshelf の本は開き、Collapse all は、さらに `down` と `up` に分けると押されました。
-7. GPUI はパスを 8 bit の中間の texture に描くので、半透明のパスを重ねると重ねるたびに色が丸められ、薄い色の色相がずれます（Spotlight Card の光が紫と緑に寄りました）。群の中では、放射状のグラデーションを内の円を抜いた輪で描き、各画素を 1 回だけ塗る形にしました（`card_canvas::Radial::paint`）。ほかの群の、半透明の輪を重ねる光も同じずれが出ます。
-8. GPUI の svg（resvg）はシステムの書体しか見ないので、resvg で回して描く字は、Geist が Helvetica Neue に、JetBrains Mono が Menlo になります（Bookshelf の背、Photo Box の写真の題、Package Box の印）。assets の書体を resvg に渡す関数があると、同じ書体になります。
-9. `image` は dev-dependencies にしか無いので、群の中で `RenderImage` を作るとき、`canvas_2d::bmp` で BMP にして GPUI に読ませています（Stacked Cards・Story Cards の写真の角）。`image` が dependencies にあると、BMP を通さずに作れます。
+## Changes wanted from the integrator
 
-## 自分で決めたこと
+The shared parts were not changed; substitutes were made inside the group. `spring_for` and `TextSize`, which were listed here before, were removed from the group because the integrator made them `Spring::from_duration` and `TailwindText`.
 
-- gallery のページの中身は、`src/components/docs/detail/demos/items/<slug>.demo.tsx`（中で別の demo を呼ぶものは `src/components/docs/detail/demos/<slug>.demo.tsx`）に合わせました。セッション「EGPUI 作成方針」から、そう知らせがあったためです（`AGENTS.md` の `previews/items` の記述は、`feat/easyui-all` の b4562ac で直っているとのことです）。
-- Stacked Cards と Story Cards は、画像を読み込めないとき暗い 2 色のグラデーションを出します（gallery は `examples/gallery/http.rs` で web の画像を読みます）。Photo Box と Bookshelf では、画像を回せないので、画像を受け取る props を作らず、EasyUI が描く絵と表紙だけにしました。
-- Stacked Cards のカードの題（`h3`）は、部品の class の色（text-white など）にしました。easyui.site では、サイトの `h3` の色（text-primary）が当たり、暗い表示で #f2f2f3、明るい表示で #0a0a0a になって、明るい表示の暗いカードでは題が読めません。
-- Bookshelf の本は perspective なしで描きました。EasyUI は本の枠に `perspective` を付けていますが、本の containing block はその中の位置指定のある要素で、perspective を持たないため、ブラウザは本を perspective なしで描きます（easyui.site で、開いた表紙の裏の幅が 143 × cos 14° = 138.8 になることを確かめました）。
-- 日付の書き方は en-US だけです。今日の日付は、Unix（macOS・Linux）では `localtime_r` で取った地域の日付、ほかでは UTC の日付です。
-- Package Box の伝票の題は、ink の色にしました。easyui.site では、サイトの `h3` の色（ほぼ白）が当たって、白い紙の上で見えません。`AGENTS.md` の `bg-surface` の扱いと同じく、部品の意図に合わせました。
-- フォーカスの枠は、`outline-none` の要素にも全体の outline（2px の `indicator_active`、2px 外）を出しました。`index.css` の決まりが `@layer utilities` の中で Tailwind の class より後にあり、`outline-none` に勝つためです（`focus-visible:outline-none` だけが消します）。easyui.site の Photo Box で、写真と表紙に Tab で移り、そう描かれることを確かめました。写真では白い `ring-offset` の外に青い outline が重なって橙の ring は隠れ、表紙では style の `boxShadow` が ring を上書きして outline だけが出ます。
-- 枠を描く要素が canvas の絵のとき（Bookshelf の本、Photo Box の写真）は、ring を絵の下に、outline を絵の上に、canvas で描きました。CSS が box-shadow を中身の下に、outline を上に描くのと同じ順です。
-- Photo Box の写真・表紙・拡大の層のフォーカスは、大きさの無い要素に持たせ、mouse は今までどおり絵の当たり判定で受けました。写真は回っていて、GPUI の要素は回せないためです。
-- Photo Box の拡大の層で Enter・Space・Escape を押して写真を戻すとき、写真にフォーカスを戻すのを、そのキーの key up まで待ちます。GPUI は key up で click を送るので、key down ですぐ戻すと、写真がもう一度開くためです。EasyUI は次の frame（`requestAnimationFrame`）で戻します。
-- framer-motion の `whileTap` は、フォーカスのある要素で Enter にも従うので、Profile Card の Follow と Story Cards の矢印ボタンは、Enter を押している間も縮めます。
+1. `focus::is_focus_visible` keeps remembering the handle that Tab or `focus_from_key` last moved the focus to, and does not forget it when the focus moves with the mouse. If you move to X with Tab, click something else and then click X again, X shows a ring (the same goes for Button). In a browser, `:focus-visible` does not apply to a focus moved by a click. This would be fixed by clearing the remembered handle in the root's `on_mouse_down`, or by a function such as `focus::focus_from_mouse`. Within the group, Calendar, which takes the whole grid of days with one handle, and Bookshelf, which has a handle per book, remember for themselves that they were clicked and remove the ring. Date Picker decides the trigger's ring, when it closes after a day is chosen, by whether the focus at that time is `is_focus_visible`, so if you enter the grid of days with Tab and then choose a day with the mouse, the trigger shows a ring.
+2. GPUI calls the `on_click` of the focused element on the key up of Enter and Space. A link in a browser (`<a href>`) opens only with Enter, so within the group, links open on clicks other than those from Space (`KeyboardButton::Space` of `ClickEvent::Keyboard`) (Profile Card, Stacked Cards and Story Cards). If other groups have links too, a function in `focus` that returns whether to take a click as a link would let them all be written in the same form.
+3. When the focused element is no longer drawn, GPUI's Tab goes to the window's first tab stop. A browser goes to what comes after the position of the element that disappeared. Within the group, macOS Folder Cards gives the handle of the side that disappeared to an element without a size, so that Tab goes to the same place as in a browser.
+4. `src/card_canvas.rs` (`Scene3`, which projects 3D faces and decides which is in front before drawing them; radial gradients; bands of gradients; and functions that draw text on a canvas) is used only within the group (`mod card_canvas;`, not `pub`). If other groups need it too, please move it to a shared place.
+5. easyui.site's Preview area (`relative min-h-[360px]`) puts the demo inside `w-full flex items-center justify-center`, so the demo shrinks to the width of its content and is vertically centered in an area at least 360px high. The gallery's pages are laid out from the top and stretched to the full width. Reveal Card, whose shape changes with its width, was wrapped in the same form on its page. If `examples/gallery/main.rs` puts the pages inside the same form, the components do not have to be wrapped one by one.
+6. Two things about `EGPUI_SCRIPT`. (a) Some images were captured with the opacity of the whole image lowered (where it should be #1c1c1f it was #070708, which looks whitish when laid over white). Running the same steps again fixed it (once each for Bookshelf, Date Picker, AI Agent Activity, and AI Agent Activity in the light theme). (b) On some pages `click` alone did not press (the books of Bookshelf, and Collapse all of AI Agent Activity). With a `move` first and a wait of at least 300ms, the books of Bookshelf opened, and Collapse all was pressed when the click was also split into `down` and `up`.
+7. GPUI draws paths into an intermediate 8-bit texture, so when translucent paths are laid over each other the color is rounded each time, and the hue of faint colors shifts (the light of Spotlight Card leaned toward purple and green). Within the group, a radial gradient is drawn as rings with the inner circle left out, so that each pixel is painted only once (`card_canvas::Radial::paint`). The same shift appears in other groups' lights that are made by laying translucent rings over each other.
+8. GPUI's svg (resvg) looks only at the system's fonts, so in text that is turned and drawn with resvg, Geist becomes Helvetica Neue and JetBrains Mono becomes Menlo (the spines of Bookshelf, the photo titles of Photo Box, the stamp of Package Box). A function that passes the fonts in assets to resvg would give the same typefaces.
+9. `image` is only in dev-dependencies, so when the group makes a `RenderImage`, `canvas_2d::bmp` turns it into a BMP that GPUI then reads (the corners of the photos in Stacked Cards and Story Cards). If `image` were in dependencies, it could be made without going through BMP.
 
-## 部品ごとの型と EasyUI との違い
+## Decisions
 
-### AI Agent Activity（`ai-agent-activity`）
+- The contents of the gallery pages follow `src/components/docs/detail/demos/items/<slug>.demo.tsx` (or `src/components/docs/detail/demos/<slug>.demo.tsx` for those that call another demo inside). This is because the session "EGPUI build policy" sent word to do so (the mention of `previews/items` in `AGENTS.md` is said to be fixed in b4562ac of `feat/easyui-all`).
+- Stacked Cards and Story Cards show a dark two-color gradient when an image cannot be loaded (the gallery loads images from the web with `examples/gallery/http.rs`). As images cannot be turned, Photo Box and Bookshelf have no props that take an image, only the pictures and covers that EasyUI draws.
+- The card titles of Stacked Cards (`h3`) have the color of the component's class (such as text-white). On easyui.site, the site's `h3` color (text-primary) applies, giving #f2f2f3 in the dark theme and #0a0a0a in the light theme, so on the dark cards in the light theme the title cannot be read.
+- The books of Bookshelf were drawn without perspective. EasyUI puts `perspective` on the book's frame, but the book's containing block is a positioned element inside that frame, which has no perspective, so the browser draws the book without perspective (on easyui.site, it was checked that the width of the back of an open cover is 143 × cos 14° = 138.8).
+- Dates are written only in en-US. Today's date is the local date taken with `localtime_r` on Unix (macOS and Linux), and the UTC date elsewhere.
+- The title of Package Box's packing slip has the color of ink. On easyui.site, the site's `h3` color (almost white) applies, and the title cannot be seen on the white paper. As with the handling of `bg-surface` in `AGENTS.md`, the component's intention was followed.
+- As the focus ring, elements with `outline-none` were also given the site-wide outline (2px of `indicator_active`, 2px outside). This is because the rule in `index.css` comes after Tailwind's classes inside `@layer utilities` and wins over `outline-none` (only `focus-visible:outline-none` removes it). In Photo Box on easyui.site, the prints and the cover were reached with Tab, and it was checked that they are drawn this way. On a print, the blue outline lies outside the white `ring-offset` and hides the orange ring; on the cover, the `boxShadow` in its style overrides the ring and only the outline appears.
+- Where the element that shows the ring is a picture on a canvas (the books of Bookshelf, the prints of Photo Box), the ring was drawn under the picture and the outline over it, on the canvas. This is the same order as in CSS, which draws box-shadow under the content and outline over it.
+- The focus of Photo Box's prints, cover and enlarged layer is held by elements without a size, and the mouse is handled as before by hit testing against the picture. This is because the prints are turned, and GPUI's elements cannot be turned.
+- When Enter, Space or Escape is pressed on Photo Box's enlarged layer to put the print back, returning the focus to the print waits until the key up of that key. GPUI sends the click on key up, so if the focus returned at once on key down, the print would open again. EasyUI returns it on the next frame (`requestAnimationFrame`).
+- framer-motion's `whileTap` also follows Enter on a focused element, so Profile Card's Follow and Story Cards' arrow buttons shrink while Enter is held too.
 
-型: `AIAgentActivity`・`ActivityStatus`・`ActivityType`・`ActivityValue`・`AgentActivityDetails`・`AgentActivityItemData`・`JsonValue`
+## Types by component, and differences from EasyUI
 
-- `AgentActivityHeader`・`AgentActivityTimeline`・`AgentActivityItem` を `children` で組む使い方はありません。カードは、`children` を渡さないときと同じく、ヘッダーとタイムラインを描きます。
-- `Record<string, any>` の入力と出力は `JsonValue` です。ページが `JSON.stringify(value, null, 2)` を `<div>` に出したときと同じく、1 行に、改行と字下げを 1 つの空白にして出します。
-- 状態が変わるときの印の `transition-all` は描かず、すぐ変わります。
-- `useReducedMotion`・`tracking-tight`・`tabular-nums` には従いません。GPUI にその設定と文字の機能がありません。
-- `accentColor` は受け取るだけで描きません。EasyUI でも、どこからも読まれない CSS 変数に入れるだけです。
-- 大きさは `sm:` 以上（幅 640px 以上の window）のものです。
+### AI Agent Activity (`ai-agent-activity`)
 
-### Bookshelf（`bookshelf`）
+Types: `AIAgentActivity`, `ActivityStatus`, `ActivityType`, `ActivityValue`, `AgentActivityDetails`, `AgentActivityItemData` and `JsonValue`
 
-型: `Bookshelf`・`BookItem`・`BookTypeface`・`CloseBook`
+- There is no way to compose `AgentActivityHeader`, `AgentActivityTimeline` and `AgentActivityItem` as `children`. The card draws the header and the timeline, as it does when no `children` are passed.
+- The `Record<string, any>` input and output are `JsonValue`. They are shown on one line, with line breaks and indentation turned into a single space, as when a page puts `JSON.stringify(value, null, 2)` in a `<div>`.
+- The `transition-all` of the mark when the status changes is not drawn; it changes at once.
+- `useReducedMotion`, `tracking-tight` and `tabular-nums` are not followed. GPUI has neither that setting nor those text features.
+- `accentColor` is only accepted and not drawn. In EasyUI too, it is only put in a CSS variable that nothing reads.
+- The sizes are those of `sm:` and up (a window at least 640px wide).
 
-- 本は、棚の上の 1 つの canvas に描きます。面を EasyUI と同じ変換と、スロットの `perspective` で写し、ほかの面の平面より奥にある面から描きます。hover している本と開いている本は、`z-index` で上に出るのと同じく、最後に描きます。
-- GPUI は文字を回せません。背表紙の題（`writing-mode: vertical-rl`）は、文字を立てたまま縦に積み、入りきらない分は 3 つの点で切ります。回った表紙の文字は位置だけを追い、水平のまま、表紙の狭くなった側に合わせた大きさで描きます。`tracking` は描きません。`ui-serif` は Georgia です。
-- `coverImage` はありません。GPUI は画像を回せません。表紙は、EasyUI が作る文字の表紙です。
-- 暗くした本は、1 枚の層として 38% にせず、面ごとに 38% で描きます。
-- 詳細の欄が出入りするときの `blur(4px)` は描きません。ボタンの `active:scale-[0.97]` は、文字を 0.97 倍にします。
-- 開いた本を棚の真ん中に寄せるとき、なめらかに動かさず、すぐ寄せます。
-- `ariaLabel`・`className`・`prefers-reduced-motion` はありません。
+### Bookshelf (`bookshelf`)
 
-### Calendar（`calendar`）
+Types: `Bookshelf`, `BookItem`, `BookTypeface` and `CloseBook`
 
-型: `Calendar`・`CalendarDate`・`CalendarMode`・`CalendarOptions`・`DateRange`・`WeekStart`
+- The books are drawn on one canvas over the shelf. Their faces are projected with the same transforms as EasyUI and the slot's `perspective`, and are drawn starting from faces that lie behind the plane of the others. The hovered book and the open book are drawn last, just as `z-index` brings them to the top.
+- GPUI cannot turn text. The title on the spine (`writing-mode: vertical-rl`) is stacked vertically with its letters upright, and what does not fit is cut off with 3 dots. The text on a turned cover follows only the position; it stays level and is drawn at a size that fits the narrowed side of the cover. `tracking` is not drawn. `ui-serif` is Georgia.
+- There is no `coverImage`. GPUI cannot turn an image. The covers are the text covers that EasyUI makes.
+- A dimmed book is drawn at 38% face by face, not at 38% as a single layer.
+- The `blur(4px)` of the details area as it comes in and goes out is not drawn. The buttons' `active:scale-[0.97]` makes the text 0.97 times as large.
+- When the open book is brought to the middle of the shelf, it is brought there at once, without smooth movement.
+- There is no `ariaLabel`, `className` or `prefers-reduced-motion`.
 
-- 日付は JavaScript の `Date` でなく、`CalendarDate`（年・月・日）です。今日の日付は上の「自分で決めたこと」のとおりです。
-- `locale` はありません。月と曜日の名前は英語（en-US）で、gallery のページと同じです。
-- 選んだ日の `layoutId` の pill は、同じ月の日の間を動きます。月をまたいだ選択には付いていきません。
-- 日の並びは、EasyUI の roving `tabIndex` と同じく 1 つの tab stop です。ただしフォーカスは日ごとの要素でなく並び全体の 1 つの handle が持ち、キーで日を動かす間もそこに残ります。枠は、フォーカスのある日に描きます。
-- Enter と Space は、どちらも key down で日を選びます（browser の `<button>` では、Space は key up で選びます）。
-- `tabular-nums` には従いません。
+### Calendar (`calendar`)
 
-### Date Picker（`date-picker`）
+Types: `Calendar`, `CalendarDate`, `CalendarMode`, `CalendarOptions`, `DateRange` and `WeekStart`
 
-型: `DatePicker`・`DateRangePicker`・`DatePickerAlign`・`DatePickerSide`
+- A date is a `CalendarDate` (year, month and day), not a JavaScript `Date`. Today's date is as described in "Decisions" above.
+- There is no `locale`. The names of months and weekdays are in English (en-US), the same as on the gallery page.
+- The `layoutId` pill of the selected day moves between the days of the same month. It does not follow a selection across months.
+- The grid of days is one tab stop, as with EasyUI's roving `tabIndex`. However, the focus is held by one handle for the whole grid, not by the element of each day, and stays there while the keys move from day to day. The ring is drawn on the focused day.
+- Enter and Space both choose the day on key down (on a browser's `<button>`, Space chooses on key up).
+- `tabular-nums` is not followed.
 
-- popover は、`scale`（出るとき 0.96 から 1、消えるとき 0.97 へ）無しで、不透明度だけを変えて出入りします。GPUI は Calendar の要素をまとめて拡大縮小できません。popover は、`z-50` と同じく window のほかのものより上に描きます。
-- 日付は locale によらず en-US の書き方（`Dec 13, 2026`）で出します。
-- `className` は部品の `Styled` のメソッドです。部品の root に、部品の style のあとで効きます。
+### Date Picker (`date-picker`)
 
-### macOS Folder Cards（`mac-os-folder-cards`）
+Types: `DatePicker`, `DateRangePicker`, `DatePickerAlign` and `DatePickerSide`
 
-型: `MacOSFolderCards`・`MacOSFolderCardItem`
+- The popover comes in and goes out by changing only its opacity, without `scale` (from 0.96 to 1 when appearing, to 0.97 when disappearing). GPUI cannot scale the elements of the Calendar as a whole. The popover is drawn above everything else in the window, as with `z-50`.
+- Dates are shown in the en-US format (`Dec 13, 2026`) regardless of the locale.
+- `className` is the component's `Styled` methods. They apply to the component's root, after the component's own style.
 
-- フォルダー（本体・タブ・ポケットからのぞく 3 枚のカード・前の蓋）は canvas の絵です。カードは `rotate` で回し、`scale` で大きさを変えます。文字は回せないので、回った位置に水平に描きます。蓋の `rotateX` は、本体の `perspective` 700px で写します。フォルダーの `scale`（hover・`whileTap`・出入り）は、絵をその中心から拡大縮小します。
-- のぞくカードの小さな影（`shadow-sm`・`shadow-md`）は、回さずに描きます。
-- 開いた grid は、EasyUI と同じく不透明度と位置を変えて出入りし、`scale`（0.98 から）はありません。
+### macOS Folder Cards (`mac-os-folder-cards`)
 
-### Package Box（`package-box`）
+Types: `MacOSFolderCards` and `MacOSFolderCardItem`
 
-型: `PackageBox`・`PackageBoxColors`・`PackageSlip`・`PackageSlipItem`
+- The folder (its body, the tab, the 3 cards peeking out of the pocket and the front flap) is a picture on a canvas. The cards are turned by `rotate` and sized by `scale`. Text cannot be turned, so it is drawn level at the turned position. The flap's `rotateX` is projected with the body's `perspective` of 700px. The folder's `scale` (hover, `whileTap`, and coming in and going out) scales the picture from its center.
+- The small shadows of the peeking cards (`shadow-sm` and `shadow-md`) are drawn without being turned.
+- The open grid comes in and goes out by changing its opacity and position as in EasyUI, without `scale` (from 0.98).
 
-- 箱は、EasyUI では CSS 3D です。canvas の多角形にして、同じ変換と `perspective` で写し、ほかの面の平面より奥にある面から描きます。互いの平面をまたぐ面は、ブラウザーのように切り分けず、遠いものから描きます。
-- 段ボールのざらつき（SVG の `feTurbulence`）は描きません。`inset` の影は、面の縁に沿ったグラデーションです。
-- 伝票は canvas に描きます。GPUI は文字を回せないので、紙が回っている間は文字の行を紙の面の上の帯として描き、紙が正面を向くにつれて文字そのものを出します。文字はそれぞれ 1 行で、入りきらなければ「…」で切ります。`tracking` と `tabular-nums` は描かず、判子の文字は、回った輪の中で水平のままです。
-- `ui-serif` は Georgia です（macOS の New York は名前で指定できません）。題の色は上の「自分で決めたこと」のとおりです。
-- 判子の `mix-blend-mode: multiply` は、判子の色に紙の色を掛けた色にしました。
-- `PackageBox::child` は、`children` と同じく伝票の代わりになります。ただし、紙が正面を向くときに、紙が描かれた大きさの箱に、縮めずに出します。紙が回っている間は白紙です。`label` と `symbols` は隠せるだけで、ほかのものに替えられません。`className`・`paperClassName`・`prefers-reduced-motion` はありません。
-- 下のボタンの `active:scale-[0.97]` は、文字を 0.97 倍にします。
+### Package Box (`package-box`)
 
-### Photo Box（`photo-box`）
+Types: `PackageBox`, `PackageBoxColors`, `PackageSlip` and `PackageSlipItem`
 
-型: `PhotoBox`・`PhotoPrint`・`PhotoArt`
+- The box is CSS 3D in EasyUI. It was made into polygons on a canvas, which are projected with the same transforms and `perspective` and drawn starting from faces that lie behind the plane of the others. Faces that cross each other's planes are not split as a browser does, but drawn from the farthest.
+- The roughness of the cardboard (SVG's `feTurbulence`) is not drawn. The `inset` shadows are gradients along the edges of the faces.
+- The packing slip is drawn on the canvas. GPUI cannot turn text, so while the paper is turned its lines of text are drawn as bars on the face of the paper, and the text itself appears as the paper comes to face the front. Each piece of text is one line, cut short with "…" if it does not fit. `tracking` and `tabular-nums` are not drawn, and the text of the stamp stays level inside its turned ring.
+- `ui-serif` is Georgia (macOS's New York cannot be specified by name). The color of the title is as described in "Decisions" above.
+- The stamp's `mix-blend-mode: multiply` became the stamp's color multiplied by the paper's color.
+- `PackageBox::child` takes the place of the packing slip, as `children` does. However, it is shown when the paper faces the front, in a box of the size the paper is drawn at, without being shrunk. While the paper is turned, it is blank. `label` and `symbols` can only be hidden, not replaced with something else. There is no `className`, `paperClassName` or `prefers-reduced-motion`.
+- The `active:scale-[0.97]` of the button below makes the text 0.97 times as large.
 
-- 写真は canvas に描き、EasyUI の transform と同じく回して拡大縮小します。写真の題は回せないので、回った位置に水平に描きます。写真の影は、写真の形を薄く重ねて、ぼかしに近づけます。
-- 写真の絵は、EasyUI の 3 つの絵（`PhotoArt`）のどれかです。`src` の画像とほかの `art` はありません。GPUI は画像を回せません。
-- 開いた写真の後ろの `filter: blur(2px)` と、表紙の `backdrop-filter` は描きません。表紙のすりガラスの帯は、ぼかさずに、グラデーションとマスクの形で描きます。
-- `inset` の影は、上の縁の 1px の明るい線です。留め具の内側の影は描きません。
-- `"Hiragino Sans","Noto Sans JP",…` の文字は Hiragino Sans です。`tracking` は描きません。
-- カーソルは、写真の上と開いた写真の上で指の形です（`zoom-in`・`zoom-out` の代わり）。
-- タッチは扱いません。GPUI にタッチの event がありません。
+### Photo Box (`photo-box`)
 
-### Profile Card（`profile-card`）
+Types: `PhotoBox`, `PhotoPrint` and `PhotoArt`
 
-型: `ProfileCard`
+- The prints are drawn on a canvas, and turned and scaled as EasyUI's transform does. The titles of the prints cannot be turned, so they are drawn level at the turned position. The shadow of a print is made close to a blur by laying faint copies of the print's shape over each other.
+- The picture on a print is one of EasyUI's 3 pictures (`PhotoArt`). There are no `src` images and no other `art`. GPUI cannot turn an image.
+- The `filter: blur(2px)` behind an open print and the cover's `backdrop-filter` are not drawn. The band of frosted glass on the cover is drawn without the blur, in the shape of its gradient and mask.
+- The `inset` shadow is a 1px light line along the top edge. The inner shadow of the latch is not drawn.
+- Text in `"Hiragino Sans","Noto Sans JP",…` is in Hiragino Sans. `tracking` is not drawn.
+- The cursor is a pointing hand over the prints and over the open print (in place of `zoom-in` and `zoom-out`).
+- Touch is not handled. GPUI has no touch events.
 
-- 表紙の絵（丸い帯と楕円の形に重ねた放射状のグラデーション、うち 2 つは回してあります）は、同じ形の canvas の絵です。グラデーションは色の輪として描きます。「lower darkness」の層は、90% でなく不透明で描きます（色は黒から数段の範囲です）。
-- Follow ボタンの `whileTap` と `hover:scale-[1.025]` は、描いた地と文字を中心から大きく・小さくします。`hover:brightness-[1.02]` は、色を 2% 明るくします。
-- X のロゴ・認証の印・リンクの印・アバターの印は、SVG の path から canvas に描きます。線の丸い端は円で描きます。
-- `letter-spacing`（`tracking-*`）は描きません。
-- 大きさは `sm:` 以上のものです。
+### Profile Card (`profile-card`)
 
-### Reveal Card（`reveal-card`）
+Type: `ProfileCard`
 
-型: `RevealCard`
+- The cover picture (radial gradients layered in the shapes of rounded bands and ellipses, 2 of which are turned) is a picture of the same shapes on a canvas. The gradients are drawn as rings of color. The "lower darkness" layer is drawn opaque, not at 90% (its colors are within a few levels of black).
+- The Follow button's `whileTap` and `hover:scale-[1.025]` make the drawn background and text larger and smaller from the center. `hover:brightness-[1.02]` makes the color 2% lighter.
+- The X logo, the verified badge, the link's mark and the avatar's mark are drawn on a canvas from their SVG paths. The round ends of the lines are drawn as circles.
+- `letter-spacing` (`tracking-*`) is not drawn.
+- The sizes are those of `sm:` and up.
 
-- GPUI は要素を 3D に回せないので、カードの地・枠・光は、`rotateX` と `rotateY` で回し `perspective` 1000px で写したカードの canvas の絵です。中身は平らのままです。
-- 光の `radial-gradient` は、回したカードの上に色の輪として描きます。
-- `className` は部品の `Styled` のメソッドです。そこで渡した背景や枠の色は、回したカードの色になります。
+### Reveal Card (`reveal-card`)
 
-### Spotlight Card（`spotlight-card`）
+Type: `RevealCard`
 
-型: `SpotlightCard`
+- GPUI cannot turn elements in 3D, so the card's background, border and light are a canvas picture of the card turned by `rotateX` and `rotateY` and projected with a `perspective` of 1000px. The content stays flat.
+- The `radial-gradient` of the light is drawn as rings of color on the turned card.
+- `className` is the component's `Styled` methods. The background and border colors passed there become the colors of the turned card.
 
-- pointer を追う 2 つの `radial-gradient` の層は、canvas に色の輪として描き、カードの角丸で切ります。GPUI に放射状のグラデーションがありません。
-- `className` は部品の `Styled` のメソッドです。カードの root に、部品の style のあとで効きます。
+### Spotlight Card (`spotlight-card`)
 
-### Stacked Cards（`stacked-cards`）
+Type: `SpotlightCard`
 
-型: `StackedCards`・`StackedCard`
+- The 2 `radial-gradient` layers that follow the pointer are drawn on a canvas as rings of color and clipped to the card's rounded corners. GPUI has no radial gradients.
+- `className` is the component's `Styled` methods. They apply to the card's root, after the component's own style.
 
-- `position: sticky` は、列が自分でします。描くとき、各カードを、スクロールする領域（無ければ window）の上端から `4.5rem + 16px × 番号` の位置にとどまるように下げ、列の終わりより下には出しません。sticky の箱が、包むブロックの中にとどまるのと同じです。
-- カードの `scale`（`useScroll` と `useTransform`、上辺の中央から）は、その大きさでカードを描きます。幅・文字・余白・角を縮め、元の大きさのカードの位置の中央に置きます。追うスクロールの進み具合は、1 つ前のフレームのものです。
-- 読み込めない画像は、暗い 2 色のグラデーションにします（上の「自分で決めたこと」のとおり）。画像の `hover:scale-105` は描きません。GPUI は四角にしか切れず、拡大した画像がカードの角丸の外に出ます。
-- `tracking-tight` は描きません。ブレークポイント（`sm`・`md`・`lg`）は window の幅に従います。CSS が viewport の幅に従うのと同じです。
+### Stacked Cards (`stacked-cards`)
 
-### Story Cards（`story-card`）
+Types: `StackedCards` and `StackedCard`
 
-型: `StoryCards`・`StoryCard`
+- `position: sticky` is done by the column itself. When drawing, it moves each card down so that it stays at `4.5rem + 16px × index` from the top edge of the scrolling area (or of the window if there is none), and never below the end of the column. This is the same as a sticky box staying inside its containing block.
+- The cards' `scale` (`useScroll` and `useTransform`, from the center of the top edge) draws the card at that size. The width, text, spacing and corners are shrunk, and the card is placed in the middle of the position of the full-size card. The scroll progress it follows is that of the previous frame.
+- An image that cannot be loaded becomes a dark two-color gradient (as described in "Decisions" above). The image's `hover:scale-105` is not drawn. GPUI can only clip to rectangles, so the enlarged image would show outside the card's rounded corners.
+- `tracking-tight` is not drawn. The breakpoints (`sm`, `md` and `lg`) follow the width of the window. This is the same as CSS following the width of the viewport.
 
-- 読み込めない画像は、暗い 2 色のグラデーションにします。
-- 下見の画像の `group-hover:scale-105` は描きません。カードの `whileHover` の `scale` は、描いた箱を中心から大きくし、文字の大きさは変えません。
-- リンクの `backdrop-blur-md` は描きません。GPUI に backdrop の filter がありません。
-- 矢印キーは、EasyUI の `window` の listener と同じく、window のどこからでも物語を動かします。ただし、キーを受けて止めた要素（文字入力や Calendar）があれば動かしません。
-- タッチのスワイプは扱いません。GPUI にタッチの event がありません。
-- `useReducedMotion` と `tracking-tight` には従いません。
+### Story Cards (`story-card`)
 
-## 見本との見た目の比較
+Types: `StoryCards` and `StoryCard`
 
-12 部品を easyui.site の見本と並べて比べました。gallery は `EGPUI_SHOT`・`EGPUI_SCRIPT` で写した画像の画素を測り、見本は Chrome で要素の大きさと色を `getComputedStyle`・`getBoundingClientRect` で測りました。この Mac は「視差効果を減らす」が有効なので、`useReducedMotion` を使う見本は、それを外したタブで比べました。
+- An image that cannot be loaded becomes a dark two-color gradient.
+- The preview images' `group-hover:scale-105` is not drawn. The `scale` of the cards' `whileHover` enlarges the drawn box from its center and does not change the size of the text.
+- The link's `backdrop-blur-md` is not drawn. GPUI has no backdrop filter.
+- The arrow keys move the stories from anywhere in the window, like EasyUI's listener on `window`. However, they do not if an element took the key and stopped it (a text input or a Calendar).
+- Touch swipes are not handled. GPUI has no touch events.
+- `useReducedMotion` and `tracking-tight` are not followed.
 
-全部品に共通の残る違いは 2 つです。easyui.site の字には負の字間（12px で約 -0.15px）があり、GPUI の字は字間を付けられないので、gallery の文字列が少し長くなります（Reveal Card の枠は 346.8px に対して 355px）。また gallery のページは見本を上から並べるので、見本の欄の上下の真ん中の位置とは縦の位置が違います（「統合する側に直してほしいところ」の 5）。
+## Visual comparison with the demo
+
+The 12 components were compared side by side with the demos on easyui.site. For the gallery, the pixels of images captured with `EGPUI_SHOT` and `EGPUI_SCRIPT` were measured; for the demos, the sizes and colors of the elements were measured in Chrome with `getComputedStyle` and `getBoundingClientRect`. "Reduce motion" is on on this Mac, so demos that use `useReducedMotion` were compared in a tab where it was turned off.
+
+There are 2 remaining differences common to all the components. The text on easyui.site has negative letter spacing (about -0.15px at 12px), and GPUI's text cannot be given letter spacing, so strings in the gallery are slightly longer (Reveal Card's frame is 355px, against 346.8px). Also, the gallery's pages lay the demo out from the top, so its vertical position differs from the demo's, which is vertically centered in its area (item 5 of "Changes wanted from the integrator").
 
 ### AI Agent Activity
 
-- 同じ所: 大きさ・色・字（暗い表示と明るい表示）、Running の輪、Collapse all を押した形（すべて閉じ、Generate output が Active）。
-- 直した所: 影を CSS と同じぼけ方にし、実行中の丸の `ring-2` を地の下を塗らない outline にし、枠のある箱のフォーカスの枠を枠の外から描くようにしました。
+- Same: sizes, colors and text (dark theme and light theme), the ring of Running, and the state after pressing Collapse all (everything closed, Generate output is Active).
+- Fixed: the shadow was given the same blur as in CSS, the `ring-2` of the circle of a running item was made an outline that does not paint under the background, and the focus ring of boxes with a border is now drawn from outside the border.
 
 ### Bookshelf
 
-- 同じ所: 閉じた本の大きさ、hover の形（背と表紙の位置）、開いた形（頁 137 × 193、表紙の裏の幅 139、位置）、下の説明の字。
-- 直した所: 背の題を、resvg で回した 1 行の絵にしました。本の影を CSS と同じぼけ方にしました。表紙の裏の縞の色の順を CSS と同じ（0〜3px が 16%、3〜6px が 9%）にしました。表紙と題の頁の著者名を字間（0.2em・0.22em）付きで折り返し、題の頁では著者名の行数に合わせて題の位置を決めるようにしました。本を perspective なしで描きました（「自分で決めたこと」）。
-- 残る違い: 説明の `blur(4px)` は描きません（GPUI に filter が無い）。Sans と Mono の背の題はシステムの書体です（resvg）。傾いた表紙の字は傾かずに水平のまま描き、著者名のほかの字間は描きません。
+- Same: the size of the closed books, the hover state (the positions of the spine and the cover), the open state (page 137 × 193, width of the back of the cover 139, position), and the text of the description below.
+- Fixed: the title on the spine was made a one-line picture turned by resvg. The books' shadows were given the same blur as in CSS. The order of the stripe colors on the back of the cover was made the same as in CSS (16% from 0 to 3px, 9% from 3 to 6px). The author's name on the cover and on the title page now wraps with letter spacing (0.2em and 0.22em), and on the title page the position of the title is decided by the number of lines of the author's name. The books were drawn without perspective ("Decisions").
+- Remaining differences: the `blur(4px)` of the description is not drawn (GPUI has no filter). Sans and Mono spine titles are in the system's fonts (resvg). The text on a tilted cover is drawn level, not tilted, and letter spacing other than that of the author's name is not drawn.
 
 ### Calendar
 
-- 同じ所: 大きさ・色（暗い表示と明るい表示）、選んだ日の白い地、hover の地（gallery #252525、見本 #262626）。明るい表示の枠（黒 6%）は、どちらもページの地とほぼ同じ色で見えません。
-- 直した所: ページの枠の影を CSS と同じぼけ方にしました。
-- 残る違い: 見本は ja の書き方（2026年12月、日 月 火）で、gallery は en-US です。
+- Same: sizes and colors (dark theme and light theme), the white background of the selected day, and the hover background (gallery #252525, demo #262626). The border in the light theme (black 6%) is almost the same color as the page's background in both, and cannot be seen.
+- Fixed: the shadow of the frame on the page was given the same blur as in CSS.
+- Remaining differences: the demo uses the ja format ("2026年12月", "日 月 火"), and the gallery uses en-US.
 
 ### Date Picker
 
-- 同じ所: trigger 288 × 40、開いたときの枠 #525252、窓 278 × 314（trigger の 8px 下、地 #0a0a0a、枠 #262626、角丸 19.6）。opacity の動き（見本は 52ms で 0.34、102ms で 0.73、202ms で 0.97）は、gallery の spring（520・38・0.7）から計算した値と、始まりの約 8ms を除いて同じです。
-- 直した所: 窓の影を CSS と同じぼけ方にし、trigger のフォーカスの枠を枠の外から描くようにしました。
-- 残る違い: 窓の `scale`（0.96 から 1）は描きません（GPUI は日の並びを拡大縮小できない）。日付の書き方は Calendar と同じです。
+- Same: the trigger 288 × 40, its border #525252 when open, and the popover 278 × 314 (8px below the trigger, background #0a0a0a, border #262626, corner radius 19.6). The motion of the opacity (in the demo, 0.34 at 52ms, 0.73 at 102ms, 0.97 at 202ms) is the same as the values calculated from the gallery's spring (520, 38, 0.7), except for about 8ms at the start.
+- Fixed: the popover's shadow was given the same blur as in CSS, and the trigger's focus ring is now drawn from outside the border.
+- Remaining differences: the popover's `scale` (0.96 to 1) is not drawn (GPUI cannot scale the grid of days). The date format is the same as for Calendar.
 
 ### macOS Folder Cards
 
-- 同じ所: フォルダー 192 × 143.5 と影、hover で札が出る高さと前のふたの傾き（3px 以内）、開いた札（377 × 125.5、間 14px、地 #1c1c1f、枠 #29292c、角丸 25.2）、明るい表示。
-- 直した所: 影を CSS と同じぼけ方にし、Close のフォーカスの枠を枠の外から描くようにしました。
+- Same: the folder 192 × 143.5 and its shadow, the height to which the cards come out on hover and the tilt of the front flap (within 3px), the open cards (377 × 125.5, gap 14px, background #1c1c1f, border #29292c, corner radius 25.2), and the light theme.
+- Fixed: the shadow was given the same blur as in CSS, and Close's focus ring is now drawn from outside the border.
 
 ### Package Box
 
-- 同じ所: 閉じた箱と地面の影、開いた伝票の大きさと位置、字の大きさ。
-- 直した所: 箱の影を CSS と同じぼけ方にしました。PACKING SLIP と TOTAL を字間 0.18em で、印の語を字間 0.16em で -10° 傾けて描くようにしました。
-- 残る違い: 見本の題（Thank you, Ana.）はサイトの `h3` の色で白くなり見えませんが、gallery は ink の色です（「自分で決めたこと」）。印の語はシステムの書体です（resvg）。段ボールの地の模様（`feTurbulence`）は描きません。
+- Same: the closed box and the shadow on the ground, the size and position of the open packing slip, and the text sizes.
+- Fixed: the box's shadow was given the same blur as in CSS. PACKING SLIP and TOTAL are now drawn with letter spacing of 0.18em, and the word on the stamp with letter spacing of 0.16em and a tilt of -10°.
+- Remaining differences: the demo's title (Thank you, Ana.) turns white with the site's `h3` color and cannot be seen, but the gallery's has the color of ink ("Decisions"). The word on the stamp is in the system's font (resvg). The pattern of the cardboard's surface (`feTurbulence`) is not drawn.
 
 ### Photo Box
 
-- 同じ所: 閉じた形と開いた形の位置、明るい表示。
-- 直した所: 表紙の段階の色を継ぎ目なく塗り、影を Gaussian のぼけと同じ濃さで重ね、写真の題を写真と一緒に傾け、箱の字（`tracking-[0.24em]`）の間を空けました。
-- 残る違い: 表紙の `backdrop-filter` と、開いた写真の後ろの `blur(2px)` は描きません（GPUI に無い）。表紙の題の字間（0.02em）は描きません。
+- Same: the positions in the closed state and the open state, and the light theme.
+- Fixed: the color stops of the cover are painted without seams, the shadow is layered with the same strength as a Gaussian blur, the titles of the prints are tilted together with the prints, and the letters on the box (`tracking-[0.24em]`) are spaced apart.
+- Remaining differences: the cover's `backdrop-filter` and the `blur(2px)` behind an open print are not drawn (GPUI has neither). The letter spacing of the cover's title (0.02em) is not drawn.
 
 ### Profile Card
 
-- 同じ所: カード 448 × 540、角丸 30、帯の層、明るい表示。
-- 直した所: 影を CSS と同じぼけ方にしました。帯の丸い端の層の段階の色が抜けていたのを直しました。
-- 残る違い: 下の濃い層は不透明で描くので、見本で 90% の opacity から透ける下の青の縁は出ません。字間は描きません。Follow・アバター・リンクの hover と押した形は元の値（1.025 倍・0.97 倍・-3px・75%）で作り、画像では比べていません。
+- Same: the card 448 × 540, corner radius 30, the layers of bands, and the light theme.
+- Fixed: the shadow was given the same blur as in CSS. Missing color stops in the layers of the bands' round ends were fixed.
+- Remaining differences: the dark layer at the bottom is drawn opaque, so the lower blue edge that shows through its 90% opacity in the demo does not appear. Letter spacing is not drawn. The hover and pressed states of Follow, the avatar and the link were made with the original values (1.025 times, 0.97 times, -3px and 75%) and were not compared in images.
 
 ### Reveal Card
 
-- 同じ所: カードの高さ 159、色（暗い表示と明るい表示）、マウスを枠の 80%・30% に置いたときの傾きと光。
-- 直した所: ページで枠を中身の幅に縮めました（見本の Preview と同じ形）。
-- 残る違い: 幅は字間の分だけ広く、355px です。
+- Same: the card's height 159, the colors (dark theme and light theme), and the tilt and the light with the mouse at 80% and 30% of the frame.
+- Fixed: on the page, the frame was shrunk to the width of its content (the same form as the demo's Preview).
+- Remaining differences: the width is larger by the letter spacing, at 355px.
 
 ### Spotlight Card
 
-- 同じ所: 大きさ・色（暗い表示と明るい表示）、光の大きさと位置。
-- 直した所: 光が紫と緑に寄っていたのを、見本と同じ灰色にしました（「統合する側に直してほしいところ」の 7）。
+- Same: sizes and colors (dark theme and light theme), and the size and position of the light.
+- Fixed: the light, which leaned toward purple and green, was made the same gray as in the demo (item 7 of "Changes wanted from the integrator").
 
 ### Stacked Cards
 
-- 同じ所: 見本と同じ幅（678px）にしたときの並びと折り返し、色（暗い表示で地 #09090b と枠 #27272a、明るい表示で #ffffff と #e4e4e7、本文 #d4d4d8・#52525c）、角丸 28、影 0 20px 50px 黒 50%。
-- 直した所: 影を CSS と同じぼけ方にしました。写真の右の角が四角く出ていたのを、カードの角で丸めました。
-- 残る違い: 題の色は部品の class の色です（「自分で決めたこと」）。本文の字間（`tracking-tight` と見本の字間）が無いので、折り返しの位置が少し違います。gallery のページの幅は見本のコードの `max-w-5xl`（1024px）で、easyui.site の欄（678px）より広いです。スクロールで重なる動きは比べていません。
+- Same: the layout and line breaks at the same width as the demo (678px), the colors (in the dark theme background #09090b and border #27272a, in the light theme #ffffff and #e4e4e7, body text #d4d4d8 and #52525c), corner radius 28, and shadow 0 20px 50px black 50%.
+- Fixed: the shadow was given the same blur as in CSS. The right corners of the photo, which came out square, were rounded with the card's corners.
+- Remaining differences: the color of the title is the color of the component's class ("Decisions"). As the body text has no letter spacing (`tracking-tight` and the demo's letter spacing), the line breaks are in slightly different places. The width of the gallery page is the `max-w-5xl` (1024px) of the demo's code, wider than easyui.site's area (678px). The motion of the cards stacking as the page scrolls was not compared.
 
 ### Story Cards
 
-- 同じ所: 札の幅の割合（68%・12%・8%・6%）、題と本文の大きさ、色、明るい表示。
-- 直した所: 影を CSS と同じぼけ方にし、ボタンの focus の ring を outline にし、フォーカスの枠を枠の外から描くようにしました。写真の角が四角く出ていたのを、札の角で丸めました。札の幅が動く間も、角の正方形だけを切り抜いて描きます。
-- 残る違い: hover で札は 1.02 倍になりますが、写真の `group-hover:scale-105` は描きません（拡大した写真が札の丸い角の外に出るため）。リンクの `backdrop-blur-md` は描きません。
+- Same: the ratio of the cards' widths (68%, 12%, 8% and 6%), the sizes of the title and the body text, the colors, and the light theme.
+- Fixed: the shadow was given the same blur as in CSS, the buttons' focus ring was made an outline, and the focus ring is now drawn from outside the border. The corners of the photos, which came out square, were rounded with the card's corners. While the width of a card is moving too, only the squares at the corners are cut out and drawn.
+- Remaining differences: a card becomes 1.02 times as large on hover, but the photo's `group-hover:scale-105` is not drawn (because the enlarged photo would show outside the card's round corners). The link's `backdrop-blur-md` is not drawn.
 
-## 共通の部分をまとめたあとの比較
+## Comparison after merging the shared parts
 
-`feat/easyui-all` の 63deb53（字間の `text::TrackedText`・「…」で切る `truncate::TruncatedText`・`layout`・`focus::keyed_focus`・`canvas_2d::Radial`・Preview の欄と同じ置き方など）を取り込んだ build で、12 部品を暗い表示と明るい表示で写し、easyui.site の見本と比べ直しました。見本の動きは、前と同じく `prefers-reduced-motion` を外したタブで測りました。
+With a build that includes 63deb53 of `feat/easyui-all` (`text::TrackedText` for letter spacing, `truncate::TruncatedText` that cuts short with "…", `layout`, `focus::keyed_focus`, `canvas_2d::Radial`, the same placement as the Preview area, and so on), the 12 components were captured in the dark theme and the light theme and compared with easyui.site's demos again. The motion of the demos was measured, as before, in a tab with `prefers-reduced-motion` turned off.
 
-- 12 ページとも、`EGPUI_SCRIPT` で Tab・Enter・Space・Escape・Shift-Tab と部品の上の click を送って動かし、落ちず、ログに panic はありませんでした。
-- まとめで変わった所（フォーカスの handle、測る関数、影、`inset_0`、Package Box の光と地面の影、Calendar の下地の動き、Date Picker・Story Cards の「…」で切る文）は、前に比べた形と同じでした。
-- 新しく描けるようになった字間（`TrackedText`）と、数字の幅を揃える `tw_tabular_nums()` を付けました。そのあと `feat/easyui-all` の 0d02144 で `TrackedText` に折り返す形（`wrap()`）と「…」で切る形（`truncate()`）が入ったので、折り返す文と「…」で切る文にも字間を付けました。
-- gallery は、押してから形が写るまで約 100ms かかります。動きの途中は、押してから 100ms より後の形で比べました。
+- All 12 pages were operated with `EGPUI_SCRIPT` by sending Tab, Enter, Space, Escape, Shift-Tab and clicks on the component; none crashed, and the log had no panic.
+- What the merge changed (the focus handles, the measuring functions, the shadows, `inset_0`, the light and the ground shadow of Package Box, the motion of the background of Calendar's selected day, and the text cut short with "…" in Date Picker and Story Cards) looked the same as in the earlier comparison.
+- Letter spacing (`TrackedText`) and `tw_tabular_nums()`, which gives digits the same width, can now be drawn and were added. After that, 0d02144 of `feat/easyui-all` gave `TrackedText` a form that wraps (`wrap()`) and a form that cuts short with "…" (`truncate()`), so letter spacing was also added to text that wraps and text that is cut short with "…".
+- In the gallery it takes about 100ms from a press until the state is captured. States in the middle of a motion were compared using states later than 100ms after the press.
 
 ### AI Agent Activity
 
-- 同じ所: 暗い表示と明るい表示の並びと色、Collapse all を押した形。
-- 直した所: 時間（`42ms` など）に `tabular-nums` を付けました。題の `tracking-tight` を `TrackedText::truncate()` で描きました。「Activity」は gallery 47.0px・見本 47.13px、「Analyze request」は 97.0px・97.22px です。
+- Same: the layout and colors in the dark theme and the light theme, and the state after pressing Collapse all.
+- Fixed: `tabular-nums` was added to the times (such as `42ms`). The titles' `tracking-tight` was drawn with `TrackedText::truncate()`. "Activity" is 47.0px in the gallery and 47.13px in the demo, and "Analyze request" is 97.0px and 97.22px.
 
 ### Bookshelf
 
-- 同じ所: 棚、hover の形、開いた形。開いた本の題（24px）の幅は、gallery の字の範囲が 188.5px、見本が 188.23px です。
-- 直した所: 表紙の題を `tracking-[-0.02em]` で折り返し、開いた本の題を `tracking-[-0.025em]` で折り返して描き、評価の数に `tabular-nums` を付けました。
-- 残る違い: hover で傾いた表紙の題は、表紙の描いた幅に合わせて縮めるので、見本の幅と比べられません（2 行とも見本の 0.816 倍と 0.810 倍で、同じ割合で縮んでいます）。
+- Same: the shelf, the hover state and the open state. The width of the open book's title (24px) is 188.5px in the gallery, measured as the extent of the letters, and 188.23px in the demo.
+- Fixed: the cover's title is drawn wrapping with `tracking-[-0.02em]`, the open book's title is drawn wrapping with `tracking-[-0.025em]`, and `tabular-nums` was added to the rating's number.
+- Remaining differences: the title on a cover tilted by hover is shrunk to fit the drawn width of the cover, so its width cannot be compared with the demo's (the 2 lines are 0.816 and 0.810 times the demo's, shrunk by the same ratio).
 
 ### Calendar
 
-- 同じ所: 並びと色、選んだ日の下地の動き。見本の下地は、押してから 54ms で 0.302、105ms で 0.681、155ms で 0.864 まで動きます。gallery で最初に写せた形は 86% で、見本の 155ms の形と同じ位置です。
-- 直した所: 日の数に `tabular-nums` を付けました。
-- 残る違い: 日付の書き方（見本は ja、gallery は en-US）は前と同じです。
+- Same: the layout and colors, and the motion of the background of the selected day. The demo's background has moved by 0.302 at 54ms after the press, 0.681 at 105ms and 0.864 at 155ms. The first state that could be captured in the gallery is at 86%, the same position as the demo's state at 155ms.
+- Fixed: `tabular-nums` was added to the day numbers.
+- Remaining differences: the date format (ja in the demo, en-US in the gallery) is the same as before.
 
 ### Date Picker
 
-- 同じ所: 開いた形、日を選んだあとの trigger の字（`Dec 24, 2026`）。
-- 残る違い: 前と同じです（窓の `scale` を描かないこと、日付の書き方）。
+- Same: the open state, and the trigger's text after a day is chosen (`Dec 24, 2026`).
+- Remaining differences: the same as before (the popover's `scale` is not drawn, and the date format).
 
 ### macOS Folder Cards
 
-- 同じ所: 閉じた形、開いた札の並び、明るい表示。
+- Same: the closed state, the layout of the open cards, and the light theme.
 
 ### Package Box
 
-- 同じ所: 閉じた箱、地面の影（`Radial` で描くようになった影は、見本と同じ広がりの灰色）、開いた伝票の並び。
-- 直した所: 伝票の題と合計に `tracking-[-0.02em]` を付けました。題は gallery 195.0px・見本 195.54px、合計は 68.0px・69.72px です。
-- 残る違い: 伝票の `tabular-nums` は描きません。伝票の字は canvas に描き、群の `card_canvas::Text` が字の font features を持たないためです（Text を作る所が 19 あり、効果は数字の幅の 1〜2px なので、今回は足していません）。
+- Same: the closed box, the shadow on the ground (now drawn with `Radial`, it is a gray with the same spread as the demo's), and the layout of the open packing slip.
+- Fixed: `tracking-[-0.02em]` was added to the title and the total of the packing slip. The title is 195.0px in the gallery and 195.54px in the demo, and the total is 68.0px and 69.72px.
+- Remaining differences: the packing slip's `tabular-nums` is not drawn. The slip's text is drawn on a canvas, and the group's `card_canvas::Text` has no font features for its text (there are 19 places that make a Text, and the effect is 1 to 2px in the width of the numbers, so it was not added this time).
 
 ### Photo Box
 
-- 同じ所: 閉じた形、明るい表示。
-- 直した所: 表紙の題に `tracking-[0.02em]` を付け、折り返して描きました（84.5px から 86.0px）。
+- Same: the closed state and the light theme.
+- Fixed: `tracking-[0.02em]` was added to the cover's title, which is drawn wrapping (from 84.5px to 86.0px).
 
 ### Profile Card
 
-- 同じ所: 帯の絵（見本と同じ形）、カードの大きさ。
-- 直した所: 名前・handle・Follow・数・リンク・自己紹介に `tracking-*` を付けました。名前の左から印までは 83.0px から 75.5px（見本 73.3px）、200K から 72 までは 126.0px（見本 126.7px）、自己紹介は 174.0px から 164.5px（見本 166.50px）になりました。
+- Same: the picture of the bands (the same shape as the demo) and the size of the card.
+- Fixed: `tracking-*` was added to the name, the handle, Follow, the numbers, the link and the bio. From the left of the name to the badge went from 83.0px to 75.5px (demo 73.3px), from 200K to 72 became 126.0px (demo 126.7px), and the bio went from 174.0px to 164.5px (demo 166.50px).
 
 ### Reveal Card
 
-- 同じ所: カードの大きさと色。統合する側が gallery のページを Preview の欄と同じ置き方にしたので、前にページで足した包みは外れています。
+- Same: the size and colors of the card. The integrator gave the gallery's pages the same placement as the Preview area, so the wrapping added earlier on the page has been removed.
 
 ### Spotlight Card
 
-- 同じ所: 光の色。pointer の下の色は #434e54 で、元のコードの白 18% と空色 8% を #1c1c1f に重ねた値（#444e55）と同じです。
+- Same: the color of the light. The color under the pointer is #434e54, the same as the value of the original code's white 18% and sky blue 8% laid over #1c1c1f (#444e55).
 
 ### Stacked Cards
 
-- 同じ所: 並び、色、写真の角、明るい表示。
-- 直した所: 題と見出しの `tracking-tight` を、折り返して描きました。ページを一時的に見本と同じ 678px にすると、題は見本と同じ「Annual / letter / 2025」の 3 行に折り返し、各行は gallery 156.5px・121.5px・119.5px、見本 156.45px・124.92px・123.38px です（見本は字の左右の余白を含む幅です）。
+- Same: the layout, the colors, the corners of the photo, and the light theme.
+- Fixed: the `tracking-tight` of the titles and headings is drawn, with wrapping. With the page temporarily made 678px wide like the demo, the title wraps into the same 3 lines as the demo, "Annual / letter / 2025", and the lines are 156.5px, 121.5px and 119.5px in the gallery, and 156.45px, 124.92px and 123.38px in the demo (the demo's are widths that include the space on the left and right of the letters).
 
 ### Story Cards
 
-- 同じ所: 次へ送ったあとの形（同じ写真・題・並び）と途中の形（出ていく札が細くなり、入る札が広がる順）。
-- 直した所: 見出しの `tracking-tight` を `TrackedText::truncate()` で、札の題の `tracking-tight` を `wrap()` で描きました。見出しは gallery 248.0px・見本 249.93px、札の題は 307.0px・310.36px です。
-- 残る違い: 札の題の `line-clamp-2` は、3 行目からを隠すだけで、切った所に「…」を付けません。
+- Same: the state after moving to the next story (the same photo, title and layout) and the states on the way (the order in which the leaving card narrows and the entering card widens).
+- Fixed: the heading's `tracking-tight` was drawn with `TrackedText::truncate()`, and the `tracking-tight` of the cards' titles with `wrap()`. The heading is 248.0px in the gallery and 249.93px in the demo, and a card's title is 307.0px and 310.36px.
+- Remaining differences: the `line-clamp-2` of the cards' titles only hides the 3rd line and beyond, and does not put "…" where the text is cut.
 
-### 統合する側に頼んだこと
+### Requested from the integrator
 
-字間を持つ「…」で切る文と折り返す文を頼み、`TrackedText::truncate()`・`wrap()` として入りました（136ce8f、0d02144 で直りました）。136ce8f の `truncate()` は、中身の幅の箱の中で場所があっても「…」を付けていました（AI Agent Activity の「Activity」が約 4px 狭く切られて「Activi…」に）。0d02144 で切られなくなったことを確かめました。
+Text with letter spacing that is cut short with "…" and text with letter spacing that wraps were requested, and went in as `TrackedText::truncate()` and `wrap()` (136ce8f, fixed in 0d02144). The `truncate()` of 136ce8f added "…" even when there was room, in a box of the width of its content ("Activity" in AI Agent Activity was cut about 4px narrower and became "Activi…"). It was checked that it is no longer cut in 0d02144.

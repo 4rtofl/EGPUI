@@ -1,23 +1,32 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! EasyUI's Dynamic Island (<https://easyui.site/components/dynamic-island>).
 //!
-//! ## EasyUI との違い
+//! ## Differences from EasyUI
 //!
-//! - 島の `layout` の動き（framer-motion は大きさを `scale` で動かすので、中身も伸び縮みする）は、島の幅と高さそのものを
-//!   spring で動かす（中身は伸び縮みしない）。中身は島の中央に置き、島の外は切り取る。GPUI は島の外形の矩形で
-//!   切り取るので、動きの途中では、はみ出した中身が枠の線と丸い角の上にも描かれる。
-//! - 中身の出入りの `scale`（0.95・0.98）は無く、opacity だけで出入りする。出ていく中身（`mode="popLayout"`）は、
-//!   島の中央に重ねて置く。ボタンの `active:scale-95` も無い。
-//! - avatar の `layoutId` は、中身の中の avatar の場所（中身の左上から）を毎フレーム測り、島の上に描いた avatar を
-//!   そこへ spring で動かす。島の大きさが動いている間も、avatar は島の左上からその場所へ動く。
-//!   中の人のアイコンは、avatar の大きさの半分で描く（framer-motion では avatar と一緒に伸び縮みする）。
-//! - `avatar` の画像は GPUI の [`ImageSource`] で受ける。`children`・`profileContent`・`shareContent`（ReactNode）は
-//!   要素で受ける。
-//! - リンク（`<a href>`）の代わりに、押されたリンクの `href` を [`DynamicIsland::on_navigate`] に渡す。`socials` の
-//!   オブジェクトの形は無く、[`DynamicIslandSocialItem`] の並びで受ける。
-//! - GitHub・X・LinkedIn・Instagram のアイコン（部品の中の SVG）は、同じ SVG を画像として描き、hover の色は 2 つの
-//!   色の画像を重ねて移す。
-//! - `title` の tooltip、`backdrop-blur-md`・`aria-*`、`useReducedMotion`、
-//!   `className`・`idPrefix` は無い。`sm:`（640px）は、ウィンドウの幅で分ける。
+//! - The island's `layout` motion (framer-motion moves the size with `scale`, so the contents stretch and shrink too)
+//!   moves the island's width and height themselves with a spring (the contents do not stretch or shrink). The contents
+//!   are placed at the center of the island, and what is outside the island is cut off. GPUI cuts to the rectangle of
+//!   the island's outline, so in the middle of the motion the contents that run over are also drawn over the border
+//!   line and the rounded corners.
+//! - The contents come and go without the `scale` (0.95, 0.98), with opacity alone. The contents that leave
+//!   (`mode="popLayout"`) are laid over the center of the island. The buttons have no `active:scale-95` either.
+//! - The avatar's `layoutId` is done by measuring the avatar's place in the contents (from their top left corner) every
+//!   frame, and moving an avatar drawn over the island there with a spring. While the size of the island is moving too,
+//!   the avatar goes to that place as measured from the island's top left corner. The person icon inside is drawn at
+//!   half the avatar's size (in framer-motion it stretches and shrinks with the avatar).
+//! - The image of `avatar` takes GPUI's [`ImageSource`]. `children`, `profileContent` and `shareContent` (ReactNode)
+//!   take elements.
+//! - Instead of links (`<a href>`), the `href` of the link that was pressed is passed to
+//!   [`DynamicIsland::on_navigate`]. `socials` has no object form, and takes a list of [`DynamicIslandSocialItem`].
+//! - The GitHub, X, LinkedIn and Instagram icons (SVGs inside the component) are drawn from the same SVGs as images,
+//!   and change to the hover color with images in the two colors laid over each other.
+//! - There is no tooltip of `title`, no `backdrop-blur-md`, `aria-*` or `useReducedMotion`, and `className` and
+//!   `idPrefix` are not offered. `sm:` (640px) goes by the width of the window.
 
 use std::rc::Rc;
 use std::sync::Arc;

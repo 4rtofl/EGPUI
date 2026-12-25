@@ -1,9 +1,15 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! EasyUI's Morphing Icon (<https://easyui.site/components/morphing-icon>).
 //!
-//! ## EasyUI との違い
+//! ## Differences from EasyUI
 //!
-//! - `from`・`to`（EasyUI では ReactNode）は、[`Icon`] で受けます。回して縮める動き（`rotate`・`scale`）を
-//!   GPUI でできるのが svg だけだからです
+//! - `from` and `to` (a ReactNode in EasyUI) are taken as an [`Icon`], as in GPUI only an svg can turn and shrink the
+//!   way they do (`rotate` and `scale`).
 
 use gpui::{App, ElementId, IntoElement, ParentElement, RenderOnce, Styled, Window, div, prelude::*, px, radians};
 

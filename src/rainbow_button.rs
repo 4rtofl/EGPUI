@@ -1,18 +1,26 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! EasyUI's Rainbow Button (<https://easyui.site/components/rainbow-button>).
 //!
-//! ## EasyUI との違い
+//! ## Differences from EasyUI
 //!
-//! - 縁を流れる 5 色のグラデーション（`background-size: 200%` の `background-position` を動かすもの）は、`canvas` で縁を
-//!   細かく分け、それぞれをその位置の色で塗って描いています
-//! - 下の光り（`blur(12px)` の掛かったグラデーション）は、横に 16 に分けた帯の影で描いています。`filter: blur` の
-//!   値は Gaussian の標準偏差なので、`theme::gaussian_shadow` に同じ値を渡しています
-//! - 下の光りは、EasyUI では `z-index: -1` で、地の色の付いた親（easyui.site の見本の箱）の後ろに描かれて見えません。
-//!   GPUI は子を親の背景の後ろに描けないので、光りは親の地の上に見えます
-//! - hover の `brightness-110` は、描く色の明るさを 1.1 倍にしています
-//! - 押したときの 0.98 倍（`active:scale`）は、地・縁・光り・フォーカスの輪と枠に掛けて中心を保って大きさを変え、
-//!   中身の大きさは変えていません
-//! - `asChild`（子の要素にボタンの見た目を移す）は、GPUI では子の要素の型が決まらないので、ありません
-//! - `prefers-reduced-motion` はありません
+//! - The gradient of 5 colors that flows along the edge (a moving `background-position` with `background-size: 200%`)
+//!   is drawn with `canvas`: the edge is cut into small pieces, and each is painted in the color of its place.
+//! - The glow below (a gradient with `blur(12px)`) is drawn as the shadows of 16 bands side by side. The value of
+//!   `filter: blur` is the standard deviation of a Gaussian, so the same value is passed to `theme::gaussian_shadow`.
+//! - In EasyUI the glow below has `z-index: -1`, so it is drawn behind a parent that has a ground color (the box of
+//!   easyui.site's demo) and cannot be seen. GPUI cannot draw a child behind its parent's background, so the glow is
+//!   seen over the parent's ground.
+//! - The `brightness-110` on hover multiplies the brightness of the colors drawn by 1.1.
+//! - The 0.98 scale of a pressed button (`active:scale`) is applied to the ground, the edge, the glow, and the focus
+//!   ring and outline, which change size about their center. The content keeps its size.
+//! - `asChild` (which gives the button's look to a child element) is not offered, as the type of a child element is not
+//!   fixed in GPUI.
+//! - `prefers-reduced-motion` is not followed.
 
 use gpui::{
     AnimationExt, AnyElement, App, ClickEvent, ElementId, FontWeight, Hsla, IntoElement, ParentElement, Pixels,

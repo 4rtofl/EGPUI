@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 4rtofl
+#
+# SPDX-License-Identifier: MPL-2.0
+
 [package]
 name = "egpui"
 version = "0.3.7"
@@ -9,7 +13,16 @@ repository = "https://github.com/4rtofl/EGPUI"
 readme = "README.md"
 keywords = ["gpui", "ui", "components", "easyui"]
 categories = ["gui"]
-include = ["src/**", "assets/**", "examples/**", "README.md", "LICENSE", "LICENSE-*"]
+include = [
+    "src/**",
+    "assets/**",
+    "examples/**",
+    "README.md",
+    "LICENSE",
+    "LICENSE-*",
+    "LICENSES/**",
+    "REUSE.toml",
+]
 
 [dependencies]
 # crates.io accepts only dependencies that are on crates.io, so gpui is its release there, not Zed's git.

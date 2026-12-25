@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 //! Whether the pointer is over an element and pressing it, kept between frames: for framer-motion's `whileHover` and
 //! `whileTap`, and for CSS's `:hover` with the transition that moves to it. Also the pointer followed anywhere in the
 //! window while an element is dragged.

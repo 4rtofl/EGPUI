@@ -1,14 +1,24 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! EasyUI's Circular Orbit (<https://easyui.site/components/circular-orbit>).
 //!
-//! ## EasyUI との違い
+//! ## Differences from EasyUI
 //!
-//! - `scale` は、タイルの幅・高さ・角丸・影を掛けて代えた
-//! - タイルの `rotate`（±4°）と、遠いタイルの `filter: blur` は無い（GPUI の div と画像は回せず、ぼかせない）
-//! - 見出しの `tracking-[-0.065em]` は、`text::TrackedText` で、行を字の形にしてから、字を 1 つごとに 0.065em ずつ左へずらして描いて代えた
-//! - 見出しの大きさ（`text-5xl sm:text-7xl md:text-8xl`）は、画面の幅の代わりに窓の幅で選ぶ
-//! - `className`・`containerClassName`・`titleClassName` は無い
-//! - 画像は GPUI の `img` で読む。アプリが http client を渡していないと読めず、タイルの地の色だけが出る
-//! - `prefers-reduced-motion` で止まる動きは無い
+//! - `scale` is replaced by multiplying the tile's width, height, corner radius and shadow.
+//! - There is no `rotate` (±4°) on the tiles and no `filter: blur` on the far tiles (GPUI's divs and images cannot be
+//!   rotated or blurred).
+//! - The heading's `tracking-[-0.065em]` is replaced by `text::TrackedText`, which shapes the line and then draws each
+//!   successive character a further 0.065em to the left.
+//! - The heading's size (`text-5xl sm:text-7xl md:text-8xl`) is picked by the width of the window instead of the
+//!   screen's.
+//! - `className`, `containerClassName` and `titleClassName` are not offered.
+//! - The images are loaded with GPUI's `img`. They cannot be loaded unless the app provides an http client, and then
+//!   only the tiles' background color shows.
+//! - The motion does not stop under `prefers-reduced-motion`.
 
 use std::time::Instant;
 

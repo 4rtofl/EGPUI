@@ -1,13 +1,20 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! EasyUI's Thinking Orb (<https://easyui.site/components/thinking-orb>).
 //!
-//! ## EasyUI との違い
+//! ## Differences from EasyUI
 //!
-//! - `<canvas>` の 2D は、`gpui::canvas` で代えた。粒は丸い quad、`shadowBlur` は丸い `BoxShadow`、
-//!   `createRadialGradient` は 1 色ずつの輪を重ねて描く
-//! - 中心の光りの `shadowBlur`（光りの円の形をぼかした影）は、光りの中ほどの大きさの丸い影で代えた
-//! - `dark` を渡さないときは、`document.documentElement` の `dark` の代わりに [`Theme::is_dark`](crate::Theme::is_dark)
-//!   で決める
-//! - 画面の外で止まる動き（`IntersectionObserver`）と、`prefers-reduced-motion` で止まる動きは無い
+//! - The 2D `<canvas>` is replaced with `gpui::canvas`. A particle is a round quad, `shadowBlur` is a round
+//!   `BoxShadow`, and `createRadialGradient` is drawn as rings of one color each, laid over each other.
+//! - The `shadowBlur` of the light at the center (a shadow that is the blurred shape of the light's circle) is replaced
+//!   with a round shadow of about the middle size of the light.
+//! - When `dark` is not passed, [`Theme::is_dark`](crate::Theme::is_dark) decides, in place of the `dark` of
+//!   `document.documentElement`.
+//! - The motion does not stop off the screen (`IntersectionObserver`) or under `prefers-reduced-motion`.
 
 use std::time::Instant;
 

@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 use std::time::Duration;
 
 use egpui::tailwind::{NEUTRAL_200, NEUTRAL_400, NEUTRAL_500, NEUTRAL_800};

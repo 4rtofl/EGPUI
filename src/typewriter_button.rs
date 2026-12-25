@@ -1,11 +1,18 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! EasyUI's Typewriter Button (<https://easyui.site/components/typewriter-button>).
 //!
-//! ## EasyUI との違い
+//! ## Differences from EasyUI
 //!
-//! - 1 文字ごとに鳴らすタイプライターの音（`soundEnabled`・`soundVolume`、Web Audio で作る音）は、GPUI に音を出す
-//!   仕組みが無いので、ありません
-//! - hover の 1.02 倍と押したときの 0.97 倍は、地・枠・影・フォーカスの輪に掛けて中心を保って大きさを変え、文字の
-//!   大きさは変えていません。hover で 1px 上がる動き（`y: -1`）は、`relative()` の `top` を動かしています
+//! - The typewriter sound played for each letter (`soundEnabled` and `soundVolume`, a sound made with Web Audio) is not
+//!   offered, as GPUI has no way to play sound.
+//! - The 1.02 scale on hover and the 0.97 scale of a press are applied to the ground, the border, the shadow and the
+//!   focus ring, which change size about their center. The text keeps its size. The rise of 1px on hover (`y: -1`)
+//!   moves the `top` of a `relative()`.
 
 use std::rc::Rc;
 use std::time::Duration;

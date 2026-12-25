@@ -1,12 +1,19 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! EasyUI's SpringSelect (<https://easyui.site/components/spring-select>).
 //!
-//! ## EasyUI との違い
+//! ## Differences from EasyUI
 //!
-//! - フォーカスとキー操作（↓・↑・Enter・Space・Escape）のために、`Entity`（[`Render`]）です。
-//!   `cx.new(|cx| SpringSelect::new(cx).options(…))` で作ります
-//! - 一覧の `scale`（0.98 倍から）は、一覧の地・枠・影に掛け、項目の大きさは変えていません。上下の動き（`y`）は
-//!   上の余白を動かしています
-//! - 選んでいる値を親が持つときは、[`SpringSelect::value`] で渡し、[`SpringSelect::set_value`] で書き換えます
+//! - It is an `Entity` ([`Render`]), for the focus and the keys (↓, ↑, Enter, Space and Escape). It is made with
+//!   `cx.new(|cx| SpringSelect::new(cx).options(…))`.
+//! - The list's `scale` (from 0.98) is applied to the list's ground, border and shadow, and the items keep their size.
+//!   The vertical motion (`y`) moves the margin above the list.
+//! - A parent that keeps the selected value passes it with [`SpringSelect::value`] and changes it with
+//!   [`SpringSelect::set_value`].
 
 use std::rc::Rc;
 use std::sync::Arc;

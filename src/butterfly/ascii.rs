@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! The ASCII half of the butterfly: the wings rasterized once into masks, then turned into characters each frame
 //! at the wings' current foreshortening.
 

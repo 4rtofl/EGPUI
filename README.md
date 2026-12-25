@@ -1,23 +1,36 @@
+<!--
+SPDX-FileCopyrightText: 2026 4rtofl
+
+SPDX-License-Identifier: MPL-2.0
+-->
+
 # EGPUI
 
-[EasyUI](https://easyui.site) の部品 155 個を、[GPUI](https://www.gpui.rs/) で作り直した Rust の crate です。色・角丸・variant・size・アニメーションは EasyUI と同じです。
+[![crates.io](https://img.shields.io/crates/v/egpui.svg)](https://crates.io/crates/egpui)
+[![docs.rs](https://img.shields.io/docsrs/egpui)](https://docs.rs/egpui)
+[![CI](https://github.com/4rtofl/EGPUI/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/4rtofl/EGPUI/actions/workflows/ci.yml?query=branch%3Amain)
+[![License: MPL-2.0](https://img.shields.io/crates/l/egpui.svg)](LICENSE)
+
+A Rust crate with [EasyUI](https://easyui.site)'s 155 components, rebuilt for [GPUI](https://www.gpui.rs/). The colors, corner radii, variants, sizes and animations are EasyUI's.
 
 ```sh
-cargo run --example gallery                     # すべての部品を見る
-cargo run --example gallery -- smooth-accordion # 1 つの部品から開く
+cargo run --example gallery                     # see every component
+cargo run --example gallery -- smooth-accordion # open at one component
 ```
 
-## 入れる
+## Install
+
+EGPUI is on [crates.io](https://crates.io/crates/egpui), and its API docs are on [docs.rs](https://docs.rs/egpui).
 
 ```toml
 [dependencies]
 egpui = "0.3"
-gpui = "0.3.0" # EGPUI と同じ版にする
-# アプリを起動する crate。font-kit は macOS で文字を描き、wayland と x11 は Linux の窓を開きます
+gpui = "0.3.0" # the same version as EGPUI's
+# Starts the app. font-kit draws text on macOS; wayland and x11 open windows on Linux.
 gpui_platform = { version = "0.3.0", features = ["font-kit", "wayland", "x11"] }
 ```
 
-## 使う
+## Use
 
 ```rust
 use egpui::{ActiveTheme, Button, ButtonVariant};
@@ -36,10 +49,10 @@ impl Render for Hello {
             .text_color(theme.text_primary)
             .font_family(theme.font_sans.clone())
             .line_height(relative(1.5));
-        // Tab と Shift+Tab で部品の間のフォーカスを移す
+        // Tab and Shift+Tab move the focus among the components
         egpui::focus::root(root, &self.focus, cx).child(
             Button::new("save")
-                .label("保存する")
+                .label("Save")
                 .variant(ButtonVariant::Secondary)
                 .on_click(|_, _, _| println!("saved")),
         )
@@ -47,9 +60,9 @@ impl Render for Hello {
 }
 
 fn main() {
-    // Lucide のアイコンを GPUI に渡す
+    // Gives GPUI the Lucide icons
     gpui_platform::application().with_assets(egpui::Assets).run(|cx: &mut App| {
-        egpui::init(cx); // Geist と JetBrains Mono を入れる
+        egpui::init(cx); // Adds Geist and JetBrains Mono
         cx.open_window(WindowOptions::default(), |window, cx| {
             cx.new(|cx| {
                 let focus = cx.focus_handle();
@@ -62,19 +75,19 @@ fn main() {
 }
 ```
 
-- 色は既定で EasyUI の暗い表示です。明るい表示にするときは `cx.set_global(egpui::Theme::light())` を呼びます
-- 部品を入れる要素には幅を決めます（`.w_full()` など）。幅が決まっていないと、`max_w` の付いた部品の文が切れたり重なったりします
-- EasyUI と違うところは、各モジュールの doc の「EasyUI との違い」にあります
+- The colors are EasyUI's dark theme by default. For the light theme, call `cx.set_global(egpui::Theme::light())`.
+- Give the element that holds a component a width, such as `.w_full()`. Without one, the text of a component with a `max_w` can be cut off or overlap.
+- Where a component differs from EasyUI's, its module's docs say so under "Differences from EasyUI".
 
-## 部品
+## Components
 
-部品ごとに、同じ名前のモジュールがあります。主な型は crate の直下にもあります（`egpui::SmoothAccordion`）。gallery のページの名前は、easyui.site の URL の最後の部分と同じです。
+Each component has a module of the same name, and its main type is also at the crate's root (`egpui::SmoothAccordion`). A gallery page is named after the last part of the component's URL on easyui.site.
 
 <details>
-<summary>部品の一覧（155 個）</summary>
+<summary>All 155 components</summary>
 
 <!-- components:start -->
-| EasyUI の部品 | モジュール |
+| EasyUI component | Module |
 |---|---|
 | [Activity Feed](https://easyui.site/components/activity-feed) | `egpui::activity_feed` |
 | [Activity Heatmap](https://easyui.site/components/activity-heatmap) | `egpui::activity_heatmap` |
@@ -235,14 +248,23 @@ fn main() {
 
 </details>
 
-## 版
+## Versions
 
-- 0.3.0: `ai_response::AIResponseActions` が中身の無い構造体から欄を持つ構造体に変わりました。`AIResponseActions` だけを値として書いていた使い方は動かなくなります。`AIResponseActions::new()` に変えてください。
+- 0.3.0: `ai_response::AIResponseActions` changed from a unit struct to a struct with fields. Code that writes the bare `AIResponseActions` as a value no longer compiles: write `AIResponseActions::new()` instead.
 
-## 開発
+## Development
 
-build に要るもの・確かめるコマンド・版の出し方は [CONTRIBUTING.md](CONTRIBUTING.md) にあります。
+[CONTRIBUTING.md](CONTRIBUTING.md) covers what a build needs, the commands that check a change, and how a version is released.
 
-## ライセンス
+## License
 
-[MPL-2.0](LICENSE) です。部品の形は EasyUI（MIT、© 2026 Suraj Maurya）から取っています。EasyUI のライセンス文は [LICENSE-EASYUI](LICENSE-EASYUI) にあります。
+[MPL-2.0](LICENSE). It includes the work of others, under their own licenses:
+
+- The components are derived from EasyUI: MIT, © 2026 Suraj Maurya ([LICENSE-EASYUI](LICENSE-EASYUI)).
+- The icons are Lucide's: ISC, and MIT for those that come from Feather ([LICENSE-LUCIDE](LICENSE-LUCIDE)). Model Picker's provider marks are from Lobe Icons: MIT, © 2023 LobeHub.
+- The fonts are Geist and JetBrains Mono: OFL-1.1 ([LICENSE-GEIST](LICENSE-GEIST), [LICENSE-JETBRAINS-MONO](LICENSE-JETBRAINS-MONO)).
+- `src/tailwind` has the values of Tailwind CSS's theme: MIT, © Tailwind Labs, Inc.
+- `src/motion.rs` finds a spring as framer-motion does: MIT, © 2018 Framer B.V.
+- `src/candlestick_chart/scale.rs` follows the arithmetic of TradingView Lightweight Charts™: Apache-2.0, © 2025 TradingView, Inc. (https://www.tradingview.com/).
+
+Every file states its copyright and license as [REUSE](https://reuse.software/) specifies, in its first lines or in [REUSE.toml](REUSE.toml). The texts of the licenses are in [LICENSES](LICENSES).

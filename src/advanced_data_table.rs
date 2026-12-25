@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! EasyUI's Advanced Data Table (`AdvancedDataTable.tsx`): a table with a toolbar (a title, the count of selected
 //! rows, a search field, a switch between table and cards, and a menu of the columns to show), a bar of bulk actions
 //! while rows are selected, a row of filter chips, sortable headers, rows that open a drawer of details, and pages.
@@ -36,7 +42,7 @@
 //! }
 //! ```
 //!
-//! # EasyUI との違い
+//! # Differences from EasyUI
 //!
 //! - It is EasyUI's `AdvancedDataTable`: the toolbar, the filters, the content and the pagination in that order. The
 //!   parts (`DataTableToolbar`, `DataTableFilters`, `DataTableContent`, `DataTablePagination`) cannot be put together

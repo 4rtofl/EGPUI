@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! The composer's send button, which turns into a stop button while a reply streams: the arrow goes down and shrinks as
 //! a square grows in, the corners round less, and a short arc turns round the button.
 //!

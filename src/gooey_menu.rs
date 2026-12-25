@@ -1,18 +1,28 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! EasyUI's Gooey Menu (<https://easyui.site/components/gooey-menu>).
 //!
-//! ## EasyUI との違い
+//! ## Differences from EasyUI
 //!
-//! - trigger の pill と落ちる panel を、SVG のフィルター（`feGaussianBlur` と `feColorMatrix` で、近い 2 つの形を
-//!   液体のようにつなぐ）で描く代わりに、canvas に角の丸い 2 つの四角を描き、2 つの間が 0.95σ（σ はフィルターの
-//!   `stdDeviation`）より狭い間は、間をくびれた形でつなぐ。くびれは間が広がるほど細くなる。フィルターで形の縁が
-//!   少し内側に寄り、角が丸まる見た目は無い。
-//! - panel の `scaleX`・`scaleY` は、大きさを掛けた四角として描く（CSS と同じく、角の丸みにも掛ける）。
-//! - `trigger`（ReactNode）を渡したときの `triggerClassName`・`triggerStyle` は、渡す要素の側で大きさと余白を決める。
-//!   pill の角の丸み（EasyUI は trigger の `border-radius` を測る）は [`GooeyMenu::trigger_radius`] で渡す。trigger の
-//!   大きさを測るまでの最初のフレームは、pill と panel を描かない。
-//! - `optionClassName` は、項目ごとの文字の色と hover の色を返す [`GooeyMenu::option_color`] で受ける。
-//! - 外を押すと閉じる動きは、ウィンドウのマウスを押す出来事で受ける。
-//! - `useReducedMotion`・`aria-*` と、`className`・`style`・`triggerLabel` は無い。
+//! - Instead of drawing the trigger's pill and the falling panel with an SVG filter (`feGaussianBlur` and
+//!   `feColorMatrix`, which join two nearby shapes like a liquid), two rectangles with rounded corners are drawn on a
+//!   canvas, and while the gap between the two is narrower than 0.95σ (σ is the filter's `stdDeviation`), the gap is
+//!   joined by a shape with a narrow waist. The waist gets thinner as the gap widens. The filter's look, where the
+//!   edges of the shapes come slightly inward and the corners get rounder, is not there.
+//! - The panel's `scaleX` and `scaleY` are drawn as a rectangle with its size multiplied (the corner radius too, as in
+//!   CSS).
+//! - For the `triggerClassName` and `triggerStyle` of a given `trigger` (a ReactNode), the given element sets its own
+//!   size and padding. The corner radius of the pill (EasyUI measures the trigger's `border-radius`) is given with
+//!   [`GooeyMenu::trigger_radius`]. In the first frame, before the trigger's size is measured, the pill and the panel
+//!   are not drawn.
+//! - `optionClassName` is taken by [`GooeyMenu::option_color`], which returns the text color and the hover color of
+//!   each item.
+//! - Closing on a press outside is done with the window's mouse down event.
+//! - There is no `useReducedMotion` or `aria-*`, and `className`, `style` and `triggerLabel` are not offered.
 
 use std::rc::Rc;
 

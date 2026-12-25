@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 //! Every component in each of its looks, in a window: `cargo run --example gallery`. Pick a component on the left;
 //! `cargo run --example gallery -- <name>` opens one by its name (`smooth-accordion`). `EGPUI_THEME=light`
 //! (or `dark`) opens it in that theme; `EGPUI_SHOT` and `EGPUI_SCRIPT` are in

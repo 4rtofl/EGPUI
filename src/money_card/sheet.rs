@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! Money Card's `Sheet`: a bottom sheet in a narrow window (dragged down by its top to close), a centered dialog in a
 //! wide one (640px and more).
 

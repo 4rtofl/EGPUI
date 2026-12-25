@@ -1,6 +1,12 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! EasyUI's Funnel Chart (<https://easyui.site/components/funnel-chart>).
 //!
-//! # EasyUI との違い
+//! # Differences from EasyUI
 //!
 //! - The SVG bars, bridges and chips are drawn on GPUI's `canvas`; a bridge's shape springs by its four corners.
 //! - The headline's `tracking-[-0.03em]`: GPUI has no letter spacing, so it is drawn by `text::TrackedText`, which paints each glyph after the spacing of the characters before it. The number and the words after it are put on one

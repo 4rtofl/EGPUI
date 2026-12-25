@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 //! How a [`TextInput`] is laid out and painted: its text shaped into lines, the selection on their ground, the
 //! IME's text underlined, and the cursor.
 //!

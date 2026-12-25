@@ -1,10 +1,16 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! EasyUI's Hamburger Menu (<https://easyui.site/components/hamburger-menu>).
 //!
-//! ## EasyUI との違い
+//! ## Differences from EasyUI
 //!
-//! - 3 本の線は `canvas` に描く。div は回せない（`rotate`）ので、線を回した形の角の丸い帯として描く。真ん中の線の
-//!   `scaleX` は、帯の長さを縮めて描く。
-//! - `label`（`aria-label`）は無い。
+//! - The three lines are drawn on a `canvas`. A div cannot be rotated (`rotate`), so each line is drawn as a bar with
+//!   rounded corners in the rotated shape. The middle line's `scaleX` is drawn by shortening the bar.
+//! - There is no `label` (`aria-label`).
 
 use std::rc::Rc;
 

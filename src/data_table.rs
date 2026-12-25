@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! EasyUI's Data Table (`DataTable.tsx`): rows under a sticky header that sort by a column (a click goes ascending,
 //! descending, then back to the rows' own order), a checkbox per row with select-all and Shift-click ranges, a bar of
 //! bulk actions while rows are selected, a search field, "Show more" paging, and an empty state. When the order
@@ -46,7 +52,7 @@
 //! }
 //! ```
 //!
-//! # EasyUI との違い
+//! # Differences from EasyUI
 //!
 //! - A bounded table uses `uniform_list`, so even a custom cell must keep to one height. With [`DataTable::wrap_rows`]
 //!   the table grows with the rows on the current page and they are measured individually.

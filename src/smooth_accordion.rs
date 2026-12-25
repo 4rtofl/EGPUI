@@ -1,9 +1,15 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! EasyUI's Smooth Accordion (<https://easyui.site/components/smooth-accordion>): sections that open and close with
 //! their content's height following `springGentle`, and a chevron that turns over.
 //!
 //! The accordion keeps which sections are open; [`SmoothAccordion::default_open`] says which are open at first.
 //!
-//! # EasyUI との違い
+//! # Differences from EasyUI
 //!
 //! - The content's height is measured while drawing: the first frame of a section open at first is drawn closed.
 //! - No `aria-expanded`.
@@ -390,8 +396,8 @@ impl SmoothAccordionItem {
         self
     }
 
-    /// Draws no frame, to sit in what holds it: the title's button reaches 6px past it on each side, and the body has no
-    /// padding at its sides.
+    /// Draws no frame, to sit in what holds it: the title's button reaches 6px past it on each side, and the body has
+    /// no padding at its sides.
     pub fn bare(mut self, bare: bool) -> Self {
         self.bare = bare;
         self

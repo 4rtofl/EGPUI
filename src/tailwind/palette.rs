@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: Tailwind Labs, Inc.
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! Tailwind CSS 4's palette (`tailwindcss/theme.css`, 4.3.5), as `0xRRGGBB` for [`gpui::rgb`].
 //!
 //! Tailwind CSS 4's palette is in oklch: these are its values clipped to sRGB, as a browser shows them on an sRGB

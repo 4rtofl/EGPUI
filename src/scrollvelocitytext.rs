@@ -1,15 +1,24 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! EasyUI's Scroll Velocity Text (<https://easyui.site/components/scrollvelocitytext>).
 //!
-//! ## EasyUI との違い
+//! ## Differences from EasyUI
 //!
-//! - `letter-spacing` は `text::TrackedText` で代えた。元と同じく、字の間の分だけ箱が広がり、親の幅を越えると空白の後で
-//!   折り返す。flex の行の中で 1 行の幅より縮めて折り返すには、GPUI の文と同じく `min_w_0` が要る
-//! - `transform: scale3d` は、同じ文を文字の大きさに `scale` を掛けて、箱を `transform_origin` を中心に大きくした所に
-//!   描いて代えた。並べるのは大きくする前の箱で、元の `transform` と同じく、周りの並びは動かない
-//! - スクロールを読むのは、`scroll_container_ref` の代わりに [`ScrollVelocityText::scroll_handle`] で渡した要素。渡さない
-//!   ときは、窓の `scroll` の代わりに、窓のどこかで回したホイールの量を読む
-//! - `transform_origin` は CSS の文字列の代わりに、幅と高さに対する割合（0 から 1）で受ける
-//! - `as`（HTML の要素の名前）と、`prefers-reduced-motion` で止まる動きは無い
+//! - `letter-spacing` is replaced with `text::TrackedText`. As in the original, the box is wider by the space between
+//!   the letters, and a text wider than its parent wraps after a space. To shrink below the width of one line and wrap
+//!   in a flex row, it needs `min_w_0`, as GPUI's text does.
+//! - `transform: scale3d` is replaced by drawing the same text, with its font size multiplied by `scale`, where the box
+//!   would be when enlarged about `transform_origin`. The box that is laid out is the one before it is enlarged, so, as
+//!   with the original's `transform`, what is around it does not move.
+//! - The scrolling is read from the element passed with [`ScrollVelocityText::scroll_handle`], in place of
+//!   `scroll_container_ref`. When none is passed, the amount the wheel is turned anywhere in the window is read, in
+//!   place of the window's `scroll`.
+//! - `transform_origin` is taken as fractions of the width and the height (from 0 to 1), in place of a CSS string.
+//! - `as` (the name of an HTML element) is not offered, and the motion does not stop under `prefers-reduced-motion`.
 
 use std::time::Instant;
 

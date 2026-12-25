@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! The bars of a [`super::CandlestickChart`]: their types, EasyUI's sample data, and the checks the bars go
 //! through before they are drawn.
 

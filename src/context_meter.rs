@@ -1,6 +1,12 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! EasyUI's Context Meter (<https://easyui.site/components/context-meter>).
 //!
-//! # EasyUI との違い
+//! # Differences from EasyUI
 //!
 //! - The card shows no ring, at rest or under the pointer, as on easyui.site: its `ring-1` is a box shadow, which the
 //!   inline `boxShadow` replaces.

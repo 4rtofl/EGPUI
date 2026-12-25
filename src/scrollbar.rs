@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! easyui.site's scrollbar: `src/styles/index.css`'s `::-webkit-scrollbar`, which Chrome puts at the end of every box
 //! that scrolls and overflows. GPUI draws no scrollbar of its own.
 //!

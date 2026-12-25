@@ -1,18 +1,25 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! EasyUI's OriginDropdown (<https://easyui.site/components/origin-dropdown>).
 //!
-//! ## EasyUI との違い
+//! ## Differences from EasyUI
 //!
-//! - GPUI は menu を最後に描くので、menu の項目は Tab の並びの最後に入ります。trigger と項目が Tab を受けて、
-//!   ブラウザーと同じく trigger・項目・その次の要素の順に移します。次の要素から Shift+Tab で戻ると、最後の項目を
-//!   飛ばして trigger に移ります
-//! - フォーカスのある項目が menu ごと消えると、ブラウザーではフォーカスが外れます。ここでは trigger の後ろにある、
-//!   Tab で止まらない要素にフォーカスを移します。次の Tab と Shift+Tab は、ブラウザーと同じく、Origin Dropdown の
-//!   次の要素と trigger へ移ります
-//! - 項目の `icon`（EasyUI では ReactNode）は、[`IconName`] で受けます
-//! - menu の `scale`（0.96 倍から）は、menu の地・枠・影に掛け、項目の大きさは変えていません。出てくる向きの動き
-//!   （`x`・`y`）は余白を動かしています
-//! - EasyUI の左右の `origin-right-top`・`origin-left-top` は Tailwind に無い名前で効かず、ブラウザでは中心から
-//!   大きくなります。ここでも左右は中心からにしています
+//! - GPUI draws the menu last, so the menu's items come last in the Tab order. The trigger and the items take Tab
+//!   themselves and move the focus in the same order as a browser: the trigger, the items, then the next element.
+//!   Shift+Tab back from the next element skips the last item and goes to the trigger.
+//! - When an item that has the focus disappears together with the menu, a browser drops the focus. Here the focus moves
+//!   to an element after the trigger that Tab does not stop at. The next Tab and Shift+Tab go, as in a browser, to the
+//!   element after the Origin Dropdown and to the trigger.
+//! - An item's `icon` (a ReactNode in EasyUI) is taken as an [`IconName`].
+//! - The menu's `scale` (from 0.96) is applied to the menu's ground, border and shadow, and the items keep their size.
+//!   The motion in the direction it comes from (`x` and `y`) moves the margins.
+//! - EasyUI's `origin-right-top` and `origin-left-top`, for a menu that opens to the left or the right, are names
+//!   Tailwind does not have. They have no effect, and in a browser the menu grows from its center. Here, too, a menu to
+//!   the left or the right grows from its center.
 
 use std::rc::Rc;
 use std::sync::Arc;

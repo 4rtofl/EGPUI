@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! EasyUI's FAQ (<https://easyui.site/components/faq>): questions that open to their answers with their height
 //! following `springGentle`, with an optional search field and category pills above them.
 //!
@@ -31,7 +37,7 @@
 //! # }
 //! ```
 //!
-//! # EasyUI との違い
+//! # Differences from EasyUI
 //!
 //! - `openIds` (controlled) is [`FAQ::open_ids`] and [`FAQ::set_open_ids`]. A press then only runs
 //!   [`FAQ::on_open_change`]; to show the new ids, set them from there through `window.defer`, as GPUI does not let

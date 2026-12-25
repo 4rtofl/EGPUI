@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! The pictures a [`super::LookbookFolder`] is made of: SVG documents with the gradients, blurs and shadows of
 //! EasyUI's CSS, rasterized on background threads once for each size of the folder.
 

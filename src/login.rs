@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! EasyUI's Login (<https://easyui.site/components/login>): a sign-in card with email and password checked on submit,
 //! a remember-me box, social buttons, and an error banner from the server.
 //!
@@ -29,7 +35,7 @@
 //! While the parent waits for the server, it shows so with [`Login::set_is_loading`], and an answer that went wrong
 //! with [`Login::set_error`].
 //!
-//! # EasyUI との違い
+//! # Differences from EasyUI
 //!
 //! - `logo` is a function that builds the element ([`Login::logo`]); `logo={null}` is [`Login::without_logo`].
 //! - The glow at the card's top (`blur-2xl` of a gradient) is three blurred boxes of white over each other: GPUI cannot

@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! EasyUI's Animated File Upload (<https://easyui.site/components/animated-file-upload>): a drop zone that lifts as
 //! files are dragged over it, opens the file picker when clicked, and lists the files with their upload's progress,
 //! errors to retry, and completed ones to clear.
@@ -28,7 +34,7 @@
 //! # }
 //! ```
 //!
-//! # EasyUI との違い
+//! # Differences from EasyUI
 //!
 //! - The `<input type="file">` is the system's file picker ([`App::prompt_for_paths`]). It cannot be told what
 //!   `accept` takes, so the files it gives that `accept` does not take are left out afterwards; dropped files are not

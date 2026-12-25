@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! [`RadioGroup`] and [`RadioGroupItem`]: radios of one name, whose dot slides to the one checked.
 
 use std::collections::HashMap;

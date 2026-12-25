@@ -1,8 +1,14 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! The parts EasyUI's charts share: `src/lib/chart-primitives.tsx` (the palette, the number formats, the tooltip, the
 //! card and the segmented control) and `src/lib/dashboard-chart-utils.ts` (the monotone curve and the helpers of a
 //! streaming line), with what drawing them on GPUI's `canvas` needs (curves made into points, text, circles).
 //!
-//! # EasyUI との違い
+//! # Differences from EasyUI
 //!
 //! - framer-motion's `{ type: "spring", duration, bounce }` is turned into a stiffness and a damping as
 //!   framer-motion's `findSpring` does, with a starting velocity of 0.

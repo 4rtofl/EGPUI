@@ -1,17 +1,29 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! EasyUI's Sparkles Core (<https://easyui.site/components/sparkles-core>): a field of twinkling particles that
 //! drift, move away from (or toward) the pointer, and burst where it clicks. It fills its parent; its children are
 //! centered over the particles.
 //!
-//! # EasyUI との違い
+//! # Differences from EasyUI
 //!
-//! - `<canvas>` の代わりに、`gpui::canvas` の paint で描く。円は角の丸い quad、星（4 つの尖りを二次曲線で結んだ形）と十字は
-//!   三角形に分けた path にする
-//! - 粒は、元と同じく描くたびに 1 歩進める（120 Hz の画面では 60 Hz の 2 倍の速さで動く。Chrome の元も同じ）
-//! - `blur`（canvas の `filter: blur()`）は、粒をそれぞれぼかした円（GPUI の影）にして描く。星と十字も円になる
-//! - 粒は、元と同じく props が変わったとき・大きさが変わったときに作り直す（元は親が描き直すたびに作り直す）
-//! - 色は CSS の文字列の代わりに `Hsla` で受け、`background` は CSS の背景の代わりに 1 色で受ける
-//! - 画面の外に出たときに止める IntersectionObserver の働きと、`prefers-reduced-motion` で止める働きは無い
-//! - 触れたときに `pointerType` が `touch` なら追わない、という区別は無い（GPUI はマウスとして受ける）
+//! - It is drawn by the paint of `gpui::canvas` in place of a `<canvas>`. Circles are quads with rounded corners, and
+//!   the stars (4 points joined by quadratic curves) and the crosses are paths cut into triangles.
+//! - As in the original, the particles move one step each time they are drawn (on a 120 Hz screen they move twice as
+//!   fast as at 60 Hz, and so does the original in Chrome).
+//! - `blur` (the canvas's `filter: blur()`) is drawn by making each particle a blurred circle (a GPUI shadow). The
+//!   stars and the crosses become circles too.
+//! - As in the original, the particles are made anew when the props change and when the size changes (the original
+//!   makes them anew each time the parent renders).
+//! - Colors are taken as `Hsla` in place of CSS strings, and `background` is taken as one color in place of a CSS
+//!   background.
+//! - The IntersectionObserver that stops it when it leaves the screen, and stopping under `prefers-reduced-motion`, are
+//!   not offered.
+//! - The original does not follow a touch whose `pointerType` is `touch`. This distinction is not made (GPUI receives a
+//!   touch as the mouse).
 
 use std::f32::consts::PI;
 

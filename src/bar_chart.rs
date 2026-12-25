@@ -1,6 +1,12 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! EasyUI's Bar Chart (<https://easyui.site/components/bar-chart>).
 //!
-//! # EasyUI との違い
+//! # Differences from EasyUI
 //!
 //! - The SVG is drawn on GPUI's `canvas`: the bars are paths of the same shape (a rounded top made of two quadratic
 //!   curves), and the axis labels are text painted at the same places.

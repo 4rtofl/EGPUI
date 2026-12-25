@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! EasyUI's OTP Input (<https://easyui.site/components/otp-input>): a row of one-digit boxes for a one-time passcode,
 //! the focus moving on as each digit is typed and back with Backspace, and a pasted code filling every box.
 //!
@@ -27,7 +33,7 @@
 //! # }
 //! ```
 //!
-//! # EasyUI との違い
+//! # Differences from EasyUI
 //!
 //! - `value` is the code it starts with, and [`OTPInput::set_value`] changes it from outside; React's controlled
 //!   `value` would also stop the boxes from changing until the parent passes a new one.
@@ -114,11 +120,11 @@ pub struct OTPInputMetrics {
     pub line_height: f32,
     /// The family of the character and the separator. `None` is the parents'.
     pub font_family: Option<SharedString>,
-    /// The width of the cursor of an empty box that has the focus, in px. `None` is the text field's own, 1px. Read when
-    /// the boxes are first drawn.
+    /// The width of the cursor of an empty box that has the focus, in px. `None` is the text field's own, 1px. Read
+    /// when the boxes are first drawn.
     pub caret_width: Option<f32>,
-    /// The height of that cursor, in px. `None` is the text field's own, about as tall as the font (1.2 times its size).
-    /// Read when the boxes are first drawn.
+    /// The height of that cursor, in px. `None` is the text field's own, about as tall as the font (1.2 times its
+    /// size). Read when the boxes are first drawn.
     pub caret_height: Option<f32>,
     /// Whether the character is put at a whole pixel, as the layout puts the box of a character of its own (a
     /// browser puts it where the centering says, between pixels). Read when the boxes are first drawn.
@@ -313,8 +319,8 @@ impl OTPInput {
     }
 
     /// Moves the focus to the first empty box, or to the last when every box is filled (with
-    /// [`OTPInput::contiguous`] that is the last box a click reaches). The boxes are made here when they are not yet, so
-    /// that it can be called before the row is first drawn.
+    /// [`OTPInput::contiguous`] that is the last box a click reaches). The boxes are made here when they are not yet,
+    /// so that it can be called before the row is first drawn.
     pub fn focus(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let colors = self.resolve_colors(cx);
         let metrics = self.resolve_metrics();
@@ -696,7 +702,8 @@ mod tests {
     const BOXES: [&str; 4] = ["box-0", "box-1", "box-2", "box-3"];
     const ALPHABET: &str = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 
-    /// A window of an `OTPInput` of two groups of two, taking the characters of `ALPHABET` in capitals, with its boxes sharing the row.
+    /// A window of an `OTPInput` of two groups of two, taking the characters of `ALPHABET` in capitals, with its boxes
+    /// sharing the row.
     fn code_window(cx: &mut TestAppContext, contiguous: bool) -> (Entity<OTPInput>, &mut VisualTestContext) {
         let (input, cx) = cx.add_window_view(|window, cx| {
             OTPInput::new(window, cx)
@@ -902,8 +909,8 @@ mod tests {
         assert_eq!(input.read_with(cx, |input, _| input.code()), "ABCD");
     }
 
-    /// An `OTPInput` of 2 + 2 boxes next to an element that takes the focus, which `on_complete` moves the focus to when
-    /// `to_other` (as a page does to its next field).
+    /// An `OTPInput` of 2 + 2 boxes next to an element that takes the focus, which `on_complete` moves the focus to
+    /// when `to_other` (as a page does to its next field).
     struct Pair {
         input: Entity<OTPInput>,
         other: FocusHandle,

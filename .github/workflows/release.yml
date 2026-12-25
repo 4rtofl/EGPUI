@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 4rtofl
+#
+# SPDX-License-Identifier: MPL-2.0
+
 # Publishes the crate to crates.io when a tag vX.Y.Z is pushed. It uses crates.io's Trusted Publishing: the job trades
 # GitHub's OIDC token for a crates.io token that lasts 30 minutes and is revoked when the job ends, so the repository
 # keeps no crates.io secret. crates.io takes the token only from this repository and this file name, as registered in

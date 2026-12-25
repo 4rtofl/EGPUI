@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! What Money Card takes from the browser's `Intl`: money and dates in a locale, for the locales below; and its
 //! keypad's handling of the amount typed.
 

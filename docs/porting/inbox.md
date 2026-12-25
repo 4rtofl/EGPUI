@@ -1,76 +1,82 @@
-# 群 inbox の報告
+<!--
+SPDX-FileCopyrightText: 2026 4rtofl
 
-EasyUI の commit `7b8ea60` で増えた部品のうち、Waitlist Card・Inbox Pulse・Crystal Prompt の 3 個を GPUI 0.3.0 で作りました（ブランチ `feat/inbox`）。3 個とも文字入力を持つので、`Entity`（`Render`）です。gallery のページは、easyui.site の部品のページで動く見本（`demos/items/<slug>.demo.tsx`）と同じ中身です。
+SPDX-License-Identifier: MPL-2.0
+-->
 
-| 部品 | ファイル | 主な型 |
+# Report of group inbox
+
+Of the components added in EasyUI's commit `7b8ea60`, the 3 components Waitlist Card, Inbox Pulse and Crystal Prompt were built with GPUI 0.3.0 (branch `feat/inbox`). All 3 have text input, so they are an `Entity` (`Render`). The gallery pages have the same content as the demos that run on easyui.site's component pages (`demos/items/<slug>.demo.tsx`).
+
+| Component | Files | Main types |
 |---|---|---|
-| Waitlist Card | `src/waitlist_card.rs` | `WaitlistCard`・`WaitlistCardTheme`・`WaitlistFormValues` |
-| Inbox Pulse | `src/inbox_pulse/`（`mod.rs`・`data.rs`・`dial.rs`） | `InboxPulse`・`InboxPulseLayout`・`InboxPulseViewData` と、中身の型（`InboxHourMetric`・`InboxWaitingThread`・`InboxSavedDay`・`InboxCommandAction`・`InboxAutomationItem` など） |
-| Crystal Prompt | `src/crystal_prompt/`（`mod.rs`・`crystals.rs`） | `CrystalPrompt`・`CrystalPromptModel`・`CrystalPromptPalette`・`CrystalPromptTheme`・`CrystalPromptSubmit` |
+| Waitlist Card | `src/waitlist_card.rs` | `WaitlistCard`, `WaitlistCardTheme`, `WaitlistFormValues` |
+| Inbox Pulse | `src/inbox_pulse/` (`mod.rs`, `data.rs`, `dial.rs`) | `InboxPulse`, `InboxPulseLayout`, `InboxPulseViewData`, and the types of its content (`InboxHourMetric`, `InboxWaitingThread`, `InboxSavedDay`, `InboxCommandAction`, `InboxAutomationItem` and others) |
+| Crystal Prompt | `src/crystal_prompt/` (`mod.rs`, `crystals.rs`) | `CrystalPrompt`, `CrystalPromptModel`, `CrystalPromptPalette`, `CrystalPromptTheme`, `CrystalPromptSubmit` |
 
-## EasyUI との違い
+## Differences from EasyUI
 
-3 個に共通すること:
+Common to all 3:
 
-- easyui.site の `body` の字間（-0.011em）は付けていません。文字の幅が少し広くなります（Crystal Prompt の「Auto」のボタンは、見本の幅 71.8px に対して 72.5px ほど）。
-- ボタンは、Enter を離したときに押されます（ブラウザーは押したとき）。
-- `className`・`aria-*`・`role` と、`prefers-reduced-motion` の扱いは省きました。
+- The letter spacing of easyui.site's `body` (-0.011em) is not applied. Text is a little wider (Crystal Prompt's "Auto" button is about 72.5px, against the demo's width of 71.8px).
+- Buttons are clicked when Enter is released (in a browser, when it is pressed).
+- `className`, `aria-*`, `role` and the handling of `prefers-reduced-motion` are left out.
 
 ### Waitlist Card
 
-- `onSubmit` の Promise は `Task<Result<()>>` にしました。エラーで終わると「Something went wrong. Please try again.」が出ます。
-- ストラップとリボンは path から描きます。リボンの `drop-shadow` は、ぼかしたリボンの画像です。リボンが 0.6° 回る間も、影は動きません。
-- 送信のボタンの `scale` は、地の大きさと文字の大きさを変えて写しました。
+- The Promise of `onSubmit` is a `Task<Result<()>>`. When it ends in an error, "Something went wrong. Please try again." appears.
+- The strap and the ribbon are drawn from paths. The ribbon's `drop-shadow` is an image of the blurred ribbon. While the ribbon turns by 0.6°, the shadow does not move.
+- The submit button's `scale` was copied by changing the size of the background and the size of the text.
 
 ### Inbox Pulse
 
-- 24 時間の円のグラフは `canvas` に描き、pointer のある時刻は角度から求めます。
-- 2 枚のカードは、部品の幅が 580px 以上のとき横に並びます。幅は描いたときに測るので、狭い場所に置くと最初の 1 フレームだけ横に並びます。
-- `automations` を親が持つときは、`set_automations` で渡します。
-- 行の `title` は、ブラウザーの表示の代わりに EGPUI の tooltip で出します。
+- The 24-hour circular chart is drawn in a `canvas`, and the hour under the pointer is found from the angle.
+- The 2 cards are side by side when the component is 580px wide or more. The width is measured when it is drawn, so in a narrow place they are side by side for the first frame only.
+- When the parent holds `automations`, it passes them with `set_automations`.
+- A row's `title` is shown in EGPUI's tooltip in place of the browser's.
 
 ### Crystal Prompt
 
-- 文字は部品が持ちます。親は `value` で読み、`set_value` で書き、`on_change` で変化を受けます（`value` を親が持つ形は作っていません）。`listening` と `model` は、親が持つことも部品に任せることもできます。
-- `onSubmit` は `Task<Result<()>>` を返します。エラーで終わると、文字と添付が欄に戻ります。
-- 添付はファイルの path で持ち、種類は拡張子から決めます。ファイルを選ぶ画面は `accept` で絞れないので、合わないファイルは選んだあとで断ります。コピーしたファイルは貼り付けで添付できます。スクリーンショットのようにファイルでない画像は、path が無いので添付できません。
-- 格子の四角は quad で描きます。GPUI は quad の端を画面の画素にそろえるので、画素の途中にある端は、薄い quad を重ねて描きます。
-- `backdrop-blur-*` は省きました。ボタンと添付のチップの地は、後ろを 5〜15% 通します。そこには、下にある格子の色を上半分と下半分で平均した色を敷きます。
-- モデルの一覧の `scale`（0.97）は省き、透明度と縦の移動だけを写しました。
-- モデルの一覧で Tab を押すと、一覧を閉じて次の要素へ移ります。EasyUI では、閉じる途中の一覧の中へフォーカスが移り、一覧と一緒に消えます。
-- 入力欄が `maxHeight` を超えると、スクロールバーを出さずにスクロールします（`TextInput` にスクロールバーが無いため）。
+- The component holds the text. The parent reads it with `value`, writes it with `set_value` and receives changes with `on_change` (a form in which the parent holds `value` was not made). `listening` and `model` can be held by the parent or left to the component.
+- `onSubmit` returns a `Task<Result<()>>`. When it ends in an error, the text and the attachments come back to the field.
+- Attachments are held as file paths, and their type is decided from the extension. The file dialog cannot filter by `accept`, so files that do not match are refused after they are chosen. Copied files can be attached by pasting. Images that are not files, such as screenshots, cannot be attached because they have no path.
+- The squares of the grid are drawn as quads. GPUI aligns the edges of a quad to the screen's pixels, so an edge that lies partway through a pixel is drawn by overlaying a faint quad.
+- `backdrop-blur-*` is left out. The backgrounds of the buttons and the attachment chips let 5 to 15% of what is behind them through. Under them is laid the color of the grid below, averaged over the upper half and over the lower half.
+- The model list's `scale` (0.97) is left out; only the opacity and the vertical movement were copied.
+- Pressing Tab in the model list closes the list and moves on to the next element. In EasyUI, the focus moves into the list as it closes, and disappears with the list.
+- When the input field goes over `maxHeight`, it scrolls without showing a scrollbar (because `TextInput` has no scrollbar).
 
-## 共通の部分への提案
+## Suggestions for the shared parts
 
-変えずに残した点です。
+These are points that were left unchanged.
 
-- `Tween::ease_in_out` の doc は「transition が `duration` だけのときは `easeInOut`」と書いています。easyui.site で Waitlist Card の動きを 1 フレームずつ測ると、`duration` だけの transition は `easeOut` で動いていました。この 3 個では `Easing::EASE_OUT` を使いました。
-- `IconName` に無い lucide のアイコンを、部品の中に path で書いています。`AlarmClock`・`Calendar`・`Flame`・`Pencil`・`TextAlignStart`（Inbox Pulse）、`Mic`・`MicOff`・`FileCodeCorner`・`FileSpreadsheet`（Crystal Prompt）です。
-- `Zap` は、easyui.site が使う lucide の版で形が変わっています。`IconName::Zap` は前の形です。
-- `accept` の判定とファイルの大きさの表示が、`prompt_input`・`animated_file_upload`・`crystal_prompt` にそれぞれあります。
-- Prompt Input の doc には、GPUI のクリップボードはファイルを渡さないとあります。GPUI 0.3.0 は `ClipboardEntry::ExternalPaths` で path を渡すので、Crystal Prompt と同じ方法で貼り付けを付けられます。
-- 下線を文字から離して引く（`underline-offset-*`）関数が無いので、`waitlist_card.rs` の `underlined` で描いています。
-- GPUI は影を要素の内側にも塗るので、地が半透明の要素や `opacity` を掛けた要素では、内側が暗くなります。Crystal Prompt の使えない状態では、`outer_shadows` で外側だけに描きました。Prompt Input の `PromptFrame` も、使えない状態で影と `opacity` を一緒に使っているので、同じことが起きるはずです（画像では見ていません）。
-- `on_hover` は、キーを押すと外れたものとして呼ばれます（GPUI 0.3.0）。文字を打つ間も hover を保つ部品は、`hover_listener_mode(HoverListenerMode::InputModalityIndependent)` を付けます。
+- The doc of `Tween::ease_in_out` says that a transition with only a `duration` is `easeInOut`. When Waitlist Card's motion was measured frame by frame on easyui.site, transitions with only a `duration` moved with `easeOut`. These 3 components use `Easing::EASE_OUT`.
+- lucide icons that are not in `IconName` are written as paths inside the components. They are `AlarmClock`, `Calendar`, `Flame`, `Pencil` and `TextAlignStart` (Inbox Pulse), and `Mic`, `MicOff`, `FileCodeCorner` and `FileSpreadsheet` (Crystal Prompt).
+- The shape of `Zap` has changed in the version of lucide that easyui.site uses. `IconName::Zap` is the earlier shape.
+- `prompt_input`, `animated_file_upload` and `crystal_prompt` each have their own `accept` check and file size display.
+- Prompt Input's doc says that GPUI's clipboard does not pass files. GPUI 0.3.0 passes paths with `ClipboardEntry::ExternalPaths`, so pasting can be added in the same way as in Crystal Prompt.
+- There is no function that draws an underline away from the text (`underline-offset-*`), so it is drawn by `underlined` in `waitlist_card.rs`.
+- GPUI also paints shadows inside the element, so in an element with a half-transparent background or with `opacity` applied, the inside gets darker. In Crystal Prompt's disabled state, the shadows were drawn only outside, with `outer_shadows`. Prompt Input's `PromptFrame` also uses shadows and `opacity` together in its disabled state, so the same should happen there (not looked at in an image).
+- `on_hover` is called as if the pointer had left when a key is pressed (GPUI 0.3.0). Components that keep the hover while text is typed set `hover_listener_mode(HoverListenerMode::InputModalityIndependent)`.
 
-`shot.rs` で気付いたこと（指示どおり、直していません）:
+What was noticed in `shot.rs` (not fixed, as instructed):
 
-- 手順を流している間、部品の timer と `cx.spawn` の続きが動かないことがあります。Crystal Prompt のページで 500ms ごとの timer を動かすと、4.7 秒の手順が終わるまで 1 回も動きませんでした（debug build、load average 15〜24）。`wait` は、1 フレームの描画が画面の 1 フレーム（8.3ms）より長くかかると、次の待ち時間が 0 になります。GPUI の `timer(0)` はすぐに終わるので、main thread がほかの task を動かす間がありません。`EGPUI_SCRIPT="wait 5000"` で確かめても、timer のあとの動きは通らないことになります。描画が遅れたときも、1 フレームごとに短い時間（1ms など）を待つようにすると動くはずです。
-- `key enter` は、GPUI の `dispatch_keystroke` で送られます。この関数は、部品がキーの伝わりを止めないと改行の文字も入力欄に入れるので、Enter で送信する複数行の欄に改行が残ることがあります。macOS の実際のキー入力では、Enter は文字ではなく命令として届くので、改行は入らないはずです（GPUI のソースを読んだだけで、実際のキーでは試していません）。
+- While the steps are running, a component's timers and the continuation of a `cx.spawn` sometimes do not run. When a timer firing every 500ms was run on Crystal Prompt's page, it did not run even once until the 4.7 seconds of steps ended (debug build, load average 15 to 24). In `wait`, when drawing 1 frame takes longer than 1 frame of the screen (8.3ms), the next waiting time becomes 0. GPUI's `timer(0)` finishes at once, so the main thread has no time to run other tasks. This means that checking with `EGPUI_SCRIPT="wait 5000"` does not go through what happens after a timer either. It should work if a short time (such as 1ms) is waited on every frame even when drawing is late.
+- `key enter` is sent with GPUI's `dispatch_keystroke`. This function also puts a newline character into the input field unless the component stops the key's propagation, so a newline can remain in a multi-line field that submits with Enter. With real key input on macOS, Enter arrives as a command and not as a character, so no newline should be put in (this is only from reading GPUI's source; it was not tried with a real key).
 
-## 確かめたこと
+## What was checked
 
-- `AGENTS.md`「確かめる」の 4 つのコマンドが通ります。
-- 3 個の gallery のページを `EGPUI_SCRIPT="wait 5000"` で動かし、落ちないことと、ログに panic が無いことを見ました。
-- 暗い表示と明るい表示の画像と、押す・hover・キーの操作のあとの画像を撮り、easyui.site の見本と大きさ・色・余白を比べました。
-- Crystal Prompt の格子は、元の `drawCrystalField` を JavaScript で動かした結果と、四角の数・大きさ・色の合計が一致します（test に残しました）。
-- Inbox Pulse の switch と、待ち時間の棒が 0 から伸びる動きは、途中の形も画像で見ました。
-- 見本では出ない状態は、gallery のページを一時的に書き換えて画像を撮り、元に戻しました。Crystal Prompt では、添付・上限のエラー・長い文・`streaming`・`disabled`・`palette`・`theme`・`paused`・ファイルを重ねたときの覆いです。
-- Crystal Prompt の貼り付け（文字とファイル）・Escape・送信の失敗で文字と添付が戻ること・エラーが 4 秒で消えることは、一時的な test で確かめ、消しました。
+- The 4 commands of "Checking" in `AGENTS.md` pass.
+- The gallery pages of the 3 components were run with `EGPUI_SCRIPT="wait 5000"`, and it was seen that they do not crash and that there is no panic in the logs.
+- Images of the dark theme and the light theme, and images after presses, hovers and key operation, were captured and compared with easyui.site's demos in size, color and spacing.
+- Crystal Prompt's grid matches the result of running the original `drawCrystalField` in JavaScript in the number of squares, their sizes and the totals of their colors (kept as a test).
+- For Inbox Pulse's switch, and for the motion in which the waiting-time bars grow from 0, the shapes partway through were also looked at in images.
+- States that do not appear in the demo were captured by temporarily rewriting the gallery page, which was then restored. For Crystal Prompt, these are attachments, the limit error, long text, `streaming`, `disabled`, `palette`, `theme`, `paused`, and the overlay when files are dragged over it.
+- Crystal Prompt's pasting (text and files), Escape, the return of the text and attachments when sending fails, and the disappearance of the error after 4 seconds were confirmed with temporary tests, which were then deleted.
 
-## 確かめていないこと
+## What was not checked
 
-- Finder からファイルを重ねて落とす操作と、ファイルを選ぶ画面。どちらも窓を画面に出さないと試せません。
-- 窓の幅が 640px より狭いときの寸法（gallery の窓は 1200px）。
-- 日本語入力（IME）で変換している間の Enter。
-- Inbox Pulse の行の tooltip。
+- Dragging files over from Finder and dropping them, and the file dialog. Neither can be tried without showing the window on the screen.
+- The dimensions when the window is narrower than 640px (the gallery's window is 1200px).
+- Enter while converting with Japanese input (IME).
+- The tooltip of Inbox Pulse's rows.

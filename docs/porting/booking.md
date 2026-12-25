@@ -1,72 +1,78 @@
-# 群 booking の報告
+<!--
+SPDX-FileCopyrightText: 2026 4rtofl
 
-EasyUI の更新（`bffca39` → `7b8ea60`）で増えた OTP Card・Ticket Booking・Agenda Card を、GPUI 0.3.0 で作りました。部品ごとに 1 つの commit があります（ブランチ `feat/booking`）。gallery のページの中身は `docs/detail/demos/items/<slug>.demo.tsx` に合わせました。
+SPDX-License-Identifier: MPL-2.0
+-->
 
-`motion`・`icon`・`theme`・`TextInput`・`scrollbar`・gallery の `main.rs` と `shot.rs` などの共通の部分は変えていません（gallery の撮影を直した `b76285a` は、指示を受けて取り込みました）。
+# Report of group booking
 
-## 部品ごとの型と、EasyUI との違い
+OTP Card, Ticket Booking and Agenda Card, which were added by an update of EasyUI (`bffca39` → `7b8ea60`), were made with GPUI 0.3.0. There is one commit per component (branch `feat/booking`). The content of the gallery pages was matched to `docs/detail/demos/items/<slug>.demo.tsx`.
 
-3 部品とも、`prefers-reduced-motion` は読まず、`className`・`style` などの div の属性は作っていません。
+The shared parts such as `motion`, `icon`, `theme`, `TextInput`, `scrollbar` and the gallery's `main.rs` and `shot.rs` were not changed (`b76285a`, which fixed the gallery's captures, was merged in as instructed).
 
-### OTP Card（`otp-card`）
+## Types by component, and differences from EasyUI
 
-型: `OtpCard`（`Entity`）・`OtpCardStatus`・`OtpCardTheme`
+In all 3 components, `prefers-reduced-motion` is not read, and `className`, `style` and the other attributes of the div are not offered.
 
-- `value` は `set_value`、`status` は `set_status` で変えます。React の `value` と違い、親が新しい値を渡さなくても欄の数字は変わります。
-- `on_complete` は、合っていたかどうかの `Task<bool>` を返します。EasyUI の `Promise` が失敗した場合は `false` に当たります。
-- 欄は `OTPInput` を使わず、`TextInput` を並べました。`OTPInput` の欄には、欄ごとの色・1.5px の枠・hover の枠を付けられません。
-- 球の数字は、縦の位置が画面の 1 画素ごとになります。球の光は 40 本の輪で描き、縁に掛かる数字は高さ 1px の帯に切って描きます。
-- 数字を入れた欄の `scale: [1, 1.07, 1]` は作っていません。framer-motion のばねは最初の値から最後の値へ動くので、easyui.site でも欄は動きません。
-- 題の色は、カードの表示（明るい・暗い）の `text_primary` です。easyui.site では、暗いページに `theme="light"` のカードを置くと、題がカードと同じくらい明るくなり読めません。
+### OTP Card (`otp-card`)
 
-### Ticket Booking（`ticket-booking`）
+Types: `OtpCard` (`Entity`), `OtpCardStatus` and `OtpCardTheme`
 
-型: `TicketBooking`・`TicketSeat`・`TicketSeatStatus`・`TicketSelectionMode`・`TicketBookingSummary`・`TicketLegendLabels`・`TicketBookingTheme`
+- `value` is changed with `set_value`, and `status` with `set_status`. Unlike React's `value`, the digits in the fields change even if the parent does not pass a new value.
+- `on_complete` returns a `Task<bool>` of whether the code was right. An EasyUI `Promise` that fails corresponds to `false`.
+- The fields are `TextInput`s side by side, not an `OTPInput`. The fields of `OTPInput` cannot take a color each, a 1.5px border or a hover border.
+- The vertical position of the digits on the sphere goes in whole pixels of the display. The glow of the sphere is drawn with 40 rings, and the digits that lie across the rim are drawn cut into strips 1px high.
+- The `scale: [1, 1.07, 1]` of a field that has been given a digit was not made. A framer-motion spring moves from the first value to the last, so the fields do not move on easyui.site either.
+- The color of the title is the `text_primary` of the card's own theme (light or dark). On easyui.site, a card with `theme="light"` on a dark page has a title about as light as the card, which cannot be read.
 
-- `on_book` は `Task<gpui::Result<()>>` を返します。エラーは、`Promise` の失敗に当たります。
-- 押している間のボタンは箱だけが縮み、中の字とアイコンは縮みません（席の番号は縮みます）。EasyUI の席は CSS の `transition` も `transform` に掛かっていて、ばねの動きが遅くなります。ここではばねだけで動かします。
-- 席の上に出る吹き出しの字は、出入りの間、その時の大きさの字で描きます。
-- 題の色は OTP Card と同じです。
-- `TicketSeat::tier` は画面に出しません。EasyUI でも読み上げにだけ使っています。
+### Ticket Booking (`ticket-booking`)
 
-### Agenda Card（`agenda-card`）
+Types: `TicketBooking`, `TicketSeat`, `TicketSeatStatus`, `TicketSelectionMode`, `TicketBookingSummary`, `TicketLegendLabels` and `TicketBookingTheme`
 
-型: `AgendaCard`（`Entity`）・`AgendaEvent`・`AgendaCardTheme`、関数 `default_agenda_events`
+- `on_book` returns a `Task<gpui::Result<()>>`. An error corresponds to a `Promise` that fails.
+- While a button is pressed, only its box shrinks; the text and icon in it do not (the seat numbers do shrink). EasyUI's seats also have a CSS `transition` on `transform`, which slows the motion of the spring. Here only the spring moves them.
+- The text of the pill that appears over the seats is drawn, while it comes and goes, as text of its size at that moment.
+- The color of the title is the same as in OTP Card.
+- `TicketSeat::tier` is not shown on screen. EasyUI also uses it only for screen readers.
 
-- `events` を渡すと、予定は親が `set_events` で渡したときだけ変わります。
-- `<input type="time">` は `HH:MM`（24 時間）の文字入力にしました。↑ と ↓ は、カーソルのある時か分を動かします。時刻の一覧は開きません。時刻として読めない文字は、空と同じに扱います。
-- 日付の画面が出入りする間と、日付の箱を押している間は、箱だけが縮み、中の字は縮みません。
-- 明るい表示のカードは、不透明の白にしました。EasyUI は白の 95% と背景のぼかしです。GPUI の影は箱の内側も塗るので、半透明にすると透けて見えます。
-- 「Remove」・「Add」・選んだ色の輪は、カードの `theme` に従います。EasyUI ではページの表示に従うので、暗いページに `theme="light"` のカードを置くと「Add」が白くなります。
-- `lucide` の `MapPin` は `IconName` に無いので、同じ線をモジュールの中で描きました。
+### Agenda Card (`agenda-card`)
 
-## 統合する側への提案
+Types: `AgendaCard` (`Entity`), `AgendaEvent` and `AgendaCardTheme`; function `default_agenda_events`
 
-1. `IconName` に `map-pin` を足すと、`src/agenda_card.rs` の `MAP_PIN` を消せます。
-2. `Tween::ease_in_out` の doc は、framer-motion の `duration` だけの transition を `easeInOut` と書いています。OTP Card の `transition={{ duration: 0.16 }}` を easyui.site で測ると `easeOut` でした。測ったのはこの 1 か所なので、ほかの部品では測ってから決めるのがよいです。
-3. `canvas_2d::Radial` は、不透明の色だと円を重ねて塗ります。角丸の箱に使うと、縁の半透明の画素が重なって角がぎざつきます。Agenda Card の日付の箱は、光を 1 枚の画像にして `paint_image` で描きました。
-4. `OTPInput` に、欄ごとの色と枠の幅・Home と End・複数の文字の入力を足すと、OTP Card の欄をそれで作れます。
-5. `examples/gallery/shot.rs` は、描画が 1 フレームの時間に間に合わないと、`timer` に 0 を渡します。GPUI の `timer` は 0 なら待たずに終わるので、`wait` の間、`cx.spawn` した処理が動きません。Mac の負荷が高いとき（load average 24）、Ticket Booking の「Booking...」が 2.5 秒たっても終わらない画像が撮れました。待つ時間を最低 1ms にした写しでは、確定まで進みました（`.timer(next.saturating_duration_since(now).max(Duration::from_millis(1)))`）。
-6. easyui.site の Ticket Booking は、暗い表示で直接開くと、席が明るい表示の色のまま出ます。見本と比べるときは、`<html>` の `dark` を一度外して付け直すと正しい色になります。
+- When `events` is passed, the events change only when the parent passes them with `set_events`.
+- `<input type="time">` was made a text input of `HH:MM` (24-hour). ↑ and ↓ step the hours or the minutes, whichever the cursor is in. It does not open a list of times. Text that cannot be read as a time is treated the same as an empty field.
+- While the view of the date comes and goes, and while the date's box is pressed, only the box shrinks; the text in it does not.
+- The card in the light theme was made opaque white. EasyUI has 95% white and a blur of the background. GPUI's shadows also fill the inside of the box, so they would show through if it were half-transparent.
+- "Remove", "Add" and the ring of the selected color follow the card's `theme`. In EasyUI they follow the theme of the page, so "Add" turns white in a card with `theme="light"` on a dark page.
+- `IconName` does not have `MapPin` of `lucide`, so the same lines were drawn inside the module.
 
-## 確かめたこと
+## Suggestions for the integrator
 
-- `AGENTS.md`「確かめる」の 4 つのコマンドが通ります。
-- 3 部品のページを `EGPUI_SCRIPT="wait 5000"` で 5 秒動かし、落ちないことと、ログが空なことを確かめました。
-- 暗い表示と明るい表示の画像を、easyui.site の見本と、大きさ・色・余白で比べました。
-- 押す・hover・キーの操作のあとの画像を見ました。
-  - OTP Card: 入力・正しいとき・違うとき
-  - Ticket Booking: 席と枚数の選択・予約中・確定・失敗・席の選び直し
-  - Agenda Card: 4 つの画面の切り替え・予定の完了と削除・入力の誤り・スクロールバー・Tab の輪
-- gallery のページに無い使い方は、一時の example で並べて画像を見ました（example は消しました）。
-  - OTP Card: `theme` が明るい表示で `disabled`・`paused`、`status` がエラー
-  - Ticket Booking: 親が `selected_seats` と `ticket_count` を持つ使い方、値段の違う席、`show_confirmation(false)`、`on_book` なし
-  - Agenda Card: 予定が空、`theme` が明るい表示、`show_add_button(false)`、`glow_color`、`max_visible_events`
-- テストは、OTP Card 6 件（入力・貼り付け・確かめ直しなど）、Ticket Booking 3 件（席の組・表示の文・参照番号）、Agenda Card 4 件（光の色・時刻の読み取り・完了した予定・予定の追加）です。
-- 窓の幅が 640px 未満の形は、幅 620px の窓で初めの画面だけを写し、崩れないことを見ました。easyui.site とは比べていません。
+1. Adding `map-pin` to `IconName` would let `MAP_PIN` in `src/agenda_card.rs` be removed.
+2. The doc of `Tween::ease_in_out` says that a framer-motion transition with only a `duration` is `easeInOut`. Measured on easyui.site, OTP Card's `transition={{ duration: 0.16 }}` was `easeOut`. Only this one place was measured, so for other components it is better to measure before deciding.
+3. `canvas_2d::Radial` paints circles over each other when the colors are opaque. Used on a rounded box, the half-transparent pixels of the edge pile up and the corners become jagged. For the date's box of Agenda Card, the glow was made into one image and drawn with `paint_image`.
+4. Adding a color and a border width for each field, Home and End, and the input of several characters to `OTPInput` would let the fields of OTP Card be made with it.
+5. `examples/gallery/shot.rs` passes 0 to `timer` when the drawing does not finish within the time of one frame. GPUI's `timer` ends without waiting when it is given 0, so work started with `cx.spawn` does not run during a `wait`. When the load on the Mac was high (load average 24), an image was captured in which "Booking..." of Ticket Booking had not ended after 2.5 seconds. With a copy that waits at least 1ms, it went on to the confirmation (`.timer(next.saturating_duration_since(now).max(Duration::from_millis(1)))`).
+6. When Ticket Booking on easyui.site is opened directly in the dark theme, the seats appear in the colors of the light theme. When comparing with the demo, removing `dark` from `<html>` once and putting it back gives the right colors.
 
-## 確かめていないこと
+## What was checked
 
-- 640px 未満の形と、上の「親が値を持つ使い方」の画像は、easyui.site と比べていません。
-- Agenda Card の `events` は、空の予定を渡した画像だけを見ました。`set_events` で変えたあとの画像は見ていません。
-- macOS 以外では動かしていません。
+- The 4 commands in "Checking" of `AGENTS.md` pass.
+- The pages of the 3 components were run for 5 seconds with `EGPUI_SCRIPT="wait 5000"`, and it was checked that they do not crash and that the log is empty.
+- Images in the dark theme and the light theme were compared with the demos on easyui.site for size, color and spacing.
+- Images after presses, hover and key operations were looked at.
+  - OTP Card: typing, a right code and a wrong code
+  - Ticket Booking: choosing seats and the number of tickets, booking in progress, confirmation, failure and choosing the seats again
+  - Agenda Card: switching between the 4 views, completing and deleting an event, input errors, the scrollbar and the Tab ring
+- Uses that are not on the gallery pages were laid out in a temporary example and looked at in images (the example was deleted).
+  - OTP Card: `disabled` and `paused` with `theme` set to light, and `status` set to error
+  - Ticket Booking: the parent holding `selected_seats` and `ticket_count`, seats with different prices, `show_confirmation(false)`, and no `on_book`
+  - Agenda Card: no events, `theme` set to light, `show_add_button(false)`, `glow_color` and `max_visible_events`
+- The tests are 6 for OTP Card (typing, pasting, checking again and so on), 3 for Ticket Booking (groups of seats, the displayed text and the reference number) and 4 for Agenda Card (the color of the glow, reading times, completed events and adding an event).
+- For the layout at window widths below 640px, only the initial screen was captured in a window 620px wide, and it was seen not to break. It was not compared with easyui.site.
+
+## What was not checked
+
+- The layout below 640px, and the images of the uses above where the parent holds the values, were not compared with easyui.site.
+- For `events` of Agenda Card, only an image with no events passed was looked at. Images after changing them with `set_events` were not looked at.
+- Nothing was run on anything other than macOS.

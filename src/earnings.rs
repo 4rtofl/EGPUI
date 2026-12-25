@@ -1,6 +1,12 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! EasyUI's Earnings (<https://easyui.site/components/earnings>).
 //!
-//! # EasyUI との違い
+//! # Differences from EasyUI
 //!
 //! - The trend is drawn on GPUI's `canvas`. Its change between periods (framer-motion springs the SVG `d`) springs
 //!   each of its 32 points, and its `pathLength` entrance draws the first part of the line by length.

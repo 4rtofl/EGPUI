@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 //! What the showcase components share: ids for their parts, a CSS `scale` drawn with padding and margin, and CSS's
 //! `ease`. framer-motion's `whileHover` and `whileTap` scales are [`crate::pointer::Pointer::scale`].
 

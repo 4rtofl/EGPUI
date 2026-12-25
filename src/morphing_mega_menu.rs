@@ -1,23 +1,33 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! EasyUI's Morphing Mega Menu (<https://easyui.site/components/morphing-mega-menu>).
 //!
-//! ## EasyUI との違い
+//! ## Differences from EasyUI
 //!
-//! - panel が閉じるときの `scale` 0.97（開くときは 0.97 から 1）は無く、opacity だけで出入りする。trigger を押したときの
-//!   `active:scale-[0.97]` も無い。
-//! - 中身が入れ替わるときの `filter: blur(2px)` は無い（opacity と x だけ）。
-//! - 45° 回した四角の矢印は、canvas にひし形として描く（上の 2 辺に線を引き、上の角を丸める）。
-//! - panel と矢印は、後ろの要素より上に描くため（`z-50`・`z-20`）、ウィンドウの最後に描く。
-//! - 選んでいない中身は、選んでいる中身の後ろに描き、マウスの出来事を受けない。閉じきった panel は大きさを 0 にして、
-//!   マウスの出来事を受けない（閉じる途中の 0.12 秒は受ける）。
-//! - リンク（`href`）の代わりに、中身の無い項目を押すと [`MorphingMegaMenu::on_navigate`] にその `href` を渡す。
-//!   [`MenuLink`] は [`MenuLink::on_click`] で受ける。
-//! - [`MenuLink`] のアイコン（EasyUI の部品の中の SVG の path）は、同じ path の SVG を画像として描く。
-//! - panel をウィンドウの最後に描くので、Tab で panel のリンクへ移る順も、ページのほかの要素の後になる（EasyUI は
-//!   trigger の並びのすぐ後）。
-//! - 選んでいない中身と閉じた panel の中身（`inert`）は、消えきるまでの 0.18 秒（閉じるときは 0.12 秒）は Tab で
-//!   止まる。消えきった後は描かず、Tab で止まらない。
-//! - メニューの中の、フォーカスを取らない所を押しても閉じない（EasyUI はフォーカスが body へ移って閉じる）。
-//! - `sm:`（640px）は、ウィンドウの幅で分ける。`className` と `useReducedMotion`・`aria-*` は無い。
+//! - The panel's `scale` of 0.97 as it closes (and from 0.97 to 1 as it opens) is not drawn: the panel comes and goes
+//!   by opacity alone. The `active:scale-[0.97]` of a pressed trigger is not drawn either.
+//! - The `filter: blur(2px)` as the content changes is not drawn (only opacity and x are).
+//! - The arrow, a square turned by 45°, is drawn on a canvas as a diamond (its upper two sides are lined and its top
+//!   corner is rounded).
+//! - The panel and the arrow are drawn last in the window, to lie over the elements behind them (`z-50` and `z-20`).
+//! - Content that is not selected is drawn behind the selected content and gets no mouse events. A panel that has fully
+//!   closed has a size of 0 and gets no mouse events (it does during the 0.12 seconds it takes to close).
+//! - In place of a link (`href`), clicking an item without content passes its `href` to
+//!   [`MorphingMegaMenu::on_navigate`]. A [`MenuLink`] takes its click with [`MenuLink::on_click`].
+//! - The icons of [`MenuLink`] (the paths of the SVGs inside EasyUI's component) are drawn as images of SVGs with the
+//!   same paths.
+//! - As the panel is drawn last in the window, Tab also reaches the panel's links after the other elements of the page
+//!   (in EasyUI, right after the row of triggers).
+//! - Tab still stops in content that is not selected and in the content of a closed panel (`inert`) for the 0.18
+//!   seconds until it has faded out (0.12 seconds when closing). Once it has, it is not drawn and Tab does not stop in
+//!   it.
+//! - Pressing a part of the menu that takes no focus does not close it (in EasyUI the focus moves to the body and the
+//!   menu closes).
+//! - `sm:` (640px) goes by the window's width. `className`, `useReducedMotion` and `aria-*` are not offered.
 
 use std::rc::Rc;
 use std::sync::Arc;

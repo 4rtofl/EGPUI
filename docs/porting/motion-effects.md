@@ -1,10 +1,16 @@
-# 群 motion-effects の報告
+<!--
+SPDX-FileCopyrightText: 2026 4rtofl
 
-EasyUI の 12 部品を、ブランチ `feat/motion-effects` で GPUI 0.2.2 に移しました。部品ごとに commit してあります。push と PR の作成はしていません。
+SPDX-License-Identifier: MPL-2.0
+-->
 
-## 確かめたこと
+# Report of group motion-effects
 
-最後の commit で、次の 4 つが通りました。
+EasyUI's 12 components were moved to GPUI 0.2.2 on the branch `feat/motion-effects`. Each component has its own commit. Nothing was pushed and no PR was made.
+
+## What was checked
+
+At the last commit, these four passed.
 
 ```sh
 cargo fmt --all
@@ -13,372 +19,372 @@ cargo test --locked --features gpui/runtime_shaders
 cargo build --example gallery --features gpui/runtime_shaders
 ```
 
-12 部品の gallery のページを、`./target/debug/examples/gallery <slug>` でそれぞれ 5 秒動かしました。どれも落ちずに動き続け、ログに panic はありませんでした。Wave Transition は、ページを一時的に 1.2 秒ごとに切り替わるようにして、波が走っている間も落ちないことを確かめました（確かめたあと元に戻しました）。画面は撮れないので、見た目は確かめていません。
+The gallery pages of the 12 components were each run for 5 seconds with `./target/debug/examples/gallery <slug>`. All of them kept running without crashing, and there was no panic in the log. For Wave Transition, the page was temporarily made to switch every 1.2 seconds, to check that it does not crash while the wave is running either (it was put back afterwards). The screen cannot be captured, so the look was not checked.
 
-2 回目の作業（キーボードとフォーカス）のあとも、同じ 4 つと 12 ページの 5 秒の実行を通しました。キーの動きは、gallery のページに一時的に `Window::dispatch_keystroke` でキーを送る処理を入れて、フォーカスの移り先と値を記録して確かめ、そのあと処理を外しました。
+After the second round of work (keyboard and focus), the same four commands and the 5-second runs of the 12 pages passed again. The key behavior was checked by temporarily adding code to the gallery pages that sends keys with `Window::dispatch_keystroke` and recording where the focus went and the values; that code was then removed.
 
-- Text Scramble Decoder: 再生ボタンで解き始めるとフォーカスが行に移り、そこから Tab で次へ進む
-- Meteors・Scroll Velocity Text: range が →・←・Home・End・Page Up で 1 段・端・幅の 10 分の 1 動く。スクロールの箱が Page Down・↓・End・Home・Space・Shift+Space でスクロールする
-- Wave Transition: 画面が inert になると、中のフォーカスが箱に移る。Tab は inert の画面に入ると、その先の要素へ進む
+- Text Scramble Decoder: when the replay button starts the decoding, the focus moves to the row, and Tab goes on from there
+- Meteors and Scroll Velocity Text: the range moves with →, ←, Home, End and Page Up, by one step, to the ends and by a tenth of its width. The scroll box scrolls with Page Down, ↓, End, Home, Space and Shift+Space
+- Wave Transition: when a screen becomes inert, the focus inside it moves to the box. When Tab enters an inert screen, it goes on to the element after it
 
-`dispatch_keystroke` は key down だけを送り、`Window::modifiers` も変えないので、Enter・Space で押すこと（GPUI は key up で click を呼ぶ）と、Shift+Tab で inert の画面を戻る向きに越えることは、GPUI のソースを読んで確かめただけです。画面は撮れないので、枠の見た目は確かめていません。
+`dispatch_keystroke` sends only the key down and does not change `Window::modifiers`, so pressing with Enter and Space (GPUI calls the click on key up) and passing over an inert screen backwards with Shift+Tab were checked only by reading GPUI's source. The screen cannot be captured, so the look of the rings was not checked.
 
-3 回目の作業（見本との見た目の比較）のあとも、同じ 4 つを通し、変えた部品のページと、`vector::fill_radial` を使うほかの群の Money Card のページを 5 秒ずつ動かしました。どれも落ちず、ログに panic はありませんでした。見た目は、`EGPUI_SHOT` で書き出した窓の画像で確かめました（「見本との見た目の比較」）。
+After the third round of work (the visual comparison with the demo), the same four commands passed again, and the pages of the changed components and the page of another group's Money Card, which uses `vector::fill_radial`, were run for 5 seconds each. None crashed, and there was no panic in the log. The look was checked on the window images written out with `EGPUI_SHOT` ("Visual comparison with the demo").
 
-gallery の中身は、統合のセッションの連絡に従って `src/components/docs/detail/demos/items/<slug>.demo.tsx`（Thinking Orb は `docs/detail/demos/thinking-orb.demo.tsx`、Meteors・Glitch Text・Scroll Velocity Text はそこから読む `docs/sections/NewComponentsShowcase.tsx`）に合わせました。見本の `sm:` の大きさは、gallery の幅が広いので `sm:` の側の値にしました。
+As the integration session asked, the content of the gallery follows `src/components/docs/detail/demos/items/<slug>.demo.tsx` (for Thinking Orb, `docs/detail/demos/thinking-orb.demo.tsx`; for Meteors, Glitch Text and Scroll Velocity Text, `docs/sections/NewComponentsShowcase.tsx`, which is read from there). For the demo's `sm:` sizes, the values on the `sm:` side were taken, because the gallery is wide.
 
-## 部品
+## Components
 
-### Butterfly（`butterfly`）
+### Butterfly (`butterfly`)
 
-- 作った型: `Butterfly`・`ButterflyVariant`・`AsciiSide`・`ButterflyBehavior`（`src/butterfly/mod.rs`、ASCII の翼は `src/butterfly/ascii.rs`）
-- EasyUI との違い
-  - SVG と `<pre>` は `canvas` に描く。3 色の `linearGradient` の線は、色の境目で切って 2 色ずつのグラデーションで描く
-  - `vector-effect: non-scaling-stroke` の線の太さは、窓の上の px のまま描く。線の端（`strokeLinecap="round"`）は丸くない
-  - ASCII の字は、字の場所を -35° と揺れの分だけ回して置き、字そのものは回さない（GPUI の字は回せない）
-  - ASCII の `background-clip: text` のグラデーションは、字ごとに、字の中心の位置の 1 色にした
-  - 画面の外や裏のタブで止まる動き（`IntersectionObserver`・`visibilitychange`）と、`prefers-reduced-motion` で止まる動きは無い
-  - `aria_label` は読み上げ用で、GPUI には読み上げが無いので使わない
-- easyui.site と同じに写したところ（EasyUI の不具合に見えるが、easyui.site の見た目を正とする決まりに従ってそのままにした）
-  - 動き出すと、左の線の翼は、外側の `scale(-1 1)` と内側の `scale(-s …)` で 2 回反転して右側に描かれる。easyui.site でも、翼は右側だけに描かれ、線の翼と ASCII の翼が重なる（Chrome で transform の値と見た目を確かめた）
-  - 触角は、`transform` 属性の `rotate(a 98 78)` に CSS の `transform-origin: 98px 78px` が重なり、(196, 156) の周りで回る（右は (204, 156)）。easyui.site で、同じ 2 つを持つ要素を作って位置を測って確かめた
-- gallery: 見本の `sm:grid-cols-2` は、いつも 2 列にした
+- Types made: `Butterfly`, `ButterflyVariant`, `AsciiSide` and `ButterflyBehavior` (`src/butterfly/mod.rs`; the ASCII wings are in `src/butterfly/ascii.rs`)
+- Differences from EasyUI
+  - The SVG and the `<pre>` are drawn on `canvas`. A line with a `linearGradient` of 3 colors is cut where the colors meet and drawn with gradients of 2 colors each
+  - The line widths of `vector-effect: non-scaling-stroke` are drawn as px on the window, unscaled. The line ends (`strokeLinecap="round"`) are not round
+  - The ASCII characters are placed by rotating their positions by -35° and the sway; the characters themselves are not rotated (GPUI cannot rotate characters)
+  - The gradient of the ASCII's `background-clip: text` is one color for each character, the color at the character's center
+  - The motion does not stop off screen or in a background tab (`IntersectionObserver`, `visibilitychange`), nor under `prefers-reduced-motion`
+  - `aria_label` is for screen readers, and GPUI has no support for them, so it is not used
+- Copied as on easyui.site (these look like bugs in EasyUI, but were left as they are, following the rule that the look of easyui.site is the reference)
+  - Once the motion starts, the left line wing is flipped twice, by the outer `scale(-1 1)` and the inner `scale(-s …)`, and is drawn on the right. On easyui.site too, the wings are drawn only on the right, and the line wing and the ASCII wing overlap (the transform values and the look were checked in Chrome)
+  - The antennae turn around (196, 156), because the CSS `transform-origin: 98px 78px` is added to the `rotate(a 98 78)` of the `transform` attribute (the right one turns around (204, 156)). This was checked on easyui.site by making an element with the same two and measuring its position
+- gallery: the demo's `sm:grid-cols-2` is always 2 columns
 
-### Circular Orbit（`circular-orbit`）
+### Circular Orbit (`circular-orbit`)
 
-- 作った型: `CircularOrbit`・`OrbitItem`（`src/circular_orbit.rs`）
-- EasyUI との違い
-  - `scale` は、タイルの幅・高さ・角丸・影を掛けて代えた
-  - タイルの `rotate`（±4°）と、遠いタイルの `filter: blur` は無い（GPUI の div と画像は回せず、ぼかせない）
-  - 見出しの `tracking-[-0.065em]` は、`text::TrackedText` で、字を 1 つごとに 0.065em ずつ左へずらして描いて代えた
-  - 見出しの大きさ（`text-5xl sm:text-7xl md:text-8xl`）は、画面の幅の代わりに窓の幅で選ぶ
-  - `className`・`containerClassName`・`titleClassName` は無い
-  - 画像は GPUI の `img` で読む。アプリが http client を渡していないと読めず、タイルの地の色だけが出る（gallery は `examples/gallery/http.rs` の client を渡すので、画像が出る）
-  - `prefers-reduced-motion` で止まる動きは無い
+- Types made: `CircularOrbit` and `OrbitItem` (`src/circular_orbit.rs`)
+- Differences from EasyUI
+  - `scale` is replaced by multiplying the tile's width, height, corner radius and shadow
+  - The tiles' `rotate` (±4°) and the `filter: blur` of the far tiles are missing (GPUI cannot rotate or blur divs and images)
+  - The heading's `tracking-[-0.065em]` is replaced by `text::TrackedText`, which draws each character shifted a further 0.065em to the left
+  - The heading's size (`text-5xl sm:text-7xl md:text-8xl`) is chosen by the width of the window instead of the width of the screen
+  - `className`, `containerClassName` and `titleClassName` are not offered
+  - The images are loaded with GPUI's `img`. They cannot be loaded unless the app supplies an http client, and then only the tile's background color shows (the gallery supplies the client of `examples/gallery/http.rs`, so the images show)
+  - The motion does not stop under `prefers-reduced-motion`
 
-### Cursor Follower（`cursor-follower`）
+### Cursor Follower (`cursor-follower`)
 
-- 作った型: `CursorFollower`（`src/cursor_follower.rs`）
-- EasyUI との違い
-  - `position: fixed` は、`deferred` の中の `anchored` で代えた。`anchored` は窓からはみ出す位置を窓の内側へ寄せるので、窓の端では、元のように半分はみ出さずに端で止まる
-  - 動いている間の拡大（`scale: 1.15`）は、枠の大きさと既定の中の点の大きさを変えて代えた。`children` の文字やアイコンは大きくならない
-  - 窓からポインターが出たとき（`mouseleave`）と、窓が前面でなくなったとき（`blur`）に隠し、次にポインターが動くとまた出す。GPUI の macOS では、ポインターが窓を出たことは窓が前面にある間だけ分かる
-  - `prefers-reduced-motion` でばねを省く動きは無い
+- Type made: `CursorFollower` (`src/cursor_follower.rs`)
+- Differences from EasyUI
+  - `position: fixed` is replaced by `anchored` inside `deferred`. `anchored` moves a position that would stick out of the window back inside it, so at the window's edge the follower stops at the edge instead of sticking out by half as the original does
+  - The enlargement while moving (`scale: 1.15`) is replaced by changing the size of the ring and the size of the default dot inside it. Text and icons in `children` do not grow
+  - It is hidden when the pointer leaves the window (`mouseleave`) and when the window stops being the active one (`blur`), and shown again when the pointer next moves. In GPUI on macOS, the pointer leaving the window is known only while the window is active
+  - The spring is not skipped under `prefers-reduced-motion`
 
-### Evil Eye（`evil-eye`）
+### Evil Eye (`evil-eye`)
 
-- 作った型: `EvilEye`（`src/evil_eye.rs`）
-- EasyUI との違い
-  - SVG は `canvas` に描く。3 色以上の `linearGradient` は色の間ごとの帯に分けて塗り、`radialGradient` は 1 色ずつの輪を重ねて塗る
-  - 紐の点線の丸い端（`strokeLinecap="round"` の `strokeDasharray="3 3"`）は、端の丸みの分を長くした点線（4.6 と 1.4）で代えた
-  - 層が回る中心は、easyui.site で測った値にした。framer-motion は、コードに書いた `transformOrigin` の代わりに `50% 50%` と `transform-box: fill-box` を付けるので、各層は自分の外形の中心で回る（紐 (179.97, 46)・金具 (180, 169)・円盤 (180, 280)）
-  - `caption` は画面の外の読み上げ用で、GPUI には読み上げが無いので使わない
-  - `prefers-reduced-motion` で止まる動きは無い
+- Type made: `EvilEye` (`src/evil_eye.rs`)
+- Differences from EasyUI
+  - The SVG is drawn on `canvas`. A `linearGradient` of 3 or more colors is painted as separate bands, one for each pair of neighboring colors, and a `radialGradient` is painted as stacked rings of one color each
+  - The round ends of the cord's dots (`strokeDasharray="3 3"` with `strokeLinecap="round"`) are replaced by a dash pattern lengthened by the roundness of the ends (4.6 and 1.4)
+  - The centers the layers turn around are the values measured on easyui.site. framer-motion sets `50% 50%` and `transform-box: fill-box` in place of the `transformOrigin` written in the code, so each layer turns around the center of its own bounding box (the cord (179.97, 46), the cap (180, 169), the disc (180, 280))
+  - `caption` is off-screen text for screen readers, and GPUI has no support for them, so it is not used
+  - The motion does not stop under `prefers-reduced-motion`
 
-### Glitch Text（`glitch-text`）
+### Glitch Text (`glitch-text`)
 
-- 作った型: `GlitchText`・`GlitchVariant`・`GlitchTrigger`・`GlitchIntensity`（`src/glitch_text.rs`）
-- EasyUI との違い
-  - 文字は `canvas` に 1 字ずつ描く。大きさは、同じ文字を透明にした要素で決める
-  - `skewX` は、文字を横に 10 本の帯に分け、帯ごとに横へずらして代えた
-  - `scaleX` は、字の大きさを変えずに、字の間隔を中心から広げ縮めして代えた
-  - `clip-path`（slice の帯）は、`with_content_mask` の帯で代えた
-  - `filter: blur` と `text-shadow` は、同じ文字を少しずつずらして薄く重ねて代えた
-  - `mix-blend-mode`（`screen`・`difference`）は無い。色の層はふつうに重ねる
-  - pulse の `color` の `"inherit"` は、元の文字の色との間を補間する
-  - `tracking-*` は、`text::TrackedText` で大きさを決め、字を 1 つごとに `tracking` の分ずつずらして描いて代えた。`className` の `tracking-*` は `GlitchText::tracking` で渡す。scramble の `tracking-wider` は、それにかかわらず 0.05em にする
-  - `as`（HTML の要素の名前）は無い
-  - `prefers-reduced-motion` で止まる動きは無い
+- Types made: `GlitchText`, `GlitchVariant`, `GlitchTrigger` and `GlitchIntensity` (`src/glitch_text.rs`)
+- Differences from EasyUI
+  - The text is drawn on `canvas` one character at a time. Its size is set by an element with the same text made transparent
+  - `skewX` is replaced by cutting the text into 10 horizontal bands and shifting each band sideways
+  - `scaleX` is replaced by widening and narrowing the spacing of the characters from the center, without changing their size
+  - `clip-path` (the bands of slice) is replaced by the bands of `with_content_mask`
+  - `filter: blur` and `text-shadow` are replaced by laying faint copies of the same text over each other, each shifted a little
+  - There is no `mix-blend-mode` (`screen`, `difference`). The color layers are laid over each other normally
+  - The `"inherit"` in pulse's `color` interpolates to and from the text's own color
+  - `tracking-*` is replaced by setting the size with `text::TrackedText` and drawing each character shifted by a further `tracking`. A `tracking-*` in `className` is passed with `GlitchText::tracking`. The `tracking-wider` of scramble is 0.05em regardless of it
+  - `as` (the name of the HTML element) is not offered
+  - The motion does not stop under `prefers-reduced-motion`
 - gallery
-  - 見本の文字の入力欄は `TextInput` で、入れた文字を Glitch Text に渡す（空なら `EASYUI KINETIC MOTION`）。フォーカスがある間は、`focus-visible:ring-2 focus-visible:ring-[var(--indicator-active)]` の 2px の ring を出す（easyui.site で、`focus:ring-1 focus:ring-white` より後に来て勝つことを確かめた）
-  - `tracking-widest` は `GlitchText::tracking(0.1)` で付ける。`break-all` は無い
+  - The demo's text input is a `TextInput`, and the text typed into it is passed to Glitch Text (`EASYUI KINETIC MOTION` when empty). While it has the focus, it shows the 2px ring of `focus-visible:ring-2 focus-visible:ring-[var(--indicator-active)]` (it was checked on easyui.site that this comes after `focus:ring-1 focus:ring-white` and wins)
+  - `tracking-widest` is set with `GlitchText::tracking(0.1)`. There is no `break-all`
 
-### Meteors（`meteors`）
+### Meteors (`meteors`)
 
-- 作った型: `Meteors`（`src/meteors.rs`）
-- EasyUI との違い
-  - CSS の `@keyframes`（`rotate(angle) translateX(-600px)`）は、毎フレーム `canvas` に、回した位置で流れ星の頭と尾を描いて代えた
-  - `prefers-reduced-motion` で流れ星を消す動きは無い（GPUI はこの設定を読めない）
-- gallery: 見本の数の `input type="range"`（10〜40）は、Chrome の暗い表示の range を easyui.site で測って写した（下の「キーボードとフォーカス」）。`<label>` の文字をクリックしても range にフォーカスは移らない
+- Type made: `Meteors` (`src/meteors.rs`)
+- Differences from EasyUI
+  - The CSS `@keyframes` (`rotate(angle) translateX(-600px)`) are replaced by drawing the meteors' heads and tails at the rotated positions on `canvas` each frame
+  - The meteors are not removed under `prefers-reduced-motion` (GPUI cannot read this setting)
+- gallery: the demo's `input type="range"` for the count (10 to 40) copies the range of Chrome's dark theme, measured on easyui.site ("Keyboard and focus" below). Clicking the text of the `<label>` does not move the focus to the range
 
-### Morphing Blob（`morphing-blob`）
+### Morphing Blob (`morphing-blob`)
 
-- 作った型: `MorphingBlob`（`src/morphing_blob.rs`）
-- EasyUI との違い
-  - `filter: blur(10px)` は、輪郭を外と内へ広げた形を 12 枚、縁がぼけて見える濃さで重ねて代えた
-  - 2 色の `linearGradient`（`0% 0%` から `100% 100%`）は、GPUI の 135° の `linear_gradient` で代えた
-  - `prefers-reduced-motion` で止まる動きは無い
+- Type made: `MorphingBlob` (`src/morphing_blob.rs`)
+- Differences from EasyUI
+  - `filter: blur(10px)` is replaced by laying 12 shapes over each other, the outline grown outward and inward, at opacities that make the edge look blurred
+  - The `linearGradient` of 2 colors (`0% 0%` to `100% 100%`) is replaced by GPUI's `linear_gradient` at 135°
+  - The motion does not stop under `prefers-reduced-motion`
 
-### Nimbu Mirchi（`nimbu-mirchi`）
+### Nimbu Mirchi (`nimbu-mirchi`)
 
-- 作った型: `NimbuMirchi`（`src/nimbu_mirchi.rs`）
-- EasyUI との違い
-  - SVG は `canvas` に描く。3 色以上の `linearGradient` は色の間ごとの帯に分けて塗り、`radialGradient` は 1 色ずつの輪を重ねて塗る
-  - 層が回る中心は、Evil Eye と同じ理由で、easyui.site で測った各層の外形の中心にした（唐辛子 (173.54, 147.83)・レモン (184, 345)・下の糸 (171, 483)）
-  - `caption` は画面の外の読み上げ用で、GPUI には読み上げが無いので使わない
-  - `prefers-reduced-motion` で止まる動きは無い
+- Type made: `NimbuMirchi` (`src/nimbu_mirchi.rs`)
+- Differences from EasyUI
+  - The SVG is drawn on `canvas`. A `linearGradient` of 3 or more colors is painted as separate bands, one for each pair of neighboring colors, and a `radialGradient` is painted as stacked rings of one color each
+  - For the same reason as in Evil Eye, the centers the layers turn around are the centers of each layer's bounding box measured on easyui.site (the chillies (173.54, 147.83), the lemon (184, 345), the strings below (171, 483))
+  - `caption` is off-screen text for screen readers, and GPUI has no support for them, so it is not used
+  - The motion does not stop under `prefers-reduced-motion`
 
-### Scroll Velocity Text（`scrollvelocitytext`）
+### Scroll Velocity Text (`scrollvelocitytext`)
 
-- 作った型: `ScrollVelocityText`（`src/scrollvelocitytext.rs`）
-- EasyUI との違い
-  - `letter-spacing` は `text::TrackedText` で代えた。元と同じく、字の間の分だけ箱が広がり、親の幅を越えると空白の後で折り返す。flex の行の中で 1 行の幅より縮めて折り返すには、GPUI の文と同じく `min_w_0` が要る
-  - `transform: scale3d` は、同じ文を文字の大きさに `scale` を掛けて、箱を `transformOrigin` を中心に大きくした所に描いて代えた。並べるのは大きくする前の箱で、元の `transform` と同じく、周りの並びは動かない
-  - スクロールを読むのは、`scrollContainerRef` の代わりに `scroll_handle` で渡した要素。渡さないときは、窓の `scroll` の代わりに、窓のどこかで回したホイールの量を読む
-  - `transformOrigin` は CSS の文字列の代わりに、幅と高さに対する割合（0 から 1）で受ける
-  - `as`（HTML の要素の名前）と、`prefers-reduced-motion` で止まる動きは無い
+- Type made: `ScrollVelocityText` (`src/scrollvelocitytext.rs`)
+- Differences from EasyUI
+  - `letter-spacing` is replaced by `text::TrackedText`. As in the original, the box widens by the letter spacing, and the text wraps after a space when it exceeds the parent's width. To shrink below the width of one line and wrap inside a flex row, it needs `min_w_0`, as GPUI's text does
+  - `transform: scale3d` is replaced by drawing the same text, with its font size multiplied by `scale`, in the box enlarged around `transformOrigin`. The box that is laid out is the one before the enlargement, so, as with the original `transform`, the layout around it does not move
+  - The scrolling is read from the element passed with `scroll_handle` instead of `scrollContainerRef`. When none is passed, the amount the wheel is turned anywhere in the window is read instead of the window's `scroll`
+  - `transformOrigin` is taken as fractions of the width and height (0 to 1) instead of a CSS string
+  - `as` (the name of the HTML element) is not offered, and the motion does not stop under `prefers-reduced-motion`
 - gallery
-  - Intensity の `input type="range"`（0.5〜2.5、0.1 刻み）は、Meteors と同じ range にした
-  - スクロールの箱は、Chrome と同じく Tab で止まり、キーでスクロールする（下の「キーボードとフォーカス」）
-  - 上の説明の札の `sticky` は、GPUI に無いので、スクロールと一緒に動く
-  - `scrollBy({ behavior: 'smooth' })` は、easyui.site で測った Chrome の動き（スクロールする px の平方根 × 25ms、`cubic-bezier(0.4, 0, 0, 1)`）で `ScrollHandle::set_offset` を動かして代えた
+  - The `input type="range"` of Intensity (0.5 to 2.5 in steps of 0.1) is the same range as in Meteors
+  - The scroll box is a Tab stop and scrolls with the keys, as in Chrome ("Keyboard and focus" below)
+  - The `sticky` of the description tag at the top does not exist in GPUI, so the tag moves with the scrolling
+  - `scrollBy({ behavior: 'smooth' })` is replaced by moving `ScrollHandle::set_offset` with the motion of Chrome measured on easyui.site (the square root of the scrolled px × 25ms, `cubic-bezier(0.4, 0, 0, 1)`)
 
-### Text Scramble Decoder（`text-scramble-decoder`）
+### Text Scramble Decoder (`text-scramble-decoder`)
 
-- 作った型: `TextScrambleDecoder`・`ScrambleTrigger`（`src/text_scramble_decoder.rs`）
-- EasyUI との違い
-  - 解いている間の文字の光り（`drop-shadow-[0_0_8px_rgba(52,211,153,0.35)]`）は無い（GPUI は文字に影を付けられない）
-  - `tracking-tight` は、`text::TrackedText` で、字を 1 つごとに 0.025em ずつ詰めて描いて代えた
-  - 解き始めて disabled になった再生ボタンからは、browser と同じくフォーカスが外れる。移る先は、ページの代わりに、文字とボタンの行（Tab で止まらない）にした（GPUI は描かれた要素にしかキーを送らないので、行が受けて窓へ送る）
-  - `prefers-reduced-motion` で解く動きを省く動きは無い
+- Types made: `TextScrambleDecoder` and `ScrambleTrigger` (`src/text_scramble_decoder.rs`)
+- Differences from EasyUI
+  - The glow of the text while decoding (`drop-shadow-[0_0_8px_rgba(52,211,153,0.35)]`) is missing (GPUI cannot put a shadow on text)
+  - `tracking-tight` is replaced by `text::TrackedText`, which draws each character 0.025em closer
+  - As in the browser, the replay button loses the focus when the decoding starts and the button becomes disabled. The focus moves to the row of the text and the button (not a Tab stop) instead of the page (GPUI sends keys only to elements that are drawn, so the row takes them and passes them on to the window)
+  - The decoding is not skipped under `prefers-reduced-motion`
 
-### Thinking Orb（`thinking-orb`）
+### Thinking Orb (`thinking-orb`)
 
-- 作った型: `ThinkingOrb`・`ThinkingOrbState`（`src/thinking_orb.rs`）
-- EasyUI との違い
-  - `<canvas>` の 2D は、`gpui::canvas` で代えた。粒は丸い quad、`shadowBlur` は丸い `BoxShadow`、`createRadialGradient` は 1 色ずつの輪を重ねて描く
-  - 中心の光りの `shadowBlur`（光りの円の形をぼかした影）は、光りの中ほどの大きさの丸い影で代えた
-  - `dark` を渡さないときは、`document.documentElement` の `dark` の代わりに `Theme::is_dark` で決める
-  - 画面の外で止まる動き（`IntersectionObserver`）と、`prefers-reduced-motion` で止まる動きは無い
+- Types made: `ThinkingOrb` and `ThinkingOrbState` (`src/thinking_orb.rs`)
+- Differences from EasyUI
+  - The 2D of `<canvas>` is replaced by `gpui::canvas`. The particles are round quads, `shadowBlur` is a round `BoxShadow`, and `createRadialGradient` is drawn as stacked rings of one color each
+  - The `shadowBlur` of the glow at the center (a blurred shadow in the shape of the glow's circle) is replaced by a round shadow about the size of the middle of the glow
+  - When `dark` is not passed, `Theme::is_dark` decides, instead of the `dark` of `document.documentElement`
+  - The motion does not stop off screen (`IntersectionObserver`), nor under `prefers-reduced-motion`
 
-### Wave Transition（`wave-transition`）
+### Wave Transition (`wave-transition`)
 
-- 作った型: `WaveTransition`・`WaveType`・`WavePalette`・`WaveSource`（`src/wave_transition.rs`）
-- EasyUI との違い
-  - `clip-path: ellipse()` は無い。次の画面は、楕円の代わりに四角で切り抜く。四角の角は、はじめは色の波の輪の外側の縁に置き、終わりに近づくほど楕円の外接の四角に近づける
-  - 2 つの画面の `scale`（元の画面が縮み、次の画面が 1.06 倍から戻る動き）は無い
-  - 色の波の `filter: blur(7px)` は無い。`saturate(1.35)` は色に掛けた。`conic-gradient` と `mask-image` は、角度と半径で分けた小さな四角形を 1 つずつ塗って代えた
-  - 縁の光り（`inset` の `box-shadow`）は、内側へ少しずつ薄くなる角丸の枠を重ねて代えた
-  - `source`（React の ref）は `WaveSource` で受ける。波が出る要素の中に `WaveSource::marker` を置く
-  - 2 つの画面は CSS grid で重なる。ここでは、元の画面が大きさを決め、次の画面はその上に同じ大きさで重ねる
-  - `inert` は、フォーカスとポインターだけを写す。Tab は inert の画面の中で止まらず、inert になった画面の中にあったフォーカスは、ページの代わりに Wave Transition の箱に移る（GPUI は描かれた要素にしかキーを送らないので、箱が受けて窓へ送る）。次の画面が出ている間は、元の画面にポインターが届かない。戻る途中の次の画面は、inert でもポインターを受け、その下の元の画面には届かない
-  - `aria-hidden` は読み上げ用で、GPUI には読み上げが無いので使わない
-  - `prefers-reduced-motion` で短くなる動きは無い
-- gallery: 受け取る人の丸の `shadow-inner`（内側の影）は、GPUI の影に `inset` が無いので無い
+- Types made: `WaveTransition`, `WaveType`, `WavePalette` and `WaveSource` (`src/wave_transition.rs`)
+- Differences from EasyUI
+  - There is no `clip-path: ellipse()`. The next screen is clipped to a rectangle instead of an ellipse. The rectangle's corners are placed at first on the outer edge of the ring of the color wave, and move closer to the ellipse's bounding rectangle toward the end
+  - The `scale` of the two screens (the original screen shrinks, and the next screen comes back from 1.06 times) is missing
+  - The color wave's `filter: blur(7px)` is missing. `saturate(1.35)` is applied to the colors. `conic-gradient` and `mask-image` are replaced by painting small quadrilaterals, divided by angle and radius, one by one
+  - The glow of the edge (an `inset` `box-shadow`) is replaced by stacked rounded borders that get fainter inward
+  - `source` (a React ref) is taken as a `WaveSource`. `WaveSource::marker` is placed in the element the wave comes out of
+  - The two screens overlap in a CSS grid. Here, the original screen sets the size, and the next screen is laid over it at the same size
+  - Only the focus and pointer parts of `inert` are copied. Tab does not stop inside an inert screen, and the focus that was inside a screen that became inert moves to Wave Transition's box instead of the page (GPUI sends keys only to elements that are drawn, so the box takes them and passes them on to the window). While the next screen is showing, the pointer does not reach the original screen. While going back, the next screen takes the pointer even though it is inert, and the pointer does not reach the original screen under it
+  - `aria-hidden` is for screen readers, and GPUI has no support for them, so it is not used
+  - The motion is not shortened under `prefers-reduced-motion`
+- gallery: the `shadow-inner` (the shadow inside) of the recipient's circle is missing, because GPUI's shadows have no `inset`
 
-## キーボードとフォーカス
+## Keyboard and focus
 
-12 部品の元のソースで、browser がフォーカスを渡す要素を持つのは Text Scramble Decoder の再生ボタンだけです。ほかの部品の要素は、`role="img"`・`role="region"`・`onClick` のある `span` などで、Tab で止まりません。Wave Transition は、2 つの画面に `inert` を付けます。
+In the original source of the 12 components, the only element that the browser gives the focus to is the replay button of Text Scramble Decoder. The elements of the other components are `role="img"`, `role="region"`, a `span` with `onClick` and the like, and are not Tab stops. Wave Transition puts `inert` on its two screens.
 
-- Text Scramble Decoder の再生ボタン（`trigger="manual"` のとき）: disabled でない間だけ tab stop にし、Enter と Space で解き直す。Tab で移ってきたときだけ、`.focus-ring:focus-visible` の 1px の `accent_ring`・1px 外の枠を出す（`index.css` の全体の決まりより `.focus-ring` が勝つ）。`transition-all` なので、枠は、`.focus-ring` の `outline: none` が残す太さ 3px・文字の色・外へ 0px から、150ms かけてそこへ動く。`active:scale-[0.95]` と、hover の色の `transition-all`（150ms）も足した
-- Wave Transition: 上の「EasyUI との違い」のとおり
+- The replay button of Text Scramble Decoder (with `trigger="manual"`): it is a tab stop only while it is not disabled, and Enter and Space start the decoding again. Only when the focus came by Tab, it shows the ring of `.focus-ring:focus-visible`, 1px of `accent_ring`, 1px outside (`.focus-ring` wins over the global rule in `index.css`). Because of `transition-all`, the ring moves there over 150ms from what the `outline: none` of `.focus-ring` leaves: 3px thick, in the text color, 0px outside. `active:scale-[0.95]` and the `transition-all` (150ms) of the hover colors were added too
+- Wave Transition: as in its "Differences from EasyUI" above
 
-gallery の見本の `<button>` も tab stop にしました（Glitch Text・Meteors・Scroll Velocity Text・Thinking Orb・Wave Transition）。並びは見本の DOM の順です。
+The `<button>`s of the gallery's demos were made tab stops too (Glitch Text, Meteors, Scroll Velocity Text, Thinking Orb and Wave Transition). Their order is the order of the demo's DOM.
 
-- ボタンの枠は、見本に focus の class が無いので、`index.css` の `:where(button):focus-visible`（2px の `indicator_active`、2px 外）。Wave Transition の Confirm の `focus-visible:outline-[#3B82F6]` も同じ色。見本のボタンは `transition-colors` か `transition-all` なので、枠の色は `outline-ring/50` から 150ms かけて変わる（easyui.site で、枠が出た直後の色が `accent_ring` の半分の濃さで、あとで `#3b82f6` になることを確かめた）
-- range（Meteors・Scroll Velocity Text）: easyui.site で測った、高さ 16px の箱の中ほどの高さ 8px の溝（1px の `#858585` の縁、つまみの中心までが白、その先が `#3b3b3b`）と、白い 16px の丸いつまみ。←↓ で 1 段下げ、→↑ で 1 段上げ、Page Down と Page Up で幅の 10 分の 1、Home と End で端へ動く。押したところとドラッグで動く。枠は `#3B82F6` の 2px、2px 外の四角
-- Scroll Velocity Text のスクロールの箱: 中にフォーカスを取れる要素が無いので、Chrome は Tab で止め、↑↓ で 40px、Page Up・Page Down・Space（Shift で上）で箱の高さの 87.5%、Home・End で端までスクロールする。どれも、上の Scroll Velocity Text の gallery と同じ Chrome の smooth の動きで動かす。枠は、Chrome の `outline: auto`（`index.css` の決まりは当たらない）を easyui.site で測った形: 縁の両側 1px の `#101010` に、縁の内側 2px の `outline-ring/50` を重ねる
+- The ring of the buttons is the `:where(button):focus-visible` of `index.css` (2px of `indicator_active`, 2px outside), because the demo has no focus class. The `focus-visible:outline-[#3B82F6]` of Confirm in Wave Transition is the same color. The demo's buttons have `transition-colors` or `transition-all`, so the color of the ring changes over 150ms from `outline-ring/50` (it was checked on easyui.site that the color just after the ring appears is `accent_ring` at half strength, and that it later becomes `#3b82f6`)
+- The range (Meteors and Scroll Velocity Text): as measured on easyui.site, an 8px high track in the middle of a 16px high box (an edge of 1px `#858585`, white up to the center of the thumb, `#3b3b3b` beyond it) and a round white 16px thumb. ← and ↓ lower it by one step, → and ↑ raise it by one step, Page Down and Page Up move it by a tenth of its width, and Home and End move it to the ends. It moves to where it is pressed and by dragging. Its ring is a rectangle of 2px `#3B82F6`, 2px outside
+- The scroll box of Scroll Velocity Text: there is no focusable element inside it, so Chrome makes it a Tab stop and scrolls it by 40px with ↑ and ↓, by 87.5% of the box's height with Page Up, Page Down and Space (up with Shift), and to the ends with Home and End. All of these move with the same smooth motion of Chrome as in the gallery entry of Scroll Velocity Text above. Its ring is Chrome's `outline: auto` (the rule in `index.css` does not apply) in the shape measured on easyui.site: `#101010`, 1px on each side of the edge, with 2px of `outline-ring/50` laid over it inside the edge
 
-gallery の見本の部品の、Tab で止まる要素を描く関数（`demo_button`・`range`・`outline`）は `examples/gallery/pages/meteors.rs` に置き、ほかのページはそこから使います。`examples/gallery/pages/mod.rs` は共通の部分なので、新しいモジュールを足していません。
+The functions that draw the Tab stops of the gallery's demos (`demo_button`, `range` and `outline`) are in `examples/gallery/pages/meteors.rs`, and the other pages use them from there. `examples/gallery/pages/mod.rs` is one of the shared parts, so no new module was added to it.
 
-## 見本との見た目の比較
+## Visual comparison with the demo
 
-3 回目の作業で、12 部品を easyui.site の見本と並べて比べ、違う所を直しました。見本を正にして、gallery を同じ形にしています。
+In the third round of work, the 12 components were compared side by side with the demos on easyui.site, and the places that differed were fixed. The demo is the reference, and the gallery was given the same form.
 
-- 比べ方: gallery の窓を `EGPUI_SHOT` で写し、画素の色と位置を読みました。見本は Chrome で開き、`getBoundingClientRect()`・`getComputedStyle()` で大きさと色を測り、拡大した画面を写して見比べました。
-- 見本は、この Mac の「視差効果を減らす」の設定のままだと動きを止めた形で出るので、`matchMedia` を書き換えた窓で開きました。その窓は幅が 1110px で、見本の欄は 678px です（ふつうの窓では 840px）。
-- 状態（スクロールした箱、focus の枠）は、gallery の初めの状態を一時的に書き換えて写し、写したあとで元に戻しました（commit していません）。
-- 明るい色: Circular Orbit・Cursor Follower・Scroll Velocity Text・Text Scramble Decoder・Thinking Orb は、見本と gallery の両方を明るい色で写して比べました。ほかの部品は、見本の値と `Theme::light()` の値をコードで比べました。
+- How it was compared: the gallery's window was captured with `EGPUI_SHOT`, and the colors and positions of the pixels were read. The demo was opened in Chrome, its sizes and colors were measured with `getBoundingClientRect()` and `getComputedStyle()`, and captures of the zoomed screen were compared by eye.
+- With this Mac's "Reduce motion" setting as it is, the demo appears in its form with the motion stopped, so it was opened in a window where `matchMedia` was overridden. That window is 1110px wide, and the demo's area in it is 678px (840px in a normal window).
+- The states (a scrolled box, a focus ring) were captured by temporarily changing the gallery's initial state, which was put back afterwards (not committed).
+- Light colors: Circular Orbit, Cursor Follower, Scroll Velocity Text, Text Scramble Decoder and Thinking Orb were compared by capturing both the demo and the gallery in light colors. For the other components, the demo's values and the values of `Theme::light()` were compared in the code.
 
-### 全体に残る違い
+### Remaining differences overall
 
-- **字の間隔**: easyui.site の body は `letter-spacing: -0.011em` です。GPUI には letter-spacing が無いので、文は見本より少し広くなります。`tracking-*` も同じです。字の大きい 2 か所（Circular Orbit の見出しと、Wave Transition の金額）だけは、行を字の形にしてから字を 1 つずつずらして描き、見本と同じ間隔にしました。
-- **欄の幅**: 見本の欄は 840px、gallery のページの欄は 916px です。幅で大きさの決まる部品と、折り返す文は、gallery の方が広くなります。
-- **`font-black` の mono の字**: easyui.site は JetBrains Mono を 600 の太さまでしか読み込まないので、900 の字は Chrome が 600 の字を太らせて描きます。GPUI は字を太らせないので、600 の太さのまま出ます（Glitch Text・Scroll Velocity Text の見出し）。
-- **`text-text-primary` などの色**: easyui.site の CSS には `--color-text-primary` が無いので、この class の字はページの字の色（`text_primary` と同じ値）で出ます。gallery の `theme.text_primary` と同じです。
+- **Letter spacing**: the body of easyui.site has `letter-spacing: -0.011em`. GPUI has no letter-spacing, so text is slightly wider than in the demo. The same goes for `tracking-*`. Only in the two places with large characters (the heading of Circular Orbit and the amount of Wave Transition), the line is shaped into glyphs and the glyphs are drawn shifted one by one, which gives the same spacing as the demo.
+- **Width of the area**: the demo's area is 840px, and the area of the gallery's page is 916px. Components whose size depends on the width, and text that wraps, are wider in the gallery.
+- **Mono characters in `font-black`**: easyui.site loads JetBrains Mono only up to the weight 600, so Chrome draws 900 by thickening the 600 characters. GPUI does not thicken characters, so they come out at the weight 600 (the headings of Glitch Text and Scroll Velocity Text).
+- **Colors such as `text-text-primary`**: the CSS of easyui.site has no `--color-text-primary`, so text with this class comes out in the page's text color (the same value as `text_primary`). It is the same as `theme.text_primary` in the gallery.
 
-### 群の中の共通モジュールの変更
+### Changes to the modules shared in the group
 
-- `vector::glow`（Meteors の流れ星の頭、Thinking Orb の点）: CSS の box-shadow と canvas の `shadowBlur` の数をそのまま `theme::shadow` に渡すようにしました。前は GPUI の `BoxShadow` に CSS の数を入れていたので、光りが 2 倍ぼけていました。
-- `vector::fill_radial`: 放射のグラデーションを、色の段の間ごとに、隣り合う 2 色の差に合わせた 8〜64 本の輪で塗るようにしました。前は輪が少なく、段が見えました。ほかの群の Money Card（`src/money_card/mod.rs`）も使っているので、そちらの輪も細かくなります。関数の形は変えていません。
-- `vector::tracked`（新しく足した）: 1 行の文を字の形にして、字ごとに決まった間隔でずらして `canvas` に描きます。`tracking-*` の代わりです。
+- `vector::glow` (the heads of the meteors in Meteors, the dots of Thinking Orb): the numbers of the CSS box-shadow and of the canvas's `shadowBlur` are now passed unchanged to `theme::shadow`. Before, the CSS numbers were put into GPUI's `BoxShadow`, so the glows were blurred twice as much.
+- `vector::fill_radial`: a radial gradient is now painted with 8 to 64 rings between each pair of color stops, according to the difference between the two neighboring colors. Before, there were few rings and the steps were visible. Another group's Money Card (`src/money_card/mod.rs`) uses it too, so its rings become finer as well. The function's signature was not changed.
+- `vector::tracked` (newly added): shapes a line of text into glyphs and draws them on `canvas`, each shifted by a set spacing. It stands in for `tracking-*`.
 
-### 部品ごとの結果
+### Results by component
 
 #### Butterfly
 
-- 同じだったこと: 本体の高さ 380px、説明の文（`mt-3`・12px・mono・#a1a1a6）、区切りの線（#29292c、説明の 48px 下）、下の 3 つの絵の高さ 230px、明るい色の緑のグラデーション（#166534→#15803d）。
-- 直したこと: なし。
-- 残る違い: 4.8px の ASCII の字が、Chrome より濃く詰まって見えます。理由: GPUI と Chrome とで、小さな字の描き方が違うからです。`tracking-tight` もありません。
+- The same: the height of the body 380px, the description (`mt-3`, 12px, mono, #a1a1a6), the divider (#29292c, 48px below the description), the height of the three pictures below 230px, the green gradient in light colors (#166534→#15803d).
+- Fixed: nothing.
+- Remaining differences: the 4.8px ASCII characters look darker and denser than in Chrome. Reason: GPUI and Chrome draw small characters differently. There is no `tracking-tight` either.
 
 #### Circular Orbit
 
-- 同じだったこと: 明るい色の色（見出し #050505、タイルの地 neutral-200、輪 black/0.04）、タイルの 1px の縁。
-- 直したこと: タイルの影は、CSS の数を `BoxShadow` にそのまま入れていたので 2 倍ぼけていました。`theme::shadow` にしました。見出しの `tracking-[-0.065em]`（96px で字ごとに 6.2px 詰める）を `vector::tracked` で描き、字の幅を 184.5px（見本の箱 186.6px）にしました。
-- 残る違い: タイルの ±4° の回転と、遠いタイルのぼかしはありません。理由: GPUI の div と画像は回せず、ぼかせないからです。輪の大きさは欄の幅で決まるので、gallery の方が大きくなります。
+- The same: the colors in light colors (heading #050505, tile background neutral-200, ring black/0.04), the 1px edge of the tiles.
+- Fixed: the tiles' shadow was blurred twice as much, because the CSS numbers were put into `BoxShadow` unchanged. It now uses `theme::shadow`. The heading's `tracking-[-0.065em]` (6.2px closer per character at 96px) is drawn with `vector::tracked`, which makes the width of the characters 184.5px (the demo's box is 186.6px).
+- Remaining differences: the tiles' ±4° rotation and the blur of the far tiles are missing. Reason: GPUI cannot rotate or blur divs and images. The size of the ring depends on the width of the area, so it is larger in the gallery.
 
 #### Cursor Follower
 
-- 同じだったこと: 明るい色の色（#ffffff・#e4e4e7・#f1f1f2・#52525b・#0a0a0a・#71717a）。
-- 直したこと（部品）: ポインターについて来る円の要素が flex の子として並び、ページの中身が 24px（`gap`）下にずれていました。元は `position: fixed` で流れから外れるので、absolute の大きさ 0 の要素にしました。
-- 直したこと（gallery のページ）: カードが 163.5px（見本 184.5px）でした。taffy 0.9 の `max_w` の問題なので、`max_w` を block の div に付けました。印（badge）は `inline-flex` で 16px の字の行の基準線に乗るので、1.5px 下げました。
-- 残る違い: なし。
+- The same: the colors in light colors (#ffffff, #e4e4e7, #f1f1f2, #52525b, #0a0a0a, #71717a).
+- Fixed (component): the element of the circle that follows the pointer was laid out as a flex child, and the page's content was shifted 24px (the `gap`) down. The original is out of the flow with `position: fixed`, so it was made an absolute element of size 0.
+- Fixed (gallery page): the card was 163.5px (184.5px in the demo). This is taffy 0.9's `max_w` problem, so `max_w` was put on a block div. The badge is `inline-flex` and sits on the baseline of a line of 16px text, so it was moved 1.5px down.
+- Remaining differences: none.
 
 #### Evil Eye
 
-- 同じだったこと: 暗い色と明るい色とで、大きさ・位置・糸の色（neutral-500・neutral-300）。
-- 直したこと: なし。
-- 残る違い: なし。
+- The same: the sizes, the positions and the thread's color (neutral-500, neutral-300), in dark and light colors.
+- Fixed: nothing.
+- Remaining differences: none.
 
 #### Glitch Text
 
-- 同じだったこと: 操作の欄 58.5px（見本は 1 行に収まる幅で 58.7px）、タブの組 32.5px、タブ 22.5px、組の間 16px。
-- 直したこと（gallery のページ）: 枠のある入力欄と Retrigger のボタンの focus の枠が、枠の幅だけ内側に出ていました。`focus::outline_with_border` にしました。
-- 残る違い: `tracking-widest`（字ごとに 4.8px 広げる）はありません。理由: 字の箱の大きさを透明な文字の要素で決め、その上に色の層を重ねているので、間隔を変えるには全ての層を描き直す必要があるからです。`font-black` は 600 の太さです（「全体に残る違い」）。見本の窓の狭い欄では文字が `break-all` で折り返しますが、gallery は欄が広いので 1 行です。
+- The same: the controls panel 58.5px (58.7px in the demo at a width where it fits on one line), the group of tabs 32.5px, the tabs 22.5px, the gap between the groups 16px.
+- Fixed (gallery page): the focus ring of the input field and of the Retrigger button, which have a border, was drawn too far in by the width of the border. It now uses `focus::outline_with_border`.
+- Remaining differences: `tracking-widest` (4.8px wider per character) is missing. Reason: the size of the text's box is set by an element of transparent text and the color layers are laid over it, so changing the spacing would mean redrawing every layer. `font-black` is at the weight 600 ("Remaining differences overall"). In the narrow area of the demo's window the text wraps with `break-all`, but the gallery's area is wide, so it is one line.
 
 #### Meteors
 
-- 同じだったこと: 操作の欄（`p-3`・角 19.6px・#202020・枠 #363636）、ボタン 24.7px・角 11.2px、間 8px と 6px、range 80×16px、カード 412px・角 25.2px・`shadow-2xl`・`p-8`、印 26px、見出し 24/32px・700、文 14/20px・#a3a3a3、Explore のボタン 142×32px・角 19.6px・`shadow-md`。明るい色でも、カードは見本と同じく暗いままです。
-- 直したこと（gallery のページ）: 操作の欄が 50.7px（見本 52.5px）でした。11px のボタンは親の `text-xs` の行の高さの比 4/3 を受け継ぐので、欄に `tw_text_xs()` を付けました。印の点の `animate-ping` が見本より早く消えていました。Tailwind の `animate-ping` は 0〜75% の区間に `cubic-bezier(0, 0, 0.2, 1)` を掛けるので、その形にしました。
-- 直したこと（部品）: 流れ星の頭の光りが 2 倍ぼけていました（`vector::glow` の変更）。
-- 残る違い: 大文字の `tracking-wider` と見出しの `tracking-tight` はありません。操作の欄の `backdrop-blur-sm` はありません（GPUI にぼかしが無いため）。カードの文は、欄の幅のために折り返す位置が違います。
+- The same: the controls panel (`p-3`, corners 19.6px, #202020, border #363636), the buttons 24.7px with corners 11.2px, the gaps 8px and 6px, the range 80×16px, the card 412px with corners 25.2px, `shadow-2xl` and `p-8`, the badge 26px, the heading 24/32px at 700, the text 14/20px in #a3a3a3, the Explore button 142×32px with corners 19.6px and `shadow-md`. In light colors too, the card stays dark, as in the demo.
+- Fixed (gallery page): the controls panel was 50.7px (52.5px in the demo). The 11px buttons inherit the line height ratio 4/3 of the parent's `text-xs`, so `tw_text_xs()` was put on the panel. The `animate-ping` of the badge's dot faded out earlier than in the demo. Tailwind's `animate-ping` applies `cubic-bezier(0, 0, 0.2, 1)` over the 0–75% segment, so it was given that form.
+- Fixed (component): the glow of the meteors' heads was blurred twice as much (the change to `vector::glow`).
+- Remaining differences: the `tracking-wider` of the uppercase text and the `tracking-tight` of the heading are missing. The `backdrop-blur-sm` of the controls panel is missing (GPUI has no blur). The card's text wraps at different places because of the width of the area.
 
 #### Morphing Blob
 
-- 同じだったこと: 形・大きさ・色。明るい色は `Theme::light()` の値をコードで確かめました。
-- 直したこと（部品）: `filter: blur(10px)` の代わりに重ねる輪郭が 12 枚で、段が見えていました。40px の幅に 1.25px ずつ、32 枚重ねるようにしました。
-- 残る違い: ぼかしは、輪郭を重ねて近づけた形です。理由: GPUI に `filter: blur` が無いからです。
+- The same: shape, size and colors. For the light colors, the values of `Theme::light()` were checked in the code.
+- Fixed (component): 12 outlines were laid over each other in place of `filter: blur(10px)`, and the steps were visible. Now 32 are laid over each other, 1.25px apart across a width of 40px.
+- Remaining differences: the blur is an approximation made by laying outlines over each other. Reason: GPUI has no `filter: blur`.
 
 #### Nimbu Mirchi
 
-- 同じだったこと: 置き方・大きさ・色。
-- 直したこと（部品）: レモンの放射のグラデーションに段が見えていました（`vector::fill_radial` の変更）。
-- 残る違い: なし。
+- The same: placement, size and colors.
+- Fixed (component): steps were visible in the lemon's radial gradient (the change to `vector::fill_radial`).
+- Remaining differences: none.
 
 #### Scroll Velocity Text
 
-- 同じだったこと: 操作の欄 56px、ボタン 30px（角 14px・#242424・枠 #363636）、ボタンの間 8px、スクロールの箱 380px（角 25.2px・#111113・枠 #363636・`shadow-2xl`）、箱の上の説明、300px スクロールした形（暗い色と明るい色）。
-- 直したこと（gallery のページ）: 「1.2x」が 24px の欄で 2 行に折り返していました。見本は欄からはみ出して 1 行に出るので、折り返さないようにしました。
-- 残る違い: 見出しの `font-black` は 600 の太さです（「全体に残る違い」）。
+- The same: the controls panel 56px, the buttons 30px (corners 14px, #242424, border #363636), the gap between the buttons 8px, the scroll box 380px (corners 25.2px, #111113, border #363636, `shadow-2xl`), the description at the top of the box, the form after scrolling 300px (dark and light colors).
+- Fixed (gallery page): "1.2x" wrapped onto 2 lines in its 24px field. In the demo it overflows the field and stays on one line, so it was made not to wrap.
+- Remaining differences: the heading's `font-black` is at the weight 600 ("Remaining differences overall").
 
 #### Text Scramble Decoder
 
-- 同じだったこと: 文字（14px・500・mono・明るい色で #0a0a0a）、再生ボタン 28×28px（角 14px・白・枠 #e4e4e7）、文字とボタンの間、説明（12px・`text_subtle`）。
-- 直したこと: なし。
-- 残る違い: `tracking-tight`（字ごとに 0.35px 詰める）が無いので、文字が見本より約 5px 広くなります（見本の箱 177.1px、gallery の字の幅 182px）。理由: 解いている間は字が毎フレーム変わり、利用者の style も文字に掛かるので、`vector::tracked` に換えると style の字の大きさが効かなくなるからです。
+- The same: the text (14px, 500, mono, #0a0a0a in light colors), the replay button 28×28px (corners 14px, white, border #e4e4e7), the gap between the text and the button, the description (12px, `text_subtle`).
+- Fixed: nothing.
+- Remaining differences: `tracking-tight` (0.35px closer per character) is missing, so the text is about 5px wider than in the demo (the demo's box is 177.1px, the width of the gallery's characters 182px). Reason: while decoding, the characters change every frame, and the user's style applies to the text too, so switching to `vector::tracked` would make the style's font size have no effect.
 
 #### Thinking Orb
 
-- 同じだったこと: 表示の箱 512×260px（角 25.2px・#070709・枠 #222227）、玉 80px（点の大きさと中心の光り）、状態の印、操作の欄の色（#1c1c1f・枠 #29292c・角 19.6px）、状態のボタン 26px・角 14px、大きさなどのボタン 26.5px・角 4px。
-- 直したこと（gallery のページ）: 見出し（COGNITIVE STATE PRESET など）が、15px の行と 6px・4px の間で並んでいました。見本の見出しは block の中の inline の `span` なので、16px の字の 24px の行に乗り、`space-y-*` の余白は付きません。見出しを 24px の行にし、字の箱が 7.5px 下がる所も写しました（ボタンが欄の上から 41px で、見本と同じ）。操作の欄の枠が、下の行のボタンを横切って閉じていました（taffy 0.9 の `max_w` の問題）。`max_w` を block の div に付けて、欄を 187.5px（見本 188px）にしました。Size の見出しは 2 つの文に分かれて 1 行下に出ていたので、1 つの文にしました。
-- 残る違い: 見出しの `tracking-wider` はありません。
+- The same: the display box 512×260px (corners 25.2px, #070709, border #222227), the orb 80px (the size of the dots and the glow at the center), the state tag, the colors of the controls panel (#1c1c1f, border #29292c, corners 19.6px), the state buttons 26px with corners 14px, the buttons for the size and the like 26.5px with corners 4px.
+- Fixed (gallery page): the headings (COGNITIVE STATE PRESET and others) were laid out as 15px lines with gaps of 6px and 4px. The demo's headings are inline `span`s inside a block, so they sit on the 24px lines of 16px text, and the margins of `space-y-*` do not apply. The headings were made 24px lines, and the box of the characters sitting 7.5px lower was copied too (the buttons are 41px from the top of the panel, as in the demo). The border of the controls panel closed across the buttons of the bottom row (taffy 0.9's `max_w` problem). `max_w` was put on a block div, which makes the panel 187.5px (188px in the demo). The Size heading was split into two texts and came out one line lower, so it was made one text.
+- Remaining differences: the `tracking-wider` of the headings is missing.
 
 #### Wave Transition
 
-- 同じだったこと: カード 344×404px（角 32px・#202020・枠 white/0.09）、アバター 40px、Purchasing の行（12px・white/0.55）、明細の箱（カードの上から 150px・角 22px・white/0.025・枠 white/0.09）、明細の区切りの線の位置、Confirm のボタン 308×46px（#f7f7f8・丸）。
-- 直したこと（gallery のページ）: カードの影は、CSS の数を `BoxShadow` にそのまま入れていたので 2 倍ぼけていました。`theme::shadow` にしました。「$49.00」の `tracking-[-0.045em]` を、Circular Orbit と同じ描き方で写しました（字の幅 93.5px、見本の箱 96.2px で、最後の字の後ろの −1.4px を含みます）。gallery からは `vector::tracked` を使えないので、ページに同じ処理を書きました。
-- 残る違い: なし。
+- The same: the card 344×404px (corners 32px, #202020, border white/0.09), the avatar 40px, the Purchasing row (12px, white/0.55), the details box (150px from the top of the card, corners 22px, white/0.025, border white/0.09), the positions of the dividers in the details, the Confirm button 308×46px (#f7f7f8, round).
+- Fixed (gallery page): the card's shadow was blurred twice as much, because the CSS numbers were put into `BoxShadow` unchanged. It now uses `theme::shadow`. The `tracking-[-0.045em]` of "$49.00" was copied with the same way of drawing as in Circular Orbit (the characters are 93.5px wide; the demo's box is 96.2px and includes the −1.4px after the last character). `vector::tracked` cannot be used from the gallery, so the same code was written in the page.
+- Remaining differences: none.
 
-## 共通の部分をまとめたあとの比較
+## Comparison after merging the shared parts
 
-4 回目の作業で、`feat/easyui-all` を取り込んだ build（共通の `text::TrackedText`・`layout`・`canvas_2d`・`focus::keyed_focus` などと、gallery の舞台）で、12 部品をもう一度 easyui.site の見本と比べました。
+In the fourth round of work, with a build that takes in `feat/easyui-all` (the shared `text::TrackedText`, `layout`, `canvas_2d`, `focus::keyed_focus` and so on, and the gallery's stage), the 12 components were compared with the demos on easyui.site once more.
 
-- 比べ方: 前の回と同じく、gallery を `EGPUI_SHOT` と `EGPUI_SCRIPT` で写し、見本は `matchMedia` を書き換えた窓で開いて測りました。gallery の舞台は、見本の舞台より 65pt 下から始まるので、ポインターを置く位置はその分ずらしました。動きの途中は、1 回の起動で 1 枚ずつ写しました（取り込む前の build では、続けて写すと 2 枚目から PNG を書く時間の分だけ遅れたため）。
-- 明るい色: 12 部品を明るい色で写して見ました。Nimbu Mirchi は、見本も明るい色にして、ポインターを当てた形を並べて比べました。
-- 落ちないか: 12 ページすべてに、`EGPUI_SCRIPT` で部品の上の click と Tab・Enter・Space・Escape を送り、落ちず、ログに panic が無いことを確かめました。
-- 見本の CSS の動き: この Mac は「視差効果を減らす」が入っているので、見本の CSS の `@media (prefers-reduced-motion: reduce)` と transition は、`matchMedia` を書き換えても効いたままです。CSS で決まる動き（Scroll Velocity Text の字の間と拡大、Text Scramble Decoder の色の切り替え）は、その規則を外すか、元のコードの値で比べました。
+- How it was compared: as in the previous round, the gallery was captured with `EGPUI_SHOT` and `EGPUI_SCRIPT`, and the demo was opened in a window with `matchMedia` overridden and measured. The gallery's stage starts 65pt lower than the demo's stage, so the positions where the pointer is placed were shifted by that much. The middle of a motion was captured one image per launch (because in the build before the merge, capturing in succession delayed the images from the second on by the time it takes to write the PNG).
+- Light colors: the 12 components were captured in light colors and looked at. For Nimbu Mirchi, the demo was set to light colors too, and the forms with the pointer on it were compared side by side.
+- Crashes: on all 12 pages, a click on the component and Tab, Enter, Space and Escape were sent with `EGPUI_SCRIPT`, and it was checked that nothing crashes and that there is no panic in the log.
+- The demo's CSS motion: "Reduce motion" is on on this Mac, so the `@media (prefers-reduced-motion: reduce)` and the transitions in the demo's CSS stay in effect even with `matchMedia` overridden. The motion set by CSS (the letter spacing and enlargement of Scroll Velocity Text, the color change of Text Scramble Decoder) was compared by removing those rules or against the values in the original code.
 
-### 部品ごとの結果（4 回目）
+### Results by component (fourth round)
 
 #### Butterfly
 
-- 同じだったこと: 3 匹の位置と、上の説明の文の位置。
-- 直したこと（gallery のページ）: 説明の文の `tracking-tight` を `TrackedText` で付けました。元の `<p>` と同じく、箱の幅で折り返して中央に置く段落（`TrackedText::wrap` と `text_center`）にしました。
-- 残る違い: 前の回と同じく、4.8px の ASCII の字が Chrome より濃く詰まって見えます。
+- The same: the positions of the three butterflies and of the description at the top.
+- Fixed (gallery page): the `tracking-tight` of the description was added with `TrackedText`. Like the original `<p>`, it is a paragraph that wraps at the width of the box and is centered (`TrackedText::wrap` and `text_center`).
+- Remaining differences: as in the previous round, the 4.8px ASCII characters look darker and denser than in Chrome.
 
 #### Circular Orbit
 
-- 同じだったこと: 題「Orbit」は、統合で `vector::tracked` から `TrackedText` に換わったあとも、前の回と同じ位置と幅（字の範囲は 463〜604px）でした。
-- 残る違い: 前の回と同じく、タイルの `rotate` と `filter: blur` はありません。
+- The same: the title "Orbit" had the same position and width as in the previous round (the characters span 463 to 604px), also after the integration replaced `vector::tracked` with `TrackedText`.
+- Remaining differences: as in the previous round, the tiles' `rotate` and `filter: blur` are missing.
 
 #### Cursor Follower
 
-- 直したこと（部品）: 窓が前面でない間はずっと隠していたので、裏で動かした gallery ではポインターを動かしても出ませんでした。元の `blur` と同じく、前面でなくなったときに一度だけ隠し、次にポインターが動くとまた出すようにしました。
-- 同じだったこと: 円は 32px で、枠は 1px（`#f2f2f3` の 30%）、地は同じ色の 10%、中の点は 4px でした（見本は `getComputedStyle`、gallery は画素で測った）。
-- 残る違い: 前の回と同じく、窓の端では半分はみ出さずに端で止まります（`anchored` が窓の内側へ寄せるため）。
+- Fixed (component): it was hidden the whole time the window was not active, so in a gallery run in the background it did not appear even when the pointer moved. Like the original `blur`, it is now hidden once when the window stops being active, and shown again when the pointer next moves.
+- The same: the circle was 32px, its border 1px (`#f2f2f3` at 30%), its background the same color at 10%, and the dot inside 4px (the demo measured with `getComputedStyle`, the gallery by its pixels).
+- Remaining differences: as in the previous round, at the window's edge it stops at the edge instead of sticking out by half (because `anchored` moves it back inside the window).
 
 #### Evil Eye
 
-- 同じだったこと: 円の右下にポインターを置いて 1.5 秒後、目玉が中心から左へ寄る量（見本と gallery で 18〜19px）と、紐の傾き。
+- The same: 1.5 seconds after placing the pointer at the lower right of the circle, how far the eyeball moves left from the center (18 to 19px in the demo and the gallery) and the tilt of the cord.
 
 #### Glitch Text
 
-- 直したこと（部品と gallery のページ）: `className` の `tracking-*` を `GlitchText::tracking` で受け、字を 1 つごとにずらして描くようにしました。gallery は見本の `tracking-widest` を渡します。scramble の `tracking-wider` も付けました。字の範囲は 692.5pt で、見本の箱 705.6px（字の前後の余白と、最後の字の後ろの 4.8px を含む）と合います。
-- 同じだったこと: 明るい色で、入力欄と札の字が暗い地に暗い色で出ること。見本も同じです（`text-text-primary` に CSS が無く、ページの字の色を受けるため）。
-- 残る違い: `break-all` は無く、gallery の欄は広いので 1 行です。`font-black` は 600 の太さです（「全体に残る違い」）。
+- Fixed (component and gallery page): the `tracking-*` of `className` is now taken by `GlitchText::tracking`, and the characters are drawn shifted one by one. The gallery passes the demo's `tracking-widest`. The `tracking-wider` of scramble was added too. The characters span 692.5pt, which agrees with the demo's box of 705.6px (it includes the space before and after the characters and the 4.8px after the last character).
+- The same: in light colors, the text of the input field and of the tag comes out dark on a dark background. The demo is the same (`text-text-primary` has no CSS, so it takes the page's text color).
+- Remaining differences: there is no `break-all`, and the gallery's area is wide, so it is one line. `font-black` is at the weight 600 ("Remaining differences overall").
 
 #### Meteors
 
-- 直したこと（gallery のページ）: 札とラベルの `tracking-wider`、見出しの `tracking-tight` を `TrackedText` で付けました。
-- 同じだったこと: 色のボタン（Sky Tint）を押すと、選んだボタンと流れ星の色が変わること。札の右の点は、元も `#E5E5E5` の決まった色です。明るい色で見出しが暗い地に暗い色で出るのは、見本も同じです。
-- 残る違い: 前の回と同じく、操作の欄の `backdrop-blur-sm` はありません。
+- Fixed (gallery page): the `tracking-wider` of the tag and the label and the `tracking-tight` of the heading were added with `TrackedText`.
+- The same: pressing a color button (Sky Tint) changes the selected button and the color of the meteors. The dot to the right of the tag has the fixed color `#E5E5E5` in the original too. In light colors, the heading comes out dark on a dark background in the demo as well.
+- Remaining differences: as in the previous round, the `backdrop-blur-sm` of the controls panel is missing.
 
 #### Morphing Blob
 
-- 同じだったこと: ポインターを右上に置いて 2 秒後、形が中心からポインターの方へ寄る量（見本は右へ 46px・上へ 29px、gallery は右へ 35px・上へ 28px。形は毎回ばらつきます）。
-- 残る違い: 前の回と同じく、ぼかしは輪郭を重ねて近づけた形です。
+- The same: 2 seconds after placing the pointer at the upper right, how far the shape moves from the center toward the pointer (the demo 46px right and 29px up, the gallery 35px right and 28px up; the shape varies each time).
+- Remaining differences: as in the previous round, the blur is an approximation made by laying outlines over each other.
 
 #### Nimbu Mirchi
 
-- 同じだったこと: 明るい色で、右にポインターを置いて 1.5 秒後の、唐辛子の傾き・レモンの位置・糸の向き。
+- The same: in light colors, 1.5 seconds after placing the pointer on the right, the tilt of the chillies, the position of the lemon and the direction of the strings.
 
 #### Scroll Velocity Text
 
-- 直したこと（部品）: 前は、並べる箱を休んだときの大きさのままにして、広がった字を 1 行に描いていました。元は字の間の分だけ箱が広がり、親の幅を越えると折り返します。見本で CSS の reduced motion の規則を外して測ると、676px の欄で、字の間が 0.2984em・拡大が 1.192 倍のとき、見出しは「BUILD THE」と「FUTURE」の 2 行になりました。箱を `TrackedText::wrap` で並べ、拡大した文は同じ文を大きくした写しで描くようにしました。箱には `max_w_full` を付けました（`TrackedText::wrap` は、flex の列の `items_center` の中では 1 行の幅を最小の幅として返すので、付けないと箱が親より広がり、折り返しません）。gallery の欄（915pt）では 0.6em まで 1 行に収まるので、字の間を一時的に 1.6em にして、2 行に折り返す形を確かめました（commit していません）。文の色の濃さに opacity が 2 回掛かっていたのも直しました。
-- 直したこと（gallery のページ）: Scroll Down などの smooth のスクロールを、見本で測った Chrome の動きにしました。120px・360px・40px のスクロールの位置を見本で測ると、時間はスクロールする px の平方根 × 25ms、曲線は `cubic-bezier(0.4, 0, 0, 1)` で、65 点が平均 1% ほどの差で合います。前の 0.4 秒の `EASE_IN_OUT` では、120px が見本より約 0.15 秒遅く着きました。見出しに見本の `text-center` を付けました。
-- 残る違い: この Mac の見本は、CSS の reduced motion の規則で字の間を 0.02em に固め、拡大もしません。gallery は元のコードの動く形を描きます。
+- Fixed (component): before, the box that is laid out kept its size at rest, and the widened characters were drawn on one line. In the original, the box widens by the letter spacing, and the text wraps when it exceeds the parent's width. Measured in the demo with the CSS reduced motion rules removed, in a 676px area with a letter spacing of 0.2984em and an enlargement of 1.192 times, the heading became two lines, "BUILD THE" and "FUTURE". The box is now laid out with `TrackedText::wrap`, and the enlarged text is drawn as an enlarged copy of the same text. `max_w_full` was put on the box (inside the `items_center` of a flex column, `TrackedText::wrap` returns the width of one line as its minimum width, so without it the box grows wider than its parent and does not wrap). In the gallery's area (915pt) the text fits on one line up to 0.6em, so the letter spacing was temporarily set to 1.6em to check the form wrapped onto two lines (not committed). The opacity was applied twice to the strength of the text's color; that was fixed too.
+- Fixed (gallery page): the smooth scrolling of Scroll Down and the others was given the motion of Chrome measured in the demo. Measuring the scroll positions of 120px, 360px and 40px in the demo gives a time of the square root of the scrolled px × 25ms and the curve `cubic-bezier(0.4, 0, 0, 1)`, which fits 65 points with an average difference of about 1%. With the earlier 0.4-second `EASE_IN_OUT`, 120px arrived about 0.15 seconds later than in the demo. The demo's `text-center` was put on the heading.
+- Remaining differences: on this Mac, the CSS reduced motion rules fix the demo's letter spacing at 0.02em, and it does not enlarge either. The gallery draws the moving form of the original code.
 
 #### Text Scramble Decoder
 
-- 直したこと（部品）: `tracking-tight` を `TrackedText` で付けました。
-- 同じだったこと: 解ける速さ。見本は押してから約 0.15 秒で解き始め、約 0.9 秒で 22 字が解けます。gallery も、約 0.38 秒で「EASY」、約 1.1 秒で全部が解けて色が変わります。
-- 残る違い: 解いている間の文字の光り（`drop-shadow`）はありません。解き終えた色の切り替えは、この Mac の見本では CSS の transition が切られてすぐ変わりますが、gallery は元のコードの 150ms で変わります。
+- Fixed (component): `tracking-tight` was added with `TrackedText`.
+- The same: the speed of the decoding. The demo starts decoding about 0.15 seconds after the press, and the 22 characters are decoded by about 0.9 seconds. In the gallery too, "EASY" is there at about 0.38 seconds, and at about 1.1 seconds everything is decoded and the color changes.
+- Remaining differences: the glow of the text while decoding (`drop-shadow`) is missing. In the demo on this Mac the color change after decoding is immediate, because the CSS transition is cut; in the gallery it takes the 150ms of the original code.
 
 #### Thinking Orb
 
-- 直したこと（gallery のページ）: ラベルと札の `tracking-wider` を `TrackedText` で付けました。
-- 同じだったこと: Connecting・Shaping を押すと、札の文と選んだボタンが変わること。
+- Fixed (gallery page): the `tracking-wider` of the labels and the tag was added with `TrackedText`.
+- The same: pressing Connecting and Shaping changes the text of the tag and the selected button.
 
 #### Wave Transition
 
-- 直したこと（gallery のページ）: 「$49.00」を、ページに写していた処理から `TrackedText` に換えました。
-- 同じだったこと: 押したあとの動き。gallery は、押してから約 0.4 秒でボタンの所に色の輪が出て、約 0.6 秒で輪が箱を越えて広がり、約 0.8〜1.0 秒で次の画面が出て、約 1.3 秒で色が消えます。見本も、押した直後にボタンの中心に小さな輪が出ます。止まった形の行の位置は前の回と同じです。
-- 残る違い: 前の回と同じく、2 つの画面の `scale` と、色の波の `filter: blur(7px)` はありません。
+- Fixed (gallery page): "$49.00" was switched from the code copied into the page to `TrackedText`.
+- The same: the motion after the press. In the gallery, a ring of color appears at the button about 0.4 seconds after the press, the ring spreads beyond the box at about 0.6 seconds, the next screen appears at about 0.8 to 1.0 seconds, and the color is gone at about 1.3 seconds. In the demo too, a small ring appears at the center of the button right after the press. The positions of the rows at rest are the same as in the previous round.
+- Remaining differences: as in the previous round, the `scale` of the two screens and the color wave's `filter: blur(7px)` are missing.
 
-## 群の中の共通モジュール
+## Modules shared in the group
 
-どちらも `pub` にしていません（`src/lib.rs` に `mod vector;`・`mod hanging;`）。
+Neither is `pub` (`mod vector;` and `mod hanging;` in `src/lib.rs`).
 
-- `src/vector.rs`: `canvas` に描く部品が使う、SVG の path data の読み取り・アフィン変換・線形と放射のグラデーション（3 色以上は帯に分ける）・線・1 字ずつの字の描画（字の間を変えた 1 行の描画は、統合で `text::TrackedText` に移った）
-- `src/hanging.rs`: Evil Eye と Nimbu Mirchi が使う、ポインターの読み取り・揺れの 2 つのばね・吊り下げの並べ方
+- `src/vector.rs`: used by the components that draw on `canvas`: reading SVG path data, affine transforms, linear and radial gradients (3 or more colors are split into bands), lines, and drawing text one character at a time (drawing a line with changed letter spacing moved to `text::TrackedText` in the integration)
+- `src/hanging.rs`: used by Evil Eye and Nimbu Mirchi: reading the pointer, the two springs of the swing, and the hanging layout
 
-## 統合する側に頼むこと（共通の部分）
+## Requests for the integrator (the shared parts)
 
-1. （入れた）gallery の `main.rs` で、`Application` に http client を渡してください（`with_http_client`）。統合で、システムの `curl` で取る client（`examples/gallery/http.rs`）を渡しました
-2. （入れた。`focus::leave` が次のフレームでフォーカスを窓の一番外の要素へ戻す）`Button` が、フォーカスを持ったまま `loading` か `disabled` になると、`track_focus` を外すので、フォーカスが描かれない要素に残ります。GPUI は、フォーカスのある要素が描かれていないとき、キーを窓の root view の node にだけ送るので（`Window::focus_node_id_in_rendered_frame`）、窓の一番外の要素の `on_key_down` が呼ばれず、クリックするまで Tab が効かなくなります。browser は、disabled になったボタンからフォーカスを外してページに移します。Text Scramble Decoder の再生ボタンは、行の要素に Tab で止まらない focus handle を付けて、そこへ移しています
-3. （入れた）`focus::outline`・`focus::focus_visible`・`focus::focus_ring` は `pub(crate)` なので、gallery からは使えません。gallery の見本のボタンの枠は、`examples/gallery/pages/meteors.rs` に同じ形の `outline` を書いて描いています。`pub` にするなら、そちらに置き換えます
-4. （入れた。枠の色を文字の色から 150ms で `accent_ring` へ移す）`Button` は `focus-ring transition-colors` ですが、枠はすぐ `accent_ring` で出ます。browser では、`.transition-colors` の `transition-property` に `outline-color` が入っているので、枠の色は、`.focus-ring` の `outline: none` が残す `currentcolor`（ボタンの文字の色）から 150ms かけて `accent_ring` になります（easyui.site では、`focus-ring` の無い `transition-colors` の見本のボタンで、枠の色が出た直後と 150ms 後とで違うことを確かめた）
-5. （入れた。`text::TrackedText`）（3 回目）`tracking-*` を描く関数を、共通の部分（`tailwind` など）に置いてください。この群では、行を字の形にして字ごとにずらして描く `vector::tracked` を crate の中に書き、gallery の Wave Transition のページには同じ処理を写しました（`vector` は `pub` でないため）。ほかの群の `tracking-*` の付いた文にも使えます
-6. （3 回目）`font-black` の JetBrains Mono は、easyui.site では Chrome が 600 の字を太らせて描きますが、GPUI は字を太らせません。合わせるなら、900 の太さを頼まれたときに 800（ExtraBold）の字で描けるよう、`assets` に JetBrains Mono の 800 を入れる案があります。決めかねるので、この群では 600 のままにしました
+1. (Done) In the gallery's `main.rs`, please pass an http client to `Application` (`with_http_client`). In the integration, a client that fetches with the system's `curl` (`examples/gallery/http.rs`) was passed
+2. (Done: `focus::leave` returns the focus to the window's outermost element in the next frame) When a `Button` becomes `loading` or `disabled` while it has the focus, it drops its `track_focus`, so the focus stays on an element that is not drawn. When the element with the focus is not drawn, GPUI sends keys only to the node of the window's root view (`Window::focus_node_id_in_rendered_frame`), so the `on_key_down` of the window's outermost element is not called, and Tab stops working until something is clicked. The browser takes the focus off a button that became disabled and moves it to the page. For the replay button of Text Scramble Decoder, the row element is given a focus handle that is not a Tab stop, and the focus is moved there
+3. (Done) `focus::outline`, `focus::focus_visible` and `focus::focus_ring` are `pub(crate)`, so they cannot be used from the gallery. The rings of the gallery's demo buttons are drawn with an `outline` of the same form written in `examples/gallery/pages/meteors.rs`. If they are made `pub`, it will be replaced with them
+4. (Done: the ring's color moves from the text color to `accent_ring` in 150ms) `Button` is `focus-ring transition-colors`, but its ring appears in `accent_ring` at once. In the browser, the `transition-property` of `.transition-colors` includes `outline-color`, so the ring's color goes from the `currentcolor` that the `outline: none` of `.focus-ring` leaves (the button's text color) to `accent_ring` over 150ms (on easyui.site it was checked, with a demo button that has `transition-colors` without `focus-ring`, that the ring's color just after it appears differs from the color 150ms later)
+5. (Done: `text::TrackedText`) (Third round) Please put a function that draws `tracking-*` in the shared parts (`tailwind` or similar). In this group, `vector::tracked`, which shapes a line into glyphs and draws them shifted one by one, was written inside the crate, and the same code was copied into the gallery's Wave Transition page (because `vector` is not `pub`). It can be used for the other groups' text with `tracking-*` too
+6. (Third round) On easyui.site, Chrome draws JetBrains Mono in `font-black` by thickening the 600 characters, but GPUI does not thicken characters. To match it, one option is to put JetBrains Mono 800 in `assets`, so that the 800 (ExtraBold) characters can be drawn when the weight 900 is asked for. This group could not settle it, so it was left at 600
 
-## 決めかねて自分で決めたこと
+## Decisions made on unclear points
 
-- Butterfly の 2 回反転と触角の回る中心は、EasyUI の不具合に見えますが、easyui.site の見た目を正とする決まりに従って写しました。直すなら、`src/butterfly/mod.rs` の `wing(scale, height, scene.moved)` を `false` にし、触角の中心を (98, 78) と (102, 78) にします
-- Evil Eye と Nimbu Mirchi の層の回る中心は、コードの `transformOrigin` ではなく、easyui.site で測った値にしました。framer-motion 13 の SVG の扱いで、コードの値が使われていないためです
-- Wave Transition の切り抜きの四角の大きさ（はじめは、切り抜く楕円の半径の 0.772 倍）は、四角の角が色の波の輪の外側の縁に来る値です。終わりに近づくほど楕円の外接の四角に近づき、箱を全部覆います
-- gallery の見本の `<button>` と range とスクロールの箱も、部品と同じく Tab で止まるようにしました。頼まれたのは部品ですが、gallery は easyui.site の見本と同じにする決まりで、見本では Tab で止まるためです
-- 前に増減のボタンで代えていた range は、Chrome の見た目を測って写しました。キーの操作を range と同じにするには、tab stop が 1 つで矢印キーで動く要素が要るためです
+- The double flip of Butterfly and the center its antennae turn around look like bugs in EasyUI, but were copied, following the rule that the look of easyui.site is the reference. To fix them, change `wing(scale, height, scene.moved)` in `src/butterfly/mod.rs` to `false`, and the centers of the antennae to (98, 78) and (102, 78)
+- The centers that the layers of Evil Eye and Nimbu Mirchi turn around are the values measured on easyui.site, not the `transformOrigin` in the code. This is because, with the way framer-motion 13 handles SVG, the values in the code are not used
+- The size of Wave Transition's clipping rectangle (at first, 0.772 times the radii of the clipping ellipse) is the value that puts the rectangle's corners on the outer edge of the ring of the color wave. Toward the end it gets closer to the ellipse's bounding rectangle and covers the whole box
+- The `<button>`s, the ranges and the scroll box of the gallery's demos were made Tab stops, like the components. The components were what was asked for, but the rule is that the gallery is the same as the demo on easyui.site, and in the demo they are Tab stops
+- The ranges, which were earlier replaced by buttons to raise and lower the value, copy the look measured in Chrome. This is because having the same key behavior as a range takes an element that is one tab stop and moves with the arrow keys
 
-## 決まりから外れたこと
+## Departures from the rules
 
-- EasyUI のソースのフォルダー（`/Users/totosuki/Project/EGPUI-easyui-source`）で、読むためのコマンド（`cd` してから `cat` と `ls`）を 1 回実行しました。書き換えはしていません。ほかは、作業フォルダーから絶対パスで読みました
+- In the folder of EasyUI's source (`/Users/totosuki/Project/EGPUI-easyui-source`), a command for reading (`cd`, then `cat` and `ls`) was run once. Nothing was changed there. Everything else was read from the working folder by absolute path

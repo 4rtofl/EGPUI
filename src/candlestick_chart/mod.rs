@@ -1,6 +1,12 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! EasyUI's Candlestick Chart (<https://easyui.site/components/candlestick-chart>).
 //!
-//! # EasyUI との違い
+//! # Differences from EasyUI
 //!
 //! - EasyUI draws the plot with TradingView's lightweight-charts. Here it is drawn on GPUI's `canvas` with the same
 //!   look and the same arithmetic (in [`scale`]): a price axis as wide as its labels, a 26px time axis, 10px labels,

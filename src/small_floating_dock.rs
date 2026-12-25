@@ -1,16 +1,24 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! EasyUI's Small Floating Dock (<https://easyui.site/components/small-floating-dock>).
 //!
-//! ## EasyUI との違い
+//! ## Differences from EasyUI
 //!
-//! - `fixed z-50` は、ウィンドウと同じ大きさの層をウィンドウの左上から（`anchored`）、ほかの要素の後に（`deferred`）
-//!   描いて写す。そのため Tab で移る順も、ページのほかの要素の後になる。
-//! - div は拡大・縮小できない（`scale`）ので、全体の `scale`（0.92・0.95・1）は、余白・ボタン・アイコン・文字の大きさを
-//!   掛けて描き、中心が動かないように位置をずらす。ボタンの `whileHover`（`scale: 1.12`）と `whileTap`（`scale: 0.95`）は、
-//!   ボタンの場所の大きさを保ったまま、中のボタンを大きさを変えて描く。吹き出しの `scale` と数の札の `scale` も同じ。
-//! - `hideOnScroll` は、ページのスクロールの代わりに、[`SmallFloatingDock::hide_on_scroll`] に渡したスクロールする要素の
-//!   スクロール量を見る。
-//! - 項目の `icon`（ReactNode）は [`IconName`] で受け、ボタンの文字の色で塗る。
-//! - `backdrop-blur-xl` と `aria-*` は無い。
+//! - `fixed z-50` is done by drawing a layer of the window's size from the window's top left (`anchored`), after the
+//!   other elements (`deferred`). So Tab also reaches it after the other elements of the page.
+//! - A div cannot be scaled (`scale`), so the `scale` of the whole (0.92, 0.95 and 1) is drawn by multiplying the sizes
+//!   of the padding, the buttons, the icons and the text, and shifting the position so that the center does not move.
+//!   The `whileHover` (`scale: 1.12`) and `whileTap` (`scale: 0.95`) of a button are drawn by changing the size of the
+//!   button inside its place, which keeps its size. The `scale` of the tooltip and the `scale` of the count badge are
+//!   done the same way.
+//! - `hideOnScroll` reads how far the scrolled element passed to [`SmallFloatingDock::hide_on_scroll`] is scrolled, in
+//!   place of the page's scrolling.
+//! - An item's `icon` (ReactNode) is taken as an [`IconName`] and painted in the color of the button's text.
+//! - `backdrop-blur-xl` and `aria-*` are left out.
 
 use std::rc::Rc;
 

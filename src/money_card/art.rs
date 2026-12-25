@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! Money Card's own drawings: its stroked icons (`Ico`, `HexIcon`), the ball of Dribbble (`BallIcon`), the spinner,
 //! the check of a sent payment, and the faces of people and transactions (`Face`, `TxIcon`).
 

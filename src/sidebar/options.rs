@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! What a caller changes of a [`Sidebar`](super::Sidebar): its colors, sizes and ways, and the names a window test
 //! finds its parts by. All of them start as EasyUI's.
 

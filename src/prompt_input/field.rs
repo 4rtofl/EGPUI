@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! The composer's text field box: it glides to the height of what it holds, as the lines come and go (`spring` 0.34s,
 //! no bounce), up to a tallest height, and stays at its first height until it has measured them.
 //!

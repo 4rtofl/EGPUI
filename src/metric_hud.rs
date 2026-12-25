@@ -1,6 +1,12 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! EasyUI's Metric HUD (<https://easyui.site/components/metric-hud>).
 //!
-//! # EasyUI との違い
+//! # Differences from EasyUI
 //!
 //! - The sparkline is drawn on GPUI's `canvas`. EasyUI stretches a 400×120 SVG to the box with
 //!   `preserveAspectRatio="none"`, so its strokes and dots stretch too: the line's outline is built in the 400×120

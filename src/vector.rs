@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 //! Vector drawing for the motion-effects components (Butterfly, Evil Eye, Glitch Text, Meteors, Morphing Blob, Nimbu
 //! Mirchi, Scroll Velocity Text, Text Scramble Decoder, Thinking Orb and Wave Transition): affine transforms,
 //! gradients and single glyphs, painted from a `gpui::canvas`. SVG path data is read by [`crate::svg_path`].

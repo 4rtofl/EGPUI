@@ -1,30 +1,44 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! EasyUI's Particle Delete (<https://easyui.site/components/particle-delete>): a list of resources whose rows
 //! dissolve into drifting dust when deleted, while the list closes the gap; and [`ParticleDeleteContainer`], which
 //! dissolves any element the same way.
 //!
-//! # EasyUI との違い
+//! # Differences from EasyUI
 //!
-//! - 元は消える要素に CSS の `mask-image`（線形グラデーション）を掛けて、端から透明にする。GPUI にはマスクが無いので、
-//!   要素の上に、後ろの色（`ParticleDelete` ではカードの `#0b0b0c`、`ParticleDeleteContainer` では `ground`）を、
-//!   同じグラデーションの不透明度で重ねる。マスクは要素の外に出る影も切るので、消える行の `ring` は、消し始めから描かない
-//! - 消えるときの `filter: blur()`（最大 1.4px）は無い
-//! - 粒は、元は `document.body` に足した `<canvas>` に描く。ここでは GPUI の `deferred` で、ほかの要素より後に描く。
-//!   元は粒の canvas がページと一緒に動くが、ここでは消し始めたときの画面の場所に残る
-//! - 粒の色は CSS の文字列の代わりに `Hsla` で受ける。`maxParticles` の既定は、元と同じく CPU のコアが 4 つ以下なら 700、
-//!   ほかは 1400（GPUI にはタッチの画面かどうかを調べる働きが無いので、`pointer: coarse` は見ない）
-//! - 行が動くときの `layout="position"` は、行の高さと間から行の場所を計算し、前の場所からばねで動かす
-//! - アイコンは元と同じ path を、線の端と角を丸くして描く（lucide のアイコンではないので `Icon` を使わない）
-//! - 行の上に重ねたポインターの横に出る説明（HTML の `title`）は、GPUI の tooltip で出す
-//! - 見出しの `tracking-[0.01em]` と、行の題の `truncate tracking-[-0.01em]` は、`text::TrackedText` で付ける（題は
-//!   `TrackedText::truncate` で「…」を付けて切る）
-//! - カードの内側の影（`inset 0 1px 0`）は、カードの上の縁に沿った 1px の線にする
-//! - 行とアイコンの箱の `ring-1` は、要素の外に 1px の枠を重ねて描く。GPUI の影は要素の下にも描かれ、半透明の地を
-//!   明るくするため
-//! - 読み上げ用の文（`sr-only`・`aria-live`）、押している間の `active:scale-[0.92]`、hover の色の変化の時間
-//!   （`transition`）と、下線の位置（`underline-offset-4`）は無い
-//! - 元の `useParticleDelete`・`particleDelete()`・`restoreParticleDelete()` の働きは `ParticleDeleteContainer` で使う。
-//!   中身を作る関数に [`ParticleDeleteHandle`] を渡すので、そこから消し始める
-//! - `prefers-reduced-motion` で、粒の代わりに 160ms で薄くする働きは無い
+//! - The original puts a CSS `mask-image` (a linear gradient) on the element that disappears and makes it transparent
+//!   from its edge. GPUI has no masks, so the color behind the element (the card's `#0b0b0c` in `ParticleDelete`,
+//!   `ground` in `ParticleDeleteContainer`) is laid over it with the opacity of the same gradient. The mask also cuts
+//!   off the shadows that reach outside the element, so from the moment the deletion starts, the `ring` of the row that
+//!   disappears is not drawn.
+//! - The `filter: blur()` of what disappears (up to 1.4px) is not drawn.
+//! - The original draws the particles on a `<canvas>` added to `document.body`. Here they are drawn after the other
+//!   elements with GPUI's `deferred`. The original's canvas of particles moves with the page, while here the particles
+//!   stay at the place on the screen where they were when the deletion started.
+//! - The particles' color is taken as an `Hsla` in place of a CSS string. The default of `maxParticles` is, as in the
+//!   original, 700 when the CPU has 4 cores or fewer and 1400 otherwise (GPUI has no way to find out whether the screen
+//!   is a touch screen, so `pointer: coarse` is not read).
+//! - For the `layout="position"` of the rows as they move, a row's place is computed from the rows' heights and gaps,
+//!   and the row is moved there from its previous place by a spring.
+//! - The icons are drawn from the same paths as in the original, with round line ends and corners (they are not lucide
+//!   icons, so `Icon` is not used).
+//! - The description shown beside the pointer when it is over a row (HTML's `title`) is shown with GPUI's tooltip.
+//! - The heading's `tracking-[0.01em]` and the `truncate tracking-[-0.01em]` of the rows' titles are done with
+//!   `text::TrackedText` (`TrackedText::truncate` cuts a title and ends it with "…").
+//! - The shadow inside the card (`inset 0 1px 0`) is drawn as a 1px line along the card's top edge.
+//! - The `ring-1` of the rows and of the icons' boxes is drawn as a 1px border laid outside the element. This is
+//!   because a GPUI shadow is also drawn under the element and lightens a half-transparent ground.
+//! - The text for screen readers (`sr-only` and `aria-live`), the `active:scale-[0.92]` while pressed, the duration of
+//!   the color changes on hover (`transition`) and the underline's position (`underline-offset-4`) are left out.
+//! - What the original's `useParticleDelete`, `particleDelete()` and `restoreParticleDelete()` do is done with
+//!   `ParticleDeleteContainer`. It passes a [`ParticleDeleteHandle`] to the function that makes its content, and the
+//!   deletion is started from there.
+//! - Under `prefers-reduced-motion`, the original fades the element in 160ms in place of the particles. This is not
+//!   offered.
 
 use std::{collections::HashMap, f32::consts::PI, rc::Rc, sync::OnceLock, time::Instant};
 

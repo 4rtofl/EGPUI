@@ -1,17 +1,25 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! EasyUI's Drag to Confirm (<https://easyui.site/components/drag-to-confirm>).
 //!
-//! ## EasyUI との違い
+//! ## Differences from EasyUI
 //!
-//! - つまみにフォーカスして Enter・Space・→ で確定するために、`Entity`（[`Render`]）です。
-//!   `cx.new(|cx| DragToConfirm::new(cx).label(…))` で作ります
-//! - `icon`・`confirmedIcon`（EasyUI では ReactNode）は、[`IconName`] で受けます
-//! - 確定したときの振動（`haptic`、`navigator.vibrate`）は、GPUI に無いので、ありません
-//! - つまみの `whileDrag` の 1.04 倍と `whileTap` の 0.96 倍、確定の文字の 0.94 倍からの出方は、つまみの地と枠、
-//!   文字の opacity で表し、アイコンと文字の大きさは変えていません（確定のアイコンは `Icon::scale` で 0 倍から出ます）
-//! - 溝の内側の影（`shadow-[inset_…]`）は、描いていません
-//! - 画面の読み上げ用の隠れたボタン（`sr-only`）は、1px の見えない要素で、つまみの次に Tab で止まり、Enter と Space で
-//!   確定します。フォーカスのある隠れたボタンが確定で disabled になると、ブラウザーはフォーカスを外します。ここでは
-//!   フォーカスを持ったままキーを受けなくなり、次の Tab はブラウザーと同じくその次へ移ります
+//! - It is an `Entity` ([`Render`]), so that the handle can take the focus and confirm with Enter, Space and →. It is
+//!   made with `cx.new(|cx| DragToConfirm::new(cx).label(…))`.
+//! - `icon` and `confirmedIcon` (ReactNode in EasyUI) take an [`IconName`].
+//! - There is no vibration on confirming (`haptic`, `navigator.vibrate`), since GPUI has none.
+//! - The handle's 1.04 scale of `whileDrag` and 0.96 scale of `whileTap`, and the confirmed label's entrance from 0.94,
+//!   are shown with the handle's background and border and the label's opacity; the sizes of the icon and the text do
+//!   not change (the confirmed icon enters from 0 with `Icon::scale`).
+//! - The shadow inside the track (`shadow-[inset_…]`) is not drawn.
+//! - The hidden button for screen readers (`sr-only`) is an invisible 1px element that Tab stops at after the handle,
+//!   and that confirms with Enter and Space. When the hidden button has the focus and becomes disabled on confirming,
+//!   the browser drops the focus. Here it keeps the focus and no longer takes keys, and the next Tab moves on to what
+//!   follows it, as in the browser.
 
 use std::rc::Rc;
 use std::sync::Arc;
