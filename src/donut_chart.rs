@@ -25,12 +25,13 @@ use gpui::{
 
 use crate::chart::{self, Dot, EASE_OUT, P, chart_color, key, key_at, muted, polar, round_arc, strong};
 use crate::focus;
+use crate::hover::{HoverColors, HoverColorsExt};
 use crate::layout::Measured;
 use crate::motion::Spring;
 use crate::motion::{self, Transition, Tween};
 use crate::tailwind::TailwindText;
 use crate::tailwind::{NEUTRAL_50, NEUTRAL_900};
-use crate::text;
+use crate::text::TrackedText;
 use crate::theme::ActiveTheme;
 use crate::truncate::TruncatedText;
 
@@ -95,6 +96,7 @@ pub struct DonutChart {
     show_legend: bool,
     legend_row_height: Option<f32>,
     animated: bool,
+    break_value: bool,
 }
 
 impl DonutChart {
@@ -111,6 +113,7 @@ impl DonutChart {
             show_legend: true,
             legend_row_height: None,
             animated: true,
+            break_value: false,
         }
     }
 
@@ -159,6 +162,13 @@ impl DonutChart {
     /// The height of each legend button in pixels (by default `h-10`, 2.5rem).
     pub fn legend_row_height(mut self, height: f32) -> Self {
         self.legend_row_height = Some(height);
+        self
+    }
+
+    /// Whether the value in the middle breaks inside a number with no space to break at, once it is wider than its room
+    /// (`overflow-wrap: break-word`). By default it does not, as EasyUI's, and the number runs past it.
+    pub fn break_value(mut self, anywhere: bool) -> Self {
+        self.break_value = anywhere;
         self
     }
 
@@ -286,6 +296,7 @@ fn hit(arcs: &[PaintedArc], c: P, r: f32, p: P, semi: bool) -> Option<usize> {
 impl RenderOnce for DonutChart {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.theme().clone();
+        let page_outline = focus::chart_outline(cx);
         let id = self.id.clone();
         let now = Instant::now();
         let state = window.use_keyed_state(key(&id, "state"), cx, |_, _| DonutState {
@@ -430,7 +441,7 @@ impl RenderOnce for DonutChart {
                 let k = key(&id, format!("total-{total_mounts}"));
                 let from = if anim { 0. } else { total as f32 };
                 let v = motion::animate_from(window, cx, k, from, total as f32, Tween::new(0.8, EASE_OUT));
-                (self.format_value)(v as f64)
+                (self.format_value)(chart::settled(v, total))
             }
         };
         let readout = div()
@@ -469,13 +480,23 @@ impl RenderOnce for DonutChart {
                     )
                     .child(
                         div()
+                            .debug_selector(|| "donut-chart-value".into())
+                            // `max-w-[70%]` in px: the text wraps at a width known before it is measured.
+                            .w(px(d * 0.7))
                             .tw_tabular_nums()
                             .font_weight(FontWeight::SEMIBOLD)
                             .line_height(relative(1.25))
                             .text_size(px(value_size))
                             .text_color(value_color)
                             // `tracking-[-0.03em]`
-                            .child(text::tracked(&value_text, value_size, -0.03)),
+                            .child({
+                                let number = TrackedText::new(value_text, -0.03);
+                                if self.break_value {
+                                    number.wrap_anywhere()
+                                } else {
+                                    number.wrap()
+                                }
+                            }),
                     )
                     .children(shown_seg.map(|seg| {
                         div()
@@ -598,6 +619,7 @@ impl RenderOnce for DonutChart {
         });
         let legend = self.show_legend.then(|| {
             let count = segs.len();
+            let hover_ground = chart::hover_ground(&theme);
             div()
                 .w_full()
                 .map(|el| {
@@ -624,6 +646,7 @@ impl RenderOnce for DonutChart {
                     let focus_visible = focus::is_focus_visible(&row_focus[i], window, cx);
                     div()
                         .id(key_at(&id, "legend", i))
+                        .debug_selector(|| format!("donut-legend-{i}"))
                         .relative()
                         .track_focus(&row_focus[i])
                         .flex()
@@ -637,7 +660,7 @@ impl RenderOnce for DonutChart {
                         .text_size(px(13.))
                         .cursor_pointer()
                         .opacity(opacity)
-                        .hover(|s| s.bg(chart::hover_ground(&theme)))
+                        .hover_colors(HoverColors::default().bg(hover_ground.opacity(0.), hover_ground))
                         .child(Dot::new(seg.color))
                         .child(label.child(TruncatedText::new(seg.label.clone())))
                         .child(
@@ -664,7 +687,7 @@ impl RenderOnce for DonutChart {
                             theme.rounded_xl(),
                             Some(chart::button_ring(&theme)),
                             1.,
-                            &theme,
+                            page_outline,
                         ))
                         .on_hover(move |hovered, _, cx| {
                             hover_state.update(cx, |s, cx| {
@@ -770,5 +793,36 @@ mod tests {
         let (shown, opacity, dy, _) = readout.frame(Some(2), later);
         assert_eq!(shown, Some(2));
         assert!(opacity < 0.01 && dy > 3.9);
+    }
+
+    #[gpui::test]
+    fn a_total_wider_than_the_middle_breaks_at_its_spaces(cx: &mut gpui::TestAppContext) {
+        let mut height = |written: &'static str, break_value: bool| {
+            let (_, cx) = cx.add_window_view(move |_, _| crate::focus::Holder {
+                draw: Rc::new(move || {
+                    let chart = DonutChart::new("d")
+                        .data(vec![DonutDatum::new("A", 3.), DonutDatum::new("B", 4.)])
+                        .size(120.)
+                        .animated(false)
+                        .break_value(break_value)
+                        .format_value(move |_| written.into());
+                    div().w(px(200.)).child(chart).into_any_element()
+                }),
+                keys: Default::default(),
+            });
+            for _ in 0..3 {
+                cx.update(|window, _| window.refresh());
+                cx.run_until_parked();
+            }
+            f32::from(cx.debug_bounds("donut-chart-value").expect("drawn").size.height)
+        };
+        let line = height("7", false);
+        assert!(
+            (height("12,345,678 tokens", false) - line * 2.).abs() < 1.,
+            "a line is {line}"
+        );
+        // A number with no space: on one line unless it may break inside.
+        assert!((height("123,456,789,012", false) - line).abs() < 1.);
+        assert!(height("123,456,789,012", true) > line * 1.5);
     }
 }

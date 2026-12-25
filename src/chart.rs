@@ -393,6 +393,11 @@ pub fn pct_text(x: f64) -> String {
     }
 }
 
+/// The value a tween shows now: the exact `value` once it has arrived (`f32` would round the cents).
+pub(crate) fn settled(shown: f32, value: f64) -> f64 {
+    if shown == value as f32 { value } else { f64::from(shown) }
+}
+
 /// JavaScript's `Math.round`: halves go up.
 pub fn js_round(x: f64) -> f64 {
     (x + 0.5).floor()
@@ -1278,14 +1283,15 @@ pub(crate) fn plot_ring(theme: &Theme) -> Ring {
 }
 
 /// What an element with corners of `radius` shows while it matches `:focus-visible`: its `ring` and the page's outline
-/// (`index.css`: 2px of `indicator_active`, 2px out; a component's `outline-none` does not take it away). Put them
-/// last in the element, which must be `relative`; `scale` multiplies every length, for a stage scaled to its width.
+/// (`index.css`: 2px of `indicator_active`, 2px out; a component's `outline-none` does not take it away) in `page`, from
+/// [`focus::chart_outline`]. Put them last in the element, which must be `relative`; `scale` multiplies every length,
+/// for a stage scaled to its width.
 pub(crate) fn focus_outlines(
     visible: bool,
     radius: Pixels,
     ring: Option<Ring>,
     scale: f32,
-    theme: &Theme,
+    page: Hsla,
 ) -> Vec<gpui::Div> {
     if !visible {
         return Vec::new();
@@ -1295,7 +1301,9 @@ pub(crate) fn focus_outlines(
         Some(Ring::Outside(width, color)) => outlines.push(focus::outline(radius, width * scale, 0., color)),
         None => {}
     }
-    outlines.push(focus::outline(radius, 2. * scale, 2. * scale, theme.indicator_active));
+    if page.a > 0. {
+        outlines.push(focus::outline(radius, 2. * scale, 2. * scale, page));
+    }
     outlines
 }
 
@@ -1460,11 +1468,13 @@ impl RenderOnce for Tooltip {
             white(0.95)
         };
         let probe_state = state.clone();
-        div()
-            .absolute()
+        let tip = div()
+            .relative()
             .left(px(x))
             .top(px(y))
             .debug_selector(|| "chart-tooltip".into())
+            .flex()
+            .flex_col()
             .min_w(px(112.))
             .rounded(theme.rounded_xl())
             .bg(ground)
@@ -1472,10 +1482,6 @@ impl RenderOnce for Tooltip {
             .py_2()
             .text_size(px(12.))
             .line_height(relative(1.5))
-            // CSS moves the box with a transform, so that its width does not depend on where it is; `left` here
-            // would leave a box by the right edge less room, wrapping its lines, and its size is what it is placed
-            // by from then on.
-            .whitespace_nowrap()
             .map(|tip| match self.ring {
                 Some(color) => {
                     let mut shadows = ShadowSize::Lg.shadows();
@@ -1503,7 +1509,18 @@ impl RenderOnce for Tooltip {
                 changed || state.fresh
             }))
             .children(self.children)
-            .child(ring(&theme, theme.rounded_xl()))
+            .child(ring(&theme, theme.rounded_xl()));
+        // CSS moves the box with a transform, so that its width does not depend on where it is: as wide as what it
+        // says, up to the chart's width, where its lines wrap. `left` on an absolute box would leave one by the right
+        // edge less room.
+        div()
+            .absolute()
+            .top_0()
+            .left_0()
+            .w(px(self.bounds_width))
+            .flex()
+            .items_start()
+            .child(tip)
     }
 }
 
@@ -1746,7 +1763,7 @@ impl<T: Clone + PartialEq + 'static> RenderOnce for PillSwitch<T> {
                 .collect(),
         );
         let values: Rc<Vec<T>> = Rc::new(self.options.iter().map(|(value, _)| value.clone()).collect());
-        let theme = cx.theme().clone();
+        let page_outline = focus::chart_outline(cx);
         root.children(self.options.into_iter().enumerate().map(|(index, (value, label))| {
             let on = selected == Some(index);
             let t = motion::animate(
@@ -1766,6 +1783,7 @@ impl<T: Clone + PartialEq + 'static> RenderOnce for PillSwitch<T> {
             let state = state.clone();
             let mut button = div()
                 .id(key_at(&self.id, "option", index))
+                .debug_selector(|| format!("pill-option-{index}"))
                 .relative()
                 .flex()
                 .items_center()
@@ -1795,7 +1813,7 @@ impl<T: Clone + PartialEq + 'static> RenderOnce for PillSwitch<T> {
                     layout::set(&mut state.buttons[index], Some(bounds))
                 }))
                 .child(div().relative().child(label))
-                .children(focus_outlines(focus_visible, pill_radius, style.ring, 1., &theme))
+                .children(focus_outlines(focus_visible, pill_radius, style.ring, 1., page_outline))
                 .track_focus(&focus.tab_stop(tab_stop))
                 .on_click(move |_, window, cx| {
                     if let Some(on_change) = &on_change {
@@ -1978,6 +1996,22 @@ pub(crate) fn build_frame(
 mod tests {
     use super::*;
 
+    #[test]
+    fn a_number_that_arrived_is_the_one_given_and_not_its_f32() {
+        for value in [
+            123_456_789.,
+            1_234_567.89,
+            -1_234_567.89,
+            2.35,
+            9_007_199_254_740_991.,
+            0.,
+        ] {
+            assert_eq!(settled(value as f32, value), value);
+        }
+        // On the way, what the tween shows.
+        assert_eq!(settled(61_728_396., 123_456_789.), 61_728_396.);
+    }
+
     #[gpui::test]
     fn a_tooltip_at_the_right_edge_keeps_its_line(cx: &mut gpui::TestAppContext) {
         use gpui::{IntoElement, ParentElement, Styled, div, px};
@@ -2001,6 +2035,86 @@ mod tests {
         let tip = cx.debug_bounds("chart-tooltip").expect("drawn");
         // One line of 18px and 8px over and under it.
         assert_eq!(tip.size.height, px(34.), "{tip:?}");
+    }
+
+    #[test]
+    fn a_part_keeps_its_own_ring_without_the_pages_outline() {
+        let rings = |own: Option<super::Ring>, page| super::focus_outlines(true, gpui::px(4.), own, 1., page).len();
+        let own = Some(super::Ring::Outside(2., gpui::red()));
+        assert_eq!((rings(own, gpui::red()), rings(None, gpui::red())), (2, 1));
+        let none = gpui::transparent_black();
+        assert_eq!((rings(own, none), rings(None, none)), (1, 0));
+        assert!(super::focus_outlines(false, gpui::px(4.), own, 1., gpui::red()).is_empty());
+    }
+
+    type Draw = std::rc::Rc<dyn Fn() -> gpui::AnyElement>;
+
+    #[gpui::test]
+    fn the_ground_of_a_row_under_the_pointer_changes_over_time(cx: &mut gpui::TestAppContext) {
+        use crate::{BarChart, BarDatum, BarSeries, CandlestickBar, CandlestickChart, DonutChart, DonutDatum};
+        use crate::{Earnings, EarningsPeriod, EarningsSource};
+        use gpui::{IntoElement, ParentElement, Styled, div, px};
+
+        let bars: Draw = std::rc::Rc::new(|| {
+            BarChart::new("bars")
+                .data(vec![BarDatum::new("Jan").value("a", 2.).value("b", 1.)])
+                .series(vec![BarSeries::new("a", "A"), BarSeries::new("b", "B")])
+                .into_any_element()
+        });
+        let donut: Draw = std::rc::Rc::new(|| {
+            DonutChart::new("donut")
+                .data(vec![DonutDatum::new("A", 2.), DonutDatum::new("B", 1.)])
+                .into_any_element()
+        });
+        let earnings: Draw = std::rc::Rc::new(|| {
+            let sources = vec![EarningsSource::new("a", "A", 2.), EarningsSource::new("b", "B", 1.)];
+            Earnings::new("earnings")
+                .periods(vec![EarningsPeriod::new("7d", "7D").sources(sources)])
+                .into_any_element()
+        });
+        let candles: Draw = std::rc::Rc::new(|| {
+            CandlestickChart::new("candles")
+                .data(vec![
+                    CandlestickBar::new("2026-12-01", 1., 2., 0.5, 1.5),
+                    CandlestickBar::new("2026-12-02", 1.5, 2., 1., 1.8),
+                ])
+                .into_any_element()
+        });
+        for (selector, draw) in [
+            ("bar-legend-0", bars),
+            ("donut-legend-0", donut),
+            ("earnings-source-0", earnings),
+            ("candlestick-frame-0", candles),
+        ] {
+            let (view, cx) = cx.add_window_view(|_, _| crate::focus::Holder {
+                draw: std::rc::Rc::new(move || div().w(px(600.)).child(draw()).into_any_element()),
+                keys: Default::default(),
+            });
+            // How many frames were asked for as the pointer came to `at`, for the colors to move.
+            let mut frames = |at: Option<gpui::Point<gpui::Pixels>>| {
+                let times = || crate::hover::frames::times(view.entity_id());
+                let before = times();
+                if let Some(at) = at {
+                    cx.simulate_mouse_move(at, None, gpui::Modifiers::default());
+                }
+                for _ in 0..4 {
+                    cx.update(|window, _| window.refresh());
+                    cx.run_until_parked();
+                }
+                let asked = times() - before;
+                cx.executor().advance_clock(std::time::Duration::from_secs(1));
+                (asked, cx.debug_bounds(selector))
+            };
+            let row = frames(None).1.unwrap_or_else(|| panic!("{selector} is drawn"));
+            let over = frames(Some(row.center())).0;
+            // A row of `Earnings` under the pointer is the active one too, whose ground comes with a motion of its own.
+            assert!(
+                over > 0 || selector == "earnings-source-0",
+                "{selector} takes its ground"
+            );
+            let away = frames(Some(row.bottom_right() + gpui::point(px(300.), px(300.)))).0;
+            assert!(away > 0, "{selector} loses its ground");
+        }
     }
 
     #[test]

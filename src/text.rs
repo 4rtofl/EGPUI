@@ -78,8 +78,8 @@ pub struct TrackedText {
 enum Fit {
     /// One line as wide as the text, which does not shrink.
     Line,
-    /// Lines broken at the box's width (`white-space: normal`).
-    Wrap,
+    /// Lines broken at the box's width (`white-space: normal`), and in a word wider than it where `anywhere`.
+    Wrap { anywhere: bool },
     /// One line cut with "…" at the box's width (`truncate`).
     Truncate,
 }
@@ -118,7 +118,14 @@ impl TrackedText {
     /// widest line and as tall as its lines. As a flex item it shrinks below its unbroken width only with `min_w_0`
     /// on it or its box, as GPUI's own text does.
     pub fn wrap(mut self) -> Self {
-        self.fit = Fit::Wrap;
+        self.fit = Fit::Wrap { anywhere: false };
+        self
+    }
+
+    /// [`wrap`](Self::wrap) that also breaks a word wider than the box, where the box ends (`overflow-wrap:
+    /// break-word`).
+    pub fn wrap_anywhere(mut self) -> Self {
+        self.fit = Fit::Wrap { anywhere: true };
         self
     }
 
@@ -149,8 +156,8 @@ struct Paragraph {
 
 impl Paragraph {
     /// The lines the paragraph takes at `width` (none: as wide as it is), each `start..end` in characters.
-    fn lines(&self, width: Option<Pixels>) -> Vec<(usize, usize)> {
-        break_lines(&self.line.starts, &self.spaces, width)
+    fn lines(&self, width: Option<Pixels>, anywhere: bool) -> Vec<(usize, usize)> {
+        break_lines(&self.line.starts, &self.spaces, width, anywhere)
     }
 
     /// How wide the characters `start..end` are, with the spacing after each.
@@ -202,7 +209,7 @@ impl Element for TrackedText {
             }
         };
         let paragraphs: Vec<Paragraph> = match self.fit {
-            Fit::Wrap => self
+            Fit::Wrap { .. } => self
                 .text
                 .split('\n')
                 .map(|text| shape(text.to_string().into()))
@@ -221,7 +228,7 @@ impl Element for TrackedText {
                 };
                 window.request_layout(style, [], cx)
             }
-            Fit::Wrap => {
+            Fit::Wrap { anywhere } => {
                 let paragraphs = paragraphs.clone();
                 let last: Cell<Option<(Option<Pixels>, Size<Pixels>)>> = Cell::new(None);
                 window.request_measured_layout(gpui::Style::default(), move |known, available, window, _| {
@@ -238,7 +245,7 @@ impl Element for TrackedText {
                         _ => {
                             let (mut widest, mut lines) = (px(0.), 0);
                             for paragraph in paragraphs.iter() {
-                                for line in paragraph.lines(width) {
+                                for line in paragraph.lines(width, anywhere) {
                                     widest = widest.max(paragraph.width(line));
                                     lines += 1;
                                 }
@@ -311,11 +318,11 @@ impl Element for TrackedText {
             Fit::Line => shaped.paragraphs[0]
                 .line
                 .paint(bounds.origin, line_height, color, window),
-            Fit::Wrap => {
+            Fit::Wrap { anywhere } => {
                 let mut top = bounds.origin.y;
                 for paragraph in shaped.paragraphs.iter() {
                     let line = &paragraph.line;
-                    for (start, end) in paragraph.lines(Some(width)) {
+                    for (start, end) in paragraph.lines(Some(width), anywhere) {
                         let x = bounds.origin.x + shift(paragraph.width((start, end))) - line.starts[start];
                         let origin = point(x, top + line.baseline_in(line_height));
                         line.paint_glyphs(origin, color, window, |glyph| (start..end).contains(&glyph.char_index));
@@ -352,9 +359,10 @@ fn ceil_to_device_pixel(width: Pixels, window: &Window) -> Pixels {
 }
 
 /// The lines a paragraph whose characters start at `starts` (and end at its last) breaks into at `width`, as CSS
-/// breaks text: after spaces, with a word wider than `width` on a line of its own. Each line is the characters
-/// `start..end`, without the spaces it ends with; none breaks where `width` is none.
-fn break_lines(starts: &[Pixels], spaces: &[bool], width: Option<Pixels>) -> Vec<(usize, usize)> {
+/// breaks text: after spaces, with a word wider than `width` on a line of its own, or, where `anywhere`, on as many as
+/// it fills. Each line is the characters `start..end`, without the spaces it ends with; none breaks where `width` is
+/// none.
+fn break_lines(starts: &[Pixels], spaces: &[bool], width: Option<Pixels>, anywhere: bool) -> Vec<(usize, usize)> {
     // Layout hands back the width it was given as the content's: a little slack keeps that from breaking a line.
     let fits = |start: usize, end: usize| width.is_none_or(|width| starts[end] - starts[start] <= width + px(0.01));
     let count = spaces.len();
@@ -371,8 +379,16 @@ fn break_lines(starts: &[Pixels], spaces: &[bool], width: Option<Pixels>) -> Vec
             if !fit && end > start {
                 break;
             }
-            end = word_end;
-            next = word_end;
+            end = if fit || !anywhere {
+                word_end
+            } else {
+                // At least a character, however narrow the box.
+                (next + 1..word_end)
+                    .rev()
+                    .find(|&end| fits(start, end))
+                    .unwrap_or(next + 1)
+            };
+            next = end;
             while next < count && spaces[next] {
                 next += 1;
             }
@@ -600,14 +616,23 @@ mod tests {
         let text = "ab cd efgh";
         let starts: Vec<Pixels> = (0..=text.len()).map(|i| px(10. * i as f32)).collect();
         let spaces: Vec<bool> = text.chars().map(char::is_whitespace).collect();
-        let lines = |width: Option<f32>| break_lines(&starts, &spaces, width.map(px));
+        let lines = |width: Option<f32>| break_lines(&starts, &spaces, width.map(px), false);
         assert_eq!(lines(None), [(0, 10)]);
         // "ab cd" is 50px: it fits in 50, and the space after it starts no line.
         assert_eq!(lines(Some(50.)), [(0, 5), (6, 10)]);
         assert_eq!(lines(Some(49.)), [(0, 2), (3, 5), (6, 10)]);
         // A word wider than the width keeps a line of its own.
         assert_eq!(lines(Some(0.)), [(0, 2), (3, 5), (6, 10)]);
-        assert_eq!(break_lines(&[px(0.)], &[], Some(px(10.))), [(0, 0)]);
+        assert_eq!(break_lines(&[px(0.)], &[], Some(px(10.)), false), [(0, 0)]);
+
+        // `overflow-wrap: break-word`: a word too wide for a line fills as many as it takes.
+        let anywhere = |width: f32| break_lines(&starts, &spaces, Some(px(width)), true);
+        assert_eq!(anywhere(50.), lines(Some(50.)));
+        assert_eq!(anywhere(30.), [(0, 2), (3, 5), (6, 9), (9, 10)]);
+        assert_eq!(
+            anywhere(5.),
+            [(0, 1), (1, 2), (3, 4), (4, 5), (6, 7), (7, 8), (8, 9), (9, 10)]
+        );
     }
 
     #[test]

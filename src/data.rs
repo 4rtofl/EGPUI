@@ -368,13 +368,14 @@ pub(crate) fn focus_ring_color(theme: &Theme) -> Hsla {
 }
 
 /// What a button of radius `radius` shows while [`crate::focus::is_focus_visible`]: its `focus-visible:ring-2` in
-/// `ring`, and the page's `:focus-visible` outline (2px of `indicator_active`, 2px out), which its `outline-none` does
-/// not take away. Put them last in a parent of the button's size.
-pub(crate) fn focus_rings(radius: Pixels, ring: Hsla, theme: &Theme) -> [Div; 2] {
-    [
-        crate::focus::outline(radius, 2., 0., ring),
-        crate::focus::focus_visible(radius, theme.indicator_active),
-    ]
+/// `ring`, and the page's `:focus-visible` outline (2px of `indicator_active`, 2px out) in `page`, which its
+/// `outline-none` does not take away. Put them last in a parent of the button's size.
+pub(crate) fn focus_rings(radius: Pixels, ring: Hsla, page: Hsla) -> Vec<Div> {
+    let mut rings = vec![crate::focus::outline(radius, 2., 0., ring)];
+    if page.a > 0. {
+        rings.push(crate::focus::focus_visible(radius, page));
+    }
+    rings
 }
 
 /// A `<button>` of `radius`: Tab reaches it while `enabled`, Enter and Space click it, it shows its focus rings,
@@ -521,6 +522,10 @@ impl ButtonLook {
             self.press,
         );
         let theme = cx.theme().clone();
+        let page_outline = match self.ring {
+            Some(_) => crate::focus::chart_outline(cx),
+            None => theme.indicator_active,
+        };
         let Ground { bg, border, ring } = ground(pointer.clone());
         let radius = self.radius;
         let element = div()
@@ -555,7 +560,7 @@ impl ButtonLook {
                 element
                     .children(self.ring.map(|ring| crate::focus::outline(radius, 2., 0., ring)))
                     .when(self.outline, |element| {
-                        element.child(crate::focus::focus_visible(radius, theme.indicator_active))
+                        element.child(crate::focus::focus_visible(radius, page_outline))
                     })
             });
         let element = state.track(element);

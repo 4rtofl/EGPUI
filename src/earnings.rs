@@ -21,7 +21,7 @@
 //! - The trend is drawn from the second frame: its width is measured first.
 //! - `aria-*`, `role`, the live region, the table for screen readers and `className` are left out: EGPUI fills no
 //!   accessibility tree.
-//! - `prefers-reduced-motion` is not read: turn the entrance off with [`Earnings::animated`].
+//! - `prefers-reduced-motion` is not read: pass it on with [`Earnings::reduce_motion`].
 
 use std::rc::Rc;
 
@@ -36,6 +36,7 @@ use crate::chart::{
     self, EASE_OUT, P, PillStyle, PillSwitch, card_ground, card_shadow, key, key_at, muted, pct_text, strong,
 };
 use crate::focus::{self, keyed_focus};
+use crate::hover::{HoverColors, HoverColorsExt};
 use crate::layout::Measured;
 use crate::motion::{self, Easing, Spring, Transition, Tween};
 use crate::tailwind::TailwindText;
@@ -44,7 +45,7 @@ use crate::tailwind::{
     ROSE_600,
 };
 use crate::text;
-use crate::theme::ActiveTheme;
+use crate::theme::{ActiveTheme, Theme};
 use crate::truncate::TruncatedText;
 
 /// `SOURCE_COLORS`: the colors of the sources that have none, in order.
@@ -224,6 +225,7 @@ pub struct Earnings {
     compact: bool,
     payout: Option<EarningsPayout>,
     animated: bool,
+    reduce_motion: bool,
 }
 
 impl Earnings {
@@ -248,6 +250,7 @@ impl Earnings {
             compact: false,
             payout: None,
             animated: true,
+            reduce_motion: false,
         }
     }
 
@@ -319,6 +322,11 @@ impl Earnings {
         self
     }
 
+    /// The card's ground, which the dot on the line is cut out of too.
+    fn ground(&self, theme: &Theme) -> Hsla {
+        self.background.unwrap_or_else(|| card_ground(theme))
+    }
+
     /// Replaces the card shadows, including any outer ring.
     pub fn shadow(mut self, shadow: Vec<BoxShadow>) -> Self {
         self.shadow = Some(shadow);
@@ -346,6 +354,13 @@ impl Earnings {
     /// Whether the numbers count up and the trend and the bars grow in when the card appears.
     pub fn animated(mut self, animated: bool) -> Self {
         self.animated = animated;
+        self
+    }
+
+    /// Whether the system asks for less motion (`prefers-reduced-motion`, which GPUI does not read):
+    /// nothing counts up or grows in, and another period's numbers, trend and bars show at once. Fades stay.
+    pub fn reduce_motion(mut self, reduce: bool) -> Self {
+        self.reduce_motion = reduce;
         self
     }
 }
@@ -419,11 +434,6 @@ fn money(amount: f64, whole: bool, code: &str, format: Option<&Money>) -> String
     }
 }
 
-/// The value a tween shows now: the exact `value` once it has arrived (`f32` would round the cents).
-fn settled(shown: f32, value: f64) -> f64 {
-    if shown == value as f32 { value } else { f64::from(shown) }
-}
-
 struct EarningsState {
     period: SharedString,
     active: Option<SharedString>,
@@ -446,8 +456,10 @@ impl EarningsState {
 impl RenderOnce for Earnings {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.theme().clone();
+        let page_outline = focus::chart_outline(cx);
         let id = self.id.clone();
-        let anim = self.animated;
+        let reduce = self.reduce_motion;
+        let anim = self.animated && !reduce;
         let first = self
             .default_period
             .clone()
@@ -478,6 +490,7 @@ impl RenderOnce for Earnings {
         let spark_bounds = size_state.bounds(cx);
         let width = size_state.width(cx, 480.);
 
+        let ground = self.ground(&theme);
         let mut periods = self.periods;
         let period_id = state.read(cx).period.clone();
         let Some(index) = periods
@@ -564,9 +577,9 @@ impl RenderOnce for Earnings {
             key(&id, "readout"),
             if anim { 0. } else { value as f32 },
             value as f32,
-            Tween::new(if quick { 0.25 } else { 0.9 }, EASE_OUT),
+            Transition::from(Tween::new(if quick { 0.25 } else { 0.9 }, EASE_OUT)).unless(reduce),
         );
-        let shown = settled(shown, value);
+        let shown = chart::settled(shown, value);
         let readout_text = if value == total && !quick {
             money(shown, big, &self.currency, self.format_money.as_ref())
         } else {
@@ -576,7 +589,7 @@ impl RenderOnce for Earnings {
 
         /* trend */
         let accent = self.accent.unwrap_or_else(|| chart::hex(SOURCE_COLORS[0]));
-        let morph = Spring::from_duration(0.6, 0.);
+        let morph = Transition::from(Spring::from_duration(0.6, 0.)).unless(reduce);
         let spark = (n > 1 && measured).then(|| {
             let target = trend_points(&trend, width);
             let pts: Vec<P> = target
@@ -623,7 +636,8 @@ impl RenderOnce for Earnings {
             } else {
                 chart::black(0.2)
             };
-            let ring = card_ground(&theme);
+            // The dot is cut out of the card it is on.
+            let ring = ground;
             canvas(
                 |_, _, _| {},
                 move |bounds, _, window, _| {
@@ -870,7 +884,7 @@ impl RenderOnce for Earnings {
                     theme.rounded_md(),
                     Some(chart::plot_ring(&theme)),
                     1.,
-                    &theme,
+                    page_outline,
                 ))
         };
 
@@ -882,7 +896,7 @@ impl RenderOnce for Earnings {
             if anim {
                 Transition::from(Spring::from_duration(0.8, 0.1)).delay(i as f32 * 0.06)
             } else {
-                morph.into()
+                morph
             }
         };
         let split =
@@ -924,6 +938,7 @@ impl RenderOnce for Earnings {
                     let (enter_id, click_id) = (s.id.clone(), s.id.clone());
                     let mut segment = div()
                         .id(key_at(&id, "segment", i))
+                        .debug_selector(|| format!("earnings-segment-{i}"))
                         .h(px(12. * scale_y))
                         .min_w(px(3.))
                         .rounded_full()
@@ -980,6 +995,7 @@ impl RenderOnce for Earnings {
             );
             let on_ground = if dark { chart::white(0.05) } else { chart::black(0.04) };
             let hover_ground = if dark { chart::white(0.04) } else { chart::black(0.03) };
+            let rest = on_ground.opacity(on_t);
             let amount_target = s.amount;
             let amount = motion::animate_from(
                 window,
@@ -987,7 +1003,7 @@ impl RenderOnce for Earnings {
                 key(&id, format!("amount-{}", s.id)),
                 if anim { 0. } else { amount_target as f32 },
                 amount_target as f32,
-                Tween::new(0.9, EASE_OUT),
+                Transition::from(Tween::new(0.9, EASE_OUT)).unless(reduce),
             );
             let bar_target = (s.amount / max_amount).max(0.01) as f32;
             let bar = motion::animate_from(
@@ -999,7 +1015,7 @@ impl RenderOnce for Earnings {
                 if anim {
                     Transition::from(Tween::new(0.9, EASE_OUT)).delay(0.1 + i as f32 * 0.06)
                 } else {
-                    morph.into()
+                    morph
                 },
             );
             let (enter_state, click_state) = (state.clone(), state.clone());
@@ -1014,6 +1030,7 @@ impl RenderOnce for Earnings {
             let row_visible = focus::is_focus_visible(&row_focus[i], window, cx);
             let mut row = div()
                 .id(key_at(&id, "source", i))
+                .debug_selector(|| format!("earnings-source-{i}"))
                 .track_focus(&row_focus[i])
                 .relative()
                 .flex()
@@ -1024,7 +1041,7 @@ impl RenderOnce for Earnings {
                 .rounded(theme.rounded_2xl())
                 .px_2p5()
                 .py_2()
-                .bg(on_ground.opacity(on_t))
+                .hover_colors(HoverColors::default().bg(rest, if on { rest } else { hover_ground }))
                 .opacity(opacity)
                 .on_hover(move |hovered, _, cx| {
                     enter_state.update(cx, |s, cx| {
@@ -1049,15 +1066,12 @@ impl RenderOnce for Earnings {
                         }
                     })
                 });
-            if !on {
-                row = row.hover(move |style| style.bg(hover_ground));
-            }
             row = row.children(chart::focus_outlines(
                 row_visible,
                 theme.rounded_2xl(),
                 Some(chart::button_ring(&theme)),
                 1.,
-                &theme,
+                page_outline,
             ));
             row.child(
                 div()
@@ -1102,7 +1116,7 @@ impl RenderOnce for Earnings {
                                     .text_size(px(13.5))
                                     .font_weight(FontWeight::MEDIUM)
                                     .text_color(strong_color)
-                                    .child(money_exact(settled(amount, amount_target))),
+                                    .child(money_exact(chart::settled(amount, amount_target))),
                             ),
                     )
                     .child(
@@ -1200,7 +1214,7 @@ impl RenderOnce for Earnings {
             .w_full()
             .min_w_0()
             .rounded(px(22.))
-            .bg(self.background.unwrap_or_else(|| card_ground(&theme)))
+            .bg(ground)
             .p(px(if self.compact { 16. } else { 24. }))
             .text_color(chart::body(&theme))
             .line_height(relative(1.5))
@@ -1226,6 +1240,13 @@ mod tests {
             assert_eq!(favorable(GoodWhen::Up, rising), rising);
             assert_ne!(favorable(GoodWhen::Down, rising), rising);
         }
+    }
+
+    #[test]
+    fn the_ground_is_the_callers_or_the_cards() {
+        let theme = Theme::dark();
+        assert_eq!(Earnings::new("t").ground(&theme), card_ground(&theme));
+        assert_eq!(Earnings::new("t").background(gpui::red()).ground(&theme), gpui::red());
     }
 
     #[test]
@@ -1263,5 +1284,42 @@ mod tests {
         assert_eq!(points.len(), N_POINTS);
         assert_eq!(points[0], (2., SPARK_H - PAD_B));
         assert_eq!(points[N_POINTS - 1], (402., PAD_T));
+    }
+
+    #[gpui::test]
+    fn another_period_shows_at_once_where_motion_is_reduced(cx: &mut gpui::TestAppContext) {
+        use gpui::{Modifiers, VisualTestContext};
+
+        for reduce in [true, false] {
+            let (_, cx) = cx.add_window_view(|_, _| crate::focus::Holder {
+                draw: Rc::new(move || {
+                    let period = |id: &'static str, a, b| {
+                        let sources = vec![EarningsSource::new("a", "A", a), EarningsSource::new("b", "B", b)];
+                        EarningsPeriod::new(id, id).trend(vec![1., 2.]).sources(sources)
+                    };
+                    let card = Earnings::new("earnings")
+                        .periods(vec![period("7D", 300., 100.), period("30D", 100., 300.)])
+                        .animated(false)
+                        .reduce_motion(reduce);
+                    div().w(px(600.)).child(card).into_any_element()
+                }),
+                keys: Default::default(),
+            });
+            let part = |cx: &mut VisualTestContext| {
+                for _ in 0..2 {
+                    cx.update(|window, _| window.refresh());
+                    cx.run_until_parked();
+                }
+                cx.debug_bounds("earnings-segment-0").expect("drawn").size.width
+            };
+            let first = part(cx);
+            let other = cx.debug_bounds("pill-option-1").expect("drawn").center();
+            cx.simulate_click(other, Modifiers::default());
+            let at_once = part(cx);
+            cx.executor().advance_clock(std::time::Duration::from_secs(2));
+            let settled = part(cx);
+            assert!(settled < first, "{settled:?} of {first:?}");
+            assert_eq!(at_once == settled, reduce, "{at_once:?}, then {settled:?}");
+        }
     }
 }

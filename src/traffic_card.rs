@@ -20,7 +20,7 @@
 //!   paint.
 //! - The caller can add a legend below the axis and a ring around the card, change the background and the
 //!   size of the headline number, and set the words shown for fewer than two points.
-//! - `prefers-reduced-motion` is not read: turn the motion off with [`TrafficCard::animated`].
+//! - `prefers-reduced-motion` is not read: pass it on with [`TrafficCard::reduce_motion`].
 
 use std::rc::Rc;
 
@@ -175,6 +175,7 @@ pub struct TrafficCard {
     empty_label: SharedString,
     show_legend: bool,
     animated: bool,
+    reduce_motion: bool,
 }
 
 impl TrafficCard {
@@ -196,6 +197,7 @@ impl TrafficCard {
             empty_label: "Not enough data".into(),
             show_legend: false,
             animated: true,
+            reduce_motion: false,
         }
     }
 
@@ -303,6 +305,13 @@ impl TrafficCard {
         self.animated = animated;
         self
     }
+
+    /// Whether the system asks for less motion (`prefers-reduced-motion`, which GPUI does not read):
+    /// nothing counts up or rises, and the ring and the tooltip are at once at the column being read. Fades stay.
+    pub fn reduce_motion(mut self, reduce: bool) -> Self {
+        self.reduce_motion = reduce;
+        self
+    }
 }
 
 /// `RangeSwitch`'s look.
@@ -408,8 +417,10 @@ type PaintedColumn = (f32, f32, Vec<(f32, f32, Hsla)>);
 impl RenderOnce for TrafficCard {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.theme().clone();
+        let page_outline = focus::chart_outline(cx);
         let id = self.id.clone();
-        let anim = self.animated;
+        let reduce = self.reduce_motion;
+        let anim = self.animated && !reduce;
         let first_range = self
             .default_range
             .clone()
@@ -449,14 +460,15 @@ impl RenderOnce for TrafficCard {
 
         // The headline counts up from 0 when first shown, and moves to each new total.
         let shown = if anim {
-            motion::animate_from(
+            let counted = motion::animate_from(
                 window,
                 cx,
                 key(&id, "total"),
                 0.,
                 total as f32,
                 Tween::new(0.9, EASE_OUT),
-            ) as f64
+            );
+            chart::settled(counted, total)
         } else {
             total
         };
@@ -471,10 +483,18 @@ impl RenderOnce for TrafficCard {
             };
             (column.x - 3., column.top - 3., height - column.top + 6., tip)
         });
-        let ring_x = chart::follow(window, cx, key(&id, "ring-x"), target.map(|t| t.0), HOVER_SPRING);
-        let ring_y = chart::follow(window, cx, key(&id, "ring-y"), target.map(|t| t.1), HOVER_SPRING);
-        let ring_h = chart::follow(window, cx, key(&id, "ring-h"), target.map(|t| t.2), HOVER_SPRING);
-        let tip_x = chart::follow(window, cx, key(&id, "tip-x"), target.map(|t| t.3), HOVER_SPRING);
+        let mut glide = |name: &str, to: Option<f32>| {
+            let name = key(&id, name);
+            if reduce {
+                // The first place after none is taken at once.
+                chart::follow(window, cx, name.clone(), None, HOVER_SPRING);
+            }
+            chart::follow(window, cx, name, to, HOVER_SPRING)
+        };
+        let ring_x = glide("ring-x", target.map(|t| t.0));
+        let ring_y = glide("ring-y", target.map(|t| t.1));
+        let ring_h = glide("ring-h", target.map(|t| t.2));
+        let tip_x = glide("tip-x", target.map(|t| t.3));
         let ring_opacity = motion::animate(
             window,
             cx,
@@ -656,6 +676,7 @@ impl RenderOnce for TrafficCard {
             chart::black(0.16)
         };
         let hover_ring = div()
+            .debug_selector(|| "traffic-ring".into())
             .absolute()
             .left(px(ring_x))
             .top(px(ring_y))
@@ -757,6 +778,7 @@ impl RenderOnce for TrafficCard {
             .child(
                 div()
                     .id(key(&id, "chart"))
+                    .debug_selector(|| "traffic-plot".into())
                     .relative()
                     .mt_4()
                     .h(px(height))
@@ -796,7 +818,7 @@ impl RenderOnce for TrafficCard {
                         theme.rounded_md(),
                         Some(chart::plot_ring(&theme)),
                         1.,
-                        &theme,
+                        page_outline,
                     ))
                     .children((n < 2).then(|| {
                         div()
@@ -867,5 +889,36 @@ mod tests {
         assert!((first[0].y - (100. - 10. * scale)).abs() < 1e-4);
         assert!((first[1].y - (100. - 20. * scale - 3.)).abs() < 1e-4);
         assert_eq!(cols[1].x, 70.);
+    }
+
+    #[gpui::test]
+    fn the_ring_is_at_once_around_the_next_column_where_motion_is_reduced(cx: &mut gpui::TestAppContext) {
+        let (_, cx) = cx.add_window_view(|_, _| crate::focus::Holder {
+            draw: Rc::new(|| {
+                let points = ["1", "2", "3", "4"].map(|day| TrafficPoint::new(day).value("a", 10.));
+                let card = TrafficCard::new("traffic")
+                    .channels(vec![TrafficChannel::new("a", "A")])
+                    .ranges(vec![TrafficRange::new("day", "Day", points.to_vec())])
+                    .reduce_motion(true);
+                div().w(px(400.)).child(card).into_any_element()
+            }),
+            keys: Default::default(),
+        });
+        let draw = |cx: &mut gpui::VisualTestContext| {
+            for _ in 0..3 {
+                cx.update(|window, _| window.refresh());
+                cx.run_until_parked();
+            }
+        };
+        draw(cx);
+        let plot = cx.debug_bounds("traffic-plot").expect("drawn");
+        // The middle of the first column's place, then of the last one's.
+        for along in [0.125, 0.875] {
+            let at = gpui::point(plot.left() + plot.size.width * along, plot.center().y);
+            cx.simulate_mouse_move(at, None, gpui::Modifiers::default());
+            cx.update(|window, _| window.refresh());
+            let ring = cx.debug_bounds("traffic-ring").expect("drawn");
+            assert!(ring.left() <= at.x && at.x <= ring.right(), "{ring:?} around {at:?}");
+        }
     }
 }

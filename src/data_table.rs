@@ -86,7 +86,7 @@
 //!   when its row comes back into view (GPUI builds only the rows in view).
 //! - Dates show as `M/D/YYYY` in UTC (`toLocaleDateString()` uses the browser's locale and time zone), and sort and
 //!   search as EasyUI does. Text sorts as `localeCompare(…, { numeric: true, sensitivity: "base" })` for Latin
-//!   letters, digits, spaces and punctuation; other scripts sort by code point.
+//!   letters, kana (as in Japanese), digits, spaces and punctuation; other scripts sort by code point.
 //! - The letter spacing the texts take from easyui.site's `body` (-0.011em) is left out, so they are about 2% longer.
 //! - `useReducedMotion` is not followed: GPUI does not read the system's setting.
 
@@ -586,6 +586,8 @@ struct RowMotion<T> {
     row_height: f32,
     /// The heights of the cards or wrapping rows, as they were last drawn.
     heights: HashMap<RowId, f32>,
+    /// [`DataTable::reduce_motion`]: rows are at once in their new places.
+    reduce: bool,
 }
 
 impl<T> RowMotion<T> {
@@ -600,6 +602,7 @@ impl<T> RowMotion<T> {
             leaving: Vec::new(),
             row_height,
             heights: HashMap::new(),
+            reduce: false,
         }
     }
 
@@ -639,7 +642,7 @@ impl<T> RowMotion<T> {
             }
             for placed in &next {
                 match drawn.get(&placed.id) {
-                    Some(at) if (at - placed.top).abs() > 0.5 => {
+                    Some(at) if !self.reduce && (at - placed.top).abs() > 0.5 => {
                         self.glides.insert(
                             placed.id.clone(),
                             Glide {
@@ -995,6 +998,13 @@ impl<T: DataTableRow> DataTable<T> {
         self
     }
 
+    /// Whether the system asks for less motion (`prefers-reduced-motion`; GPUI does not read it): rows are at once in
+    /// their new places as the table is sorted or searched. Fades stay.
+    pub fn reduce_motion(mut self, reduce: bool) -> Self {
+        self.motion.reduce = reduce;
+        self
+    }
+
     /// Replaces the rows.
     pub fn set_rows(&mut self, rows: impl IntoIterator<Item = T>, cx: &mut Context<Self>) {
         self.rows = rows.into_iter().map(Rc::new).collect();
@@ -1201,6 +1211,7 @@ impl<T: DataTableRow> DataTable<T> {
         let theme = cx.theme().clone();
         let focus = keyed_focus(window, cx, child_id(&self.id, format!("focus-{key}")), true);
         let focused = crate::focus::is_focus_visible(&focus, window, cx);
+        let page_outline = crate::focus::chart_outline(cx);
         let on_key = click.clone();
         let own = focus.clone();
         element
@@ -1220,7 +1231,7 @@ impl<T: DataTableRow> DataTable<T> {
                 }
             })
             .when(focused, |element| {
-                element.children(data::focus_rings(radius, data::focus_ring_color(&theme), &theme))
+                element.children(data::focus_rings(radius, data::focus_ring_color(&theme), page_outline))
             })
     }
 
@@ -1883,6 +1894,7 @@ impl<T: DataTableRow> DataTable<T> {
             let p = BAR_ENTER.easing.apply((t / BAR_ENTER.duration).min(1.));
             (p, 6. * (1. - p))
         };
+        let y = if self.motion.reduce { 0. } else { y };
         if opacity < 1. || self.bar.leaving {
             window.request_animation_frame();
         }
@@ -2032,7 +2044,7 @@ impl<T: DataTableRow> DataTable<T> {
                     field.child(crate::focus::outline(radius, 2., 0., ring_color.opacity(ring)))
                 })
                 .when(focused, |field| {
-                    field.child(crate::focus::focus_visible(radius, theme.indicator_active))
+                    field.child(crate::focus::focus_visible(radius, crate::focus::chart_outline(cx)))
                 })
                 .into_any_element()
         } else {
@@ -2404,7 +2416,7 @@ impl<T: DataTableRow> Render for DataTable<T> {
                                     .right_0()
                                     .bottom(px(-4.))
                                     .h(px(2.))
-                                    .bg(theme.indicator_active),
+                                    .bg(crate::focus::chart_outline(cx)),
                             )
                         }),
                 )
@@ -2507,6 +2519,7 @@ fn checkbox(
     let mark = colors.pick(gpui::white(), hex(NEUTRAL_900));
     let focus = keyed_focus(window, cx, child_id(&id, "focus"), true);
     let focused = crate::focus::is_focus_visible(&focus, window, cx);
+    let page_outline = crate::focus::chart_outline(cx);
     let radius = px(6.);
     let keyboard = on_toggle.clone();
     let press = focus.clone();
@@ -2547,7 +2560,7 @@ fn checkbox(
                 }),
         )
         .when(focused, |element| {
-            element.children(data::focus_rings(radius, data::focus_ring_color(&theme), &theme))
+            element.children(data::focus_rings(radius, data::focus_ring_color(&theme), page_outline))
         });
     data::tab_button(element, &focus).on_click(move |event, window, cx| {
         if event.mouse_position().is_none() {
@@ -2633,7 +2646,15 @@ fn collation_keys(text: &str) -> Vec<CollationKey> {
         } else if c.is_whitespace() {
             keys.push(CollationKey::Space);
         } else if c.is_alphanumeric() {
-            keys.push(CollationKey::Letter(base_letter(c)));
+            let before = match keys.last() {
+                Some(CollationKey::Letter(letter)) => Some(*letter),
+                _ => None,
+            };
+            let letter = match (c, before.and_then(kana_vowel)) {
+                ('ー', Some(vowel)) => vowel,
+                _ => base_letter(c),
+            };
+            keys.push(CollationKey::Letter(letter));
         } else if c.is_ascii_punctuation() && !"$+<=>^`|~".contains(c) {
             keys.push(CollationKey::Punctuation(c));
         } else {
@@ -2643,11 +2664,30 @@ fn collation_keys(text: &str) -> Vec<CollationKey> {
     keys
 }
 
-/// A letter without its case and its accent (Latin-1's accented letters).
+/// The vowel a kana of [`base_letter`] ends in, which `ー` after it makes longer (`ん` has none).
+fn kana_vowel(kana: char) -> Option<char> {
+    const ROWS: [(char, &str); 5] = [
+        ('あ', "あかさたなはまやらわ"),
+        ('い', "いきしちにひみりゐ"),
+        ('う', "うくすつぬふむゆる"),
+        ('え', "えけせてねへめれゑ"),
+        ('お', "おこそとのほもよろを"),
+    ];
+    ROWS.iter().find(|(_, row)| row.contains(kana)).map(|&(vowel, _)| vowel)
+}
+
+/// A letter without its case and its accent (Latin-1's accented letters); a kana as the large hiragana without its
+/// voicing mark.
 fn base_letter(c: char) -> char {
     const LATIN1: &str = "aaaaaaaceeeeiiiidnooooo\u{d7}ouuuuyts";
+    // From `ぁ` (U+3041) to `ゖ` (U+3096); the katakana are in the same order from `ァ` (U+30A1).
+    const KANA: &str = "ああいいううええおおかかききくくけけここささししすすせせそそたたちちつつつててとと\
+                        なにぬねのはははひひひふふふへへへほほほまみむめもややゆゆよよらりるれろわわゐゑをんうかけ";
     let lower = c.to_lowercase().next().unwrap_or(c);
+    let kana = |first: u32| KANA.chars().nth((lower as u32 - first) as usize).unwrap_or(lower);
     match lower as u32 {
+        0x3041..=0x3096 => kana(0x3041),
+        0x30a1..=0x30f6 => kana(0x30a1),
         0xe0..=0xff => {
             let base = LATIN1.chars().nth((lower as u32 - 0xe0) as usize).unwrap_or(lower);
             if lower == '\u{f7}' { lower } else { base }
@@ -2959,7 +2999,10 @@ impl GoodWhen {
 pub struct DeltaPill {
     value: f32,
     good_when: GoodWhen,
+    label: Option<PillLabel>,
 }
+
+type PillLabel = Box<dyn FnOnce(SharedString) -> AnyElement>;
 
 impl DeltaPill {
     /// A pill of `value` percent (12.4, −3.1).
@@ -2967,12 +3010,20 @@ impl DeltaPill {
         Self {
             value,
             good_when: GoodWhen::Up,
+            label: None,
         }
     }
 
     /// Which way is good news.
     pub fn good_when(mut self, good_when: GoodWhen) -> Self {
         self.good_when = good_when;
+        self
+    }
+
+    /// Draws the pill's text (`12.4%`), in place of the plain text: one the pointer can select, for one. It takes the
+    /// pill's size, weight and color.
+    pub fn label<E: IntoElement>(mut self, label: impl FnOnce(SharedString) -> E + 'static) -> Self {
+        self.label = Some(Box::new(move |text| label(text).into_any_element()));
         self
     }
 }
@@ -3017,7 +3068,13 @@ impl RenderOnce for DeltaPill {
                         .flip(r < 0.),
                 )
             })
-            .child(format!("{:.1}%", r.abs()))
+            .child({
+                let text = SharedString::from(format!("{:.1}%", r.abs()));
+                match self.label {
+                    Some(label) => label(text),
+                    None => text.into_any_element(),
+                }
+            })
             .tw_tabular_nums()
     }
 }
@@ -3034,6 +3091,27 @@ mod tests {
         assert_eq!(natural_cmp("a b", "ab"), Ordering::Less);
         assert_eq!(natural_cmp("9 lives", "Alpha"), Ordering::Less);
         assert_eq!(natural_cmp("007", "7"), Ordering::Equal);
+    }
+
+    // As `Intl.Collator("ja", { numeric: true, sensitivity: "base" })` of ICU 78 has them.
+    #[test]
+    fn kana_sort_together_in_the_order_of_the_syllabary() {
+        let mut words = ["みかん", "アップル", "いちご", "オレンジ", "かき", "Banana", "東京"];
+        words.sort_by(|a, b| natural_cmp(a, b));
+        assert_eq!(
+            words,
+            ["Banana", "アップル", "いちご", "オレンジ", "かき", "みかん", "東京"]
+        );
+        for (a, b) in [
+            ("データ", "テエタ"),
+            ("サーバー", "さあばあ"),
+            ("ッャ", "つや"),
+            ("ヴ", "う"),
+        ] {
+            assert_eq!(natural_cmp(a, b), Ordering::Equal, "{a} and {b}");
+        }
+        assert_eq!(natural_cmp("ゖ", "け"), Ordering::Equal);
+        assert_eq!(natural_cmp("コー", "コウ"), Ordering::Greater);
     }
 
     #[test]
@@ -3135,5 +3213,12 @@ mod tests {
         assert_eq!(motion.offset(&2.into(), now), 0.);
         assert_eq!(motion.leaving.len(), 1);
         assert_eq!(motion.leaving[0].top, 0.);
+
+        // Where motion is reduced, 2 is at once in its new place, and 3 fades where it was.
+        motion.reduce = true;
+        let later = now + std::time::Duration::from_secs(5);
+        motion.reorder(place(&[2]), false, later);
+        assert_eq!(motion.offset(&2.into(), later), 0.);
+        assert_eq!(motion.leaving.len(), 1);
     }
 }

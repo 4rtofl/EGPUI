@@ -403,6 +403,15 @@ impl Transition {
         self.delay = seconds;
         self
     }
+
+    /// The same way to move, or none when `reduce`: the value is at its target from the first frame.
+    pub(crate) fn unless(self, reduce: bool) -> Self {
+        if reduce {
+            Tween::new(0., Easing::Linear).into()
+        } else {
+            self
+        }
+    }
 }
 
 impl From<Spring> for Transition {
@@ -455,7 +464,8 @@ impl Motion {
             return (self.to, 0., true);
         }
         let t = now.saturating_duration_since(self.started).as_secs_f32() - self.transition.delay;
-        if t <= 0. {
+        let at_once = matches!(self.transition.kind, TransitionKind::Tween(tween) if tween.duration <= 0.);
+        if t < 0. || (t == 0. && !at_once) {
             return (self.from, 0., false);
         }
         match self.transition.kind {
@@ -802,5 +812,16 @@ mod tests {
         cx.executor().advance_clock(Duration::from_secs(2));
         draw(cx);
         assert_eq!(drawn.get(), (1., gpui::white()));
+    }
+
+    #[test]
+    fn a_value_that_is_not_to_move_is_at_its_target_in_the_frame_it_changes() {
+        let now = Instant::now();
+        let first = |transition: Transition| Motion::new(0., 0., 1., now, transition).sample(now);
+        let spring = Transition::from(Spring::SNAPPY).delay(0.1);
+        assert_eq!(first(spring.unless(false)), (0., 0., false));
+        assert_eq!(first(spring.unless(true)), (1., 0., true));
+        // A change of no time waits its delay all the same.
+        assert_eq!(first(Transition::from(Tween::new(0., Easing::Linear)).delay(0.1)).0, 0.);
     }
 }

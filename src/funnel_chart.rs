@@ -15,7 +15,7 @@
 //!   accessibility tree.
 //! - The chart is drawn from its second frame, once its width is known: React measures it before the first paint.
 //! - The labels, chip fill and signs on changes can be set by the caller. Their defaults are EasyUI's.
-//! - `prefers-reduced-motion` is not read: turn the motion off with [`FunnelChart::animated`].
+//! - `prefers-reduced-motion` is not read: pass it on with [`FunnelChart::reduce_motion`].
 
 use std::rc::Rc;
 
@@ -115,6 +115,7 @@ pub struct FunnelChart {
     signed_changes: bool,
     chip_background: Option<Hsla>,
     animated: bool,
+    reduce_motion: bool,
 }
 
 impl FunnelChart {
@@ -129,6 +130,7 @@ impl FunnelChart {
             signed_changes: false,
             chip_background: None,
             animated: true,
+            reduce_motion: false,
         }
     }
 
@@ -193,6 +195,13 @@ impl FunnelChart {
         self.animated = animated;
         self
     }
+
+    /// Whether the system asks for less motion (`prefers-reduced-motion`, which GPUI does not read):
+    /// nothing grows in, and the bars take their new sizes at once. Fades stay.
+    pub fn reduce_motion(mut self, reduce: bool) -> Self {
+        self.reduce_motion = reduce;
+        self
+    }
 }
 
 const TEXT: f32 = 22.;
@@ -254,6 +263,7 @@ struct PaintedChip {
 impl RenderOnce for FunnelChart {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.theme().clone();
+        let page_outline = focus::chart_outline(cx);
         let id = self.id.clone();
         let state = window.use_keyed_state(key(&id, "state"), cx, |_, cx| FunnelState {
             active: None,
@@ -281,7 +291,8 @@ impl RenderOnce for FunnelChart {
         }
         let measured = size_state.is_measured(cx);
         let width = size_state.width(cx, 480.);
-        let anim = self.animated;
+        let reduce = self.reduce_motion;
+        let anim = self.animated && !reduce;
         let active = state.read(cx).active.filter(|a| *a < n);
         let values: Vec<f64> = self.stages.iter().map(|s| s.value).collect();
         let top = values[0].max(1e-9);
@@ -300,7 +311,7 @@ impl RenderOnce for FunnelChart {
             })
             .collect();
         let extents = bar_extents(&values, width);
-        let reshape = Spring::from_duration(0.7, 0.1);
+        let reshape = Transition::from(Spring::from_duration(0.7, 0.1)).unless(reduce);
 
         let mut bridges = Vec::new();
         let mut painted = Vec::new();
@@ -345,7 +356,7 @@ impl RenderOnce for FunnelChart {
                 let grow: Transition = if anim {
                     Transition::from(Spring::from_duration(0.9, 0.12)).delay(i as f32 * 0.09)
                 } else {
-                    reshape.into()
+                    reshape
                 };
                 let (bx, bw) = extents[i];
                 let (x0, w0) = if anim { (width / 2., 0.) } else { (bx, bw) };
@@ -631,10 +642,12 @@ impl RenderOnce for FunnelChart {
                     .flex()
                     .justify_between()
                     .gap_4()
-                    .child(div().text_color(muted()).child(label.clone()))
+                    .child(div().min_w_0().text_color(muted()).child(label.clone()))
                     .child(div().tw_tabular_nums().text_color(color).child(value))
             };
             div()
+                .flex()
+                .flex_col()
                 .child(
                     div()
                         .mb_1()
@@ -703,7 +716,7 @@ impl RenderOnce for FunnelChart {
                         theme.rounded_lg(),
                         Some(chart::plot_ring(&theme)),
                         1.,
-                        &theme,
+                        page_outline,
                     )),
             )
             .into_any_element()

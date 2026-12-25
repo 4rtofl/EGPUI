@@ -384,6 +384,7 @@ fn delta_colors(delta: &MetricDelta) -> (Hsla, Hsla, Hsla) {
 impl RenderOnce for MetricHUD {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.theme().clone();
+        let page_outline = focus::chart_outline(cx);
         let id = self.id.clone();
         let first_metric = self.metrics.first().map(|m| m.id.clone());
         let default_range = self.default_time_range.clone();
@@ -642,7 +643,7 @@ impl RenderOnce for MetricHUD {
                                         cx.notify();
                                     })
                                 })
-                                .children(chart::focus_outlines(copy_visible, px(0.), None, 1., &theme))
+                                .children(chart::focus_outlines(copy_visible, px(0.), None, 1., page_outline))
                                 .on_click(move |_, _, cx| {
                                     cx.write_to_clipboard(ClipboardItem::new_string(copy_text.clone()));
                                     copy_state.update(cx, |s, cx| {

@@ -400,6 +400,7 @@ fn swap(window: &mut Window, cx: &mut App, id: &ElementId, name: &str, show: boo
 impl RenderOnce for WalletBalance {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.theme().clone();
+        let page_outline = focus::chart_outline(cx);
         let id = self.id.clone();
         let default_visible = self.default_visible;
         let state = window.use_keyed_state(key(&id, "state"), cx, |_, _| WalletState {
@@ -576,7 +577,13 @@ impl RenderOnce for WalletBalance {
                     .w(px(31. * s))
                     .h(px(22. * s)),
                 )
-                .children(chart::focus_outlines(eye_visible, px(9999.), Some(eye_ring), s, &theme))
+                .children(chart::focus_outlines(
+                    eye_visible,
+                    px(9999.),
+                    Some(eye_ring),
+                    s,
+                    page_outline,
+                ))
                 .on_mouse_down(MouseButton::Left, move |_, _, cx| set_pressed(&down_state, true, cx))
                 .on_mouse_up(MouseButton::Left, move |_, _, cx| set_pressed(&up_state, false, cx))
                 .on_mouse_up_out(MouseButton::Left, move |_, _, cx| set_pressed(&out_state, false, cx))

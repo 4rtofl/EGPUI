@@ -37,8 +37,8 @@ mod scale;
 use std::rc::Rc;
 
 use gpui::{
-    App, BorderStyle, BoxShadow, ContentMask, Corners, CursorStyle, DispatchPhase, ElementId, FocusHandle, FontWeight,
-    Hitbox, HitboxBehavior, Hsla, IntoElement, KeyDownEvent, KeyboardButton, MouseButton, MouseDownEvent,
+    AnyView, App, BorderStyle, BoxShadow, ContentMask, Corners, CursorStyle, DispatchPhase, ElementId, FocusHandle,
+    FontWeight, Hitbox, HitboxBehavior, Hsla, IntoElement, KeyDownEvent, KeyboardButton, MouseButton, MouseDownEvent,
     MouseMoveEvent, MouseUpEvent, ParentElement, PathBuilder, Pixels, Point, RenderOnce, Rgba, ScrollEvent,
     SharedString, Styled, Window, canvas, div, point, prelude::*, px, quad, relative, size,
 };
@@ -52,6 +52,7 @@ use scale::{PriceScale, RIGHT_OFFSET, TIME_LABEL_WIDTH, TimeScale, weight};
 
 use crate::chart::{self, Anchor, Baseline, TextStyle, key, key_at};
 use crate::focus::{self, keyed_focus};
+use crate::hover::{HoverColors, HoverColorsExt};
 use crate::layout::Measured;
 use crate::motion::Tween;
 use crate::motion::{self, Easing};
@@ -148,6 +149,7 @@ impl Default for CandlestickChartLabels {
 type Format = Rc<dyn Fn(f64) -> String>;
 type CrosshairHandler = Rc<dyn Fn(&Option<CandlestickBar>, &mut Window, &mut App)>;
 type RetryHandler = Rc<dyn Fn(&mut Window, &mut App)>;
+type Tooltip = Rc<dyn Fn(&mut Window, &mut App) -> AnyView>;
 
 /// A financial chart: candles, volume, a crosshair readout, zoom and pan, range shortcuts, and loading, empty and
 /// error states.
@@ -180,6 +182,7 @@ pub struct CandlestickChart {
     loading: bool,
     error: Option<SharedString>,
     on_retry: Option<RetryHandler>,
+    reset_tooltip: Option<Tooltip>,
     on_crosshair_move: Option<CrosshairHandler>,
     format_price: Option<Format>,
     format_volume: Option<Format>,
@@ -213,6 +216,7 @@ impl CandlestickChart {
             loading: false,
             error: None,
             on_retry: None,
+            reset_tooltip: None,
             on_crosshair_move: None,
             format_price: None,
             format_volume: None,
@@ -335,6 +339,13 @@ impl CandlestickChart {
     /// Adds a "Try again" button to the error state, running `handler`.
     pub fn on_retry(mut self, handler: impl Fn(&mut Window, &mut App) + 'static) -> Self {
         self.on_retry = Some(Rc::new(handler));
+        self
+    }
+
+    /// What shows by the button that resets the zoom, which is only a glyph, once the pointer rests on it: the view
+    /// `build` makes (GPUI's `tooltip`). Nothing by default.
+    pub fn reset_tooltip(mut self, build: impl Fn(&mut Window, &mut App) -> AnyView + 'static) -> Self {
+        self.reset_tooltip = Some(Rc::new(build));
         self
     }
 
@@ -673,6 +684,7 @@ struct Hitboxes {
 impl RenderOnce for CandlestickChart {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.theme().clone();
+        let page_outline = focus::chart_outline(cx);
         let dark = match self.theme {
             CandlestickChartTheme::Light => false,
             CandlestickChartTheme::Dark => true,
@@ -980,7 +992,13 @@ impl RenderOnce for CandlestickChart {
         // `ring-1` as a line around the box: a GPUI box shadow would also paint under it.
         let ring = |radius: Pixels, color: Hsla| focus::outline(radius, 1., 0., color);
         let timeframe = state.read(cx).timeframe.clone();
-        let reset_hover = state.read(cx).reset_hover;
+        let reset_hover = motion::animate(
+            window,
+            cx,
+            key(&id, "reset-hover"),
+            if state.read(cx).reset_hover { 1. } else { 0. },
+            Tween::tailwind(0.15),
+        );
         // `focus-visible:ring-2 focus-visible:ring-[var(--cc-border-strong)]`
         let button_ring = chart::Ring::Outside(2., pal.border_strong);
         let reset_focus = keyed_focus(window, cx, key(&id, "reset-focus"), true);
@@ -1006,6 +1024,7 @@ impl RenderOnce for CandlestickChart {
             div()
                 .tw_tabular_nums()
                 .id(key_at(&id, "frame-button", i))
+                .debug_selector(|| format!("candlestick-frame-{i}"))
                 .track_focus(&frame_focus)
                 .relative()
                 .flex()
@@ -1016,9 +1035,8 @@ impl RenderOnce for CandlestickChart {
                 .px_2()
                 .text_size(px(10.5))
                 .font_weight(FontWeight::MEDIUM)
-                .bg(pal.raised.opacity(t))
+                .hover_colors(HoverColors::default().bg(pal.raised.opacity(t), hover_ground))
                 .text_color(motion::mix_css(pal.muted, pal.text, t))
-                .hover(move |style| style.bg(hover_ground))
                 .child(
                     div()
                         .absolute()
@@ -1033,7 +1051,7 @@ impl RenderOnce for CandlestickChart {
                     theme.rounded_md(),
                     Some(button_ring),
                     1.,
-                    &theme,
+                    page_outline,
                 ))
                 .on_click(move |_, _, cx| {
                     click_state.update(cx, |s, cx| {
@@ -1055,18 +1073,22 @@ impl RenderOnce for CandlestickChart {
             .items_center()
             .justify_center()
             .rounded(theme.rounded_md())
-            .bg(if reset_hover {
-                pal.hover
-            } else {
-                gpui::transparent_black()
+            .debug_selector(|| "candlestick-reset".into())
+            .bg(pal.hover.opacity(reset_hover))
+            .child(glyph(
+                Glyph::Reset,
+                14.,
+                motion::mix_css(pal.muted, pal.text, reset_hover),
+            ))
+            .when_some(self.reset_tooltip.clone(), |button, build| {
+                button.tooltip(move |window, cx| build(window, cx))
             })
-            .child(glyph(Glyph::Reset, 14., if reset_hover { pal.text } else { pal.muted }))
             .children(chart::focus_outlines(
                 reset_visible,
                 theme.rounded_md(),
                 Some(button_ring),
                 1.,
-                &theme,
+                page_outline,
             ))
             .on_hover(move |hovered, _, cx| {
                 reset_hover_state.update(cx, |s, cx| {
@@ -1772,7 +1794,7 @@ impl RenderOnce for CandlestickChart {
                         theme.rounded_md(),
                         Some(button_ring),
                         1.,
-                        &theme,
+                        page_outline,
                     ))
                     .on_click(move |_, window, cx| handler(window, cx))
             });
@@ -1855,7 +1877,7 @@ impl RenderOnce for CandlestickChart {
             })
             // `focus-visible:ring-inset` is painted under lightweight-charts' canvas, whose ground is the surface, so
             // only the page's outline shows (on easyui.site too). The section clips its sides.
-            .children(chart::focus_outlines(plot_visible, px(0.), None, 1., &theme));
+            .children(chart::focus_outlines(plot_visible, px(0.), None, 1., page_outline));
 
         let text_color = pal.text;
         let link_focus = keyed_focus(window, cx, key(&id, "link-focus"), true);
@@ -1896,7 +1918,7 @@ impl RenderOnce for CandlestickChart {
                     .cursor_pointer()
                     .hover(move |style| style.text_color(text_color))
                     .child("Charts by TradingView")
-                    .children(chart::focus_outlines(link_visible, px(0.), None, 1., &theme))
+                    .children(chart::focus_outlines(link_visible, px(0.), None, 1., page_outline))
                     // A link follows Enter, and not Space.
                     .on_click(|event, _, cx| {
                         if crate::focus::clicked_by(event, KeyboardButton::Enter) {
@@ -1960,5 +1982,43 @@ mod tests {
         assert!((scale.spacing - 728. / 22.).abs() < 1e-3);
         apply_timeframe(&mut scale, &frames, "All");
         assert_eq!(scale.right_offset, RIGHT_OFFSET);
+    }
+
+    #[gpui::test]
+    fn the_button_that_resets_the_zoom_says_what_it_does(cx: &mut gpui::TestAppContext) {
+        use gpui::AppContext;
+
+        let (_, cx) = cx.add_window_view(|_, _| crate::focus::Holder {
+            draw: Rc::new(|| {
+                CandlestickChart::new("candles")
+                    .data(vec![CandlestickBar::new("2026-12-01", 1., 2., 0.5, 1.5)])
+                    .reset_tooltip(|_, cx| {
+                        cx.new(|_| crate::focus::Holder {
+                            draw: Rc::new(|| {
+                                div()
+                                    .debug_selector(|| "reset-tip".into())
+                                    .size(px(20.))
+                                    .into_any_element()
+                            }),
+                            keys: Default::default(),
+                        })
+                        .into()
+                    })
+                    .into_any_element()
+            }),
+            keys: Default::default(),
+        });
+        let draw = |cx: &mut gpui::VisualTestContext| {
+            cx.update(|window, _| window.refresh());
+            cx.run_until_parked();
+        };
+        draw(cx);
+        let button = cx.debug_bounds("candlestick-reset").expect("drawn");
+        cx.simulate_mouse_move(button.center(), None, gpui::Modifiers::default());
+        draw(cx);
+        assert!(cx.debug_bounds("reset-tip").is_none(), "not as the pointer passes");
+        cx.executor().advance_clock(std::time::Duration::from_secs(1));
+        draw(cx);
+        assert!(cx.debug_bounds("reset-tip").is_some());
     }
 }

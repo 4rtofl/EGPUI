@@ -35,7 +35,7 @@ use crate::layout::Measured;
 use crate::motion::{self, Easing, Spring, Tween};
 use crate::tailwind::TailwindText;
 use crate::tailwind::{EMERALD_400, EMERALD_500, EMERALD_600, NEUTRAL_50, NEUTRAL_900, ROSE_400, ROSE_500, ROSE_600};
-use crate::text;
+use crate::text::TrackedText;
 use crate::theme::{ActiveTheme, Theme};
 use crate::truncate::TruncatedText;
 
@@ -169,6 +169,7 @@ pub struct StatCard {
     format: Format,
     color: Hsla,
     animated: bool,
+    break_value: bool,
     keep_on_press_outside: bool,
     tabular_value: bool,
     corner_ground: Option<Hsla>,
@@ -179,6 +180,7 @@ pub struct StatCard {
     delta_tooltip: Option<Tooltip>,
     pulse: bool,
     dashed_cursor: bool,
+    tab_stop: bool,
     focus: Option<FocusHandle>,
     metrics: Option<MetricsEdit>,
     colors: Option<ColorsEdit>,
@@ -202,6 +204,7 @@ impl StatCard {
             format: Rc::new(chart::full_format),
             color: chart_color(0),
             animated: true,
+            break_value: false,
             keep_on_press_outside: false,
             tabular_value: true,
             corner_ground: None,
@@ -212,6 +215,7 @@ impl StatCard {
             delta_tooltip: None,
             pulse: true,
             dashed_cursor: true,
+            tab_stop: true,
             focus: None,
             metrics: None,
             colors: None,
@@ -303,6 +307,19 @@ impl StatCard {
     /// still goes as the card loses the focus, and as the pointer leaves it.
     pub fn keep_on_press_outside(mut self, keep: bool) -> Self {
         self.keep_on_press_outside = keep;
+        self
+    }
+
+    /// Whether Tab stops at the card (by default it does): a card without a line has nothing for the keys.
+    pub fn tab_stop(mut self, tab_stop: bool) -> Self {
+        self.tab_stop = tab_stop;
+        self
+    }
+
+    /// Whether the value breaks inside a number with no space to break at, once it is wider than its room
+    /// (`overflow-wrap: break-word`). By default it does not, as EasyUI's, and the number runs past it.
+    pub fn break_value(mut self, anywhere: bool) -> Self {
+        self.break_value = anywhere;
         self
     }
 
@@ -463,15 +480,17 @@ impl RenderOnce for StatCard {
         let fill = self.fill;
         let id = self.id.clone();
         let anim = self.animated;
+        let tab_stop = self.tab_stop;
         let state = window.use_keyed_state(key(&id, "state"), cx, |_, cx| StatState {
             active: None,
-            // `tabIndex={0}`
-            focus: self.focus.clone().unwrap_or_else(|| cx.focus_handle()).tab_stop(true),
+            focus: self.focus.clone().unwrap_or_else(|| cx.focus_handle()),
             had_focus: false,
             intro: Intro::NotStarted,
         });
         // `onBlur={() => setActive(null)}`
         state.update(cx, |s, cx| {
+            // `tabIndex={0}`
+            s.focus = s.focus.clone().tab_stop(tab_stop);
             if chart::blurred(&mut s.had_focus, &s.focus, window) {
                 s.active = None;
                 cx.notify();
@@ -491,7 +510,8 @@ impl RenderOnce for StatCard {
         });
 
         // The number: counts up on the first frame, then follows the scrubber.
-        let target = active.map_or(self.value, |a| self.trend[a]) as f32;
+        let value = active.map_or(self.value, |a| self.trend[a]);
+        let target = value as f32;
         let in_intro = state.update(cx, |s, _| {
             s.intro = match s.intro {
                 Intro::NotStarted if anim => Intro::Running(target),
@@ -793,7 +813,14 @@ impl RenderOnce for StatCard {
                     .line_height(relative(1.))
                     .text_color(value_color)
                     // `tracking-[-0.035em]`
-                    .child(text::tracked(&(self.format)(shown as f64), metrics.value_size, -0.035)),
+                    .child({
+                        let number = TrackedText::new((self.format)(chart::settled(shown, value)), -0.035);
+                        if self.break_value {
+                            number.wrap_anywhere()
+                        } else {
+                            number.wrap()
+                        }
+                    }),
             )
             .children(sub.map(|sub| {
                 div()
@@ -1046,6 +1073,39 @@ mod tests {
             cx.simulate_click(point(px(600.), px(600.)), Modifiers::default());
             redraw(cx);
             assert_eq!(shown.get(), if keep { 2. } else { 3. }, "{keep}");
+        }
+    }
+
+    #[gpui::test]
+    fn a_number_wider_than_the_card_breaks_at_its_spaces(cx: &mut gpui::TestAppContext) {
+        let mut height = |written: &'static str| {
+            let (_, cx) = cx.add_window_view(move |_, _| crate::focus::Holder {
+                draw: Rc::new(move || {
+                    let card = StatCard::new("s", "Requests", 3.)
+                        .animated(false)
+                        .format(move |_| written.into());
+                    let card = div().debug_selector(|| "card".into()).child(card);
+                    div().w(px(160.)).child(card).into_any_element()
+                }),
+                keys: Default::default(),
+            });
+            cx.run_until_parked();
+            f32::from(cx.debug_bounds("card").expect("drawn").size.height)
+        };
+        let line = StatCardMetrics::default().value_size;
+        assert!((height("12,345,678 tokens") - height("3") - line).abs() < 1.);
+    }
+
+    #[gpui::test]
+    fn tab_stops_at_a_card_unless_told(cx: &mut gpui::TestAppContext) {
+        for stop in [true, false] {
+            let (_, cx) = cx.add_window_view(move |_, _| crate::focus::Holder {
+                draw: Rc::new(move || StatCard::new("s", "Requests", 3.).tab_stop(stop).into_any_element()),
+                keys: Default::default(),
+            });
+            cx.run_until_parked();
+            cx.update(|window, cx| window.focus_next(cx));
+            assert_eq!(cx.update(|window, cx| window.focused(cx).is_some()), stop);
         }
     }
 }
