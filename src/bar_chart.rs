@@ -15,6 +15,8 @@
 //! - The bars change from their entrance tween to springs at 1.2s, or when the last bar has grown in if that is
 //!   later.
 //! - `prefers-reduced-motion` is not read: pass it on with [`BarChart::reduce_motion`].
+//! - A name in the legend that wraps makes its button taller. EasyUI keeps the button at 32px, and from three lines on
+//!   the text lies over the names under the bars and the next row of the legend.
 //! - The words of the tooltip and the empty state can be set ([`BarChart::labels`]), and the names under the bars can
 //!   lean as Gasho.Web's do ([`BarChart::lean_labels`]). Their defaults are EasyUI's. GPUI turns no text: a leaning
 //!   name is a picture resvg draws, in a font of the system's.
@@ -745,16 +747,19 @@ impl RenderOnce for BarChart {
                         .read(cx)
                         .clone();
                     let chip_visible = focus::is_focus_visible(&chip_focus, window, cx);
-                    let mut chip = div()
+                    // `rounded-full`, of a chip of one line.
+                    let radius = px(16.);
+                    div()
                         .id(key_at(&id, "legend", i))
                         .debug_selector(|| format!("bar-legend-{i}"))
                         .relative()
                         .track_focus(&chip_focus)
                         .flex()
-                        .h_8()
+                        .min_w_0()
+                        .min_h_8()
                         .items_center()
                         .gap_2()
-                        .rounded_full()
+                        .rounded(radius)
                         .px_3()
                         .text_size(px(12.))
                         .cursor_pointer()
@@ -765,29 +770,31 @@ impl RenderOnce for BarChart {
                             chart::hex(NEUTRAL_400)
                         })
                         .hover_colors(HoverColors::default().bg(hover_ground.opacity(0.), hover_ground))
-                        .child(Dot::new(if on { colors[i] } else { chart::hex(NEUTRAL_400) }));
-                    chip = if on {
-                        chip.child(series.label.clone())
-                    } else {
-                        chip.child(div().line_through().child(series.label.clone()))
-                    };
-                    chip.children(chart::focus_outlines(
-                        chip_visible,
-                        px(9999.),
-                        Some(chart::button_ring(&theme)),
-                        1.,
-                        page_outline,
-                    ))
-                    .on_click(move |_, _, cx| {
-                        state.update(cx, |s, cx| {
-                            if let Some(index) = s.hidden.iter().position(|k| *k == series_key) {
-                                s.hidden.remove(index);
-                            } else if visible_count > 1 {
-                                s.hidden.push(series_key.clone());
-                            }
-                            cx.notify();
+                        .child(Dot::new(if on { colors[i] } else { chart::hex(NEUTRAL_400) }))
+                        .child(
+                            div()
+                                .min_w_0()
+                                .text_center()
+                                .when(!on, |name| name.line_through())
+                                .child(series.label.clone()),
+                        )
+                        .children(chart::focus_outlines(
+                            chip_visible,
+                            radius,
+                            Some(chart::button_ring(&theme)),
+                            1.,
+                            page_outline,
+                        ))
+                        .on_click(move |_, _, cx| {
+                            state.update(cx, |s, cx| {
+                                if let Some(index) = s.hidden.iter().position(|k| *k == series_key) {
+                                    s.hidden.remove(index);
+                                } else if visible_count > 1 {
+                                    s.hidden.push(series_key.clone());
+                                }
+                                cx.notify();
+                            })
                         })
-                    })
                 }))
         });
 
@@ -1027,5 +1034,30 @@ mod tests {
         let long = tip("東京都と神奈川県と千葉県と埼玉県の、店と通信販売を合わせた、税を除いた売上の合計");
         assert!(long.width > short.width);
         assert!(long.height >= short.height + px(18.), "{long:?} after {short:?}");
+    }
+
+    #[gpui::test]
+    fn a_long_name_wraps_in_the_legend_within_the_chart(cx: &mut gpui::TestAppContext) {
+        let mut legend = |name: String| {
+            focus::laid_out(cx, ["bar-plot", "bar-legend-0", "bar-legend-1"], move || {
+                let chart = BarChart::new("bars")
+                    .data(vec![BarDatum::new("1 月").value("a", 2.).value("b", 1.)])
+                    .series(vec![BarSeries::new("a", name.clone()), BarSeries::new("b", "B")])
+                    .animated(false);
+                div().w(px(300.)).child(chart).into_any_element()
+            })
+        };
+        let [_, short, beside] = legend("売上".into());
+        assert_eq!(short.size.height, px(32.), "`h-8`");
+        assert_eq!((beside.top(), beside.left()), (short.top(), short.right() + px(4.)));
+        let [plot, long, below] =
+            legend("東京都と神奈川県と千葉県と埼玉県の、店と通信販売を合わせた、税を除いた売上の合計".repeat(3));
+        assert!(
+            long.left() >= plot.left() && long.right() <= plot.right(),
+            "{long:?} in {plot:?}"
+        );
+        // Three lines of 18px at the least, and the next name under all of them.
+        assert!(long.size.height >= px(54.), "{long:?}");
+        assert!(below.top() >= long.bottom(), "{below:?} under {long:?}");
     }
 }

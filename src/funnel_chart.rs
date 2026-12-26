@@ -11,6 +11,8 @@
 //! - The SVG bars, bridges and chips are drawn on GPUI's `canvas`; a bridge's shape springs by its four corners.
 //! - The headline's `tracking-[-0.03em]`: GPUI has no letter spacing, so it is drawn by `text::TrackedText`, which paints each glyph after the spacing of the characters before it. The number and the words after it are put on one
 //!   baseline with top margins: GPUI's text gives taffy no baseline.
+//! - Where the names of the biggest drop wrap, its percentage is at the right of their last line, not right after the
+//!   last word.
 //! - The table for screen readers, `role="img"`, `ariaLabel` and `className` are left out: EGPUI fills no
 //!   accessibility tree.
 //! - The chart is drawn from its second frame, once its width is known: React measures it before the first paint.
@@ -445,19 +447,24 @@ impl RenderOnce for FunnelChart {
                 )
                 .child(
                     div()
+                        .debug_selector(|| "funnel-drop".into())
                         .flex()
-                        .items_baseline()
+                        .min_w_0()
+                        // Beside the last line of names that wrap.
+                        .items_end()
                         .gap(px(3.))
                         .text_size(px(12.))
                         .text_color(muted())
-                        .child(format!(
+                        .child(div().min_w_0().child(format!(
                             "{}{} → {}",
                             self.labels.drop_prefix,
                             self.stages[worst].label,
                             self.stages[worst + 1].label
-                        ))
+                        )))
                         .child(
                             div()
+                                .debug_selector(|| "funnel-drop-percent".into())
+                                .flex_none()
                                 .tw_tabular_nums()
                                 .text_color(chart::hex(ROSE_500))
                                 .child(self.drop_text(drop_pct(&values, worst))),
@@ -750,5 +757,27 @@ mod tests {
         assert_eq!(bars[1], (100., 200.));
         assert_eq!(bars[2], (186., 28.));
         assert!((drop_pct(&[100., 30.], 0) - 70.).abs() < 1e-9);
+    }
+
+    #[gpui::test]
+    fn long_names_wrap_in_the_biggest_drop_within_the_chart(cx: &mut gpui::TestAppContext) {
+        let mut drop = |name: String| {
+            focus::laid_out(cx, ["chart", "funnel-drop", "funnel-drop-percent"], move || {
+                let stages = vec![FunnelStage::new(name.clone(), 9.), FunnelStage::new("Paid", 3.)];
+                let chart = FunnelChart::new("funnel").stages(stages).animated(false);
+                let holder = div().debug_selector(|| "chart".into()).w(px(300.));
+                holder.child(chart).into_any_element()
+            })
+        };
+        let [_, short, percent] = drop("Visits".into());
+        assert_eq!(short.size.height, px(18.), "one line");
+        assert_eq!((percent.top(), percent.right()), (short.top(), short.right()));
+        let [chart, long, percent] = drop("Visits from every place ".repeat(4));
+        assert!(
+            long.left() >= chart.left() && long.right() <= chart.right(),
+            "{long:?} in {chart:?}"
+        );
+        assert!(long.size.height >= px(54.), "{long:?}");
+        assert_eq!((percent.bottom(), percent.right()), (long.bottom(), long.right()));
     }
 }

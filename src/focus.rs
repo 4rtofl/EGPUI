@@ -347,6 +347,24 @@ impl gpui::Render for Holder {
     }
 }
 
+/// Where `parts` are, once `draw` is laid out in a test window.
+#[cfg(test)]
+pub(crate) fn laid_out<const N: usize>(
+    cx: &mut gpui::TestAppContext,
+    parts: [&'static str; N],
+    draw: impl Fn() -> gpui::AnyElement + 'static,
+) -> [gpui::Bounds<Pixels>; N] {
+    let (_, cx) = cx.add_window_view(|_, _| Holder {
+        draw: std::rc::Rc::new(draw),
+        keys: Default::default(),
+    });
+    for _ in 0..4 {
+        cx.update(|window, _| window.refresh());
+        cx.run_until_parked();
+    }
+    parts.map(|part| cx.debug_bounds(part).expect("drawn"))
+}
+
 #[cfg(test)]
 mod tests {
     use gpui::Keystroke;
