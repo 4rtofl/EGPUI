@@ -2427,7 +2427,7 @@ impl<T: DataTableRow> Render for DataTable<T> {
                                     .right_0()
                                     .bottom(px(-4.))
                                     .h(px(2.))
-                                    .bg(crate::focus::chart_outline(cx)),
+                                    .bg(crate::focus::page_outline(cx)),
                             )
                         }),
                 )
@@ -3270,6 +3270,20 @@ mod tests {
         assert!(ring.bottom() > last.bottom(), "around the footer");
         let cards = notes(cx, 500., |table| table.ring(gpui::red()));
         assert_eq!(rings(cards), []);
+    }
+
+    #[gpui::test]
+    fn outline_none_leaves_the_parts_their_rings_and_the_box_of_the_rows_the_outline(cx: &mut gpui::TestAppContext) {
+        let wide = notes(cx, 900., |table| table);
+        // The search, the box of the rows, the heading and "Show more": their own rings, and the page's outline.
+        assert_eq!(crate::focus::rings_at_each_stop(wide), [(1, 1), (0, 1), (1, 1), (1, 1)]);
+        wide.update(|_, cx| crate::focus::set_chart_outline_none(true, cx));
+        assert_eq!(crate::focus::rings_at_each_stop(wide), [(1, 0), (0, 1), (1, 0), (1, 0)]);
+        // The search, the sort menu, its direction and "Show more" over the cards.
+        let cards = notes(cx, 500., |table| table.default_sort(Sort::asc("text")));
+        assert_eq!(crate::focus::rings_at_each_stop(cards), [(1, 0); 4]);
+        cards.update(|_, cx| crate::focus::set_chart_outline_none(false, cx));
+        assert_eq!(crate::focus::rings_at_each_stop(cards), [(1, 1); 4]);
     }
 
     #[test]

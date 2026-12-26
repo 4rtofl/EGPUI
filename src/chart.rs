@@ -1284,8 +1284,8 @@ pub(crate) fn plot_ring(theme: &Theme) -> Ring {
 
 /// What an element with corners of `radius` shows while it matches `:focus-visible`: its `ring` and the page's outline
 /// (`index.css`: 2px of `indicator_active`, 2px out; a component's `outline-none` does not take it away) in `page`, from
-/// [`focus::chart_outline`]. Put them last in the element, which must be `relative`; `scale` multiplies every length,
-/// for a stage scaled to its width.
+/// [`focus::chart_outline`], or from [`focus::page_outline`] where EasyUI gives the element no `outline-none`. Put them
+/// last in the element, which must be `relative`; `scale` multiplies every length, for a stage scaled to its width.
 pub(crate) fn focus_outlines(
     visible: bool,
     radius: Pixels,
@@ -1763,7 +1763,11 @@ impl<T: Clone + PartialEq + 'static> RenderOnce for PillSwitch<T> {
                 .collect(),
         );
         let values: Rc<Vec<T>> = Rc::new(self.options.iter().map(|(value, _)| value.clone()).collect());
-        let page_outline = focus::chart_outline(cx);
+        // Metric HUD's ranges have neither a ring nor `outline-none`; the others have both.
+        let page_outline = match style.ring {
+            Some(_) => focus::chart_outline(cx),
+            None => focus::page_outline(cx),
+        };
         root.children(self.options.into_iter().enumerate().map(|(index, (value, label))| {
             let on = selected == Some(index);
             let t = motion::animate(
