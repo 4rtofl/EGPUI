@@ -1918,7 +1918,13 @@ impl RenderOnce for CandlestickChart {
                     .cursor_pointer()
                     .hover(move |style| style.text_color(text_color))
                     .child("Charts by TradingView")
-                    .children(chart::focus_outlines(link_visible, px(0.), None, 1., page_outline))
+                    .children(chart::focus_outlines(
+                        link_visible,
+                        px(0.),
+                        None,
+                        1.,
+                        focus::page_outline(cx),
+                    ))
                     // A link follows Enter, and not Space.
                     .on_click(|event, _, cx| {
                         if crate::focus::clicked_by(event, KeyboardButton::Enter) {
@@ -2020,5 +2026,24 @@ mod tests {
         cx.executor().advance_clock(std::time::Duration::from_secs(1));
         draw(cx);
         assert!(cx.debug_bounds("reset-tip").is_some());
+    }
+
+    #[gpui::test]
+    fn outline_none_leaves_the_buttons_their_rings_the_plot_nothing_and_the_link_the_outline(
+        cx: &mut gpui::TestAppContext,
+    ) {
+        let (_, cx) = cx.add_window_view(|_, _| crate::focus::Holder {
+            draw: Rc::new(|| {
+                CandlestickChart::new("candles")
+                    .data(vec![CandlestickBar::new("2026-12-01", 1., 2., 0.5, 1.5)])
+                    .timeframes(vec![CandlestickTimeframe::new("All", None)])
+                    .into_any_element()
+            }),
+            keys: Default::default(),
+        });
+        // The range, the reset, the plot and the link: their own rings, and the page's outline.
+        assert_eq!(focus::rings_at_each_stop(cx), [(1, 1), (1, 1), (0, 1), (0, 1)]);
+        cx.update(|_, cx| focus::set_chart_outline_none(true, cx));
+        assert_eq!(focus::rings_at_each_stop(cx), [(1, 0), (1, 0), (0, 0), (0, 1)]);
     }
 }

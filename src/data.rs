@@ -422,6 +422,14 @@ impl From<Hsla> for Ground {
     }
 }
 
+/// The page's outline of an element with the `focus-visible:ring-2` `ring`: with one it has `outline-none` too.
+fn outline_beside(ring: Option<Hsla>, cx: &App) -> Hsla {
+    match ring {
+        Some(_) => crate::focus::chart_outline(cx),
+        None => cx.theme().indicator_active,
+    }
+}
+
 /// How a `<button>` of the data group behaves and shows its focus.
 #[derive(Clone, Copy)]
 pub(crate) struct ButtonLook {
@@ -521,11 +529,7 @@ impl ButtonLook {
             },
             self.press,
         );
-        let theme = cx.theme().clone();
-        let page_outline = match self.ring {
-            Some(_) => crate::focus::chart_outline(cx),
-            None => theme.indicator_active,
-        };
+        let page_outline = outline_beside(self.ring, cx);
         let Ground { bg, border, ring } = ground(pointer.clone());
         let radius = self.radius;
         let element = div()
@@ -675,6 +679,7 @@ impl ParentElement for NativeSelect {
 impl RenderOnce for NativeSelect {
     fn render(mut self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.theme().clone();
+        let page_outline = outline_beside(self.ring, cx);
         let id = self.id;
         let options = Rc::new(self.options);
         let selected = options.iter().position(|(value, _)| *value == self.value);
@@ -917,13 +922,7 @@ impl RenderOnce for NativeSelect {
                             .map(|ring| crate::focus::outline_with_border(radius, border, 2., 0., ring)),
                     )
                     .when(self.outline, |field| {
-                        field.child(crate::focus::outline_with_border(
-                            radius,
-                            border,
-                            2.,
-                            2.,
-                            theme.indicator_active,
-                        ))
+                        field.child(crate::focus::outline_with_border(radius, border, 2., 2., page_outline))
                     })
             })
             .children(list)

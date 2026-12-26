@@ -291,11 +291,13 @@ impl TrafficCard {
                 .text_color(muted())
                 .children(self.channels.iter().enumerate().map(|(i, channel)| {
                     div()
+                        .debug_selector(|| format!("traffic-legend-{i}"))
                         .flex()
+                        .min_w_0()
                         .items_center()
                         .gap_1p5()
                         .child(div().flex_none().size_2().rounded_full().bg(channel.color_at(i)))
-                        .child(channel.label.clone())
+                        .child(div().min_w_0().child(channel.label.clone()))
                 }))
         })
     }
@@ -920,5 +922,34 @@ mod tests {
             let ring = cx.debug_bounds("traffic-ring").expect("drawn");
             assert!(ring.left() <= at.x && at.x <= ring.right(), "{ring:?} around {at:?}");
         }
+    }
+
+    #[gpui::test]
+    fn a_long_name_wraps_in_the_legend_within_the_card(cx: &mut gpui::TestAppContext) {
+        let mut legend = |name: String| {
+            focus::laid_out(cx, ["card", "traffic-legend-0", "traffic-legend-1"], move || {
+                let day = TrafficPoint::new("Mon").value("a", 2.).value("b", 1.);
+                let card = TrafficCard::new("traffic")
+                    .ranges(vec![TrafficRange::new("week", "Week", vec![day.clone(), day])])
+                    .channels(vec![
+                        TrafficChannel::new("a", name.clone()),
+                        TrafficChannel::new("b", "B"),
+                    ])
+                    .show_legend(true)
+                    .animated(false);
+                let holder = div().debug_selector(|| "card".into()).w(px(300.));
+                holder.child(card).into_any_element()
+            })
+        };
+        let [_, short, beside] = legend("Direct".into());
+        assert_eq!(short.size.height, px(18.), "one line");
+        assert_eq!((beside.top(), beside.left()), (short.top(), short.right() + px(16.)));
+        let [card, long, below] = legend("Direct and all the visits without a source ".repeat(3));
+        assert!(
+            long.left() >= card.left() && long.right() <= card.right(),
+            "{long:?} in {card:?}"
+        );
+        assert!(long.size.height >= px(54.), "{long:?}");
+        assert!(below.top() >= long.bottom(), "{below:?} under {long:?}");
     }
 }

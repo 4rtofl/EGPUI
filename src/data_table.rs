@@ -61,6 +61,8 @@
 //! - [`GoodWhen::Neither`] keeps the arrow of a change but gives it the neutral colors.
 //! - [`DataTable::background`] sets the ground of the table, its header and the cards (EasyUI's `dark:bg-background`
 //!   is a page's background, which an app may not share).
+//! - The table's `ring-1` is not drawn: on easyui.site, the inline `boxShadow` takes its place. [`DataTable::ring`]
+//!   draws one.
 //! - `toolbar`, `emptyState` and `bulkActions` are functions that build the element each frame (an element is drawn
 //!   once in GPUI, and the table draws every frame).
 //! - `getRowLabel`, `ariaLabel` and the screen reader's announcements are left out: EGPUI fills no accessibility tree.
@@ -749,6 +751,7 @@ pub struct DataTable<T: DataTableRow> {
     show_count: bool,
     labels: DataTableLabels,
     background: Option<Hsla>,
+    ring: Option<Hsla>,
     search_placeholder: SharedString,
     search_text: Option<SearchText<T>>,
     controlled_sort: Option<Option<Sort>>,
@@ -820,6 +823,7 @@ impl<T: DataTableRow> DataTable<T> {
             show_count: true,
             labels: DataTableLabels::default(),
             background: None,
+            ring: None,
             search_placeholder: placeholder.clone(),
             search_text: None,
             controlled_sort: None,
@@ -874,6 +878,13 @@ impl<T: DataTableRow> DataTable<T> {
     /// The ground of the table, its header and the cards.
     pub fn background(mut self, color: impl Into<Hsla>) -> Self {
         self.background = Some(color.into());
+        self
+    }
+
+    /// Adds a one-pixel ring around the table, outside its corners. The toolbar is not in it, and the cards of a narrow
+    /// table, which have rings of their own, get none.
+    pub fn ring(mut self, color: impl Into<Hsla>) -> Self {
+        self.ring = Some(color.into());
         self
     }
 
@@ -2416,11 +2427,15 @@ impl<T: DataTableRow> Render for DataTable<T> {
                                     .right_0()
                                     .bottom(px(-4.))
                                     .h(px(2.))
-                                    .bg(crate::focus::chart_outline(cx)),
+                                    .bg(crate::focus::page_outline(cx)),
                             )
                         }),
                 )
                 .children(footer)
+                .children(
+                    self.ring
+                        .map(|color| crate::focus::outline(theme.rounded_2xl(), 1., 0., color)),
+                )
         };
 
         let measure = {
@@ -3189,6 +3204,86 @@ mod tests {
         assert!(long.size.height > px(44.), "{:?}", long.size);
         assert_eq!(long.top(), short.bottom());
         assert_eq!(after.top(), long.bottom());
+    }
+
+    /// A table of three notes, two on its first page, in a window `width` wide.
+    fn notes(
+        cx: &mut gpui::TestAppContext,
+        width: f32,
+        edit: impl FnOnce(DataTable<Note>) -> DataTable<Note> + 'static,
+    ) -> &mut gpui::VisualTestContext {
+        let notes = [1, 2, 3].map(|id| Note(id, "note".into()));
+        let (_, cx) = cx.add_window_view(move |window, cx| {
+            let column = DataTableColumn::new("text", "Text");
+            edit(
+                DataTable::new("notes", notes, [column], window, cx)
+                    .selectable(false)
+                    .page_size(2),
+            )
+        });
+        cx.simulate_resize(gpui::size(px(width), px(900.)));
+        for _ in 0..3 {
+            cx.update(|window, _| window.refresh());
+            cx.run_until_parked();
+        }
+        cx
+    }
+
+    #[gpui::test]
+    fn a_ring_is_1px_out_from_the_table_under_its_toolbar_and_moves_nothing(cx: &mut gpui::TestAppContext) {
+        let rows = |cx: &mut gpui::VisualTestContext| {
+            ["data-table-row-n1", "data-table-row-n2"].map(|row| cx.debug_bounds(row).expect("drawn"))
+        };
+        let rings = |cx: &mut gpui::VisualTestContext| {
+            cx.update(|window, _| {
+                let scale = window.scale_factor();
+                let mut rings: Vec<Bounds<Pixels>> = Vec::new();
+                for quad in window.painted_quads() {
+                    let bounds = quad.bounds.map(|at| px(at.0 / scale));
+                    if quad.border_color == gpui::red() && !rings.contains(&bounds) {
+                        assert_eq!(quad.border_widths.top.0, scale);
+                        rings.push(bounds);
+                    }
+                }
+                rings
+            })
+        };
+        let bare = notes(cx, 900., |table| table);
+        let (bare_rows, bare_rings) = (rows(bare), rings(bare));
+        assert_eq!(bare_rings, []);
+        let ringed = notes(cx, 900., |table| table.ring(gpui::red()));
+        assert_eq!(rows(ringed), bare_rows);
+        let [first, last] = bare_rows;
+        let rings_of_table = rings(ringed);
+        let [ring] = rings_of_table[..] else {
+            panic!("one ring, not {rings_of_table:?}");
+        };
+        assert_eq!(
+            (ring.left(), ring.right()),
+            (first.left() - px(1.), first.right() + px(1.))
+        );
+        assert_eq!(
+            ring.top(),
+            first.top() - px(HEADER_HEIGHT) - px(1.),
+            "under the toolbar"
+        );
+        assert!(ring.bottom() > last.bottom(), "around the footer");
+        let cards = notes(cx, 500., |table| table.ring(gpui::red()));
+        assert_eq!(rings(cards), []);
+    }
+
+    #[gpui::test]
+    fn outline_none_leaves_the_parts_their_rings_and_the_box_of_the_rows_the_outline(cx: &mut gpui::TestAppContext) {
+        let wide = notes(cx, 900., |table| table);
+        // The search, the box of the rows, the heading and "Show more": their own rings, and the page's outline.
+        assert_eq!(crate::focus::rings_at_each_stop(wide), [(1, 1), (0, 1), (1, 1), (1, 1)]);
+        wide.update(|_, cx| crate::focus::set_chart_outline_none(true, cx));
+        assert_eq!(crate::focus::rings_at_each_stop(wide), [(1, 0), (0, 1), (1, 0), (1, 0)]);
+        // The search, the sort menu, its direction and "Show more" over the cards.
+        let cards = notes(cx, 500., |table| table.default_sort(Sort::asc("text")));
+        assert_eq!(crate::focus::rings_at_each_stop(cards), [(1, 0); 4]);
+        cards.update(|_, cx| crate::focus::set_chart_outline_none(false, cx));
+        assert_eq!(crate::focus::rings_at_each_stop(cards), [(1, 1); 4]);
     }
 
     #[test]
