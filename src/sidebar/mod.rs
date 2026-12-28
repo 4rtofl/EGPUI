@@ -77,6 +77,8 @@ use crate::truncate::TruncatedText;
 
 mod options;
 mod rows;
+#[cfg(test)]
+mod view_tests;
 
 pub use options::{SidebarColors, SidebarLook, SidebarMetrics, SidebarPart, SidebarSelectors};
 use rows::{Owner, glide};
@@ -605,7 +607,7 @@ impl RenderOnce for Sidebar {
             .use_keyed_state(key(&id, "rows"), cx, |_, _| SidebarRows::default())
             .read(cx)
             .clone();
-        rows.next_frame();
+        rows.next_frame(window.current_view());
         let state = window.use_keyed_state(key(&id, "state"), cx, |_, _| State {
             collapsed: self.default_collapsed,
             mobile_open: false,
@@ -1322,7 +1324,7 @@ fn panel(id: &ElementId, content: &Content, props: PanelProps, window: &mut Wind
     }
 
     let on_leave = {
-        let state = state.clone();
+        let (state, rows) = (state.clone(), rows.clone());
         move |hovered: &bool, _: &mut Window, cx: &mut App| {
             if !hovered {
                 state.update(cx, |state, cx| {
@@ -1330,6 +1332,7 @@ fn panel(id: &ElementId, content: &Content, props: PanelProps, window: &mut Wind
                     state.set_tip(None);
                     cx.notify();
                 });
+                rows.redraw(cx);
             }
         }
     };
@@ -1775,6 +1778,7 @@ fn render_item(
         .on_hover({
             let (state, measured, tip_text, tip_gap) =
                 (state.clone(), measured.clone(), tip_text.clone(), metrics.tip_gap);
+            let rows = content.rows.clone();
             move |hovered, window, cx| {
                 on_hover(hovered, window, cx);
                 if *hovered {
@@ -1787,6 +1791,7 @@ fn render_item(
                         state.set_tip(tip);
                         cx.notify();
                     });
+                    rows.redraw(cx);
                 }
             }
         })
@@ -1869,7 +1874,7 @@ fn render_item(
                         .bg(colors.primary)
                 });
                 let on_hover = hover.listener();
-                let state = state.clone();
+                let (state, rows) = (state.clone(), content.rows.clone());
                 let (on_active_change, on_navigate) = (content.on_active_change.clone(), props.on_navigate.clone());
                 let child_id = child.id.clone();
                 let button = div()
@@ -1914,6 +1919,7 @@ fn render_item(
                                 state.set_tip(None);
                                 cx.notify();
                             });
+                            rows.redraw(cx);
                         }
                     })
                     .on_click(move |_, window, cx| {
