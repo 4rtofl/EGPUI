@@ -51,6 +51,34 @@ fn round(id: &'static str, theme: &Theme) -> Stateful<Div> {
         .hover(move |button| button.bg(ground).text_color(hover))
 }
 
+/// An expanded island laid over lines of text.
+fn over_text(id: &'static str, opaque: bool, theme: &Theme) -> Div {
+    div()
+        .relative()
+        .w(px(360.))
+        .p_3()
+        .rounded(theme.rounded_lg())
+        .bg(theme.bg)
+        .tw_text_sm()
+        .font_weight(FontWeight::BOLD)
+        .text_color(theme.text_primary)
+        .children((0..6).map(|_| div().child("The island floats over a conversation. Its words")))
+        .child(
+            div()
+                .absolute()
+                .inset_0()
+                .flex()
+                .items_center()
+                .justify_center()
+                .font_weight(FontWeight::NORMAL)
+                .child(
+                    DynamicIsland::new(id)
+                        .default_state(DynamicIslandState::Expanded)
+                        .opaque(opaque),
+                ),
+        )
+}
+
 impl DynamicIslandPage {
     fn show(&mut self, state: DynamicIslandState, cx: &mut Context<Self>) {
         self.state = state;
@@ -148,7 +176,8 @@ impl Render for DynamicIslandPage {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         use DynamicIslandSocialPlatform::*;
         let added = self.with_added_options(cx);
-        let muted = cx.theme().text_muted;
+        let theme = cx.theme().clone();
+        let muted = theme.text_muted;
         let demo = div()
             .py_12()
             .flex()
@@ -197,7 +226,28 @@ impl Render for DynamicIslandPage {
                         ),
                 )
                 // As high as the list, so that the page stays still.
-                .child(div().h(px(280.)).child(added)),
+                .child(div().h(px(280.)).child(added))
+                .child(
+                    div()
+                        .w_full()
+                        .max_w(px(560.))
+                        .text_center()
+                        .tw_text_xs()
+                        .text_color(muted)
+                        .child(
+                            "Not in EasyUI: an opaque ground (right). EasyUI blurs what is behind its ground of 95% \
+                             (left), which GPUI cannot do, and text behind the island shows through.",
+                        ),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .flex_wrap()
+                        .justify_center()
+                        .gap_4()
+                        .child(over_text("dynamic-island-translucent", false, &theme))
+                        .child(over_text("dynamic-island-opaque", true, &theme)),
+                ),
         )
     }
 }
