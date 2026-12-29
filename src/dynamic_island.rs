@@ -27,15 +27,25 @@
 //!   and change to the hover color with images in the two colors laid over each other.
 //! - There is no tooltip of `title`, no `backdrop-blur-md`, `aria-*` or `useReducedMotion`, and `className` and
 //!   `idPrefix` are not offered. `sm:` (640px) goes by the width of the window.
+//! - The following options are not in EasyUI. With none of them given, the island stays as EasyUI's.
+//!   [`DynamicIsland::avatar_content`] is any content in the avatar's circle, [`DynamicIsland::expanded_content`] takes
+//!   the place of the greeting and the buttons, [`DynamicIslandState::List`] is a list the island turns into
+//!   ([`DynamicIsland::list_content`], [`DynamicIsland::list_title`]), and [`DynamicIsland::expand_on_hover`] opens the
+//!   island under the pointer and closes it once the pointer has left. With `expand_on_hover`, a press outside the
+//!   expanded island does not collapse it: opened by the pointer, it closes by itself, and opened by a press, it stays
+//!   until it is closed. The avatar then stays between the collapsed island, the expanded one and a list with a
+//!   title, and does not fade in with what is shown.
+//!   [`DynamicIsland::opaque`] makes the ground opaque: EasyUI blurs what is behind its translucent ground
+//!   (`backdrop-blur-md`), and without the blur, text behind the island shows through it.
 
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
 use gpui::{
-    Animation, AnimationExt, AnyElement, App, Bounds, DispatchPhase, ElementId, Entity, FontWeight, Hsla, Image,
-    ImageFormat, ImageSource, IntoElement, MouseDownEvent, ParentElement, Pixels, RenderOnce, SharedString, Size,
-    Styled, Window, canvas, div, img, prelude::*, px, rgb, white,
+    Animation, AnimationExt, AnyElement, App, Bounds, DispatchPhase, ElementId, Entity, FontWeight, HitboxBehavior,
+    Hsla, Image, ImageFormat, ImageSource, IntoElement, MouseDownEvent, MouseExitEvent, MouseMoveEvent, ParentElement,
+    Pixels, RenderOnce, SharedString, Size, Styled, Task, Window, canvas, div, img, prelude::*, px, rgb, white,
 };
 
 use crate::focus::{self, focus_ring, keyed_focus};
@@ -59,6 +69,10 @@ const TIGHT: f32 = -0.025;
 
 const SPRING: Spring = Spring::new(400., 30., 0.8);
 const CONTENT: Tween = Tween::new(0.2, Easing::CubicBezier(0.22, 1., 0.36, 1.));
+
+/// The radius of the island one row high (44px and its border): what the list keeps, so that the corners do not change
+/// while the island turns into the list and back.
+const ROW_RADIUS: f32 = 23.;
 
 /// The size of the contents and the avatar's place, from the last frame they were measured.
 #[derive(Clone, Copy, Default)]
@@ -84,17 +98,22 @@ pub enum DynamicIslandState {
     Profile,
     /// The social links.
     Share,
+    /// The list of [`DynamicIsland::list_content`] (not in EasyUI). Nothing in the island itself leads to it: the
+    /// parent keeps the state and shows it, from a button of [`DynamicIsland::expanded_content`] for example. A press
+    /// outside the island and Esc go back to [`DynamicIslandState::Expanded`].
+    List,
 }
 
 impl DynamicIslandState {
-    const ALL: [Self; 4] = [Self::Collapsed, Self::Expanded, Self::Profile, Self::Share];
+    const ALL: [Self; 5] = [Self::Collapsed, Self::Expanded, Self::Profile, Self::Share, Self::List];
 
     fn index(self) -> usize {
         Self::ALL.iter().position(|state| *state == self).unwrap_or(0)
     }
 
-    fn has_avatar(self) -> bool {
-        self != Self::Share
+    /// Whether the avatar, if this state has it, stays from here to another such state with `expand_on_hover`.
+    fn keeps_avatar(self) -> bool {
+        matches!(self, Self::Collapsed | Self::Expanded | Self::List)
     }
 }
 
@@ -267,6 +286,12 @@ pub struct DynamicIsland {
     profile_content: Option<AnyElement>,
     share_content: Option<AnyElement>,
     children: Option<AnyElement>,
+    avatar_content: Option<AnyElement>,
+    expanded_content: Option<AnyElement>,
+    list_title: Option<AnyElement>,
+    list_content: Option<(Pixels, AnyElement)>,
+    close_delay: Option<Duration>,
+    opaque: bool,
 }
 
 impl DynamicIsland {
@@ -289,6 +314,12 @@ impl DynamicIsland {
             profile_content: None,
             share_content: None,
             children: None,
+            avatar_content: None,
+            expanded_content: None,
+            list_title: None,
+            list_content: None,
+            close_delay: None,
+            opaque: false,
         }
     }
 
@@ -380,6 +411,64 @@ impl DynamicIsland {
     pub fn child(mut self, child: impl IntoElement) -> Self {
         self.children = Some(child.into_any_element());
         self
+    }
+
+    /// Any content in the avatar, in place of the picture and the person icon (not in EasyUI). It lies over the
+    /// avatar's circle, centered, in a box as large as the avatar (28px, and 48px on the profile card), and is not cut
+    /// to the circle: a dot can stand over its edge.
+    pub fn avatar_content(mut self, content: impl IntoElement) -> Self {
+        self.avatar_content = Some(content.into_any_element());
+        self
+    }
+
+    /// Everything beside the avatar in the expanded island, in place of the greeting, [`DynamicIsland::child`] and the
+    /// buttons, the one that collapses the island among them (not in EasyUI). Its buttons change what the island shows
+    /// through the state the parent keeps ([`DynamicIsland::state`]).
+    pub fn expanded_content(mut self, content: impl IntoElement) -> Self {
+        self.expanded_content = Some(content.into_any_element());
+        self
+    }
+
+    /// What the island shows in [`DynamicIslandState::List`], and how wide the island is then, its border included (not
+    /// in EasyUI). It is as high as `content`, which gets the width inside the border and a padding of 6px. The island
+    /// is never wider than the window less 32px.
+    ///
+    /// Give it whatever the state is: the list is still drawn while it fades out.
+    pub fn list_content(mut self, width: impl Into<Pixels>, content: impl IntoElement) -> Self {
+        self.list_content = Some((width.into(), content.into_any_element()));
+        self
+    }
+
+    /// A row over [`DynamicIsland::list_content`]: the avatar, `title` and a button back to
+    /// [`DynamicIslandState::Expanded`], with a line under them (not in EasyUI). Without it, the list has no avatar.
+    pub fn list_title(mut self, title: impl IntoElement) -> Self {
+        self.list_title = Some(title.into_any_element());
+        self
+    }
+
+    /// Expands the collapsed island when the pointer comes over it, and collapses it `close_delay` after the pointer
+    /// has left (not in EasyUI). What a press opened stays without the pointer: the other states, and the expanded
+    /// island when its button or its parent opened it. A press outside the expanded island does not collapse it then, and
+    /// the avatar stays as the island goes between collapsed, expanded and a list with a title, instead of fading in
+    /// again.
+    pub fn expand_on_hover(mut self, close_delay: Duration) -> Self {
+        self.close_delay = Some(close_delay);
+        self
+    }
+
+    /// Whether the island's ground is opaque, in the same color (not in EasyUI; `false` by default, a ground of 95%).
+    /// For an island laid over text, which a translucent ground without EasyUI's blur lets through.
+    pub fn opaque(mut self, opaque: bool) -> Self {
+        self.opaque = opaque;
+        self
+    }
+
+    fn has_avatar(&self, state: DynamicIslandState) -> bool {
+        match state {
+            DynamicIslandState::Share => false,
+            DynamicIslandState::List => self.list_title.is_some(),
+            _ => true,
+        }
     }
 }
 
@@ -485,7 +574,136 @@ fn icon(name: IconName, size: f32) -> impl FnOnce(Hsla, f32) -> AnyElement {
 }
 
 struct IslandState {
+    /// What the island shows, when its parent does not keep it.
     state: DynamicIslandState,
+    /// What it showed when last drawn, whoever keeps it.
+    shown: DynamicIslandState,
+    /// Whether the pointer is over it (only with `expand_on_hover`, as what follows).
+    hovered: bool,
+    /// Whether the pointer coming over it opened it, so that the pointer leaving closes it.
+    opened_by_hover: bool,
+    closing: Option<Task<()>>,
+    /// Whether it is still coming back from the list to the height of another state.
+    leaving_list: bool,
+}
+
+/// Shows `next`, or asks the parent to when it keeps the state (`controlled`).
+fn change_state(
+    state: &Entity<IslandState>,
+    controlled: bool,
+    on_change: Option<&Handler<DynamicIslandState>>,
+    next: DynamicIslandState,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    if !controlled {
+        state.update(cx, |state, cx| {
+            state.state = next;
+            cx.notify();
+        });
+    }
+    if let Some(on_change) = on_change {
+        on_change(&next, window, cx);
+    }
+}
+
+/// `expand_on_hover`: the expanded island that the pointer opened collapses `delay` after the pointer has left it.
+/// Called each time the island is drawn, showing `current`.
+fn close_after_hover(
+    state: &Entity<IslandState>,
+    current: DynamicIslandState,
+    delay: Duration,
+    controlled: bool,
+    on_change: Option<&Handler<DynamicIslandState>>,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let starts = state.update(cx, |state, _| {
+        if current == DynamicIslandState::Collapsed && (state.shown != current || !state.hovered) {
+            state.opened_by_hover = false;
+        }
+        let left = current == DynamicIslandState::Expanded && state.opened_by_hover && !state.hovered;
+        if !left {
+            state.closing = None;
+        }
+        left && state.closing.is_none()
+    });
+    if !starts {
+        return;
+    }
+    // The task is kept in the state, so it holds the state weakly: it goes with the island.
+    let (target, on_change) = (state.downgrade(), on_change.cloned());
+    let task = window.spawn(cx, async move |cx| {
+        cx.background_executor().timer(delay).await;
+        cx.update(|window, cx| {
+            if let Some(state) = target.upgrade() {
+                let next = DynamicIslandState::Collapsed;
+                change_state(&state, controlled, on_change.as_ref(), next, window, cx);
+            }
+        })
+        .ok();
+    });
+    state.update(cx, |state, _| state.closing = Some(task));
+}
+
+/// The child of an element of the island's size that keeps [`IslandState::hovered`], and expands the collapsed island
+/// when the pointer comes over it.
+///
+/// Not gpui's `on_hover`: when the pointer leaves the window, gpui goes on giving its last place in it, and
+/// `on_hover` says that the pointer is over the element again as soon as the element is drawn. An island at the top of
+/// the window would stay open.
+fn hover_probe(state: &Entity<IslandState>, set_state: &SetState) -> impl IntoElement + use<> {
+    let (state, set_state) = (state.clone(), set_state.clone());
+    canvas(
+        {
+            let state = state.clone();
+            move |bounds, window, cx| {
+                // The island drew itself in from under a pointer that did not move.
+                if state.read(cx).hovered && !bounds.contains(&window.mouse_position()) {
+                    set_hovered(&state, false, cx);
+                    window.request_animation_frame();
+                }
+                window.insert_hitbox(bounds, HitboxBehavior::Normal)
+            }
+        },
+        move |_, hitbox, window, _| {
+            let moved = state.clone();
+            window.on_mouse_event(move |event: &MouseMoveEvent, phase, window, cx| {
+                if phase != DispatchPhase::Capture {
+                    return;
+                }
+                let (was_hovered, shown) = {
+                    let state = moved.read(cx);
+                    (state.hovered, state.shown)
+                };
+                // What is dragged over the island (a selection of text, a file) does not open it.
+                let dragging = event.pressed_button.is_some() || cx.has_active_drag();
+                let hovered = hitbox.is_hovered(window) && (was_hovered || !dragging);
+                if hovered == was_hovered {
+                    return;
+                }
+                set_hovered(&moved, hovered, cx);
+                if hovered && shown == DynamicIslandState::Collapsed {
+                    moved.update(cx, |state, _| state.opened_by_hover = true);
+                    set_state(DynamicIslandState::Expanded, window, cx);
+                }
+            });
+            window.on_mouse_event(move |_: &MouseExitEvent, phase, _, cx| {
+                if phase == DispatchPhase::Capture && state.read(cx).hovered {
+                    set_hovered(&state, false, cx);
+                }
+            });
+        },
+    )
+    .absolute()
+    .inset_0()
+}
+
+fn set_hovered(state: &Entity<IslandState>, hovered: bool, cx: &mut App) {
+    state.update(cx, |state, cx| {
+        state.hovered = hovered;
+        cx.notify();
+    });
 }
 
 // Slots: the island, the contents of the states by their index, and the avatars' places in them after `AVATARS`.
@@ -500,36 +718,48 @@ impl RenderOnce for DynamicIsland {
         let id = self.id.clone();
         let state = window.use_keyed_state(key(&id, "state"), cx, |_, _| IslandState {
             state: self.default_state,
+            shown: self.state.unwrap_or(self.default_state),
+            hovered: false,
+            opened_by_hover: false,
+            closing: None,
+            leaving_list: false,
         });
+        let controlled = self.state.is_some();
         let current = self.state.unwrap_or(state.read(cx).state);
         let set_state: SetState = {
-            let (state, controlled, on_change) = (state.clone(), self.state.is_some(), self.on_state_change.clone());
-            Rc::new(move |next, window, cx| {
-                if !controlled {
-                    state.update(cx, |state, cx| {
-                        state.state = next;
-                        cx.notify();
-                    });
-                }
-                if let Some(on_change) = &on_change {
-                    on_change(&next, window, cx);
-                }
-            })
+            let (state, on_change) = (state.clone(), self.on_state_change.clone());
+            Rc::new(move |next, window, cx| change_state(&state, controlled, on_change.as_ref(), next, window, cx))
         };
+        if let Some(delay) = self.close_delay {
+            let on_change = self.on_state_change.as_ref();
+            close_after_hover(&state, current, delay, controlled, on_change, window, cx);
+        }
+        state.update(cx, |state, _| state.shown = current);
         let measured = use_slots(window, cx, key(&id, "bounds"));
 
-        // Esc and a press outside collapse the island.
+        // Esc and a press outside collapse the island, and lead from the list back to the expanded island.
+        let closed = if current == DynamicIslandState::List {
+            DynamicIslandState::Expanded
+        } else {
+            DynamicIslandState::Collapsed
+        };
         if current != DynamicIslandState::Collapsed {
             on_window_key(window, cx, key(&id, "keys"), {
                 let set_state = set_state.clone();
                 move |keystroke, window, cx| {
                     if keystroke.key == "escape" {
-                        set_state(DynamicIslandState::Collapsed, window, cx);
+                        set_state(closed, window, cx);
                     }
                 }
             });
         }
-        let outside = (current != DynamicIslandState::Collapsed).then(|| {
+        // With `expand_on_hover`, the expanded island closes by itself or is held open by the press that opened it.
+        let closes_outside = match current {
+            DynamicIslandState::Collapsed => false,
+            DynamicIslandState::Expanded => self.close_delay.is_none(),
+            _ => true,
+        };
+        let outside = closes_outside.then(|| {
             let (measured, set_state) = (measured.clone(), set_state.clone());
             canvas(
                 |_, _, _| {},
@@ -541,7 +771,7 @@ impl RenderOnce for DynamicIsland {
                             .get(ISLAND)
                             .is_some_and(|bounds| bounds.contains(&event.position));
                         if phase == DispatchPhase::Bubble && !inside {
-                            set_state(DynamicIslandState::Collapsed, window, cx);
+                            set_state(closed, window, cx);
                         }
                     });
                 },
@@ -554,6 +784,8 @@ impl RenderOnce for DynamicIsland {
         let mut entering = None;
         let mut leaving = Vec::new();
         let mut avatar_opacity = None;
+        // How much is shown of the states the avatar stays between: 1 all the way from one to another.
+        let mut avatar_shown = 0.;
         for island_state in DynamicIslandState::ALL {
             let shown = motion::animate(
                 window,
@@ -565,14 +797,18 @@ impl RenderOnce for DynamicIsland {
             if island_state != current && shown <= 0. {
                 continue;
             }
-            let content = self.content(island_state, &colors, &set_state, &measured, window, cx);
+            let has_avatar = self.has_avatar(island_state);
+            if has_avatar && island_state.keeps_avatar() {
+                avatar_shown += shown;
+            }
+            let content = self.content(island_state, &colors, &set_state, &state, &measured, window, cx);
             let wrapper = div()
                 .relative()
                 .flex_none()
                 .opacity(shown.clamp(0., 1.))
                 .child(slot_probe(&measured, CONTENTS + island_state.index()))
                 .child(content);
-            if island_state.has_avatar() && (island_state == current || avatar_opacity.is_none()) {
+            if has_avatar && (island_state == current || avatar_opacity.is_none()) {
                 avatar_opacity = Some((island_state, shown));
             }
             if island_state == current {
@@ -592,6 +828,15 @@ impl RenderOnce for DynamicIsland {
                 });
                 leaving.push(div().absolute().left(left).top(top).child(wrapper));
             }
+        }
+
+        // With `expand_on_hover`, the avatar stays while the pointer opens and closes the island and as it turns into the
+        // list, where EasyUI's fades in with what is shown: each time the pointer comes over the island, it would blink.
+        if self.close_delay.is_some()
+            && let Some((owner, shown)) = &mut avatar_opacity
+            && owner.keeps_avatar()
+        {
+            *shown = avatar_shown;
         }
 
         // The island takes the size of what it shows, with a spring. The first frame a state is shown, its contents
@@ -628,8 +873,23 @@ impl RenderOnce for DynamicIsland {
                 motion::animate(window, cx, key(&id, "height"), f32::from(size.height) + 2., SPRING),
             )
         });
+        // Coming back from the list, the island keeps the list's corners until it has the height of what it shows:
+        // half the height it still has would round it to a large oval on the way.
+        let target = measured.read(cx).get(CONTENTS + current.index());
+        let leaving_list = state.update(cx, |state, _| {
+            let arrived = size
+                .zip(target)
+                .is_some_and(|((_, height), target)| (height - f32::from(target.size.height) - 2.).abs() < 0.5);
+            state.leaving_list = match current {
+                DynamicIslandState::List => true,
+                DynamicIslandState::Profile => false,
+                _ => state.leaving_list && !arrived,
+            };
+            state.leaving_list
+        });
         let radius = match (current, size) {
             (DynamicIslandState::Profile, _) => px(26.),
+            (_, Some((_, height))) if leaving_list => px((height / 2.).min(ROW_RADIUS)),
             (_, Some((_, height))) => px(height / 2.),
             _ => px(9999.),
         };
@@ -638,29 +898,45 @@ impl RenderOnce for DynamicIsland {
         let avatar = avatar_opacity.zip(avatar_target).map(|((_, opacity), target)| {
             let bounds = animate_bounds(window, cx, &key(&id, "avatar"), target, SPRING);
             let side = f32::from(bounds.size.width);
+            let circle = div()
+                .debug_selector(|| "dynamic-island-avatar".into())
+                .absolute()
+                .left(bounds.origin.x)
+                .top(bounds.origin.y)
+                .size(bounds.size.width)
+                .opacity(opacity.clamp(0., 1.));
+            let ground = |circle: gpui::Div| {
+                circle
+                    .rounded_full()
+                    .border_1()
+                    .border_color(if colors.dark {
+                        white().alpha(0.15)
+                    } else {
+                        gpui::black().alpha(0.1)
+                    })
+                    .bg(hsla(if colors.dark { NEUTRAL_800 } else { NEUTRAL_200 }))
+                    .tw_shadow_xs()
+            };
+            if let Some(content) = self.avatar_content.take() {
+                // The content is laid over the circle, and not inside it: GPUI draws a border over the children.
+                return circle.child(ground(div().absolute().inset_0())).child(
+                    div()
+                        .absolute()
+                        .inset_0()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .child(content),
+                );
+            }
             // `rounded-full overflow-hidden` with the photo: its middle square, drawn round.
             let photo = self.avatar.clone().map(|source| {
                 photo::square_photo(key(&id, "avatar-photo"), source.clone(), window, cx)
                     .map_or(source, ImageSource::from)
             });
-            let fill = hsla(if colors.dark { NEUTRAL_800 } else { NEUTRAL_200 });
             let person = hsla(if colors.dark { NEUTRAL_300 } else { NEUTRAL_600 });
-            div()
-                .absolute()
-                .left(bounds.origin.x)
-                .top(bounds.origin.y)
-                .size(bounds.size.width)
-                .opacity(opacity.clamp(0., 1.))
+            ground(circle)
                 .overflow_hidden()
-                .rounded_full()
-                .border_1()
-                .border_color(if colors.dark {
-                    white().alpha(0.15)
-                } else {
-                    gpui::black().alpha(0.1)
-                })
-                .bg(fill)
-                .tw_shadow_xs()
                 .flex()
                 .items_center()
                 .justify_center()
@@ -675,10 +951,11 @@ impl RenderOnce for DynamicIsland {
                 })
         });
 
+        let ground = if self.opaque { 1. } else { 0.95 };
         let (bg, border, text) = if colors.dark {
-            (hsla(0x141416).alpha(0.95), white().alpha(0.12), hsla(0xf4f4f5))
+            (hsla(0x141416).alpha(ground), white().alpha(0.12), hsla(0xf4f4f5))
         } else {
-            (white().alpha(0.95), gpui::black().alpha(0.08), hsla(0x0a0a0a))
+            (white().alpha(ground), gpui::black().alpha(0.08), hsla(0x0a0a0a))
         };
         let (shadow, ring) = if colors.dark {
             (
@@ -691,6 +968,7 @@ impl RenderOnce for DynamicIsland {
                 gpui::black().alpha(0.04),
             )
         };
+        let hover = self.close_delay.map(|_| hover_probe(&state, &set_state));
         div()
             .relative()
             .flex()
@@ -699,8 +977,10 @@ impl RenderOnce for DynamicIsland {
             .child(
                 div()
                     .relative()
+                    .children(hover)
                     .child(
                         div()
+                            .debug_selector(|| "dynamic-island".into())
                             .relative()
                             .flex()
                             .flex_col()
@@ -728,12 +1008,14 @@ impl RenderOnce for DynamicIsland {
 }
 
 impl DynamicIsland {
-    /// The content of `state`, with an empty place where the avatar is drawn over it.
+    /// The content of `island_state`, with an empty place where the avatar is drawn over it.
+    #[allow(clippy::too_many_arguments)]
     fn content(
         &mut self,
         island_state: DynamicIslandState,
         colors: &Colors,
         set_state: &SetState,
+        state: &Entity<IslandState>,
         measured: &Entity<Slots>,
         window: &mut Window,
         cx: &mut App,
@@ -769,15 +1051,18 @@ impl DynamicIsland {
                     window,
                     cx,
                     icon(IconName::Plus, 16.),
-                    go(DynamicIslandState::Expanded),
+                    {
+                        // A press holds the island open without the pointer.
+                        let (state, expand) = (state.clone(), go(DynamicIslandState::Expanded));
+                        move |window, cx| {
+                            state.update(cx, |state, _| state.opened_by_hover = false);
+                            expand(window, cx);
+                        }
+                    },
                 ))
                 .into_any_element(),
             DynamicIslandState::Expanded => {
-                let greeting = self.greeting.clone().unwrap_or_else(|| match &self.name {
-                    Some(name) => format!("Hello, I'm {name}").into(),
-                    None => "Welcome to EasyUI".into(),
-                });
-                div()
+                let row = div()
                     .flex()
                     .items_center()
                     .gap_2p5()
@@ -785,56 +1070,65 @@ impl DynamicIsland {
                     .py_1p5()
                     .min_h(px(44.))
                     .max_w(max_width)
-                    .child(avatar_place(28.))
-                    .child(
-                        div().flex().items_center().min_w_0().pr_1().child(
-                            div()
-                                .map(|text| if sm { text.tw_text_sm() } else { text.tw_text_xs() })
-                                .font_weight(FontWeight::MEDIUM)
-                                .truncate()
-                                .max_w(px(if sm { 210. } else { 140. }))
-                                .text_color(colors.strong)
-                                // `tracking-tight`
-                                .child(TrackedText::new(greeting, TIGHT).truncate()),
-                        ),
-                    )
-                    .children(self.children.take())
-                    .child(
+                    .child(avatar_place(28.));
+                if let Some(content) = self.expanded_content.take() {
+                    return row
+                        .child(div().flex().items_center().min_w_0().child(content))
+                        .into_any_element();
+                }
+                let greeting = self.greeting.clone().unwrap_or_else(|| match &self.name {
+                    Some(name) => format!("Hello, I'm {name}").into(),
+                    None => "Welcome to EasyUI".into(),
+                });
+                row.child(
+                    div().flex().items_center().min_w_0().pr_1().child(
                         div()
-                            .flex()
-                            .flex_none()
-                            .items_center()
-                            .gap_1()
-                            .child(round_button(
-                                name("profile"),
-                                colors,
-                                colors.button,
-                                window,
-                                cx,
-                                icon(IconName::User, 14.),
-                                go(DynamicIslandState::Profile),
-                            ))
-                            .child(round_button(
-                                name("share"),
-                                colors,
-                                colors.button,
-                                window,
-                                cx,
-                                icon(IconName::ArrowUpRight, 14.),
-                                go(DynamicIslandState::Share),
-                            ))
-                            .child(div().w_px().h(px(14.)).mx_0p5().bg(colors.divider))
-                            .child(round_button(
-                                name("collapse"),
-                                colors,
-                                hsla(if colors.dark { NEUTRAL_500 } else { NEUTRAL_400 }),
-                                window,
-                                cx,
-                                icon(IconName::X, 14.),
-                                go(DynamicIslandState::Collapsed),
-                            )),
-                    )
-                    .into_any_element()
+                            .map(|text| if sm { text.tw_text_sm() } else { text.tw_text_xs() })
+                            .font_weight(FontWeight::MEDIUM)
+                            .truncate()
+                            .max_w(px(if sm { 210. } else { 140. }))
+                            .text_color(colors.strong)
+                            // `tracking-tight`
+                            .child(TrackedText::new(greeting, TIGHT).truncate()),
+                    ),
+                )
+                .children(self.children.take())
+                .child(
+                    div()
+                        .flex()
+                        .flex_none()
+                        .items_center()
+                        .gap_1()
+                        .child(round_button(
+                            name("profile"),
+                            colors,
+                            colors.button,
+                            window,
+                            cx,
+                            icon(IconName::User, 14.),
+                            go(DynamicIslandState::Profile),
+                        ))
+                        .child(round_button(
+                            name("share"),
+                            colors,
+                            colors.button,
+                            window,
+                            cx,
+                            icon(IconName::ArrowUpRight, 14.),
+                            go(DynamicIslandState::Share),
+                        ))
+                        .child(div().w_px().h(px(14.)).mx_0p5().bg(colors.divider))
+                        .child(round_button(
+                            name("collapse"),
+                            colors,
+                            hsla(if colors.dark { NEUTRAL_500 } else { NEUTRAL_400 }),
+                            window,
+                            cx,
+                            icon(IconName::X, 14.),
+                            go(DynamicIslandState::Collapsed),
+                        )),
+                )
+                .into_any_element()
             }
             DynamicIslandState::Profile => {
                 let content = match self.profile_content.take() {
@@ -864,6 +1158,60 @@ impl DynamicIsland {
                     .min_h(px(44.))
                     .max_w(max_width)
                     .children(content)
+                    .into_any_element()
+            }
+            DynamicIslandState::List => {
+                let (width, content) = self.list_content.take().unzip();
+                let title = self.list_title.take().map(|title| {
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap_2p5()
+                        .min_h_8()
+                        .py_0p5()
+                        .pl_1p5()
+                        .child(avatar_place(28.))
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .flex()
+                                .items_center()
+                                .tw_text_sm()
+                                .font_weight(FontWeight::MEDIUM)
+                                .text_color(colors.strong)
+                                .child(title),
+                        )
+                        .child(round_button(
+                            name("list-back"),
+                            colors,
+                            hsla(if colors.dark { NEUTRAL_500 } else { NEUTRAL_400 }),
+                            window,
+                            cx,
+                            icon(IconName::X, 14.),
+                            go(DynamicIslandState::Expanded),
+                        ))
+                });
+                let titled = title.is_some();
+                div()
+                    .flex()
+                    .flex_col()
+                    .p_1p5()
+                    // The width is the island's, with its border.
+                    .when_some(width, |list, width| list.w(width.min(max_width) - px(2.)))
+                    .children(title)
+                    .children(content.map(|content| {
+                        div()
+                            .w_full()
+                            .when(titled, |content| {
+                                content
+                                    .mt_1p5()
+                                    .pt_1p5()
+                                    .border_t_1()
+                                    .border_color(colors.divider.alpha(0.8))
+                            })
+                            .child(content)
+                    }))
                     .into_any_element()
             }
         }
@@ -1168,6 +1516,9 @@ fn status_dot() -> impl IntoElement {
         |dot, delta| dot.opacity(pulse(delta)),
     )
 }
+
+#[cfg(test)]
+mod window_tests;
 
 #[cfg(test)]
 mod tests {
