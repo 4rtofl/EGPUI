@@ -8,11 +8,12 @@
 use std::time::Duration;
 
 use gpui::{
-    Bounds, Context, Entity, Hsla, Modifiers, MouseButton, MouseExitEvent, Pixels, Point, Render, TestAppContext,
-    VisualTestContext, Window, div, point, prelude::*, px, rgb, size,
+    Bounds, Context, Entity, Hsla, Modifiers, MouseButton, MouseExitEvent, Pixels, Point, Render, ScaledPixels,
+    TestAppContext, VisualTestContext, Window, div, point, prelude::*, px, rgb, size,
 };
 
 use super::{DynamicIsland, DynamicIslandState};
+use crate::theme::Theme;
 
 /// Far from the island, which is at the top of the window.
 const OUTSIDE: Point<Pixels> = Point {
@@ -570,4 +571,48 @@ fn an_island_closed_under_the_pointer_stays_closed(app: &mut TestAppContext) {
     move_to(cx, over + point(px(2.), px(0.)));
     settle(cx);
     assert_eq!(take_asked(&shown, cx), []);
+}
+
+/// The ground the island is drawn on: that of the painted box with the island's bounds.
+fn ground(cx: &mut VisualTestContext) -> Hsla {
+    let bounds = island(cx);
+    let near = |a: ScaledPixels, b: ScaledPixels| (a.as_f32() - b.as_f32()).abs() < 1.;
+    cx.update(|window, _| {
+        let bounds = bounds.scale(window.scale_factor());
+        let grounds: Vec<_> = window
+            .painted_quads()
+            .iter()
+            .filter(|quad| near(quad.bounds.size.width, bounds.size.width))
+            .filter(|quad| near(quad.bounds.origin.y, bounds.origin.y))
+            .filter_map(|quad| quad.background.as_solid())
+            .filter(|ground| ground.a > 0.)
+            .collect();
+        // gpui paints a rounded box in pieces side by side, each with the box's bounds.
+        let ground = *grounds.first().expect("the island has a ground");
+        assert!(grounds.iter().all(|piece| *piece == ground), "{grounds:?}");
+        ground
+    })
+}
+
+#[gpui::test]
+fn opaque_fills_the_same_ground_all_the_way(app: &mut TestAppContext) {
+    use DynamicIslandState::*;
+    for (theme, color) in [(Theme::dark(), 0x141416), (Theme::light(), 0xffffff)] {
+        app.update(|cx| cx.set_global(theme));
+        let color = Hsla::from(rgb(color));
+        for (build, alpha) in [
+            (filled as Build, 0.95),
+            (|island| filled(island).opaque(false), 0.95),
+            (|island| filled(island).opaque(true), 1.),
+        ] {
+            let (shown, cx) = window(app, Some(Collapsed), build);
+            for state in [Collapsed, Expanded, List, Expanded, Profile, Share] {
+                start(&shown, cx, state);
+                run(cx, 80);
+                assert_eq!(ground(cx), color.alpha(alpha), "on the way to {state:?}");
+                settle(cx);
+                assert_eq!(ground(cx), color.alpha(alpha), "{state:?}");
+            }
+        }
+    }
 }
