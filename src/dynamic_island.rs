@@ -33,7 +33,8 @@
 //!   ([`DynamicIsland::list_content`], [`DynamicIsland::list_title`]), and [`DynamicIsland::expand_on_hover`] opens the
 //!   island under the pointer and closes it once the pointer has left. With `expand_on_hover`, a press outside the
 //!   expanded island does not collapse it: opened by the pointer, it closes by itself, and opened by a press, it stays
-//!   until it is closed.
+//!   until it is closed. The avatar then stays between the collapsed and the expanded island, and does not fade in
+//!   with what is shown.
 
 use std::rc::Rc;
 use std::sync::Arc;
@@ -438,7 +439,8 @@ impl DynamicIsland {
 
     /// Expands the collapsed island when the pointer comes over it, and collapses it `close_delay` after the pointer
     /// has left (not in EasyUI). What a press opened stays without the pointer: the other states, and the expanded
-    /// island when its button or its parent opened it. A press outside the expanded island does not collapse it then.
+    /// island when its button or its parent opened it. A press outside the expanded island does not collapse it then, and
+    /// the avatar stays as the island goes from collapsed to expanded and back, instead of fading in again.
     pub fn expand_on_hover(mut self, close_delay: Duration) -> Self {
         self.close_delay = Some(close_delay);
         self
@@ -765,6 +767,8 @@ impl RenderOnce for DynamicIsland {
         let mut entering = None;
         let mut leaving = Vec::new();
         let mut avatar_opacity = None;
+        // How much of the collapsed and the expanded island is shown: 1 all the way from one to the other.
+        let mut row_shown = 0.;
         for island_state in DynamicIslandState::ALL {
             let shown = motion::animate(
                 window,
@@ -775,6 +779,12 @@ impl RenderOnce for DynamicIsland {
             );
             if island_state != current && shown <= 0. {
                 continue;
+            }
+            if matches!(
+                island_state,
+                DynamicIslandState::Collapsed | DynamicIslandState::Expanded
+            ) {
+                row_shown += shown;
             }
             let has_avatar = self.has_avatar(island_state);
             let content = self.content(island_state, &colors, &set_state, &state, &measured, window, cx);
@@ -804,6 +814,14 @@ impl RenderOnce for DynamicIsland {
                 });
                 leaving.push(div().absolute().left(left).top(top).child(wrapper));
             }
+        }
+
+        // With `expand_on_hover`, the avatar stays while the pointer opens and closes the island, where EasyUI's fades in
+        // with what is shown: each time the pointer comes over the island, it would blink.
+        if self.close_delay.is_some()
+            && let Some((DynamicIslandState::Collapsed | DynamicIslandState::Expanded, shown)) = &mut avatar_opacity
+        {
+            *shown = row_shown;
         }
 
         // The island takes the size of what it shows, with a spring. The first frame a state is shown, its contents
