@@ -8,8 +8,8 @@
 use std::time::Duration;
 
 use gpui::{
-    Bounds, Context, Entity, Modifiers, MouseButton, MouseExitEvent, Pixels, Point, Render, TestAppContext,
-    VisualTestContext, Window, div, point, prelude::*, px, size,
+    Bounds, Context, Entity, Hsla, Modifiers, MouseButton, MouseExitEvent, Pixels, Point, Render, TestAppContext,
+    VisualTestContext, Window, div, point, prelude::*, px, rgb, size,
 };
 
 use super::{DynamicIsland, DynamicIslandState};
@@ -210,10 +210,19 @@ fn without_the_added_options_the_island_is_easyui_s(app: &mut TestAppContext) {
 
 const CLOSE_DELAY: Duration = Duration::from_millis(250);
 
+/// The color of the border of the avatar's content.
+const MARK: u32 = 0xff5500;
+
 /// The island with a part of the caller's in each place that takes one.
 fn filled(island: DynamicIsland) -> DynamicIsland {
     island
-        .avatar_content(div().debug_selector(|| "mark".into()).size_full())
+        .avatar_content(
+            div()
+                .debug_selector(|| "mark".into())
+                .size_full()
+                .border_1()
+                .border_color(rgb(MARK)),
+        )
         .expanded_content(div().debug_selector(|| "row".into()).w(px(200.)).h(px(28.)))
         .list_title(div().debug_selector(|| "title".into()).child("GitHub"))
         .list_content(px(264.), div().debug_selector(|| "list".into()).w_full().h(px(180.)))
@@ -353,6 +362,60 @@ fn the_pointer_over_the_island_opens_it_until_it_leaves(app: &mut TestAppContext
         settle(cx);
         assert_eq!(take_asked(&shown, cx), [Expanded]);
     }
+}
+
+/// The faintest the avatar's content is drawn in the frames of the next `ms`: 0 when it is not drawn in one of them.
+fn faintest_mark(cx: &mut VisualTestContext, ms: u64) -> f32 {
+    let color = Hsla::from(rgb(MARK));
+    let mut faintest = 1_f32;
+    for _ in 0..ms / 10 {
+        run(cx, 10);
+        let drawn = cx.update(|window, _| {
+            let quads = window.painted_quads();
+            let mark = quads
+                .iter()
+                .map(|quad| quad.border_color)
+                .find(|border| border.a > 0. && (border.h - color.h).abs() < 1e-3 && (border.s - color.s).abs() < 1e-3);
+            mark.map_or(0., |mark| mark.a)
+        });
+        faintest = faintest.min(drawn);
+    }
+    faintest
+}
+
+#[gpui::test]
+fn the_avatar_stays_as_the_pointer_opens_and_closes_the_island(app: &mut TestAppContext) {
+    use DynamicIslandState::*;
+    let (shown, cx) = window(app, Some(Collapsed), filled_with_hover);
+    let over = island(cx).center();
+    move_to(cx, over);
+    assert!(faintest_mark(cx, 600) > 0.99, "as it opens");
+    assert_eq!(in_island(cx, "mark"), [13., 9., 28., 28.]);
+    move_to(cx, OUTSIDE);
+    assert!(faintest_mark(cx, 800) > 0.99, "as it closes");
+    assert_eq!(in_island(cx, "mark"), [9., 9., 28., 28.]);
+    // The pointer that comes back while the island closes.
+    move_to(cx, over);
+    settle(cx);
+    move_to(cx, OUTSIDE);
+    run(cx, 320);
+    move_to(cx, over);
+    assert!(faintest_mark(cx, 600) > 0.99, "as it opens again on its way");
+    assert_eq!(
+        take_asked(&shown, cx),
+        [Expanded, Collapsed, Expanded, Collapsed, Expanded]
+    );
+}
+
+#[gpui::test]
+fn without_expand_on_hover_the_avatar_fades_in_with_what_is_shown(app: &mut TestAppContext) {
+    use DynamicIslandState::*;
+    let (shown, cx) = window(app, Some(Collapsed), filled);
+    shown.update(cx, |shown, cx| {
+        shown.state = Some(Expanded);
+        cx.notify();
+    });
+    assert!(faintest_mark(cx, 600) < 0.5);
 }
 
 #[gpui::test]
