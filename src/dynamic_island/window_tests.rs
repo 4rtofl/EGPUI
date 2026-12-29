@@ -8,8 +8,8 @@
 use std::time::Duration;
 
 use gpui::{
-    Bounds, Context, Entity, Modifiers, Pixels, Point, Render, TestAppContext, VisualTestContext, Window, div, point,
-    prelude::*, px, size,
+    Bounds, Context, Entity, Modifiers, MouseButton, MouseExitEvent, Pixels, Point, Render, TestAppContext,
+    VisualTestContext, Window, div, point, prelude::*, px, size,
 };
 
 use super::{DynamicIsland, DynamicIslandState};
@@ -365,6 +365,36 @@ fn a_pointer_that_only_crosses_the_island_leaves_it_closed(app: &mut TestAppCont
     move_to(cx, OUTSIDE);
     settle(cx);
     assert_eq!(take_asked(&shown, cx), [Expanded, Collapsed]);
+}
+
+#[gpui::test]
+fn the_pointer_that_leaves_the_window_from_the_island_closes_it(app: &mut TestAppContext) {
+    use DynamicIslandState::*;
+    let (shown, cx) = window(app, Some(Collapsed), filled_with_hover);
+    let over = island(cx).center();
+    // Twice: the pointer that comes back opens it again.
+    for _ in 0..2 {
+        move_to(cx, over);
+        settle(cx);
+        // No move tells of it, and gpui goes on giving the pointer's last place in the window.
+        cx.simulate_event(MouseExitEvent {
+            position: over,
+            ..Default::default()
+        });
+        settle(cx);
+        assert_eq!(take_asked(&shown, cx), [Expanded, Collapsed]);
+    }
+}
+
+#[gpui::test]
+fn a_drag_over_the_island_leaves_it_closed(app: &mut TestAppContext) {
+    use DynamicIslandState::*;
+    let (shown, cx) = window(app, Some(Collapsed), filled_with_hover);
+    let over = island(cx).center();
+    cx.simulate_mouse_down(OUTSIDE, MouseButton::Left, Modifiers::none());
+    cx.simulate_mouse_move(over, Some(MouseButton::Left), Modifiers::none());
+    settle(cx);
+    assert_eq!(take_asked(&shown, cx), []);
 }
 
 #[gpui::test]
