@@ -35,6 +35,8 @@
 //!   expanded island does not collapse it: opened by the pointer, it closes by itself, and opened by a press, it stays
 //!   until it is closed. The avatar then stays between the collapsed island, the expanded one and a list with a
 //!   title, and does not fade in with what is shown.
+//!   [`DynamicIsland::opaque`] makes the ground opaque: EasyUI blurs what is behind its translucent ground
+//!   (`backdrop-blur-md`), and without the blur, text behind the island shows through it.
 
 use std::rc::Rc;
 use std::sync::Arc;
@@ -289,6 +291,7 @@ pub struct DynamicIsland {
     list_title: Option<AnyElement>,
     list_content: Option<(Pixels, AnyElement)>,
     close_delay: Option<Duration>,
+    opaque: bool,
 }
 
 impl DynamicIsland {
@@ -316,6 +319,7 @@ impl DynamicIsland {
             list_title: None,
             list_content: None,
             close_delay: None,
+            opaque: false,
         }
     }
 
@@ -449,6 +453,13 @@ impl DynamicIsland {
     /// again.
     pub fn expand_on_hover(mut self, close_delay: Duration) -> Self {
         self.close_delay = Some(close_delay);
+        self
+    }
+
+    /// Whether the island's ground is opaque, in the same color (not in EasyUI; `false` by default, a ground of 95%).
+    /// For an island laid over text, which a translucent ground without EasyUI's blur lets through.
+    pub fn opaque(mut self, opaque: bool) -> Self {
+        self.opaque = opaque;
         self
     }
 
@@ -940,10 +951,11 @@ impl RenderOnce for DynamicIsland {
                 })
         });
 
+        let ground = if self.opaque { 1. } else { 0.95 };
         let (bg, border, text) = if colors.dark {
-            (hsla(0x141416).alpha(0.95), white().alpha(0.12), hsla(0xf4f4f5))
+            (hsla(0x141416).alpha(ground), white().alpha(0.12), hsla(0xf4f4f5))
         } else {
-            (white().alpha(0.95), gpui::black().alpha(0.08), hsla(0x0a0a0a))
+            (white().alpha(ground), gpui::black().alpha(0.08), hsla(0x0a0a0a))
         };
         let (shadow, ring) = if colors.dark {
             (
