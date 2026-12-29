@@ -646,6 +646,7 @@ impl RenderOnce for DynamicIsland {
             let fill = hsla(if colors.dark { NEUTRAL_800 } else { NEUTRAL_200 });
             let person = hsla(if colors.dark { NEUTRAL_300 } else { NEUTRAL_600 });
             div()
+                .debug_selector(|| "dynamic-island-avatar".into())
                 .absolute()
                 .left(bounds.origin.x)
                 .top(bounds.origin.y)
@@ -701,6 +702,7 @@ impl RenderOnce for DynamicIsland {
                     .relative()
                     .child(
                         div()
+                            .debug_selector(|| "dynamic-island".into())
                             .relative()
                             .flex()
                             .flex_col()
@@ -1168,6 +1170,9 @@ fn status_dot() -> impl IntoElement {
         |dot, delta| dot.opacity(pulse(delta)),
     )
 }
+
+#[cfg(test)]
+mod window_tests;
 
 #[cfg(test)]
 mod tests {
