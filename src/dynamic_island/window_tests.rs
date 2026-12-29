@@ -126,6 +126,14 @@ fn take_asked(shown: &Entity<Shown>, cx: &mut VisualTestContext) -> Vec<DynamicI
     shown.update(cx, |shown, _| std::mem::take(&mut shown.asked))
 }
 
+fn show(shown: &Entity<Shown>, cx: &mut VisualTestContext, state: DynamicIslandState) {
+    shown.update(cx, |shown, cx| {
+        shown.state = Some(state);
+        cx.notify();
+    });
+    settle(cx);
+}
+
 // The places of EasyUI's buttons, from the island's right side.
 const EXPAND: f32 = 23.;
 const COLLAPSE: f32 = 27.;
@@ -198,4 +206,236 @@ fn without_the_added_options_the_island_is_easyui_s(app: &mut TestAppContext) {
         [Expanded, Profile, Collapsed, Expanded, Share, Collapsed]
     );
     assert_eq!(island_size(cx), [82., 46.]);
+}
+
+const CLOSE_DELAY: Duration = Duration::from_millis(250);
+
+/// The island with a part of the caller's in each place that takes one.
+fn filled(island: DynamicIsland) -> DynamicIsland {
+    island
+        .avatar_content(div().debug_selector(|| "mark".into()).size_full())
+        .expanded_content(div().debug_selector(|| "row".into()).w(px(200.)).h(px(28.)))
+        .list_title(div().debug_selector(|| "title".into()).child("GitHub"))
+        .list_content(px(264.), div().debug_selector(|| "list".into()).w_full().h(px(180.)))
+}
+
+fn filled_with_hover(island: DynamicIsland) -> DynamicIsland {
+    filled(island).expand_on_hover(CLOSE_DELAY)
+}
+
+#[gpui::test]
+fn the_avatar_s_content_is_in_the_collapsed_and_the_expanded_island(app: &mut TestAppContext) {
+    use DynamicIslandState::*;
+    let (shown, cx) = window(app, Some(Collapsed), filled);
+    assert_eq!(island_size(cx), [82., 46.]);
+    assert_eq!(in_island(cx, "mark"), [9., 9., 28., 28.]);
+    show(&shown, cx, Expanded);
+    assert_eq!(in_island(cx, "mark"), [13., 9., 28., 28.]);
+    show(&shown, cx, List);
+    assert_eq!(
+        in_island(cx, "mark"),
+        [13., 9., 28., 28.],
+        "where the expanded island has it"
+    );
+}
+
+#[gpui::test]
+fn the_expanded_content_takes_the_place_of_the_greeting_and_the_buttons(app: &mut TestAppContext) {
+    use DynamicIslandState::*;
+    let (shown, cx) = window(app, Some(Collapsed), filled);
+    assert!(cx.debug_bounds("row").is_none());
+    show(&shown, cx, Expanded);
+    // The avatar, a gap of 10, the content, and nothing else.
+    assert_eq!(in_island(cx, "row"), [51., 9., 200., 28.]);
+    assert_eq!(island_size(cx), [264., 46.]);
+}
+
+#[gpui::test]
+fn the_list_has_the_width_given_and_goes_back_to_expanded(app: &mut TestAppContext) {
+    use DynamicIslandState::*;
+    let (shown, cx) = window(app, Some(Expanded), filled);
+    show(&shown, cx, List);
+    // The title's row (32) and the line under it (6 + 1 + 6), in a padding of 6 and the border.
+    assert_eq!(island_size(cx), [264., 239.]);
+    assert_eq!(in_island(cx, "list"), [7., 52., 250., 180.]);
+    assert!(cx.debug_bounds("title").is_some());
+    assert!(cx.debug_bounds("row").is_none());
+
+    // A press inside it, then one outside.
+    let inside = at(cx, "list").center();
+    press(cx, inside);
+    settle(cx);
+    assert_eq!(take_asked(&shown, cx), []);
+    press(cx, OUTSIDE);
+    settle(cx);
+    assert_eq!(take_asked(&shown, cx), [Expanded]);
+    assert_eq!(island_size(cx), [264., 46.]);
+    assert!(cx.debug_bounds("list").is_none());
+
+    show(&shown, cx, List);
+    cx.simulate_keystrokes("escape");
+    settle(cx);
+    assert_eq!(take_asked(&shown, cx), [Expanded]);
+
+    show(&shown, cx, List);
+    let back = from_right(cx, 21.);
+    press(cx, back);
+    settle(cx);
+    assert_eq!(take_asked(&shown, cx), [Expanded], "the title's button");
+}
+
+#[gpui::test]
+fn a_list_without_a_title_is_its_content_alone(app: &mut TestAppContext) {
+    use DynamicIslandState::*;
+    let (_, cx) = window(app, Some(List), |island| {
+        island.list_content(px(200.), div().debug_selector(|| "list".into()).w_full().h(px(80.)))
+    });
+    assert_eq!(island_size(cx), [200., 94.]);
+    assert_eq!(in_island(cx, "list"), [7., 7., 186., 80.]);
+    assert!(cx.debug_bounds("dynamic-island-avatar").is_none());
+}
+
+#[gpui::test]
+fn a_list_wider_than_the_window_stays_in_it(app: &mut TestAppContext) {
+    let (_, cx) = window(app, Some(DynamicIslandState::List), |island| {
+        island.list_content(px(3000.), div().w_full().h(px(80.)))
+    });
+    assert_eq!(island_size(cx)[0], 968.);
+}
+
+#[gpui::test]
+fn the_size_springs_to_the_list_and_back(app: &mut TestAppContext) {
+    use DynamicIslandState::*;
+    let (shown, cx) = window(app, Some(Expanded), filled);
+    for (state, from, to) in [(List, 46., 239.), (Expanded, 239., 46.)] {
+        shown.update(cx, |shown, cx| {
+            shown.state = Some(state);
+            cx.notify();
+        });
+        run(cx, 80);
+        let height = island_size(cx)[1];
+        assert!(
+            height > 50. && height < 235.,
+            "{state:?}: on its way from {from} to {to}, at {height}"
+        );
+        settle(cx);
+        assert_eq!(island_size(cx)[1], to, "{state:?}");
+    }
+}
+
+#[gpui::test]
+fn the_pointer_over_the_island_opens_it_until_it_leaves(app: &mut TestAppContext) {
+    use DynamicIslandState::*;
+    for state in [None, Some(Collapsed)] {
+        let (shown, cx) = window(app, state, filled_with_hover);
+        let over = island(cx).center();
+        move_to(cx, over);
+        run(cx, 20);
+        assert_eq!(take_asked(&shown, cx), [Expanded]);
+        settle(cx);
+        assert_eq!(island_size(cx), [264., 46.]);
+
+        // It closes once the pointer has been away for as long as was given.
+        move_to(cx, OUTSIDE);
+        run(cx, 200);
+        assert_eq!(take_asked(&shown, cx), []);
+        run(cx, 100);
+        assert_eq!(take_asked(&shown, cx), [Collapsed]);
+        settle(cx);
+        assert_eq!(island_size(cx), [82., 46.]);
+
+        // The pointer that comes back before that keeps it open.
+        move_to(cx, over);
+        settle(cx);
+        move_to(cx, OUTSIDE);
+        run(cx, 200);
+        move_to(cx, over);
+        settle(cx);
+        assert_eq!(take_asked(&shown, cx), [Expanded]);
+    }
+}
+
+#[gpui::test]
+fn a_pointer_that_only_crosses_the_island_leaves_it_closed(app: &mut TestAppContext) {
+    use DynamicIslandState::*;
+    let (shown, cx) = window(app, Some(Collapsed), filled_with_hover);
+    let over = island(cx).center();
+    // Both moves before the next frame.
+    move_to(cx, over);
+    move_to(cx, OUTSIDE);
+    settle(cx);
+    assert_eq!(take_asked(&shown, cx), [Expanded, Collapsed]);
+}
+
+#[gpui::test]
+fn the_list_stays_without_the_pointer(app: &mut TestAppContext) {
+    use DynamicIslandState::*;
+    let (shown, cx) = window(app, Some(Collapsed), filled_with_hover);
+    let over = island(cx).center();
+    move_to(cx, over);
+    settle(cx);
+    show(&shown, cx, List);
+    take_asked(&shown, cx);
+    move_to(cx, OUTSIDE);
+    settle(cx);
+    assert_eq!(take_asked(&shown, cx), []);
+    // Back in the expanded island that the pointer opened, nothing holds it open.
+    press(cx, OUTSIDE);
+    run(cx, 200);
+    assert_eq!(take_asked(&shown, cx), [Expanded]);
+    run(cx, 100);
+    assert_eq!(take_asked(&shown, cx), [Collapsed]);
+}
+
+#[gpui::test]
+fn an_island_opened_by_its_button_stays_without_the_pointer(app: &mut TestAppContext) {
+    use DynamicIslandState::*;
+    let (shown, cx) = window(app, Some(Collapsed), filled_with_hover);
+    // As a finger does: a press with no move before it.
+    let expand = from_right(cx, EXPAND);
+    cx.simulate_click(expand, Modifiers::none());
+    settle(cx);
+    move_to(cx, OUTSIDE);
+    settle(cx);
+    press(cx, OUTSIDE);
+    settle(cx);
+    assert_eq!(shown.read_with(cx, |shown, _| shown.state), Some(Expanded));
+
+    // Also after the list.
+    show(&shown, cx, List);
+    press(cx, OUTSIDE);
+    settle(cx);
+    assert_eq!(shown.read_with(cx, |shown, _| shown.state), Some(Expanded));
+
+    // Once closed, the pointer opens and closes it again.
+    cx.simulate_keystrokes("escape");
+    settle(cx);
+    take_asked(&shown, cx);
+    move_to(cx, expand);
+    settle(cx);
+    move_to(cx, OUTSIDE);
+    settle(cx);
+    assert_eq!(take_asked(&shown, cx), [Expanded, Collapsed]);
+}
+
+#[gpui::test]
+fn an_island_its_parent_opened_stays_without_the_pointer(app: &mut TestAppContext) {
+    use DynamicIslandState::*;
+    let (shown, cx) = window(app, Some(Collapsed), filled_with_hover);
+    show(&shown, cx, Expanded);
+    assert_eq!(take_asked(&shown, cx), []);
+}
+
+#[gpui::test]
+fn an_island_closed_under_the_pointer_stays_closed(app: &mut TestAppContext) {
+    use DynamicIslandState::*;
+    let (shown, cx) = window(app, Some(Collapsed), filled_with_hover);
+    let over = island(cx).center();
+    move_to(cx, over);
+    settle(cx);
+    take_asked(&shown, cx);
+    show(&shown, cx, Collapsed);
+    move_to(cx, over + point(px(2.), px(0.)));
+    settle(cx);
+    assert_eq!(take_asked(&shown, cx), []);
 }
