@@ -407,15 +407,54 @@ fn the_avatar_stays_as_the_pointer_opens_and_closes_the_island(app: &mut TestApp
     );
 }
 
+/// Shows `state`, without waiting for the motion to it.
+fn start(shown: &Entity<Shown>, cx: &mut VisualTestContext, state: DynamicIslandState) {
+    shown.update(cx, |shown, cx| {
+        shown.state = Some(state);
+        cx.notify();
+    });
+}
+
+#[gpui::test]
+fn the_avatar_stays_as_the_island_turns_into_a_list_with_a_title_and_back(app: &mut TestAppContext) {
+    use DynamicIslandState::*;
+    let (shown, cx) = window(app, Some(Expanded), filled_with_hover);
+    for state in [List, Expanded] {
+        start(&shown, cx, state);
+        assert!(faintest_mark(cx, 800) > 0.99, "to {state:?}");
+        assert_eq!(in_island(cx, "mark"), [13., 9., 28., 28.], "{state:?}");
+    }
+    // Back before it has become the list.
+    start(&shown, cx, List);
+    run(cx, 80);
+    start(&shown, cx, Expanded);
+    assert!(faintest_mark(cx, 800) > 0.99, "back on its way");
+}
+
+#[gpui::test]
+fn the_avatar_goes_as_the_island_turns_into_a_list_without_a_title(app: &mut TestAppContext) {
+    use DynamicIslandState::*;
+    let (shown, cx) = window(app, Some(Expanded), |island| {
+        let mut island = filled_with_hover(island);
+        island.list_title = None;
+        island
+    });
+    start(&shown, cx, List);
+    settle(cx);
+    assert!(cx.debug_bounds("mark").is_none());
+    start(&shown, cx, Expanded);
+    assert!(faintest_mark(cx, 600) < 0.5, "it fades in with the expanded island");
+    assert!(faintest_mark(cx, 100) > 0.99);
+}
+
 #[gpui::test]
 fn without_expand_on_hover_the_avatar_fades_in_with_what_is_shown(app: &mut TestAppContext) {
     use DynamicIslandState::*;
     let (shown, cx) = window(app, Some(Collapsed), filled);
-    shown.update(cx, |shown, cx| {
-        shown.state = Some(Expanded);
-        cx.notify();
-    });
-    assert!(faintest_mark(cx, 600) < 0.5);
+    for state in [Expanded, List, Expanded] {
+        start(&shown, cx, state);
+        assert!(faintest_mark(cx, 600) < 0.5, "to {state:?}");
+    }
 }
 
 #[gpui::test]
