@@ -145,6 +145,7 @@ pub struct PromptChipsMetrics {
 
 type Edit<T> = Box<dyn Fn(&mut T)>;
 type RemoveHandler = Rc<dyn Fn(usize, &mut Window, &mut App) + 'static>;
+type OpenHandler = Rc<dyn Fn(usize, &mut Window, &mut App) + 'static>;
 type FocusFor = Rc<dyn Fn(usize) -> Option<FocusHandle>>;
 type RemoveButton = Rc<dyn Fn(usize, PromptToolButton) -> PromptToolButton>;
 
@@ -163,6 +164,8 @@ pub struct PromptChips {
     id: ElementId,
     chips: Vec<PromptChip>,
     on_remove: Option<RemoveHandler>,
+    on_open: Option<OpenHandler>,
+    openable: Option<Rc<dyn Fn(usize) -> bool>>,
     focusable: bool,
     focus: Option<FocusFor>,
     remove_button: Option<RemoveButton>,
@@ -179,6 +182,9 @@ pub struct PromptChips {
 pub struct PromptChipsSelectors {
     /// The chips, named `<chip>-<id>` (the chip with the id 3 is `<chip>-3`).
     pub chip: Option<SharedString>,
+    /// The part of a chip that opens it ([`PromptChips::on_open`]), named `<open>-<id>`. A chip that does not open has
+    /// none.
+    pub open: Option<SharedString>,
 }
 
 impl PromptChips {
@@ -188,6 +194,8 @@ impl PromptChips {
             id: id.into(),
             chips: chips.into_iter().collect(),
             on_remove: None,
+            on_open: None,
+            openable: None,
             focusable: true,
             focus: None,
             remove_button: None,
@@ -207,6 +215,21 @@ impl PromptChips {
     /// Runs `handler` with the id of the chip whose remove button is clicked.
     pub fn on_remove(mut self, handler: impl Fn(usize, &mut Window, &mut App) + 'static) -> Self {
         self.on_remove = Some(Rc::new(handler));
+        self
+    }
+
+    /// Runs `handler` with the id of the chip whose picture (or icon), or name and size, is clicked. The remove button
+    /// does not open the chip, nor does a chip that is leaving. This is for the pointer only: the Tab key does not stop
+    /// there, and no key opens a chip.
+    pub fn on_open(mut self, handler: impl Fn(usize, &mut Window, &mut App) + 'static) -> Self {
+        self.on_open = Some(Rc::new(handler));
+        self
+    }
+
+    /// Which chips [`on_open`](Self::on_open) opens, by their ids (all of them by default). The others take no click
+    /// and keep the pointer as it is.
+    pub fn openable(mut self, which: impl Fn(usize) -> bool + 'static) -> Self {
+        self.openable = Some(Rc::new(which));
         self
     }
 
@@ -357,7 +380,9 @@ impl RenderOnce for PromptChips {
                 gone.push(chip.id);
                 continue;
             }
-            let element = self.chip(&chip, shown_now, &colors, &metrics, &selectors, &theme, window, cx);
+            let element = self.chip(
+                &chip, present, shown_now, &colors, &metrics, &selectors, &theme, window, cx,
+            );
             chips.push(match metrics.slide {
                 Some(spring) => layout_motion(
                     ElementId::NamedChild(
@@ -393,6 +418,7 @@ impl PromptChips {
     fn chip(
         &self,
         chip: &PromptChip,
+        present: bool,
         shown: f32,
         colors: &PromptChipsColors,
         metrics: &PromptChipsMetrics,
@@ -467,6 +493,17 @@ impl PromptChips {
             .font_weight(metrics.name_weight)
             .text_color(colors.name)
             .child(TruncatedText::new(chip.name.clone()));
+        let text = div().min_w_0().pr_1().line_height(relative(1.25)).child(name).child(
+            div()
+                .text_size(px(metrics.size_size))
+                .text_color(colors.size)
+                .child(chip.size.clone()),
+        );
+        // A chip that is leaving is not among the caller's any more: `openable` is not asked about it.
+        let open = self
+            .on_open
+            .clone()
+            .filter(|_| present && self.openable.as_ref().is_none_or(|openable| openable(id)));
         let mut face = div();
         if metrics.enter_scale.is_some() {
             face = scaled(scale).rounded(radius * scale).bg(colors.background);
@@ -509,15 +546,28 @@ impl PromptChips {
                     }
                 }
             })
-            .child(thumbnail)
-            .child(
-                div().min_w_0().pr_1().line_height(relative(1.25)).child(name).child(
+            .map(|chip| match open {
+                // One box round both, so the gap between them opens the chip too. It shrinks as the text in it does.
+                Some(open) => chip.child(
                     div()
-                        .text_size(px(metrics.size_size))
-                        .text_color(colors.size)
-                        .child(chip.size.clone()),
+                        .id(ElementId::NamedChild(
+                            std::sync::Arc::new(child_id(&self.id, "open")),
+                            format!("{id}").into(),
+                        ))
+                        .when_some(selectors.open.clone(), |open, prefix| {
+                            open.debug_selector(move || format!("{prefix}-{id}"))
+                        })
+                        .min_w_0()
+                        .flex()
+                        .items_center()
+                        .gap(px(metrics.gap))
+                        .cursor_pointer()
+                        .on_click(move |_, window, cx| open(id, window, cx))
+                        .child(thumbnail)
+                        .child(text),
                 ),
-            )
+                None => chip.child(thumbnail).child(text),
+            })
             .child(remove)
             .children(colors.ring.map(|ring| outline(radius, 1., 0., ring)))
             .into_any_element()
@@ -526,6 +576,10 @@ impl PromptChips {
 
 #[cfg(test)]
 mod tests {
+    use std::cell::RefCell;
+
+    use gpui::{Bounds, Modifiers, Pixels, Point, VisualTestContext, point};
+
     use super::*;
     use crate::focus::Holder;
 
@@ -559,5 +613,170 @@ mod tests {
         let bordered = width_of(true, None, cx);
         assert_eq!(faced, plain + 2.);
         assert_eq!(bordered, faced);
+    }
+
+    /// What the handlers of a row were called with: "open 1", "remove 2".
+    type Calls = Rc<RefCell<Vec<String>>>;
+
+    fn row(chips: impl IntoIterator<Item = PromptChip>) -> PromptChips {
+        PromptChips::new("chips", chips)
+            .selectors(|s| {
+                s.chip = Some("chip".into());
+                s.open = Some("open".into());
+            })
+            .remove_button(|id, button| button.selectors(move |s| s.button = Some(format!("remove-{id}").into())))
+    }
+
+    fn two() -> [PromptChip; 2] {
+        [
+            PromptChip::new(1, "notes.txt", "1.5 KB"),
+            PromptChip::new(2, "photo.png", "12 KB"),
+        ]
+    }
+
+    fn noting(chips: PromptChips, calls: &Calls) -> PromptChips {
+        let (opened, removed) = (calls.clone(), calls.clone());
+        chips
+            .on_open(move |id, _, _| opened.borrow_mut().push(format!("open {id}")))
+            .on_remove(move |id, _, _| removed.borrow_mut().push(format!("remove {id}")))
+    }
+
+    fn window(draw: impl Fn() -> AnyElement + 'static, cx: &mut gpui::TestAppContext) -> &mut gpui::VisualTestContext {
+        let (_, cx) = cx.add_window_view(move |_, _| Holder {
+            draw: Rc::new(draw),
+            keys: Default::default(),
+        });
+        settle(cx);
+        cx
+    }
+
+    fn frame(cx: &mut VisualTestContext) {
+        cx.update(|window, _| window.refresh());
+        cx.run_until_parked();
+    }
+
+    fn settle(cx: &mut VisualTestContext) {
+        for _ in 0..6 {
+            frame(cx);
+            cx.executor().advance_clock(std::time::Duration::from_millis(100));
+        }
+        frame(cx);
+    }
+
+    fn click(at: Point<Pixels>, cx: &mut VisualTestContext) {
+        cx.simulate_click(at, Modifiers::none());
+        cx.run_until_parked();
+    }
+
+    /// The middle of the picture's box of `chip`, after the room before it.
+    fn picture(chip: Bounds<Pixels>) -> Point<Pixels> {
+        point(chip.left() + px(6. + 18.), chip.center().y)
+    }
+
+    /// A point on the first letters of the name of `chip`, after the picture's box.
+    fn name(chip: Bounds<Pixels>) -> Point<Pixels> {
+        point(chip.left() + px(6. + 36. + 10. + 4.), chip.center().y - px(8.))
+    }
+
+    #[gpui::test]
+    fn a_click_on_the_picture_or_the_name_opens_the_chip(cx: &mut gpui::TestAppContext) {
+        let calls = Calls::default();
+        let cx = window(
+            {
+                let calls = calls.clone();
+                move || noting(row(two()), &calls).into_any_element()
+            },
+            cx,
+        );
+        let first = cx.debug_bounds("chip-1").expect("the chip is drawn");
+        let second = cx.debug_bounds("chip-2").expect("the chip is drawn");
+        click(picture(first), cx);
+        assert_eq!(*calls.borrow(), ["open 1"]);
+        click(name(second), cx);
+        assert_eq!(*calls.borrow(), ["open 1", "open 2"]);
+        let open = cx.debug_bounds("open-1").expect("the part that opens has its name");
+        assert!(open.contains(&picture(first)) && open.contains(&name(first)));
+    }
+
+    #[gpui::test]
+    fn a_click_on_the_remove_button_does_not_open_the_chip(cx: &mut gpui::TestAppContext) {
+        let calls = Calls::default();
+        let cx = window(
+            {
+                let calls = calls.clone();
+                move || noting(row(two()), &calls).into_any_element()
+            },
+            cx,
+        );
+        let remove = cx.debug_bounds("remove-2").expect("the button is drawn");
+        click(remove.center(), cx);
+        assert_eq!(*calls.borrow(), ["remove 2"]);
+    }
+
+    #[gpui::test]
+    fn a_chip_that_is_not_openable_does_not_open(cx: &mut gpui::TestAppContext) {
+        let calls = Calls::default();
+        let cx = window(
+            {
+                let calls = calls.clone();
+                move || noting(row(two()), &calls).openable(|id| id == 2).into_any_element()
+            },
+            cx,
+        );
+        let first = cx.debug_bounds("chip-1").expect("the chip is drawn");
+        let second = cx.debug_bounds("chip-2").expect("the chip is drawn");
+        click(picture(first), cx);
+        click(name(first), cx);
+        assert!(calls.borrow().is_empty());
+        assert_eq!(cx.debug_bounds("open-1"), None);
+        click(picture(second), cx);
+        assert_eq!(*calls.borrow(), ["open 2"]);
+    }
+
+    #[gpui::test]
+    fn a_chip_that_is_leaving_does_not_open(cx: &mut gpui::TestAppContext) {
+        let calls = Calls::default();
+        let chips = Rc::new(RefCell::new(two().to_vec()));
+        let cx = window(
+            {
+                let (calls, chips) = (calls.clone(), chips.clone());
+                move || noting(row(chips.borrow().clone()), &calls).into_any_element()
+            },
+            cx,
+        );
+        chips.borrow_mut().pop();
+        frame(cx);
+        cx.executor().advance_clock(std::time::Duration::from_millis(40));
+        frame(cx);
+        let leaving = cx.debug_bounds("chip-2").expect("the chip is still fading out");
+        assert_eq!(cx.debug_bounds("open-2"), None);
+        click(picture(leaving), cx);
+        click(name(leaving), cx);
+        assert!(calls.borrow().is_empty());
+    }
+
+    // The chip and its remove button stay where they are: with a short name, with a name cut at its widest, and in a
+    // row narrower than the chip.
+    #[gpui::test]
+    fn opening_does_not_change_the_layout(cx: &mut gpui::TestAppContext) {
+        let long = "a-name-far-too-long-to-be-drawn-whole-in-a-chip.txt";
+        for (name, width) in [("notes.txt", 600.), (long, 600.), (long, 150.)] {
+            let mut layout = |opens: bool| {
+                let cx = window(
+                    move || {
+                        let chips = row([PromptChip::new(1, name, "1.5 KB")]);
+                        let chips = if opens { chips.on_open(|_, _, _| {}) } else { chips };
+                        div().w(px(width)).child(chips).into_any_element()
+                    },
+                    cx,
+                );
+                assert_eq!(cx.debug_bounds("open-1").is_some(), opens);
+                (
+                    cx.debug_bounds("chip-1").expect("the chip is drawn"),
+                    cx.debug_bounds("remove-1").expect("the button is drawn"),
+                )
+            };
+            assert_eq!(layout(true), layout(false), "{name} in {width}px");
+        }
     }
 }
