@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! The controls the effects' pages share: what the demos build with `<input type="range">`, checkboxes and round
 //! color buttons, the outline `index.css` draws around the one a key moved the focus to, and the corners of a rounded
 //! box that GPUI does not clip.
@@ -360,7 +366,7 @@ pub fn checkbox(
 }
 
 /// CSS `filter: drop-shadow(x y blur color)` on a line of text, which GPUI cannot blur: under the text, copies of it
-/// in the shadow's color, moved by `x`・`y` and spread over the blur's Gaussian (its standard deviation is half the
+/// in the shadow's color, moved by `x` and `y` and spread over the blur's Gaussian (its standard deviation is half the
 /// blur), their opacities adding up to the color's.
 pub fn drop_shadow_text(text: impl Fn() -> Div, x: f32, y: f32, blur: f32, color: Hsla) -> Div {
     let sigma = blur / 2.;

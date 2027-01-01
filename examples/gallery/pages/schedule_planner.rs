@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! The demo of easyui.site/components/schedule-planner: the planner on 2026-11-22, by the week, with EasyUI's demo
 //! tasks, in a column at most 1024px wide (`max-w-5xl`).
 

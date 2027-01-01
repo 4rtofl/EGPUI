@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! EasyUI's Payment Status (<https://easyui.site/components/payment-status>): a card of where a payment stands
 //! (processing, verifying, succeeded, failed or refunded), with the transaction's details and its receipt when it went
 //! through, and a way to try again when it failed.
@@ -5,7 +11,7 @@
 //! The parent says the [`PaymentLifecycleStatus`]; the card animates its badge when the status changes, and the
 //! details (or the failed payment's buttons) leave before the next ones come, as `AnimatePresence mode="wait"` does.
 //!
-//! # EasyUI との違い
+//! # Differences from EasyUI
 //!
 //! - The spinners of `processing` and `verifying` are drawn with `canvas` (a faint ring and a bright quarter at its
 //!   top, turning): GPUI cannot turn a `div`.

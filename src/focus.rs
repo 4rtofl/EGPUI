@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! Focus as a browser gives it: Tab to the next element, and the outlines of EasyUI's `index.css`, which every page
 //! draws around a focused element:
 //!
@@ -15,6 +21,8 @@ use gpui::{
     App, ClickEvent, Div, ElementId, FocusHandle, Global, Hsla, InteractiveElement, KeyDownEvent, KeyboardButton,
     Keystroke, Modifiers, MouseButton, Pixels, ScrollHandle, Styled, WeakFocusHandle, Window, div, point, px,
 };
+
+use crate::theme::ActiveTheme;
 
 /// What a browser's page gives the focus, on the window's root element, which tracks `focus` (a handle of its own,
 /// focused when the window opens): Tab and Shift+Tab move the focus ([`tab`]), a click on nothing focusable gives the
@@ -281,6 +289,51 @@ pub fn focus_visible(radius: Pixels, color: Hsla) -> Div {
     outline(radius, 2., 2., color)
 }
 
+/// Draws the page's outline of the parts of the charts and of [`DataTable`](crate::DataTable), and of the buttons that
+/// show a ring of their own as theirs do, in `color` in place of the theme's `indicator_active`. Transparent is none, for
+/// a page whose `outline-none` takes the outline away: their own rings stay, and a chart's plot without one then shows
+/// nothing. `None`, as at first, is the theme's.
+pub fn set_chart_outline(color: Option<Hsla>, cx: &mut App) {
+    cx.set_global(ChartOutline(color));
+}
+
+/// Whether the page's outline goes where EasyUI's `outline-none` says, in the charts and [`DataTable`](crate::DataTable):
+/// the parts that have the class (the buttons, a table's headings and search field, the plots) show their own rings
+/// alone, and a plot without one shows nothing. The parts without it keep the outline, which is all that tells where the
+/// focus is: the link under a [`CandlestickChart`](crate::CandlestickChart), the scrolling box of a table's rows, and
+/// the ranges and the copy buttons of a [`MetricHUD`](crate::MetricHUD). `false`, as at first, draws it around all of
+/// them, as easyui.site's own rule does.
+///
+/// With [`set_chart_outline`] as well, the parts that keep the outline draw it in that color, and the others still show
+/// none.
+pub fn set_chart_outline_none(none: bool, cx: &mut App) {
+    cx.set_global(ChartOutlineNone(none));
+}
+
+struct ChartOutlineNone(bool);
+
+impl Global for ChartOutlineNone {}
+
+/// The page's outline of a part with `outline-none`: [`page_outline`], or none where [`set_chart_outline_none`] says so.
+pub(crate) fn chart_outline(cx: &App) -> Hsla {
+    if cx.try_global::<ChartOutlineNone>().is_some_and(|none| none.0) {
+        gpui::transparent_black()
+    } else {
+        page_outline(cx)
+    }
+}
+
+/// The page's outline of a part without `outline-none`: in the color [`set_chart_outline`] gave, or the theme's.
+pub(crate) fn page_outline(cx: &App) -> Hsla {
+    cx.try_global::<ChartOutline>()
+        .and_then(|outline| outline.0)
+        .unwrap_or_else(|| cx.theme().indicator_active)
+}
+
+struct ChartOutline(Option<Hsla>);
+
+impl Global for ChartOutline {}
+
 /// The `.focus-ring` outline: 1px of `accent_ring`, 1px out.
 pub fn focus_ring(radius: Pixels, color: Hsla) -> Div {
     outline(radius, 1., 1., color)
@@ -320,6 +373,71 @@ impl gpui::Render for Holder {
     }
 }
 
+/// Where `parts` are, once `draw` is laid out in a test window.
+#[cfg(test)]
+pub(crate) fn laid_out<const N: usize>(
+    cx: &mut gpui::TestAppContext,
+    parts: [&'static str; N],
+    draw: impl Fn() -> gpui::AnyElement + 'static,
+) -> [gpui::Bounds<Pixels>; N] {
+    let (_, cx) = cx.add_window_view(|_, _| Holder {
+        draw: std::rc::Rc::new(draw),
+        keys: Default::default(),
+    });
+    for _ in 0..4 {
+        cx.update(|window, _| window.refresh());
+        cx.run_until_parked();
+    }
+    parts.map(|part| cx.debug_bounds(part).expect("drawn"))
+}
+
+/// How many rings each tab stop of a test window shows, in the order Tab goes to them: its own (`ring-2`), and the
+/// page's outline (in the theme's color).
+#[cfg(test)]
+pub(crate) fn rings_at_each_stop(cx: &mut gpui::VisualTestContext) -> Vec<(usize, usize)> {
+    let mut first = None;
+    let mut stops = Vec::new();
+    cx.update(|window, cx| window.blur(cx));
+    loop {
+        let stop = cx.update(|window, cx| {
+            window.focus_next(cx);
+            let stop = window.focused(cx).expect("a tab stop");
+            focus_from_key(&stop, window, cx);
+            stop
+        });
+        if first.as_ref() == Some(&stop) {
+            return stops;
+        }
+        first.get_or_insert(stop);
+        // A field's ring comes in over 150ms.
+        for _ in 0..2 {
+            cx.update(|window, _| window.refresh());
+            cx.run_until_parked();
+            cx.executor().advance_clock(std::time::Duration::from_millis(200));
+        }
+        stops.push(cx.update(|window, cx| {
+            let page = cx.theme().indicator_active;
+            let ring = gpui::ScaledPixels(2. * window.scale_factor());
+            let (mut own, mut outlines) = (Vec::new(), Vec::new());
+            for quad in window.painted_quads() {
+                // GPUI paints a border in strips, each with the bounds of the box; a square one as grounds.
+                let border = quad.border_widths.top.0 > 0.;
+                let rings = if quad.background.as_solid() == Some(page) || (border && quad.border_color == page) {
+                    &mut outlines
+                } else if quad.border_widths.top == ring && quad.border_color.a > 0. {
+                    &mut own
+                } else {
+                    continue;
+                };
+                if !rings.contains(&quad.bounds) {
+                    rings.push(quad.bounds);
+                }
+            }
+            (own.len(), outlines.len())
+        }));
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use gpui::Keystroke;
@@ -352,5 +470,36 @@ mod tests {
         ] {
             assert!(!held(keys), "{keys}");
         }
+    }
+
+    #[gpui::test]
+    fn the_outline_of_the_charts_is_the_themes_until_it_is_given_one(cx: &mut gpui::TestAppContext) {
+        use super::{chart_outline, set_chart_outline};
+        use crate::theme::ActiveTheme;
+
+        cx.update(|cx| {
+            let own = cx.theme().indicator_active;
+            assert_eq!(chart_outline(cx), own);
+            set_chart_outline(Some(gpui::red()), cx);
+            assert_eq!(chart_outline(cx), gpui::red());
+            set_chart_outline(None, cx);
+            assert_eq!(chart_outline(cx), own);
+        });
+    }
+
+    #[gpui::test]
+    fn outline_none_takes_the_outline_from_the_parts_that_have_it_whatever_its_color(cx: &mut gpui::TestAppContext) {
+        use super::{chart_outline, page_outline, set_chart_outline, set_chart_outline_none};
+        use crate::theme::ActiveTheme;
+
+        cx.update(|cx| {
+            let own = cx.theme().indicator_active;
+            set_chart_outline_none(true, cx);
+            assert_eq!((chart_outline(cx).a, page_outline(cx)), (0., own));
+            set_chart_outline(Some(gpui::red()), cx);
+            assert_eq!((chart_outline(cx).a, page_outline(cx)), (0., gpui::red()));
+            set_chart_outline_none(false, cx);
+            assert_eq!((chart_outline(cx), page_outline(cx)), (gpui::red(), gpui::red()));
+        });
     }
 }

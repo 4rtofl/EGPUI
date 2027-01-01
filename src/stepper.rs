@@ -1,12 +1,21 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! EasyUI's Stepper (<https://easyui.site/components/stepper>), with its `StepPanels`.
 //!
-//! ## EasyUI との違い
+//! ## Differences from EasyUI
 //!
-//! - 今の段の輪が段の間を動く `layoutId` は、丸の位置を毎フレーム測り、輪の位置と大きさを spring で動かす。
-//! - 段の間の線が伸びる `scaleX`・`scaleY` は、線の幅・高さの割合を動かす。
-//! - 済んだ段の✓（svg の `pathLength`）は、`canvas` に 2 本の角の丸い帯として、伸ばしながら描く。
-//! - 横の向きで今の段のほかの名前を隠す `hidden sm:flex` は、ウィンドウの幅が 640px 未満のときに隠す。
-//! - `aria-*`・`sr-only` の文と `className` は無い。
+//! - For the `layoutId` that moves the current step's ring between the steps, the circles' positions are measured every
+//!   frame, and the ring's position and size are moved by a spring.
+//! - The `scaleX` and `scaleY` that extend the line between the steps move the fraction of the line's width or height.
+//! - The ✓ of a completed step (an svg's `pathLength`) is drawn with `canvas` as two bands with rounded corners, while
+//!   they extend.
+//! - The `hidden sm:flex` that hides the names other than the current step's in the horizontal orientation hides them
+//!   when the window is less than 640px wide.
+//! - `aria-*`, the `sr-only` text and `className` are not offered.
 
 use std::rc::Rc;
 

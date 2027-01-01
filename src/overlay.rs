@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 //! What the overlays share: drawing over the whole window, moving focus into a modal surface and back, the tab stops
 //! and the focus outlines of their buttons, and framer-motion's transitions for when a component names none.
 

@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! EasyUI's Smart Comparison (<https://easyui.site/components/smart-comparison>): plan cards over a matrix of features
 //! by category, with a search field, a "Differences only" filter, categories that fold with `springGentle`, and a
 //! plan switcher on narrow windows.
@@ -34,7 +40,7 @@
 //! # }
 //! ```
 //!
-//! # EasyUI との違い
+//! # Differences from EasyUI
 //!
 //! - A value given as an element ([`ComparisonFeature::value_with`]) always counts as a difference for "Differences
 //!   only": EasyUI compares `JSON.stringify` of the values, which a GPUI element has none of.

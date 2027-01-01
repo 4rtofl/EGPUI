@@ -1,7 +1,13 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! EasyUI's Recovery Ledger (<https://easyui.site/components/recovery-ledger>): a timeline of snapshots, each
 //! revertible and unfolding into its diff.
 //!
-//! ## EasyUI との違い
+//! ## Differences from EasyUI
 //!
 //! - An entry's details unfold to their measured height, where framer-motion animates to `height: auto`.
 //! - `timestamp` takes text: a `Date` is formatted by the caller. `details.metadata` is not taken, as EasyUI does

@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 //! Text set as CSS sets it where GPUI's own text cannot: letter spacing (`letter-spacing`, Tailwind's
 //! `tracking-*`), and rows of text of different sizes on one baseline (`items-baseline`).
 //!

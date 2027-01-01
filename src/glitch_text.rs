@@ -1,18 +1,27 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! EasyUI's Glitch Text (<https://easyui.site/components/glitch-text>).
 //!
-//! ## EasyUI との違い
+//! ## Differences from EasyUI
 //!
-//! - 文字は `canvas` に 1 字ずつ描く。大きさは、同じ文字を透明にした要素で決める
-//! - `skewX` は、文字を横に 10 本の帯に分け、帯ごとに横へずらして代えた
-//! - `scaleX` は、字の大きさを変えずに、字の間隔を中心から広げ縮めして代えた
-//! - `clip-path`（slice の帯）は、`with_content_mask` の帯で代えた
-//! - `filter: blur` と `text-shadow` は、同じ文字を少しずつずらして薄く重ねて代えた
-//! - `mix-blend-mode`（`screen`・`difference`）は無い。色の層はふつうに重ねる
-//! - pulse の `color` の `"inherit"` は、元の文字の色との間を補間する
-//! - `tracking-*` は、`text::TrackedText` で大きさを決め、字を 1 つごとに `tracking` の分ずつずらして描いて代えた。
-//!   `className` の `tracking-*` は [`GlitchText::tracking`] で渡す
-//! - `as`（HTML の要素の名前）は無い
-//! - `prefers-reduced-motion` で止まる動きは無い
+//! - The text is drawn on a `canvas` one character at a time. Its size comes from an element with the same text made
+//!   transparent.
+//! - `skewX` is replaced by dividing the text into 10 horizontal bands and shifting each band sideways.
+//! - `scaleX` is replaced by widening and narrowing the letter spacing from the center, without changing the size of
+//!   the characters.
+//! - `clip-path` (the bands of slice) is replaced by bands of `with_content_mask`.
+//! - `filter: blur` and `text-shadow` are replaced by faint copies of the same text laid over one another, each shifted
+//!   a little.
+//! - There is no `mix-blend-mode` (`screen`, `difference`). The color layers are laid over one another normally.
+//! - The `"inherit"` of pulse's `color` is interpolated to and from the original color of the text.
+//! - `tracking-*` is replaced by taking the size from `text::TrackedText` and drawing each successive character shifted
+//!   by a further `tracking`. The `tracking-*` of `className` is given with [`GlitchText::tracking`].
+//! - There is no `as` (the name of the HTML element).
+//! - The motion does not stop under `prefers-reduced-motion`.
 
 use std::time::Instant;
 

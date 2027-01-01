@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 //! framer-motion's `layout` prop for the rows of a list (Activity Feed's events, Animated File Upload's files): when the
 //! list changes and a row is laid out somewhere else, it is drawn where it was and moves to its new place.
 //!

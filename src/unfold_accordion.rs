@@ -1,10 +1,16 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! EasyUI's UnfoldAccordion (<https://easyui.site/components/unfold-accordion>): sections whose content unfolds with
 //! the chevron: the height follows `springGentle` while the content slides 4px down into place a little faster, so
 //! they move as one.
 //!
 //! The accordion keeps which sections are open; [`UnfoldAccordion::default_open`] says which are open at first.
 //!
-//! # EasyUI との違い
+//! # Differences from EasyUI
 //!
 //! - The content's height is measured while drawing: the first frame of a section open at first is drawn closed.
 //! - No `aria-expanded`.

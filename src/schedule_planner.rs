@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! Schedule Planner: a calendar of tasks by the day, the week or the month. In the day and week views the pointer
 //! moves a task's time block (to another time or day) and stretches it by its bottom edge; next to the calendar, the
 //! chosen day's agenda reorders by dragging (the tasks swap their time slots), an overview counts the week's tasks by
@@ -15,7 +21,7 @@
 //! });
 //! ```
 //!
-//! # EasyUI との違い
+//! # Differences from EasyUI
 //!
 //! - The day headers of the time grid stay above the hours as a row of their own instead of `sticky top-0` inside
 //!   the scrolled area, which shows the same. The time grid draws easyui.site's 6px scrollbar (its

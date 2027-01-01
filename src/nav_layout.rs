@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 //! What the navigation components share: `AnimatePresence mode="wait"`,
 //! smooth scrolling, `position: sticky` and `fixed`, and keys on the browser's `window`. framer-motion's `layoutId`
 //! (an element that glides from where it was drawn to where it is drawn now) is in [`crate::layout`]: GPUI has

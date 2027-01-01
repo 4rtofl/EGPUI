@@ -1,6 +1,12 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! EasyUI's Airport Matrix Clock (<https://easyui.site/components/airport-matrix-clock>).
 //!
-//! ## EasyUI との違い
+//! ## Differences from EasyUI
 //!
 //! - A dot-matrix character is 20px wide (28px high), the most of EasyUI's `clamp(10px, 3.4vw, 20px)`, and the
 //!   characters are 2px apart, the most of `clamp(0.5px, 0.2vw, 2px)`: GPUI has no viewport units.

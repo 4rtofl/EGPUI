@@ -1,10 +1,17 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! EasyUI's Morphing Blob (<https://easyui.site/components/morphing-blob>).
 //!
-//! ## EasyUI との違い
+//! ## Differences from EasyUI
 //!
-//! - `filter: blur(10px)` は、輪郭を外と内へ広げた形を 32 枚、縁がぼけて見える濃さで重ねて代えた
-//! - 2 色の `linearGradient`（`0% 0%` から `100% 100%`）は、GPUI の 135° の `linear_gradient` で代えた
-//! - `prefers-reduced-motion` で止まる動きは無い
+//! - `filter: blur(10px)` is replaced by 32 copies of the outline, spread outward and inward and laid over one another
+//!   at strengths that make the edge look blurred.
+//! - The two-color `linearGradient` (`0% 0%` to `100% 100%`) is replaced by GPUI's `linear_gradient` at 135°.
+//! - The motion does not stop under `prefers-reduced-motion`.
 
 use std::time::Instant;
 

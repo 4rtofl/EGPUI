@@ -1,16 +1,24 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! EasyUI's Pill Navigation (<https://easyui.site/components/pill-navigation>).
 //!
-//! ## EasyUI との違い
+//! ## Differences from EasyUI
 //!
-//! - 下の段の地は 90% の不透明さで、その下に影が透けて少し暗くなる。GPUI の `BoxShadow` は要素の下にも描き、CSS の
-//!   `box-shadow` は要素の外だけに描くため。
-//! - 選んだ項目の背景が動く `layoutId` は、項目の位置を毎フレーム測り、背景の位置と大きさを spring で動かす。
-//! - 押したときに縮む `whileTap`（`scale: 0.96`・`0.95`）と、下の段が出入りするときの `scale: 0.96` は無い（div は
-//!   拡大・縮小できない）。下の段は opacity と上下の位置だけが動く。
-//! - 全体の大きさが変わるときの `layout` の動きは無い（すぐ新しい大きさになる）。
-//! - 上の段の `shadow-inner`（内側の影）と、下の段の `backdrop-blur-md` は無い。`prefers-reduced-motion` は見ない。
-//! - `aria-*` と `role` は無い。
-//! - 子の項目の `badge` は、EasyUI でも描かれないので持たない。
+//! - The lower row's ground is 90% opaque, and it is a little darker as the shadow shows through from under it: GPUI's
+//!   `BoxShadow` is also drawn under the element, while CSS's `box-shadow` is drawn only outside it.
+//! - For the `layoutId` that moves the selected item's background, the items' positions are measured every frame, and
+//!   the background's position and size are moved by a spring.
+//! - The shrinking on a press by `whileTap` (`scale: 0.96` and `0.95`) and the `scale: 0.96` as the lower row comes and
+//!   goes are not drawn (a div cannot be scaled). Only the lower row's opacity and vertical position move.
+//! - The `layout` motion as the size of the whole changes is not drawn (it takes its new size at once).
+//! - The upper row's `shadow-inner` (a shadow inside it) and the lower row's `backdrop-blur-md` are not drawn.
+//!   `prefers-reduced-motion` is not read.
+//! - `aria-*` and `role` are not set.
+//! - A child item has no `badge`, as EasyUI does not draw it either.
 
 use std::rc::Rc;
 

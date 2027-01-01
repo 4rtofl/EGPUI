@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 //! Pictures of the gallery's window, to compare a page with its demo on easyui.site.
 //!
 //! - `EGPUI_SHOT=<file.png>` writes a picture of the window to the file and quits. `EGPUI_SHOT_DELAY_MS` (4000 by

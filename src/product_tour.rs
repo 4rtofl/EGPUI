@@ -1,17 +1,27 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! EasyUI's Product Tour (<https://easyui.site/components/product-tour>).
 //!
-//! ## EasyUI との違い
+//! ## Differences from EasyUI
 //!
-//! - step の `target`（CSS の selector か要素を返す関数）の代わりに、対象の要素の子に [`TourTarget`] を置き、その名前を
-//!   [`TourStep::target`] に渡す。[`TourTarget`] は、置かれた要素の位置を毎フレーム記録する。対象の角の丸み（EasyUI は
-//!   `border-top-left-radius` を読む）は [`TourTarget::radius`] で渡す。
-//! - 対象が見えないときに見える所までスクロールする動き（`scrollIntoView`、step の `scroll`）と、対象が現れるまで待つ動き
-//!   は無い。まだ描かれていない対象の step は、対象の無い step と同じく画面の中央に出す。
-//! - 暗い幕と穴（SVG の `mask`）は、canvas に、画面の四角と穴の角の丸い四角を 1 つの形（even-odd）として塗る。
-//! - 幕はページを覆ってマウスとスクロールを受け取らせない（EasyUI は `wheel`・`touchmove` を止める）。
-//! - カードの `scale` 0.96 と、中身の入れ替わりの `filter: blur(3px)` は無い。ボタンの `active:scale-[0.97]` も無い。
-//! - `env(safe-area-inset-bottom)`・`useReducedMotion`・`tabular-nums`・`aria-*` は無い。
-//! - `sm:`・`max-sm:`（640px）は、ウィンドウの幅で分ける。
+//! - In place of a step's `target` (a CSS selector or a function that returns an element), a [`TourTarget`] is put
+//!   among the children of the target element and its name is passed to [`TourStep::target`]. [`TourTarget`] records
+//!   the position of the element it is put in every frame. The target's corner radius (EasyUI reads
+//!   `border-top-left-radius`) is passed with [`TourTarget::radius`].
+//! - Scrolling to a target that is out of sight (`scrollIntoView`, a step's `scroll`) and waiting until a target
+//!   appears are not offered. A step whose target is not drawn yet is shown in the middle of the screen, the same as a
+//!   step without a target.
+//! - The dark backdrop and its hole (an SVG `mask`) are painted on a canvas as one shape (even-odd): the rectangle of
+//!   the screen and the rounded rectangle of the hole.
+//! - The backdrop covers the page and keeps the mouse and scrolling from it (EasyUI stops `wheel` and `touchmove`).
+//! - The card's `scale` of 0.96 and the `filter: blur(3px)` as its content changes are not drawn. The buttons'
+//!   `active:scale-[0.97]` is not drawn either.
+//! - `env(safe-area-inset-bottom)`, `useReducedMotion`, `tabular-nums` and `aria-*` are left out.
+//! - `sm:` and `max-sm:` (640px) go by the window's width.
 
 use std::collections::HashMap;
 use std::rc::Rc;

@@ -1,12 +1,19 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! EasyUI's Neon Edge Button (<https://easyui.site/components/neon-edge-button>).
 //!
-//! ## EasyUI との違い
+//! ## Differences from EasyUI
 //!
-//! - 縁を回る光（回転する `conic-gradient`）は、`canvas` で 1px の角丸の枠を細かく分け、それぞれをボタンの中心から
-//!   見た角度の色で塗って描いています
-//! - 押したときの 0.98 倍（`active:scale`）は、縁・地・フォーカスの枠に掛けて中心を保って大きさを変え、中身の大きさは
-//!   変えていません
-//! - `prefers-reduced-motion`（光を止めて薄くする）はありません
+//! - The light that runs around the edge (a rotating `conic-gradient`) is drawn with `canvas`: the 1px border with
+//!   rounded corners is cut into small pieces, and each is painted in the color of its angle seen from the button's
+//!   center.
+//! - The 0.98 scale of a pressed button (`active:scale`) is applied to the edge, the ground and the focus ring, which
+//!   change size about their center. The content keeps its size.
+//! - `prefers-reduced-motion` (which stops the light and makes it fainter) is not followed.
 
 use std::f32::consts::TAU;
 

@@ -1,13 +1,21 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! EasyUI's Floating Action Dock (<https://easyui.site/components/floating-action-dock>).
 //!
-//! ## EasyUI との違い
+//! ## Differences from EasyUI
 //!
-//! - バーの地は 90% の不透明さで、その下に影が透けて少し暗くなる。GPUI の `BoxShadow` は要素の下にも描き、CSS の
-//!   `box-shadow` は要素の外だけに描くため。
-//! - 押したときに縮む `whileTap`（`scale: 0.88`）は、ボタンの場所の大きさを保ったまま、中のボタンとアイコンを縮めて描く。
-//!   ボタンの中の吹き出しと点は縮まない。
-//! - 項目の `icon`（ReactNode）は [`IconName`] で受け、hover で文字の色に合わせて塗り替える。
-//! - `backdrop-blur-md` と `aria-label` は無い。項目の `badge` は EasyUI でも描かれないので持たない。
+//! - The bar's background is 90% opaque, and the shadow shows through from under it and darkens it a little. This is
+//!   because GPUI's `BoxShadow` is drawn under the element too, while CSS's `box-shadow` is drawn only outside the
+//!   element.
+//! - `whileTap` (`scale: 0.88`), which shrinks a button when it is pressed, is drawn by shrinking the button and its
+//!   icon inside the button's place, whose size is kept. The tooltip and the dot in the button do not shrink.
+//! - An item's `icon` (a ReactNode) takes an [`IconName`], and is repainted on hover to match the text color.
+//! - There is no `backdrop-blur-md` or `aria-label`. An item's `badge` is not offered, since EasyUI does not draw it
+//!   either.
 
 use std::rc::Rc;
 

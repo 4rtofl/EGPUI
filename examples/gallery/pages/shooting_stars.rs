@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 use egpui::TrackedText;
 use egpui::{ActiveTheme, ShootingStars};
 use gpui::{AnyView, App, Context, FontWeight, Hsla, Window, div, prelude::*, px, rgb};

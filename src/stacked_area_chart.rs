@@ -1,8 +1,14 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! EasyUI's Stacked Area Chart (<https://easyui.site/components/stacked-area-chart>): the parts of a balance stacked
 //! over time, with a button for each range, chips that hide a part, a tooltip that follows the pointer, and pins above
 //! the plot for what others did.
 //!
-//! # EasyUI との違い
+//! # Differences from EasyUI
 //!
 //! - A pin's left edge is on its line, as on easyui.site: framer-motion's `transform` takes the place of the
 //!   `translateX(-50%)` that would center it.

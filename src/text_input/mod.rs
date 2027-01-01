@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 //! A text field that the platform's IME writes into: what EasyUI's components draw their `<input>` and `<textarea>`
 //! with. [`TextInput`] holds the text, the selection and the IME's composition, takes the keys while it has the
 //! focus, and draws only the text, the selection and the cursor: the component around it draws the box (border,

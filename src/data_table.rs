@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! EasyUI's Data Table (`DataTable.tsx`): rows under a sticky header that sort by a column (a click goes ascending,
 //! descending, then back to the rows' own order), a checkbox per row with select-all and Shift-click ranges, a bar of
 //! bulk actions while rows are selected, a search field, "Show more" paging, and an empty state. When the order
@@ -46,7 +52,7 @@
 //! }
 //! ```
 //!
-//! # EasyUI との違い
+//! # Differences from EasyUI
 //!
 //! - A bounded table uses `uniform_list`, so even a custom cell must keep to one height. With [`DataTable::wrap_rows`]
 //!   the table grows with the rows on the current page and they are measured individually.
@@ -55,6 +61,8 @@
 //! - [`GoodWhen::Neither`] keeps the arrow of a change but gives it the neutral colors.
 //! - [`DataTable::background`] sets the ground of the table, its header and the cards (EasyUI's `dark:bg-background`
 //!   is a page's background, which an app may not share).
+//! - The table's `ring-1` is not drawn: on easyui.site, the inline `boxShadow` takes its place. [`DataTable::ring`]
+//!   draws one.
 //! - `toolbar`, `emptyState` and `bulkActions` are functions that build the element each frame (an element is drawn
 //!   once in GPUI, and the table draws every frame).
 //! - `getRowLabel`, `ariaLabel` and the screen reader's announcements are left out: EGPUI fills no accessibility tree.
@@ -580,6 +588,8 @@ struct RowMotion<T> {
     row_height: f32,
     /// The heights of the cards or wrapping rows, as they were last drawn.
     heights: HashMap<RowId, f32>,
+    /// [`DataTable::reduce_motion`]: rows are at once in their new places.
+    reduce: bool,
 }
 
 impl<T> RowMotion<T> {
@@ -594,6 +604,7 @@ impl<T> RowMotion<T> {
             leaving: Vec::new(),
             row_height,
             heights: HashMap::new(),
+            reduce: false,
         }
     }
 
@@ -633,7 +644,7 @@ impl<T> RowMotion<T> {
             }
             for placed in &next {
                 match drawn.get(&placed.id) {
-                    Some(at) if (at - placed.top).abs() > 0.5 => {
+                    Some(at) if !self.reduce && (at - placed.top).abs() > 0.5 => {
                         self.glides.insert(
                             placed.id.clone(),
                             Glide {
@@ -740,6 +751,7 @@ pub struct DataTable<T: DataTableRow> {
     show_count: bool,
     labels: DataTableLabels,
     background: Option<Hsla>,
+    ring: Option<Hsla>,
     search_placeholder: SharedString,
     search_text: Option<SearchText<T>>,
     controlled_sort: Option<Option<Sort>>,
@@ -811,6 +823,7 @@ impl<T: DataTableRow> DataTable<T> {
             show_count: true,
             labels: DataTableLabels::default(),
             background: None,
+            ring: None,
             search_placeholder: placeholder.clone(),
             search_text: None,
             controlled_sort: None,
@@ -865,6 +878,13 @@ impl<T: DataTableRow> DataTable<T> {
     /// The ground of the table, its header and the cards.
     pub fn background(mut self, color: impl Into<Hsla>) -> Self {
         self.background = Some(color.into());
+        self
+    }
+
+    /// Adds a one-pixel ring around the table, outside its corners. The toolbar is not in it, and the cards of a narrow
+    /// table, which have rings of their own, get none.
+    pub fn ring(mut self, color: impl Into<Hsla>) -> Self {
+        self.ring = Some(color.into());
         self
     }
 
@@ -986,6 +1006,13 @@ impl<T: DataTableRow> DataTable<T> {
     /// What shows when no row is left, in place of "No results".
     pub fn empty_state<E: IntoElement>(mut self, empty: impl Fn(&mut Window, &mut App) -> E + 'static) -> Self {
         self.empty_state = Some(Rc::new(move |window, cx| empty(window, cx).into_any_element()));
+        self
+    }
+
+    /// Whether the system asks for less motion (`prefers-reduced-motion`; GPUI does not read it): rows are at once in
+    /// their new places as the table is sorted or searched. Fades stay.
+    pub fn reduce_motion(mut self, reduce: bool) -> Self {
+        self.motion.reduce = reduce;
         self
     }
 
@@ -1195,6 +1222,7 @@ impl<T: DataTableRow> DataTable<T> {
         let theme = cx.theme().clone();
         let focus = keyed_focus(window, cx, child_id(&self.id, format!("focus-{key}")), true);
         let focused = crate::focus::is_focus_visible(&focus, window, cx);
+        let page_outline = crate::focus::chart_outline(cx);
         let on_key = click.clone();
         let own = focus.clone();
         element
@@ -1214,7 +1242,7 @@ impl<T: DataTableRow> DataTable<T> {
                 }
             })
             .when(focused, |element| {
-                element.children(data::focus_rings(radius, data::focus_ring_color(&theme), &theme))
+                element.children(data::focus_rings(radius, data::focus_ring_color(&theme), page_outline))
             })
     }
 
@@ -1877,6 +1905,7 @@ impl<T: DataTableRow> DataTable<T> {
             let p = BAR_ENTER.easing.apply((t / BAR_ENTER.duration).min(1.));
             (p, 6. * (1. - p))
         };
+        let y = if self.motion.reduce { 0. } else { y };
         if opacity < 1. || self.bar.leaving {
             window.request_animation_frame();
         }
@@ -2026,7 +2055,7 @@ impl<T: DataTableRow> DataTable<T> {
                     field.child(crate::focus::outline(radius, 2., 0., ring_color.opacity(ring)))
                 })
                 .when(focused, |field| {
-                    field.child(crate::focus::focus_visible(radius, theme.indicator_active))
+                    field.child(crate::focus::focus_visible(radius, crate::focus::chart_outline(cx)))
                 })
                 .into_any_element()
         } else {
@@ -2398,11 +2427,15 @@ impl<T: DataTableRow> Render for DataTable<T> {
                                     .right_0()
                                     .bottom(px(-4.))
                                     .h(px(2.))
-                                    .bg(theme.indicator_active),
+                                    .bg(crate::focus::page_outline(cx)),
                             )
                         }),
                 )
                 .children(footer)
+                .children(
+                    self.ring
+                        .map(|color| crate::focus::outline(theme.rounded_2xl(), 1., 0., color)),
+                )
         };
 
         let measure = {
@@ -2501,6 +2534,7 @@ fn checkbox(
     let mark = colors.pick(gpui::white(), hex(NEUTRAL_900));
     let focus = keyed_focus(window, cx, child_id(&id, "focus"), true);
     let focused = crate::focus::is_focus_visible(&focus, window, cx);
+    let page_outline = crate::focus::chart_outline(cx);
     let radius = px(6.);
     let keyboard = on_toggle.clone();
     let press = focus.clone();
@@ -2541,7 +2575,7 @@ fn checkbox(
                 }),
         )
         .when(focused, |element| {
-            element.children(data::focus_rings(radius, data::focus_ring_color(&theme), &theme))
+            element.children(data::focus_rings(radius, data::focus_ring_color(&theme), page_outline))
         });
     data::tab_button(element, &focus).on_click(move |event, window, cx| {
         if event.mouse_position().is_none() {
@@ -3172,6 +3206,86 @@ mod tests {
         assert_eq!(after.top(), long.bottom());
     }
 
+    /// A table of three notes, two on its first page, in a window `width` wide.
+    fn notes(
+        cx: &mut gpui::TestAppContext,
+        width: f32,
+        edit: impl FnOnce(DataTable<Note>) -> DataTable<Note> + 'static,
+    ) -> &mut gpui::VisualTestContext {
+        let notes = [1, 2, 3].map(|id| Note(id, "note".into()));
+        let (_, cx) = cx.add_window_view(move |window, cx| {
+            let column = DataTableColumn::new("text", "Text");
+            edit(
+                DataTable::new("notes", notes, [column], window, cx)
+                    .selectable(false)
+                    .page_size(2),
+            )
+        });
+        cx.simulate_resize(gpui::size(px(width), px(900.)));
+        for _ in 0..3 {
+            cx.update(|window, _| window.refresh());
+            cx.run_until_parked();
+        }
+        cx
+    }
+
+    #[gpui::test]
+    fn a_ring_is_1px_out_from_the_table_under_its_toolbar_and_moves_nothing(cx: &mut gpui::TestAppContext) {
+        let rows = |cx: &mut gpui::VisualTestContext| {
+            ["data-table-row-n1", "data-table-row-n2"].map(|row| cx.debug_bounds(row).expect("drawn"))
+        };
+        let rings = |cx: &mut gpui::VisualTestContext| {
+            cx.update(|window, _| {
+                let scale = window.scale_factor();
+                let mut rings: Vec<Bounds<Pixels>> = Vec::new();
+                for quad in window.painted_quads() {
+                    let bounds = quad.bounds.map(|at| px(at.0 / scale));
+                    if quad.border_color == gpui::red() && !rings.contains(&bounds) {
+                        assert_eq!(quad.border_widths.top.0, scale);
+                        rings.push(bounds);
+                    }
+                }
+                rings
+            })
+        };
+        let bare = notes(cx, 900., |table| table);
+        let (bare_rows, bare_rings) = (rows(bare), rings(bare));
+        assert_eq!(bare_rings, []);
+        let ringed = notes(cx, 900., |table| table.ring(gpui::red()));
+        assert_eq!(rows(ringed), bare_rows);
+        let [first, last] = bare_rows;
+        let rings_of_table = rings(ringed);
+        let [ring] = rings_of_table[..] else {
+            panic!("one ring, not {rings_of_table:?}");
+        };
+        assert_eq!(
+            (ring.left(), ring.right()),
+            (first.left() - px(1.), first.right() + px(1.))
+        );
+        assert_eq!(
+            ring.top(),
+            first.top() - px(HEADER_HEIGHT) - px(1.),
+            "under the toolbar"
+        );
+        assert!(ring.bottom() > last.bottom(), "around the footer");
+        let cards = notes(cx, 500., |table| table.ring(gpui::red()));
+        assert_eq!(rings(cards), []);
+    }
+
+    #[gpui::test]
+    fn outline_none_leaves_the_parts_their_rings_and_the_box_of_the_rows_the_outline(cx: &mut gpui::TestAppContext) {
+        let wide = notes(cx, 900., |table| table);
+        // The search, the box of the rows, the heading and "Show more": their own rings, and the page's outline.
+        assert_eq!(crate::focus::rings_at_each_stop(wide), [(1, 1), (0, 1), (1, 1), (1, 1)]);
+        wide.update(|_, cx| crate::focus::set_chart_outline_none(true, cx));
+        assert_eq!(crate::focus::rings_at_each_stop(wide), [(1, 0), (0, 1), (1, 0), (1, 0)]);
+        // The search, the sort menu, its direction and "Show more" over the cards.
+        let cards = notes(cx, 500., |table| table.default_sort(Sort::asc("text")));
+        assert_eq!(crate::focus::rings_at_each_stop(cards), [(1, 0); 4]);
+        cards.update(|_, cx| crate::focus::set_chart_outline_none(false, cx));
+        assert_eq!(crate::focus::rings_at_each_stop(cards), [(1, 1); 4]);
+    }
+
     #[test]
     fn rows_glide_from_where_they_were_drawn() {
         let now = Instant::now();
@@ -3194,5 +3308,12 @@ mod tests {
         assert_eq!(motion.offset(&2.into(), now), 0.);
         assert_eq!(motion.leaving.len(), 1);
         assert_eq!(motion.leaving[0].top, 0.);
+
+        // Where motion is reduced, 2 is at once in its new place, and 3 fades where it was.
+        motion.reduce = true;
+        let later = now + std::time::Duration::from_secs(5);
+        motion.reorder(place(&[2]), false, later);
+        assert_eq!(motion.offset(&2.into(), later), 0.);
+        assert_eq!(motion.leaving.len(), 1);
     }
 }

@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! EasyUI's `AccessibleDialog` (`src/lib/AccessibleDialog.tsx`): the modal that SettleModal, Morphing Dialog, Command
 //! Menu and Spotlight Search open their panels in.
 //!
@@ -54,7 +60,7 @@
 //! drawn, and to the popup's first tab stop the frame after, unless something on the popup has taken the focus by
 //! then (Command Menu's search field).
 //!
-//! # EasyUI との違い
+//! # Differences from EasyUI
 //!
 //! - `backdrop-blur-sm` (blurring the page under the backdrop) is not drawn: GPUI has no `backdrop-filter`. The backdrop
 //!   is only the dimming color.

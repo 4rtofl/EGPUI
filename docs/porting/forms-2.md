@@ -1,283 +1,289 @@
-# 群 forms-2 の報告
+<!--
+SPDX-FileCopyrightText: 2026 4rtofl
 
-forms-2 群の 5 部品（Login・Sign Up・Activity Feed・Animated File Upload・Money Card）を、EasyUI の値（props と既定値・variant・状態・色・余白・角丸・影・アニメーション）を写して作りました。部品ごとに gallery のページを、EasyUI の docs の見本（`docs/detail/demos/items/<slug>.demo.tsx`）と同じ中身で作りました。Money Card のページには、見本の下に、`MoneyCard.tsx` の終わりにある配線の例（`MoneyCardDemo`）も置いています。
+SPDX-License-Identifier: MPL-2.0
+-->
 
-2 回目に、5 部品のキー操作とフォーカスの枠を EasyUI に合わせました。ブラウザで Tab が止まる要素（`disabled` でない `<button>`・`href` のある `<a>`・`<input>`・`tabIndex={0}` の要素）を、元の並びのまま Tab で止まるようにし、キーでフォーカスしたときに、元の class（`focus-visible:ring-*`・`focus-ring`・`outline-none`）と `index.css` の `:focus-visible` の規則のとおりの枠を描きます。あわせて、共通の部分に入った `Button` の `font_weight`・`Tween::ease_in_out`・`motion::mix_css` に置き換え、同じ値の `.line_height()` を消しました。
+# Report of group forms-2
 
-3 回目に、5 部品を easyui.site の見本と並べて写し、位置・大きさ・色・字を数で比べて、違う所を直しました（「見本との見た目の比較」の節）。
+The 5 components of group forms-2 (Login, Sign Up, Activity Feed, Animated File Upload and Money Card) were built by copying EasyUI's values (props and defaults, variants, states, colors, spacing, corner radii, shadows and animations). Each component has a gallery page with the same content as the demo in EasyUI's docs (`docs/detail/demos/items/<slug>.demo.tsx`). The Money Card page also has, below the demo, the wiring example at the end of `MoneyCard.tsx` (`MoneyCardDemo`).
 
-4 回目に、共通の部分をまとめたあとの build で、もう一度見本と比べました（「共通の部分をまとめたあとの比較」の節）。共通の部分に入った `scrollbar::Scrollbar` と `text::TrackedText` で、3 回目に「GPUI に無い」と残した scrollbar と `tracking-*` を描くようにしました。
+In the second pass, the keyboard operation and the focus rings of the 5 components were matched to EasyUI. The elements the browser's Tab stops at (a `<button>` that is not `disabled`, an `<a>` with `href`, an `<input>`, an element with `tabIndex={0}`) are Tab stops in their original order, and when one is focused by key, the ring is drawn as its original classes (`focus-visible:ring-*`, `focus-ring`, `outline-none`) and the `:focus-visible` rule of `index.css` say. At the same time, the code was moved to `Button`'s `font_weight`, `Tween::ease_in_out` and `motion::mix_css`, which had been added to the shared parts, and the `.line_height()` calls that set the same value were removed.
 
-統合する側に頼みたいことは 10 です（次の節）。4 回目の時点で、1・2・3・5・9・10 は共通の部分で済み、4 は `ease-out` だけ済みました（`Easing::TAILWIND_EASE_OUT` に置き換えました。`animate-pulse` の easing は群の中に残っています）。共通の部分（`focus`・`motion`・`icon`・`icon_names`・`theme`・`tailwind`・`assets`・`button`・`lib.rs`・gallery の `main.rs` と `pages/mod.rs`）と、ほかの群のモジュール（`overlay.rs`・`vector.rs` など）は変えていません。
+In the third pass, the 5 components were captured side by side with easyui.site's demos, their positions, sizes, colors and text were compared as numbers, and the differences were fixed (the section "Visual comparison with the demo").
 
-## 統合する側に頼みたいこと
+In the fourth pass, they were compared with the demos once more in the build made after the shared parts were merged (the section "Comparison after merging the shared parts"). With `scrollbar::Scrollbar` and `text::TrackedText`, which had been added to the shared parts, the scrollbars and `tracking-*` that the third pass had left as "not in GPUI" are now drawn.
 
-### 1. `overlay::trap_tab` で移したフォーカスにも枠を出す（済み: `trap_tab` が `focus::tab` で移す。シートの Tab の後の処理は消しました）
+There are 10 requests for the integrator (the next section). As of the fourth pass, 1, 2, 3, 5, 9 and 10 are done in the shared parts, and of 4 only `ease-out` is done (it was replaced with `Easing::TAILWIND_EASE_OUT`; the easing of `animate-pulse` remains inside the group). The shared parts (`focus`, `motion`, `icon`, `icon_names`, `theme`, `tailwind`, `assets`, `button`, `lib.rs`, and the gallery's `main.rs` and `pages/mod.rs`) and the other groups' modules (`overlay.rs`, `vector.rs` and so on) were not changed.
 
-`overlay::trap_tab` は `window.focus_next`・`focus_prev` でフォーカスを移すので、`focus::is_focus_visible` が真になりません。ブラウザでは、Tab で移ったフォーカスには `:focus-visible` の枠が出ます。今は Money Card のシート（`src/money_card/sheet.rs`）が、`trap_tab` を呼んだあとに、フォーカスのある handle に `focus::focus_from_key` を呼んでいます。`trap_tab` の中で `focus_from_key` を呼ぶようにしたら、`sheet.rs` のその 3 行を消せます。
+## Requests for the integrator
 
-### 2. `TextInput` の Tab で移したフォーカスにも枠を出す（済み: `TextInput` が `focus::tab` で移す）
+### 1. Show the ring on focus moved by `overlay::trap_tab` too (done: `trap_tab` moves it with `focus::tab`; the sheet's handling after Tab was removed)
 
-`TextInput` は、Tab を押すと `window.focus_next`・`focus_prev` を自分で呼び、親へ渡しません。そのため、入力欄の次の要素（Login の「Forgot password?」、Activity Feed のライブのボタンなど）に Tab で移っても、`focus::is_focus_visible` が真にならず、枠が出ません（gallery に Tab を送って確かめました）。この群では、5 つの入力欄に `tab_navigation(false)` を付けて、Tab を一番外の `focus::tab`（Money Card のメモ欄はシートの `trap_tab`）に任せています。`TextInput` の中で `focus_from_key` を呼ぶか `focus::tab` に任せるようにしたら、`tab_navigation(false)` を外せます。ほかの群の入力欄も同じです。
+`overlay::trap_tab` moves the focus with `window.focus_next` and `focus_prev`, so `focus::is_focus_visible` does not become true. In the browser, focus moved by Tab shows the `:focus-visible` ring. For now, Money Card's sheet (`src/money_card/sheet.rs`) calls `focus::focus_from_key` on the focused handle after calling `trap_tab`. Once `trap_tab` calls `focus_from_key` itself, those 3 lines of `sheet.rs` can be removed.
 
-### 3. 要素ごとの Tab の handle を作る関数を `focus` に置く（済み: `focus::keyed_focus`）
+### 2. Show the ring on focus moved by Tab in `TextInput` too (done: `TextInput` moves it with `focus::tab`)
 
-`<button>` や `<a href>` を `div` で描くとき、部品の id から key を作って `window.use_keyed_state` に `cx.focus_handle().tab_stop(true)` を持たせる処理を、この群では `auth_card::tab_stop` に 1 つにまとめ、5 部品から呼んでいます（新しいモジュールを足すには `lib.rs` を変える必要があるので、`auth_card.rs` に置きました）。`Button` と、ほかの群の `package_box.rs` なども同じ処理を自分で書いています。`focus` に同じ関数を置いたら、`auth_card::tab_stop` を消してそれを呼ぶようにできます。
+When Tab is pressed, `TextInput` calls `window.focus_next` or `focus_prev` itself and does not pass the key to its parent. So when Tab moves to the element after an input field (Login's "Forgot password?", Activity Feed's live button and so on), `focus::is_focus_visible` does not become true and no ring shows (checked by sending Tab to the gallery). This group sets `tab_navigation(false)` on its 5 input fields and leaves Tab to the outermost `focus::tab` (for Money Card's note field, to the sheet's `trap_tab`). Once `TextInput` calls `focus_from_key` itself or leaves Tab to `focus::tab`, `tab_navigation(false)` can be removed. The same goes for the other groups' input fields.
 
-### 4. Tailwind の `ease-out` と `animate-pulse` の easing を `motion` に足す（`ease-out` は済み: `Easing::TAILWIND_EASE_OUT` に置き換えました）
+### 3. Put a function that makes a Tab handle for each element in `focus` (done: `focus::keyed_focus`)
 
-`motion` には Tailwind の `ease-in-out`（`Easing::TAILWIND`、`cubic-bezier(0.4, 0, 0.2, 1)`）はありますが、次の 2 つが無いので、この群が値を書いています。
+When a `<button>` or an `<a href>` is drawn with a `div`, a key is made from the component's id and `window.use_keyed_state` keeps a `cx.focus_handle().tab_stop(true)` under it. In this group that is gathered in one function, `auth_card::tab_stop`, which the 5 components call (adding a new module needs a change to `lib.rs`, so it was put in `auth_card.rs`). `Button` and other groups' files such as `package_box.rs` write the same thing themselves. Once `focus` has the same function, `auth_card::tab_stop` can be removed and that one called instead.
 
-- `ease-out`（`cubic-bezier(0, 0, 0.2, 1)`）: `src/money_card/mod.rs` の `CSS_EASE_OUT`
-- `animate-pulse`（`cubic-bezier(0.4, 0, 0.6, 1)`）: `src/activity_feed.rs` と `src/animated_file_upload.rs`
+### 4. Add the easings of Tailwind's `ease-out` and `animate-pulse` to `motion` (`ease-out` is done: replaced with `Easing::TAILWIND_EASE_OUT`)
 
-### 5. 同じ計算をしているほかの群の関数をまとめる（済み）
+`motion` has Tailwind's `ease-in-out` (`Easing::TAILWIND`, `cubic-bezier(0.4, 0, 0.2, 1)`) but not the following 2, so this group writes their values itself.
 
-この群は、次の関数を使うのをやめて、共通の部分の関数に置き換えました。ほかの群がまだ使っているので、関数は残っています。
+- `ease-out` (`cubic-bezier(0, 0, 0.2, 1)`): `CSS_EASE_OUT` in `src/money_card/mod.rs`
+- `animate-pulse` (`cubic-bezier(0.4, 0, 0.6, 1)`): `src/activity_feed.rs` and `src/animated_file_upload.rs`
 
-- `overlay::tween(d)` は `Tween::ease_in_out(d)` と同じです
-- `vector::mix_srgb`・`chart::mix_srgb`・`card_canvas::mix_srgb` は、CSS の色の混ぜ方で、`motion::mix_css` と同じ計算です
+### 5. Merge the other groups' functions that do the same calculation (done)
 
-### 6. `Dialog` に、閉じるときの動きと、画面の下に出す置き方を足す（要るなら）
+This group stopped using the following functions and replaced them with those of the shared parts. The functions remain because other groups still use them.
 
-Money Card のシートは、狭い画面（640px 未満）では画面の下から出て、上の取っ手を下へ引くと閉じます。広い画面では中央に出ます。どちらも閉じるときに動きます。群 overlays の `Dialog` には閉じるときの動きと下に出す置き方が無いので、シートは `overlay.rs` の関数（`overlay`・`modal_focus`・`trap_tab`）で組みました（`src/money_card/sheet.rs`）。`Dialog` にこれらが入ったら、`sheet.rs` を `Dialog` の上に作り直せます。
+- `overlay::tween(d)` is the same as `Tween::ease_in_out(d)`
+- `vector::mix_srgb`, `chart::mix_srgb` and `card_canvas::mix_srgb` mix colors as CSS does, which is the same calculation as `motion::mix_css`
 
-### 7. 数・通貨・日付の書き方（`Intl`）と、ローカルの時刻を共通にするか決める
+### 6. Add a closing animation and a bottom placement to `Dialog` (if wanted)
 
-Money Card は `Intl.NumberFormat` と `Intl.DateTimeFormat` で金額と日付を書きます。crate にも GPUI にも代わりが無いので、`src/money_card/format.rs` に自分で書きました。
+In a narrow window (under 640px), Money Card's sheet comes up from the bottom of the screen and closes when the handle at its top is dragged down. In a wide window it appears in the center. Both animate as they close. The `Dialog` of group overlays has neither a closing animation nor a bottom placement, so the sheet was put together from the functions of `overlay.rs` (`overlay`, `modal_focus` and `trap_tab`) in `src/money_card/sheet.rs`. If `Dialog` gains these, `sheet.rs` can be rebuilt on top of `Dialog`.
 
-- 数の区切り・小数点・通貨の記号: 英語・日本語・中国語・韓国語・ドイツ語・フランス語・スペイン語と、同じ区切り方の言語（インドの 3・2 桁の区切りを含む）を表にし、ほかは American English の書き方にしました
-- ローカルの時刻: 64 bit の Unix で C の `localtime_r` を呼んで読みます（`unsafe extern "C"`。この crate で初めての `unsafe` です）。ほかの環境では UTC で書きます
+### 7. Decide whether to share the formatting of numbers, currencies and dates (`Intl`) and the local time
 
-ほかの部品も日付や金額を書くなら、`chrono` や `icu` のような crate を足すか、この表を共通の部分に移すかを、統合する側で決めてください。
+Money Card writes its amounts and dates with `Intl.NumberFormat` and `Intl.DateTimeFormat`. Neither the crate nor GPUI has a replacement, so `src/money_card/format.rs` does it by hand.
 
-### 8. 自前の SVG を `Assets` から読めるようにする（要るなら）
+- Digit grouping, decimal point and currency symbols: English, Japanese, Chinese, Korean, German, French, Spanish and the languages that group digits the same way (including India's grouping by 3 and 2 digits) are in a table; the others are written as in American English
+- Local time: read by calling C's `localtime_r` on 64-bit Unix (`unsafe extern "C"`, the first `unsafe` in this crate). Other environments write it in UTC
 
-`Assets` は Lucide のアイコンしか出さないので、EasyUI がその場に書いている SVG（Login と Sign Up の GitHub と Google のロゴ、Money Card の矢印・閉じる・削除・コピー・六角形・Dribbble の玉・チェック）は、`vector.rs` で path を解いて `canvas` に描いています。`Assets` が自前の SVG のファイルを出せるなら、`svg().path(…)` で描けて、描く処理を消せます。
+If other components will write dates or amounts too, the integrator should decide whether to add a crate such as `chrono` or `icu`, or to move this table to the shared parts.
 
-### 9. 字の間（`tracking-*`）を描く関数を共通の部分に置く（済み: `text::TrackedText`）
+### 8. Let `Assets` load SVGs of our own (if wanted)
 
-GPUI には letter spacing が無いので、Money Card の残高・「YOUR BALANCE」・金額は、`src/money_card/mod.rs` の `tracked` で描いています。`window.text_system().shape_line` で文字列を 1 行に組み、字ごとの位置から字の幅を読んで、字ごとの要素を「字の幅 + 字の間」の幅に並べます（1 字ずつの要素に余白を足すだけでは、GPUI が文字の幅を測るときに切り上げる分が字の数だけたまり、「YOUR BALANCE」が見本より 5.4px 広くなりました）。折り返す文には使えません。ほかの群にも `tracking-*` の大きい数字や見出しがあるなら、`tailwind` か `theme` に移すと使えます。
+`Assets` only serves Lucide's icons, so the SVGs that EasyUI writes inline (the GitHub and Google logos of Login and Sign Up; Money Card's arrows, close, delete, copy, hexagon, Dribbble ball and check) are drawn on a `canvas` from paths parsed by `vector.rs`. If `Assets` could serve SVG files of our own, they could be drawn with `svg().path(…)` and the drawing code could go.
 
-### 10. 位置を決めていない absolute の子が padding の内側に置かれることを「分かっている GPUI の動き」に足す（済み: `AGENTS.md` の表）
+### 9. Put a function that draws letter spacing (`tracking-*`) in the shared parts (done: `text::TrackedText`)
 
-`.absolute()` に `top`・`left`・`inset` のどれも付けない子は、CSS と違い、親の padding の内側（中身の始まり）に置かれます。Money Card の残高の欄の地（`canvas` を `.absolute().size_full()` で置いていました）が、padding の分（右へ 24px、下へ 22px）ずれてカードからはみ出していたので、`inset_0()` に直しました。地や枠を `absolute` で重ねるときは `inset_0()` を付けるよう、`AGENTS.md` に書くとほかの群も避けられます。
+GPUI has no letter spacing, so Money Card's balance, "YOUR BALANCE" and amounts are drawn by `tracked` in `src/money_card/mod.rs`. It shapes the string into one line with `window.text_system().shape_line`, reads each character's width from the characters' positions, and lays out one element per character, each as wide as "the character's width + the spacing" (only adding a margin to one-character elements accumulates, once per character, the amount GPUI rounds up when it measures a text's width, and made "YOUR BALANCE" 5.4px wider than in the demo). It cannot be used for text that wraps. If other groups have large numbers or headings with `tracking-*`, they can use it once it is moved to `tailwind` or `theme`.
 
-## 群の中で共通にした部分
+### 10. Add to the "known GPUI behavior" that an absolute child with no position is placed inside the padding (done: the table in `AGENTS.md`)
 
-どちらも `lib.rs` に `mod`（crate の外には出さない）で足しました。
+Unlike in CSS, a child with `.absolute()` and none of `top`, `left` and `inset` is placed inside its parent's padding (where the content starts). The background of Money Card's balance panel (a `canvas` placed with `.absolute().size_full()`) was off by the padding (24px to the right and 22px down) and stuck out of the card, so it was changed to `inset_0()`. If `AGENTS.md` says to add `inset_0()` when a background or a border is laid over with `absolute`, the other groups can avoid this too.
 
-- `src/auth_card.rs`: Login と Sign Up に共通の部分。EasyUI の `Login.tsx` と `SignUp.tsx` が同じものを繰り返し書いているところを、1 か所にしました。カードと上の光、見出し、エラーの帯、ソーシャルのボタンとその下の区切り、送信のボタン、下のリンク、入力を確かめる処理（メールの形・空か・文字数）です。`SocialProvider` はここで定義し、`login` から公開しています。5 部品が使う `tab_stop`（要素ごとの Tab の handle を作る関数）もここに置いています
-- `src/layout_motion.rs`: framer-motion の `layout` の代わり。リストが変わって行の置き場所が変わったとき、元の場所から新しい場所へ spring で動かします。Activity Feed の行と Animated File Upload のファイルが使います。リストが変わったときだけ動かすために、呼ぶ側が変わるたびに増やす数（`generation`）を渡します
+## What the group shares
 
-## 決めたこと
+Both were added to `lib.rs` as `mod` (not exposed outside the crate).
 
-`AGENTS.md` から決まらなかったところは、次のように決めました。
+- `src/auth_card.rs`: what Login and Sign Up share. What EasyUI's `Login.tsx` and `SignUp.tsx` each write out again is in one place here: the card and the light at its top, the heading, the error banner, the social buttons and the divider below them, the submit button, the link at the bottom, and the validation of the input (the form of the email address, whether a field is empty, the number of characters). `SocialProvider` is defined here and made public from `login`. `tab_stop`, which the 5 components use (the function that makes a Tab handle for each element), is here too
+- `src/layout_motion.rs`: the replacement for framer-motion's `layout`. When a list changes and a row's place changes, it moves the row from its old place to the new one with a spring. Activity Feed's rows and Animated File Upload's files use it. So that rows move only when the list has changed, the caller passes a number that it increases at every change (`generation`)
 
-- **Money Card をフォルダーにした**: 1 ファイルでは 3,000 行を超えるので、`AGENTS.md` のとおり `src/money_card/mod.rs` と下のファイル（`art.rs` 絵、`format.rs` 数と日付、`sheet.rs` シートの枠、`transfer.rs` シートの中身）に分けました
-- **Money Card のシートを群 overlays の `Sheet` で作らなかった**: `Sheet` は EasyUI の Sheet 部品を写したもので、Money Card の `Sheet`（下からの取っ手・中央の 420px の箱・決まった spring）とは見た目も動きも違うからです
-- **ファイルを選ぶ画面の `accept`**: システムのファイル選択（`prompt_for_paths`）には種類を絞る設定が無いので、選ばれたあとで `accept` に合わないファイルを外しています。落としたファイルは、ブラウザと同じく確かめません
-- **`outline-none` のボタンにも `:focus-visible` の枠を描いた**: `index.css` の `:where(a, button, input, textarea, select, [tabindex]):focus-visible`（2px の `--indicator-active`、外へ 2px）は `@layer utilities` の中にあり、同じ層の `outline-none` より後に書かれているので、`outline-none` のボタンでも枠が出ます（easyui.site の Money Card で、`outline-none` のボタンすべてに 2px の青い枠が出ることを確かめました）。`focus-visible:outline-none` の要素（Activity Feed の検索欄）と、`.focus-ring` の要素（層の外の規則が勝ち、1px の `--accent-ring` を外へ 1px）は、その class のとおりに描きます
-- **Money Card の `focus-visible:ring-*` を、inline の `boxShadow` のあるボタンには描かなかった**: 連絡先・Settings・Activity・Receive・Send は、`style` の `boxShadow` が Tailwind の ring の影を上書きするので、easyui.site でも ring は出ず、`:focus-visible` の枠だけが出ます。EGPUI でも枠だけを描きます
-- **Money Card のシートの枠**: シートの箱（`tabIndex={-1}`）は Tab では止まりませんが、開くとフォーカスを受けます。easyui.site では、キーで開いたときだけ箱に `:focus-visible` の枠が出るので、`show` を呼んだときのフォーカスがキーによるものなら、開いたあとに `focus::focus_from_key` で箱にフォーカスを移し、箱の外に枠を描きます（箱は中身を切り取るので、外の要素に描いています）
-- **Money Card の金額を打つキー**: EasyUI の `onKeyDown` は送金の画面の `div` に付いているので、数字・`.`・`,`・Backspace は、フォーカスがその中のボタンかメモ欄にあるときだけ金額を打ちます。シートの箱や閉じるボタンにフォーカスがあるときは打ちません。EGPUI でも、キーの処理をシートの箱から送金の画面の要素へ移しました。Enter は、ボタンではそのボタンを押し（GPUI がキーを離したときに押します）、メモ欄では送信します
-- **`scale` の代わり**: 大きさの変わる動きは、地・枠・影を描く層（`pressable::scaled`）に掛けました。Money Card のボタンと連絡先は、文字とアイコンも小さくなって見える部品なので、文字の大きさとアイコンにも掛けています。Money Card のシートと info の吹き出しの `scale` は、付けずに、透明度と位置だけを動かしています
-- **確かめ方（2 回目）**: この Mac では画面を撮れないので、Tab の並びと枠は、元のソースの要素の並びと class を 1 つずつ照らし合わせ、easyui.site の Money Card で、Tab でフォーカスしたときに出る枠を Chrome で読み取って決めました。そのうえで、gallery の 5 部品のページに、Tab・Shift+Tab・数字・Escape を順に送る処理と、フォーカスのある要素と枠を出すかどうかを書き出すログを一時的に足して動かし、並びと枠を確かめてから元に戻しました。Money Card のシートは、キーで開いたときと同じ状態から開く関数を一時的に足して開きました（GPUI の key up は crate の外から送れないので、Enter で押す動きは送っていません）
-- **確かめ方**: クリックやキーが要る動き（シートを開いて送る・頼む、取引が増える、ファイルを足して消す、ライブの流れ）は、一時的に最初からその操作をするように変えて 5〜10 秒動かし、元に戻してから commit しました。Activity Feed のコピーを確かめたとき、この Mac のクリップボードに `x` を 1 回書き込みました
+## Decisions
 
-## 見本との見た目の比較
+What `AGENTS.md` did not settle was decided as follows.
 
-### 比べ方
+- **Money Card is a folder**: in one file it would be over 3,000 lines, so, as `AGENTS.md` says, it was split into `src/money_card/mod.rs` and the files under it (`art.rs` for the drawings, `format.rs` for numbers and dates, `sheet.rs` for the sheet's frame, `transfer.rs` for the sheet's content)
+- **Money Card's sheet is not built on the `Sheet` of group overlays**: that `Sheet` is a copy of EasyUI's Sheet component, and it differs in both look and motion from Money Card's `Sheet` (the handle for the one from the bottom, the 420px box in the center, the fixed spring)
+- **`accept` of the file picker**: the system's file picker (`prompt_for_paths`) has no setting that limits the kinds of file, so files that do not match `accept` are taken out after the choice. Dropped files are not checked, as in the browser
+- **The `:focus-visible` ring is drawn on `outline-none` buttons too**: `:where(a, button, input, textarea, select, [tabindex]):focus-visible` in `index.css` (2px of `--indicator-active`, offset 2px outward) is inside `@layer utilities` and is written after `outline-none` in the same layer, so the ring shows on `outline-none` buttons too (on easyui.site's Money Card, it was checked that a 2px blue ring shows on every `outline-none` button). Elements with `focus-visible:outline-none` (Activity Feed's search field) and with `.focus-ring` (the rule outside the layers wins: 1px of `--accent-ring`, offset 1px outward) are drawn as those classes say
+- **Money Card's `focus-visible:ring-*` is not drawn on buttons with an inline `boxShadow`**: on the contacts, Settings, Activity, Receive and Send, the `boxShadow` of `style` overrides the shadow of Tailwind's ring, so on easyui.site too the ring does not show and only the `:focus-visible` outline does. EGPUI also draws only the outline
+- **The ring of Money Card's sheet**: Tab does not stop at the sheet's box (`tabIndex={-1}`), but the box takes the focus when the sheet opens. On easyui.site, the box shows the `:focus-visible` ring only when the sheet was opened by key, so if the focus at the time `show` is called came from a key, the focus is moved to the box with `focus::focus_from_key` after opening, and the ring is drawn outside the box (the box clips its content, so the ring is drawn on the element outside it)
+- **The keys that type Money Card's amount**: EasyUI's `onKeyDown` is on the `div` of the transfer screen, so digits, `.`, `,` and Backspace type the amount only while the focus is on a button in that screen or on the note field. They do not while the focus is on the sheet's box or on the close button. In EGPUI too, the key handling was moved from the sheet's box to the element of the transfer screen. Enter presses the button when on a button (GPUI presses it when the key is released), and submits when on the note field
+- **The replacement for `scale`**: animations that change size were applied to the layer that draws the background, the border and the shadow (`pressable::scaled`). In Money Card's buttons and contacts, the text and the icon visibly shrink too, so there it is also applied to the text size and the icons. The `scale` of Money Card's sheet and of its info popover is left out, and only their opacity and position move
+- **How it was checked (second pass)**: the screen cannot be captured on this Mac, so the Tab order and the rings were decided by checking the order and the classes of the original source's elements one by one, and by reading in Chrome, on easyui.site's Money Card, the ring that shows when an element is focused by Tab. Then code that sends Tab, Shift+Tab, digits and Escape in turn, and a log that writes out the focused element and whether its ring shows, were added temporarily to the gallery pages of the 5 components and run; the order and the rings were checked, and the code was put back. Money Card's sheet was opened by temporarily adding a function that opens it from the same state as when it is opened by key (GPUI's key up cannot be sent from outside the crate, so pressing with Enter was not sent)
+- **How it was checked**: for behavior that needs a click or a key (opening a sheet and sending or requesting, a transaction being added, adding and removing files, the live stream), the code was temporarily changed to do that operation from the start, run for 5 to 10 seconds, and put back before the commit. When Activity Feed's copy was checked, `x` was written to this Mac's clipboard once
 
-- gallery は `EGPUI_SHOT` で窓の画像を書き出し、画像の画素の色が変わる所を読んで、要素の端の位置を 0.5px の単位で測りました。easyui.site は Claude in Chrome で開き、見本の要素の `getBoundingClientRect()` と `getComputedStyle()` を読みました。カードの左上からの位置で並べて比べています
-- 暗い色と明るい色の両方を写しました。5 部品の見本は、どれも一番外に `dark` の class が無く、サイトの色に従います。サイトの色はほかのセッションも切り替えるので、比べるたびに自分の tab の `html` の class を付け替えてから読みました
-- 状態は、見本ではボタンを押す・ファイルを `DragEvent` で落とす・入力欄に字を入れるなどして出し、gallery では最初からその状態にする変更を一時的に入れて写し、commit の前に戻しました（Login の入力の誤り、Sign Up のパスワードの強さ、Activity Feed の開いた行と Live Stream、Animated File Upload のファイルの一覧と重ねたとき、Money Card の Send・Receive・Activity・Settings のシートと「i」の吹き出し）
-- 動きは、終わったときの形を写して比べ、時間と曲線は、ソースの `transition`（`springSnappy`・`springGentle`・`duration`・`bounce`・`ease`・`delay`）とコードの値を 1 つずつ突き合わせました。すべて同じ値でした。動きの途中の形は、見本と gallery で始まる時刻をそろえて写す方法が無いので、比べていません
+## Visual comparison with the demo
 
-### Login（`login`）
+### How it was compared
 
-- 同じだったこと: カードの大きさ（448px 幅）、見出し・ソーシャルのボタン・区切り・入力欄・チェックボックスの位置（0.5px 以内）、暗い色と明るい色の地・枠・字の色、入力の誤りを出したときの欄の枠の色（`rose-500/50`）・文の位置・カードの高さ（630.5px、見本 630.25px）
-- 直したこと:
-  - Sign In のボタンに `mt-2` を足しました。抜けていたので、ボタンから下が見本より 8px 上にありました
-  - 下の「Don't have an account? Sign up」の行を、見本と同じく 24px の行の高さにし、ボタンを行の上から 5.5px に置きました（見本ではボタンが 16px の字の行の中に inline で入っています）。カードの高さが見本と同じ 581.5px になりました
-  - 上の光り（`blur-2xl`）のぼけ方を、`theme::gaussian_shadow` で 40px の標準偏差にしました
-- 残る違い: 字の間（`tracking-tight`・`tracking-widest`・ページの `letter-spacing: -0.011em`）は GPUI に無いので付けていません（4 回目に、`tracking-*` は描くようにしました）
-
-### Sign Up（`sign-up`）
-
-- 同じだったこと: 4 つの入力欄・規約の行・ボタン・下の区切りの位置（0.5px 以内）、カードの高さ（731px、見本 730.8px）、明るい色の地（`#ffffff`）・枠（`#e4e4e7`）・入力欄の地（`#f1f1f2`）、パスワードの強さの帯の位置（上から 467px）と幅（92.5px）と色
-- 直したこと: Create Account のボタンに `mt-3` を足しました。下の行と上の光りは Login と同じ関数なので、同じく直りました
-- 残る違い: Login と同じく字の間です
-
-### Activity Feed（`activity-feed`）
-
-- 同じだったこと: 検索欄（224×30px）・絞り込みのボタン（26px の高さ）・行（85.5px の高さ、10px の間）・行のアイコンの箱・右の trace のボタンの位置、カードの高さ（431.5px）、行を開いたときの中の位置と高さ（316.5px、見本 316.4px）、Live Stream を押したときの色。明るい色では、見本と同じく行の題と「All」が `text-white` のまま白く出ます（EasyUI の class のとおりです）
-- 直したこと: 枠のある Live Stream・絞り込み・trace のボタンの `:focus-visible` の枠を、`focus::outline_with_border` で枠の外から 2px 離して描くようにしました（今までは枠の幅 1px だけ内側に描いていました）
-- 残る違い:
-  - easyui.site では、行を開いて一覧が scroll するとき、6px の scrollbar が出て行が 6px 狭くなります。GPUI には scrollbar が無いので、行の幅は変わりません（4 回目に描くようにしました）
-  - ページの `letter-spacing: -0.011em` が無いので、絞り込みのボタンが 1〜2px 広くなります
-
-### Animated File Upload（`animated-file-upload`）
-
-- 同じだったこと: 落とす欄の大きさ（512×180px）・地（`#0e0e0e`）・点線の枠（`#1f1f1f`）、アイコンの箱の位置（上から 44px）、ファイルの行の高さ（読み込み中 65px、終わったとき 66.5px）・8px の間・下の進み具合の帯（2px）、明るい色の行の地（`emerald-500/5` を Preview の欄の地に重ねた `#e5eeec`）
-- 直したこと:
-  - 「Drop files here」と下の文が、欄の中央より右にずれていました。文を入れた要素の幅が中身から決まり、taffy が最初に測った狭い幅で中央に置いていたので、その要素を `w_full` にしました
-  - ファイルを重ねたときの `scale: 1.01` が、地だけに掛かっていました。見本では欄全体（アイコンの箱と文も）が大きくなるので、アイコンの箱と文の大きさにも掛けました。アイコンの箱の位置が見本と同じ 39px になりました
-  - 「Clear Completed」が「CLEAR COMPLETED」と大文字で出ていました。見出しの `uppercase` は Tailwind の preflight（`button { text-transform: none }`）でボタンには掛からないので、元の字のままにしました
-- 残る違い: 一覧の見出しの `tracking-wider` は付けていません（4 回目に描くようにしました）
-
-### Money Card（`money-card`）
-
-- 同じだったこと: カードの大きさ（480×515px、見本 480×514.9px）、残高の欄の位置（左上から 14.4px）と地の明るい所（左から 36%）、連絡先・最後の取引・下のボタンの並び、シートの大きさと位置（Send 420×698px、Activity 298px の高さと行の線の位置、Receive の入力欄とキーの行の位置）、「i」の吹き出しの大きさと位置（210px 幅、上から 80.5px）、transition の値。カードは明るい色でも中の色が変わらず（色をすべて `neutral-*` で決めているため）、gallery も同じです
-- 直したこと:
-  - 残高の欄の地（放射状のグラデーション）が、右へ 24px、下へ 22px ずれてカードからはみ出していました。地の `canvas` に位置を付けていなかったためで、`inset_0()` に直しました（頼みたいことの 10）
-  - 残高（`tracking-[-0.035em]`）・「YOUR BALANCE」（`tracking-[0.05em]`）・最後の取引の金額（`tracking-[-0.02em]`）・シートで打つ金額（`tracking-[-0.03em]`）の字の間を、字ごとの位置で描くようにしました（頼みたいことの 9）。残高の字の範囲が見本と 1〜2px 以内になり、「YOUR BALANCE」の札が 141px 幅（見本 140.6px）になりました
-  - Send のボタンの光り（`blur-[9px]`）のぼけ方を、`theme::gaussian_shadow` で 9px の標準偏差にしました
-- 残る違い:
-  - ページの `letter-spacing: -0.011em` が無いので、「i」の吹き出しの文が見本より 1 語早く折り返します（見本は「…moment a payment」、gallery は「…moment a」）。行の数は同じ 3 行です
-  - Receive のシートは、高さの上限（窓の高さの 88%）で切れて下の「pay.example/ana」が scroll の先にあります。見本の窓（812px）では字の上が見え、gallery の窓（800px）では見えません。どちらも scroll すると出ます。easyui.site の scrollbar は GPUI には無いので描きません（4 回目に描くようにしました）
-  - 見本の Receive のシートは scrollbar の分だけ中身が 6px 狭くなります（同じく 4 回目に合わせました）
+- The gallery's window was written out as an image with `EGPUI_SHOT`, and the positions of the elements' edges were measured in steps of 0.5px by reading where the color of the image's pixels changes. easyui.site was opened with Claude in Chrome, and `getBoundingClientRect()` and `getComputedStyle()` of the demo's elements were read. The two are compared by position from the card's top left
+- Both the dark and the light colors were captured. None of the 5 components' demos has a `dark` class on its outermost element, so they follow the site's colors. Other sessions switch the site's colors too, so for every comparison the class of `html` in the session's own tab was set again before reading
+- To compare states, the demo was put in them by pressing buttons, dropping files with a `DragEvent`, typing in input fields and so on, and the gallery was captured with a temporary change that starts it in that state, put back before the commit (Login's input errors, Sign Up's password strength, Activity Feed's opened row and Live Stream, Animated File Upload's list of files and the drag over it, Money Card's Send, Receive, Activity and Settings sheets and the "i" popover)
+- For the motion, the final shapes were captured and compared, and for the times and curves, the source's `transition` (`springSnappy`, `springGentle`, `duration`, `bounce`, `ease`, `delay`) and the values in the code were checked against each other one by one. All were the same. The shapes partway through were not compared, because there is no way to capture the demo and the gallery with their start times aligned
+
+### Login (`login`)
+
+- What was the same: the card's size (448px wide), the positions of the heading, the social buttons, the divider, the input fields and the checkbox (within 0.5px), the colors of the background, the borders and the text in dark and light, and, with the input errors showing, the color of the fields' borders (`rose-500/50`), the position of the messages and the card's height (630.5px; 630.25px in the demo)
+- What was fixed:
+  - `mt-2` was added to the Sign In button. It was missing, so everything from the button down was 8px higher than in the demo
+  - The line "Don't have an account? Sign up" at the bottom was given a line height of 24px as in the demo, and the button was placed 5.5px from the top of the line (in the demo, the button is inline in a line of 16px text). The card's height became 581.5px, the same as in the demo
+  - The blur of the light at the top (`blur-2xl`) was made a standard deviation of 40px with `theme::gaussian_shadow`
+- Remaining differences: letter spacing (`tracking-tight`, `tracking-widest` and the page's `letter-spacing: -0.011em`) is not in GPUI, so it is not applied (in the fourth pass, `tracking-*` came to be drawn)
+
+### Sign Up (`sign-up`)
+
+- What was the same: the positions of the 4 input fields, the terms line, the button and the divider below (within 0.5px), the card's height (731px; 730.8px in the demo), the light theme's background (`#ffffff`), border (`#e4e4e7`) and input field background (`#f1f1f2`), and the position (467px from the top), width (92.5px) and colors of the password strength bars
+- What was fixed: `mt-3` was added to the Create Account button. The line at the bottom and the light at the top come from the same functions as in Login, so they were fixed likewise
+- Remaining differences: letter spacing, as in Login
+
+### Activity Feed (`activity-feed`)
+
+- What was the same: the positions of the search field (224×30px), the filter buttons (26px tall), the rows (85.5px tall, 10px apart), the rows' icon boxes and the trace buttons on the right, the card's height (431.5px), the positions inside an opened row and its height (316.5px; 316.4px in the demo), and the colors when Live Stream is pressed. In the light theme, the rows' titles and "All" stay white from `text-white`, as in the demo (this is what EasyUI's classes say)
+- What was fixed: the `:focus-visible` ring of the buttons with a border (Live Stream, the filters and trace) is now drawn 2px away from the outside of the border with `focus::outline_with_border` (until then it was drawn 1px, the border's width, further in)
+- Remaining differences:
+  - On easyui.site, when a row is opened and the list scrolls, a 6px scrollbar appears and the rows become 6px narrower. GPUI has no scrollbar, so the rows' width does not change (in the fourth pass, it came to be drawn)
+  - The page's `letter-spacing: -0.011em` is missing, so the filter buttons are 1 to 2px wider
+
+### Animated File Upload (`animated-file-upload`)
+
+- What was the same: the drop area's size (512×180px), background (`#0e0e0e`) and dashed border (`#1f1f1f`), the position of the icon box (44px from the top), the height of the file rows (65px while uploading, 66.5px when finished), the 8px between them, the progress bar at their bottom (2px), and the rows' background in the light theme (`#e5eeec`, which is `emerald-500/5` over the Preview panel's background)
+- What was fixed:
+  - "Drop files here" and the text below it were to the right of the area's center. The width of the element that holds the text came from its content, and taffy centered it at the narrow width it had measured first, so the element was given `w_full`
+  - `scale: 1.01` while a file is dragged over was applied to the background only. In the demo the whole area grows (the icon box and the text too), so it was applied to the sizes of the icon box and the text as well. The icon box's position became 39px, the same as in the demo
+  - "Clear Completed" was shown in capitals as "CLEAR COMPLETED". The heading's `uppercase` does not reach the button because of Tailwind's preflight (`button { text-transform: none }`), so the original letters were kept
+- Remaining differences: `tracking-wider` of the list's heading is not applied (in the fourth pass, it came to be drawn)
+
+### Money Card (`money-card`)
+
+- What was the same: the card's size (480×515px; 480×514.9px in the demo), the position of the balance panel (14.4px from the top left) and the bright spot of its background (36% from the left), the layout of the contacts, the last transaction and the buttons at the bottom, the sheets' sizes and positions (Send's 420×698px, Activity's height of 298px and the positions of its row lines, the positions of Receive's input field and rows of keys), the size and position of the "i" popover (210px wide, 80.5px from the top), and the values of the transitions. The colors inside the card do not change in the light theme (they are all set with `neutral-*`), and the gallery does the same
+- What was fixed:
+  - The background of the balance panel (a radial gradient) was off by 24px to the right and 22px down, and stuck out of the card. The background's `canvas` had been given no position; it was changed to `inset_0()` (request 10)
+  - The letter spacing of the balance (`tracking-[-0.035em]`), of "YOUR BALANCE" (`tracking-[0.05em]`), of the last transaction's amount (`tracking-[-0.02em]`) and of the amount typed in the sheet (`tracking-[-0.03em]`) is now drawn by placing each character (request 9). The extent of the balance's characters came within 1 to 2px of the demo, and the "YOUR BALANCE" badge became 141px wide (140.6px in the demo)
+  - The blur of the Send button's shine (`blur-[9px]`) was made a standard deviation of 9px with `theme::gaussian_shadow`
+- Remaining differences:
+  - The page's `letter-spacing: -0.011em` is missing, so the text of the "i" popover wraps one word earlier than in the demo ("…moment a payment" in the demo, "…moment a" in the gallery). The number of lines is the same, 3
+  - The Receive sheet is cut at its height limit (88% of the window's height), and "pay.example/ana" at the bottom is reached by scrolling. In the demo's window (812px) the top of the letters shows; in the gallery's window (800px) it does not. In both, it comes into view when scrolled. easyui.site's scrollbar is not in GPUI, so it is not drawn (in the fourth pass, it came to be drawn)
+  - The content of the demo's Receive sheet is 6px narrower because of the scrollbar (likewise matched in the fourth pass)
 
-## 共通の部分をまとめたあとの比較
+## Comparison after merging the shared parts
 
-### 比べ方
+### How it was compared
 
-- `feat/easyui-all` を f46b701 まで取り込んだ build で、gallery を暗い表示と明るい表示で写しました。gallery の欄は easyui.site の Preview の欄と同じ形（`min-h 440`・`p-8`、中身の幅で真ん中）になったので、サイトの欄にも JS で gallery と同じ 980px の幅を指定し、欄の左上からの位置で比べました
-- 見本の動きは、動きを減らす設定（この Mac の Chrome は `prefers-reduced-motion: reduce`）を `matchMedia` で外した tab で開き、押してから描くたびに `getBoundingClientRect()` と `getComputedStyle()` を読みました。gallery は `EGPUI_SCRIPT` で押して写しました
-- 窓に入らない所と長い見出しは、一時的にページを変えた build で写し、commit の前に戻しました
-- 5 つのページに、暗い表示と明るい表示で、Tab・Enter・Space・Shift+Tab・Escape と部品の上の click を送り、落ちないことと、ログに panic が無いことを確かめました
-
-### 動きの途中の形
-
-- 時刻をそろえて比べることはできませんでした。`at` で 1 回の起動に 1 枚ずつ写すと、押してから写すまでの時間が回ごとに 100ms 以上ずれました（Money Card で、3110ms に写した 1 枚が 3150ms に写した 1 枚より先まで開き、3260ms に写した 1 枚ではまだシートが出ていませんでした）。1 回の起動で 40ms おきに写すと、1 枚に 50ms 以上かかるので、2 枚目はもう 0.96〜1.0 まで開いていました。そこで、途中の形は同じ割合まで進んだ所どうしで比べ、時間と曲線は元のコードの値（3 回目にソースと突き合わせた値）を正としました
-- Money Card のシート（`{ type: "spring", duration: 0.45, bounce: 0.1 }`、下から 12px 上がって透明度 0 から 1）:
-  - `Spring::from_duration(0.45, 0.1)` は stiffness 355.2・damping 33.9 になります。見本の位置の割合（押してから 58ms で 0.19、100ms で 0.54、142ms で 0.72、183ms で 0.89、225ms で 0.95）は、このばねを 15ms 遅らせた値と 0.04 以内で同じでした
-  - gallery では透明度が位置と同じ割合で進みます（9px 下で 0.26、5.5px 下で 0.54〜0.55、1.5px 下で 0.91）。見本では透明度が位置より先に進みます（9.7px 下で 0.30、5.5px 下で 0.59、1.4px 下で 0.90）。元のコードは 2 つに同じ transition を渡しているので、gallery は同じ割合で動かすままにしました。見本で先に進む理由は確かめられませんでした
-- Activity Feed の行を開く動き（`springGentle` で、JSON の欄の高さが 0 から `auto`、透明度が 0 から 1）: 見本の行の高さ（85.5px から 316.4px）は、85ms で 0.23、168ms で 0.60、251ms で 0.81、334ms で 0.92、416ms で 0.96 の割合まで進みました。gallery で押してから続けて 4 枚写すと、2 回とも同じ並び（0.19・0.57・0.80・0.92 と、0.02・0.50・0.78・0.89）でした
-- Login の入力欄の下の誤りの文（`Form.tsx` の `FormMessage`、`springSnappy` で高さが 0 から `auto`、上へ 4px から 0）: 見本のカードの高さ（581.25px から 630.25px）は、73ms で 0.57、140ms で 0.86、206ms で 0.96、273ms で 0.99 の割合まで進みました。gallery で続けて 3 枚写すと、2 回とも 0.54〜0.55・0.93〜0.94・0.98 でした。Sign Up も同じ `FormMessage` です
-- Animated File Upload は、`EGPUI_SCRIPT` からファイルを落とすことも選ぶこともできないので、ファイルが加わる動きの途中を比べていません
+- The gallery was captured in the dark theme and the light theme with a build that had taken in `feat/easyui-all` up to f46b701. The gallery's panel now has the same form as easyui.site's Preview panel (`min-h 440`, `p-8`, centered at the content's width), so the site's panel was also given the gallery's width of 980px with JS, and the two were compared by position from the panel's top left
+- The demo's motion was read in a tab where the reduced-motion setting (Chrome on this Mac has `prefers-reduced-motion: reduce`) had been taken off through `matchMedia`: after a press, `getBoundingClientRect()` and `getComputedStyle()` were read at every frame drawn. The gallery was pressed and captured with `EGPUI_SCRIPT`
+- What does not fit in the window, and long headings, were captured with builds whose pages were changed temporarily, and put back before the commit
+- On the 5 pages, in the dark theme and the light theme, Tab, Enter, Space, Shift+Tab, Escape and clicks on the component were sent, and it was checked that nothing crashed and that the log had no panic
+
+### Shapes partway through the motion
 
-### Login（`login`）
+- They could not be compared with their times aligned. When one image per launch was captured with `at`, the time from the press to the capture differed by 100ms or more from launch to launch (with Money Card, one image captured at 3110ms was further open than one captured at 3150ms, and in one captured at 3260ms the sheet had not appeared yet). When images were captured every 40ms in one launch, each took 50ms or more, so by the second image the sheet was already 0.96 to 1.0 open. So the shapes partway through were compared where they had progressed by the same fraction, and for the times and curves the values of the original code (checked against the source in the third pass) were taken as correct
+- Money Card's sheet (`{ type: "spring", duration: 0.45, bounce: 0.1 }`, rising from 12px below, opacity 0 to 1):
+  - `Spring::from_duration(0.45, 0.1)` gives a stiffness of 355.2 and a damping of 33.9. The fractions of the demo's position (0.19 at 58ms after the press, 0.54 at 100ms, 0.72 at 142ms, 0.89 at 183ms, 0.95 at 225ms) were the same, within 0.04, as this spring's values delayed by 15ms
+  - In the gallery, the opacity progresses by the same fraction as the position (0.26 at 9px below, 0.54 to 0.55 at 5.5px below, 0.91 at 1.5px below). In the demo, the opacity is ahead of the position (0.30 at 9.7px below, 0.59 at 5.5px below, 0.90 at 1.4px below). The original code gives both the same transition, so the gallery was left moving them by the same fraction. Why it is ahead in the demo could not be determined
+- The opening of an Activity Feed row (with `springGentle`, the height of the JSON area from 0 to `auto`, opacity 0 to 1): the height of the demo's row (85.5px to 316.4px) had progressed by a fraction of 0.23 at 85ms, 0.60 at 168ms, 0.81 at 251ms, 0.92 at 334ms and 0.96 at 416ms. With 4 images captured in a row after a press in the gallery, both runs gave the same sequence (0.19, 0.57, 0.80 and 0.92; and 0.02, 0.50, 0.78 and 0.89)
+- The error message below Login's input fields (`FormMessage` of `Form.tsx`, with `springSnappy`, height 0 to `auto`, from 4px above to 0): the height of the demo's card (581.25px to 630.25px) had progressed by a fraction of 0.57 at 73ms, 0.86 at 140ms, 0.96 at 206ms and 0.99 at 273ms. With 3 images captured in a row in the gallery, both runs gave 0.54 to 0.55, 0.93 to 0.94 and 0.98. Sign Up uses the same `FormMessage`
+- For Animated File Upload, files can be neither dropped nor chosen from `EGPUI_SCRIPT`, so the shapes partway through a file being added were not compared
 
-- 同じだったこと:
-  - カードの位置と大きさ（欄の (266, 48) に 448×581px。見本 448×581.3px）
-  - 誤りを出したあとのカード（48〜678px。見本 48〜678.25px）と、誤りの文の位置（見本と 0.5px 以内）
-  - label の幅（「Email*」が x 300〜337px、「Password*」が 300〜360px。見本の文の箱は 299〜337.2px と 299〜360.3px）。群 inputs が `FormLabel` に `tracking-tight` を付けたためです
-  - 暗い表示と明るい表示の色
-- 直したこと: 見出しの `tracking-tight` を `TrackedText::new(title, -0.025).wrap()` で、区切りの `tracking-widest` を `TrackedText` で描くようにしました。「Welcome back」は x 409.5〜571px（見本の文の箱 408.7〜571.3px）、区切りの文は 435〜544px（見本 434〜546px）です。長い見出し（「Welcome back to the EasyUI workspace of your team」）を入れると、見本と同じ所で 2 行に折り返し、1 行目が 335〜645px（見本 333.8〜646.2px）、2 行目が 358.5〜621.5px（見本 357.8〜622.2px）でした
-- 残る違い: ページの `letter-spacing: -0.011em` は付けていないので、ほかの文は見本より少し広くなります（「Remember this device」が x 326〜450px、見本 325〜446.6px）
+### Login (`login`)
 
-### Sign Up（`sign-up`）
+- What was the same:
+  - The card's position and size (448×581px at (266, 48) in the panel; 448×581.3px in the demo)
+  - The card after the errors show (48 to 678px; 48 to 678.25px in the demo) and the positions of the error messages (within 0.5px of the demo)
+  - The widths of the labels ("Email*" at x 300 to 337px, "Password*" at 300 to 360px; the text boxes in the demo are at 299 to 337.2px and 299 to 360.3px). This is because group inputs applied `tracking-tight` to `FormLabel`
+  - The colors of the dark theme and the light theme
+- What was fixed: the heading's `tracking-tight` is now drawn with `TrackedText::new(title, -0.025).wrap()`, and the divider's `tracking-widest` with `TrackedText`. "Welcome back" is at x 409.5 to 571px (the text box in the demo is at 408.7 to 571.3px), and the divider's text at 435 to 544px (434 to 546px in the demo). A long heading ("Welcome back to the EasyUI workspace of your team") wrapped into 2 lines at the same place as in the demo, with the first line at 335 to 645px (333.8 to 646.2px in the demo) and the second at 358.5 to 621.5px (357.8 to 622.2px in the demo)
+- Remaining differences: the page's `letter-spacing: -0.011em` is not applied, so the other texts are a little wider than in the demo ("Remember this device" is at x 326 to 450px; 325 to 446.6px in the demo)
 
-- 同じだったこと: カードの位置（欄の上から 48px）、label の右の端（「Full Name*」361.5px、「Email Address*」384px、「Password*」360px、「Confirm Password*」405.5px。見本 361.46px・384.05px・360.30px・405.52px。群 inputs の変更の前は 3〜5px 広かった）、暗い表示と明るい表示の色
-- 直したこと: Login と同じ関数で描く見出しと区切りの字の間
-- 残る違い: Login と同じく、ページの `letter-spacing: -0.011em` です
+### Sign Up (`sign-up`)
 
-### Activity Feed（`activity-feed`）
+- What was the same: the card's position (48px from the top of the panel), the right edges of the labels ("Full Name*" 361.5px, "Email Address*" 384px, "Password*" 360px, "Confirm Password*" 405.5px; 361.46px, 384.05px, 360.30px and 405.52px in the demo; before group inputs' change they were 3 to 5px wider), and the colors of the dark theme and the light theme
+- What was fixed: the letter spacing of the heading and the divider, which are drawn by the same functions as in Login
+- Remaining differences: the page's `letter-spacing: -0.011em`, as in Login
 
-- 同じだったこと: カードの位置と大きさ（欄の (32, 32) に 916×431.5px）、明るい表示で題と「All」と 1 行目のアイコンが白い地に白く出ること（EasyUI の `text-white` のとおり）
-- 直したこと:
-  - 行を開いて一覧が中身を越えたとき、`scrollbar::Scrollbar` で 6px の scrollbar を描き、行を 6px 狭めるようにしました。行は 864px（見本 864px）、その右に `pr-1` の 4px と scrollbar（x 921〜927px）が並び、つまみは 201.5px（一覧の高さ 320px と中身 507px から計算すると 202px）、カードは 474.5px（見本 475px）です
-  - gallery の 2 つ目の見本（`enableFilters={false}`）で、検索欄の下の線がカードの右の端を越えて欄の端まで伸びていました。`page()` が中身の幅で真ん中に置くようになり、section が題の文の幅に縮んだので、その中の幅いっぱいの子を taffy が前に測った広い幅で並べたためです。section を幅いっぱいの箱に入れました
-- 残る違い: ページの `letter-spacing: -0.011em` が無いので、絞り込みのボタンが 1〜2px 広くなります
-
-### Animated File Upload（`animated-file-upload`）
-
-- 同じだったこと: 落とす欄の位置と大きさ（欄の (234, 130) に 512×180px）、暗い表示と明るい表示の色
-- 直したこと:
-  - 一覧の見出しの `tracking-wider` を `TrackedText` で描くようにしました。見本では「Clear Completed」のボタンも `letter-spacing: inherit` で見出しの 0.55px を受けていたので、同じにしました。「FILES (4)」は x 239〜299.5px、「Clear Completed」は 636〜740px で、見本の文の箱（「Files (1)」238〜302.4px、「Clear Completed」634.8〜742px）の中に収まります
-  - 進み具合の帯が行の丸い角の外まで出ていました。Chrome は行の `overflow-hidden` と角丸で帯を角の形に切りますが、GPUI の `overflow_hidden` は四角に切るので、帯を `canvas_2d::fill_clipped` で行の内側の角（半径 18.6px）の形に切って描くようにしました
-  - gallery の下の 3 つの見本（compact と `initialFiles`・失敗する `uploadHandler`・disabled）が、欄の真ん中より右に置かれていました。Activity Feed と同じく、section の中の幅いっぱいの子を taffy が前に測った幅で並べたためです。子を 512px の幅（`w-full max-w-lg` と同じ）にしました
-- 残る違い: ファイルが加わる動きの途中は比べていません（上の「動きの途中の形」）
-
-### Money Card（`money-card`）
-
-- 同じだったこと:
-  - カードの位置と大きさ（欄の (250, 56) に 480×515px。見本 480×514.85px）
-  - 「YOUR BALANCE」の札（x 420〜561px。見本 419.7〜560.3px）
-  - Receive のシートの高さ（gallery の窓 800px の 88% で、欄の 48〜751px）と、backdrop の濃さ（`bg-black/35`。#18181b の地が #101012 になる）
-- 直したこと:
-  - シートの本文が中身を越えたとき、`scrollbar::Scrollbar` で 6px の scrollbar を描くようにしました。見本と同じく、白いシートの右に暗い色の scrollbar が出て、右下はシートの角（28px）で切れます
-  - 残っていた `tracking-*` を `TrackedText` で描くようにしました: シートの見出し（`-0.01em`）、送ったあとの見出し（`-0.02em`）、最後の取引の題（`-0.01em`、`truncate()` で「…」を付けて切る）。「Dribbble Pro」は x 361.5〜469px（見本の文の箱 359.8〜470.2px。前は 471.5px まで）です
-  - 群の中に書いていた Tailwind の `ease-out` を `Easing::TAILWIND_EASE_OUT` に置き換えました（同じ値）
-  - `overlay::trap_tab` が `focus::tab` でフォーカスを移し、移った先に枠を出すようになったので、シートの Tab の後で枠を出していた処理を消しました。Tab で移った先に枠が出ることを写して確かめました
-- 残る違い:
-  - ページの `letter-spacing: -0.011em` が無いので、「i」の吹き出しの文が見本より 1 語早く折り返します
-  - シートの backdrop の `backdrop-blur-[2px]` と、開くときの `scale` は描いていません（前のとおり。GPUI には背景のぼかしと要素の拡大縮小が無いため）
-
-## 部品ごと
-
-### Login（`login`）
-
-- モジュール: `src/login.rs`（共通の部分は `src/auth_card.rs`）、gallery: `examples/gallery/pages/login.rs`（`-- login`）
-- 型: `Login`・`LoginFormData`・`SocialProvider`
-
-EasyUI との違い:
-
-- `logo` は要素を作る関数で受けます（`Login::logo`）。`logo={null}` は `Login::without_logo` です
-- カードの上の光（グラデーションの `blur-2xl`）は、ぼかした白い箱を 3 つ重ねて描いています。GPUI は要素をぼかせません
-- ソーシャルのボタンのロゴは、SVG の path から描いています（`Assets` が Lucide のアイコンしか出さないため）
-- 見出しの `tracking-tight` と区切りの `tracking-widest` は `text::TrackedText` で描きます（見出しは `wrap()` で折り返します）。ページの `letter-spacing: -0.011em` は付けていないので、ほかの文は見本より少し広くなります
-- 入力欄で Enter を押すと送信します。読み込み中は何もしません（ブラウザで送信のボタンが `disabled` のときと同じです）
-- `className` はありません
-
-### Sign Up（`sign-up`）
-
-- モジュール: `src/sign_up.rs`（共通の部分は `src/auth_card.rs`）、gallery: `examples/gallery/pages/sign_up.rs`（`-- sign-up`）
-- 型: `SignUp`・`SignUpFormData`
-
-EasyUI との違い:
-
-- `logo` と `termsText` は要素を作る関数で受けます（`SignUp::logo`・`SignUp::terms_text`）。`logo={null}` は `SignUp::without_logo` です
-- 既定の規約の文の 2 つのリンクは、押しても Enter を押しても何もしません（EasyUI はページの `#terms` と `#privacy` へ移ります。GPUI には移る先のページがありません）。label の中のリンクと同じく、押してもチェックは切り替わりません。下線は文字のすぐ下に引いています（GPUI に `underline-offset` が無いため）
-- カードの上の光・ソーシャルのボタンのロゴ・字の間隔・Enter・`className` は、Login と同じです
-
-### Activity Feed（`activity-feed`）
-
-- モジュール: `src/activity_feed.rs`（行の動きは `src/layout_motion.rs`）、gallery: `examples/gallery/pages/activity_feed.rs`（`-- activity-feed`）
-- 型: `ActivityFeed`・`ActivityEvent`・`ActivityEventType`・`ActivityEventStatus`・`ActivityActor`・`PayloadValue`
-
-EasyUI との違い:
-
-- `payload`（`Record<string, any>`）は、key と `PayloadValue` の組の並びで受けます。中身の表示は `JSON.stringify(payload, null, 2)` と同じ形で書きます
-- `events` は、最初は `ActivityFeed::events`、あとからは `ActivityFeed::set_events` で渡します（EasyUI で新しい `events` を state に写す effect の代わり）
-- 行が出るときの `scale`（0.98 から 1）と消えるときの `scale`（0.95）は付けていません。出るときは透明度と 8px 下からの位置、消えるときは透明度だけを動かします
-- ほかの行が新しい場所へ動く動き（framer-motion の `layout`、`springSnappy`）は、位置だけを動かしています
-- 一覧が中身を越えたとき、easyui.site と同じ 6px の scrollbar を `scrollbar::Scrollbar` で描き、行をその分狭めます
-- ページの `letter-spacing: -0.011em` は付けていないので、絞り込みのボタンが 1〜2px 広くなります
-- `className` と `<div>` のほかの属性（`...props`・`role="region"`・`aria-label`）はありません
-
-### Animated File Upload（`animated-file-upload`）
-
-- モジュール: `src/animated_file_upload.rs`（ファイルの行の動きは `src/layout_motion.rs`）、gallery: `examples/gallery/pages/animated_file_upload.rs`（`-- animated-file-upload`）
-- 型: `AnimatedFileUpload`・`UploadFileItem`・`FileUploadStatus`・`FileUploadVariant`・`UploadProgress`
-
-EasyUI との違い:
-
-- `<input type="file">` は、システムのファイル選択（`App::prompt_for_paths`）です。`accept` を渡せないので、選ばれたあとで合わないファイルを外します。ファイルはその path で持ち（`rawFile` の代わりに `UploadFileItem::path`）、大きさはディスクから読み、種類（`File.type`）は拡張子から決めます（ブラウザと同じく `.ts` は `video/mp2t`）
-- `onFilesSelected` は path の並びを受け取ります。`uploadHandler` は `Task` を返し、その error を文言にします（`err.message`。空なら `'Upload failed'`）。進み具合は `UploadProgress` で知らせます
-- 落とす場所の `scale`（ファイルが上にある間 1.01）は地と枠と、アイコンの箱と文の大きさに、アイコンの箱の `scale`（1.08）は地・枠・アイコンに掛けています。ファイルの行が出るときの `scale`（0.98）と消えるときの `scale`（0.95）は付けず、透明度と位置だけを動かします
-- ファイルの行が新しい場所へ動く動き（framer-motion の `layout`、`springGentle`）は、位置だけを動かしています
-- ファイルの一覧の見出しの `tracking-wider` は `text::TrackedText` で描きます（「Clear Completed」も、`letter-spacing: inherit` で見出しの字の間を受けます）
-- 進み具合の帯は、行の `overflow-hidden` と角丸が切る形（内側の角の半径 18.6px）に切って描きます。GPUI の `overflow_hidden` は四角に切るためです
-- 1 TB 以上の大きさは GB で書きます（EasyUI は単位が `undefined` になります）
-- `className` はありません
-
-### Money Card（`money-card`）
-
-- モジュール: `src/money_card/mod.rs` と下の `art.rs`・`format.rs`・`sheet.rs`・`transfer.rs`、gallery: `examples/gallery/pages/money_card.rs`（`-- money-card`）
-- 型: `MoneyCard`・`MoneyCardUser`・`Contact`・`Transaction`・`TransferRequest`・`Avatar`・`BuildAvatar`。既定の値は `default_user`・`default_contacts`・`default_transactions` で取れます
-
-EasyUI との違い:
-
-- `avatar` と `icon`（`ReactNode`）は `Avatar` で受けます。文字（絵文字か画像の URL）・Lucide のアイコン・Dribbble の玉（`BallIcon`）・要素を作る関数のどれかです。取引の `date` は `SystemTime` です
-- `onSend` と `onRequest` は `Task` を返し、その error を文言にします（`e.message`。空なら `"Something went wrong. Please try again."`）。親は、その中で `set_balance`・`set_transactions` を呼んで残高と取引を変えます
-- 数・通貨の記号・日付は、`format.rs` の表にある言語は `Intl` と同じ形で、ほかは American English の形で書きます。時刻は、64 bit の Unix ではシステムのタイムゾーン（`localtime_r`）、ほかでは UTC です
-- カードの `cqw`（幅の 100 分の 1）で決まる大きさは、前のフレームで測った幅から計算します。easyui.site と同じ 480px の幅なら、easyui.site と同じ値です
-- 押したときの `scale`（ボタン・連絡先・閉じるボタン）は、地と文字とアイコンに中心を保って掛けています。シートが開くときの `scale`（0.96）、info の吹き出しの `scale`（0.95）は付けず、透明度と位置だけを動かします。完了の画面の丸の `scale`（0.6 から 1）は、地とチェックに掛けています
-- 残高の板の放射状のグラデーション（`radial-gradient`）は、`vector::fill_radial` で輪を重ねて描いています
-- ぼかし（シートの背景の `backdrop-blur-[2px]`、最後の取引が入れ替わるときの `blur(3px)`）は付けていません。Send のボタンの光（`blur-[9px]`）は、ぼかした影で描いています。`inset` の影は、内側の枠で描いています
-- 字の間隔（`tracking-*`）は `text::TrackedText` で描きます（最後の取引の題は `truncate()` で「…」を付けて切ります）。ページの `letter-spacing: -0.011em` は付けていないので、「i」の吹き出しの文は見本より 1 語早く折り返します。金額は等幅の数字（`tnum`）で書きます
-- シートの本文が中身を越えたとき、easyui.site と同じ 6px の scrollbar を `scrollbar::Scrollbar` で描き、右下はシートの角（28px）で切ります
-- 狭い画面のシートは、上をマウスで下へ引いて閉じます（GPUI にタッチはありません）。シートの下のページのスクロールは止めません（GPUI にページのスクロールが無いため）
-- `className` と `style` はありません。`useReducedMotion` は読まず、いつも動きます
+### Activity Feed (`activity-feed`)
+
+- What was the same: the card's position and size (916×431.5px at (32, 32) in the panel), and that in the light theme the titles, "All" and the first row's icon show white on a white background (as EasyUI's `text-white` says)
+- What was fixed:
+  - When a row is opened and the content no longer fits in the list, a 6px scrollbar is now drawn with `scrollbar::Scrollbar` and the rows are 6px narrower. The rows are 864px wide (864px in the demo), with the 4px of `pr-1` and the scrollbar (x 921 to 927px) to their right; the thumb is 201.5px (202px when calculated from the list's height of 320px and the content's 507px), and the card is 474.5px (475px in the demo)
+  - In the gallery's second demo (`enableFilters={false}`), the line below the search field ran past the card's right edge to the edge of the panel. `page()` had come to place its content in the center at the content's width, so the section shrank to the width of its title's text, and taffy laid out its full-width child at the wide width it had measured before. The section was put in a full-width box
+- Remaining differences: the page's `letter-spacing: -0.011em` is missing, so the filter buttons are 1 to 2px wider
+
+### Animated File Upload (`animated-file-upload`)
+
+- What was the same: the drop area's position and size (512×180px at (234, 130) in the panel), and the colors of the dark theme and the light theme
+- What was fixed:
+  - `tracking-wider` of the list's heading is now drawn with `TrackedText`. In the demo, the "Clear Completed" button also took the heading's 0.55px through `letter-spacing: inherit`, so it was made the same. "FILES (4)" is at x 239 to 299.5px and "Clear Completed" at 636 to 740px, inside the text boxes in the demo ("Files (1)" at 238 to 302.4px, "Clear Completed" at 634.8 to 742px)
+  - The progress bar stuck out of the row's rounded corners. Chrome cuts the bar to the shape of the corners with the row's `overflow-hidden` and corner radius, but GPUI's `overflow_hidden` cuts to a rectangle, so the bar is now drawn with `canvas_2d::fill_clipped`, cut to the shape of the row's inner corners (radius 18.6px)
+  - The gallery's 3 lower demos (compact with `initialFiles`, a failing `uploadHandler`, disabled) were placed to the right of the panel's center. As in Activity Feed, taffy had laid out the full-width child in the section at the width it had measured before. The child was given a width of 512px (the same as `w-full max-w-lg`)
+- Remaining differences: the shapes partway through a file being added were not compared ("Shapes partway through the motion" above)
+
+### Money Card (`money-card`)
+
+- What was the same:
+  - The card's position and size (480×515px at (250, 56) in the panel; 480×514.85px in the demo)
+  - The "YOUR BALANCE" badge (x 420 to 561px; 419.7 to 560.3px in the demo)
+  - The Receive sheet's height (88% of the gallery's window of 800px, 48 to 751px in the panel) and the strength of the backdrop (`bg-black/35`; the background of #18181b becomes #101012)
+- What was fixed:
+  - When the content no longer fits in the sheet's body, a 6px scrollbar is now drawn with `scrollbar::Scrollbar`. As in the demo, a dark scrollbar shows at the right of the white sheet, and its bottom right is cut by the sheet's corner (28px)
+  - The remaining `tracking-*` are now drawn with `TrackedText`: the sheet's heading (`-0.01em`), the heading after sending (`-0.02em`) and the last transaction's title (`-0.01em`, cut with "…" by `truncate()`). "Dribbble Pro" is at x 361.5 to 469px (the text box in the demo is at 359.8 to 470.2px; before, it reached 471.5px)
+  - Tailwind's `ease-out`, which was written inside the group, was replaced with `Easing::TAILWIND_EASE_OUT` (the same value)
+  - `overlay::trap_tab` now moves the focus with `focus::tab` and shows the ring where it lands, so the code that showed the ring after Tab in the sheet was removed. A capture confirmed that the ring shows where Tab moves to
+- Remaining differences:
+  - The page's `letter-spacing: -0.011em` is missing, so the text of the "i" popover wraps one word earlier than in the demo
+  - `backdrop-blur-[2px]` of the sheet's backdrop and the `scale` as the sheet opens are not drawn (as before: GPUI has neither background blur nor scaling of elements)
+
+## By component
+
+### Login (`login`)
+
+- Module: `src/login.rs` (the shared part is `src/auth_card.rs`), gallery: `examples/gallery/pages/login.rs` (`-- login`)
+- Types: `Login`, `LoginFormData`, `SocialProvider`
+
+Differences from EasyUI:
+
+- `logo` is taken as a function that builds the element (`Login::logo`). `logo={null}` is `Login::without_logo`
+- The light at the top of the card (a gradient with `blur-2xl`) is drawn as 3 blurred white boxes laid over each other. GPUI cannot blur an element
+- The logos of the social buttons are drawn from SVG paths (because `Assets` only serves Lucide's icons)
+- The heading's `tracking-tight` and the divider's `tracking-widest` are drawn with `text::TrackedText` (the heading wraps with `wrap()`). The page's `letter-spacing: -0.011em` is not applied, so the other texts are a little wider than in the demo
+- Enter in an input field submits. While loading it does nothing (the same as in the browser when the submit button is `disabled`)
+- There is no `className`
+
+### Sign Up (`sign-up`)
+
+- Module: `src/sign_up.rs` (the shared part is `src/auth_card.rs`), gallery: `examples/gallery/pages/sign_up.rs` (`-- sign-up`)
+- Types: `SignUp`, `SignUpFormData`
+
+Differences from EasyUI:
+
+- `logo` and `termsText` are taken as functions that build the element (`SignUp::logo`, `SignUp::terms_text`). `logo={null}` is `SignUp::without_logo`
+- The 2 links in the default terms text do nothing when clicked or when Enter is pressed (EasyUI goes to the page's `#terms` and `#privacy`; GPUI has no page to go to). Like a link inside a label, clicking them does not toggle the checkbox. Their underline is drawn right below the text (GPUI has no `underline-offset`)
+- The light at the top of the card, the logos of the social buttons, letter spacing, Enter and `className` are the same as in Login
+
+### Activity Feed (`activity-feed`)
+
+- Module: `src/activity_feed.rs` (the rows' motion is `src/layout_motion.rs`), gallery: `examples/gallery/pages/activity_feed.rs` (`-- activity-feed`)
+- Types: `ActivityFeed`, `ActivityEvent`, `ActivityEventType`, `ActivityEventStatus`, `ActivityActor`, `PayloadValue`
+
+Differences from EasyUI:
+
+- `payload` (`Record<string, any>`) is taken as a list of pairs of a key and a `PayloadValue`. Its content is written in the same form as `JSON.stringify(payload, null, 2)`
+- `events` is passed with `ActivityFeed::events` at first and with `ActivityFeed::set_events` afterwards (in place of the effect that copies new `events` into the state in EasyUI)
+- The `scale` as a row appears (0.98 to 1) and the `scale` as it disappears (0.95) are not applied. A row that appears moves its opacity and its position from 8px below; one that disappears moves only its opacity
+- The motion of the other rows to their new places (framer-motion's `layout`, `springSnappy`) moves only their position
+- When the content no longer fits in the list, the same 6px scrollbar as on easyui.site is drawn with `scrollbar::Scrollbar`, and the rows are that much narrower
+- The page's `letter-spacing: -0.011em` is not applied, so the filter buttons are 1 to 2px wider
+- There is no `className` and none of the `<div>`'s other attributes (`...props`, `role="region"`, `aria-label`)
+
+### Animated File Upload (`animated-file-upload`)
+
+- Module: `src/animated_file_upload.rs` (the file rows' motion is `src/layout_motion.rs`), gallery: `examples/gallery/pages/animated_file_upload.rs` (`-- animated-file-upload`)
+- Types: `AnimatedFileUpload`, `UploadFileItem`, `FileUploadStatus`, `FileUploadVariant`, `UploadProgress`
+
+Differences from EasyUI:
+
+- `<input type="file">` is the system's file picker (`App::prompt_for_paths`). `accept` cannot be passed to it, so files that do not match are taken out after the choice. A file is held by its path (`UploadFileItem::path` in place of `rawFile`), its size is read from the disk, and its type (`File.type`) is decided from its extension (as in the browser, `.ts` is `video/mp2t`)
+- `onFilesSelected` receives a list of paths. `uploadHandler` returns a `Task`, whose error becomes the message (`err.message`; `'Upload failed'` when empty). Progress is reported with `UploadProgress`
+- The `scale` of the drop area (1.01 while a file is over it) is applied to its background and border and to the sizes of the icon box and the text; the `scale` of the icon box (1.08) is applied to its background, border and icon. The `scale` as a file row appears (0.98) and the `scale` as it disappears (0.95) are not applied; only opacity and position move
+- The motion of file rows to their new places (framer-motion's `layout`, `springGentle`) moves only their position
+- `tracking-wider` of the file list's heading is drawn with `text::TrackedText` ("Clear Completed" also takes the heading's letter spacing through `letter-spacing: inherit`)
+- The progress bar is drawn cut to the shape that the row's `overflow-hidden` and corner radius cut (inner corners of radius 18.6px), because GPUI's `overflow_hidden` cuts to a rectangle
+- Sizes of 1 TB or more are written in GB (in EasyUI the unit becomes `undefined`)
+- There is no `className`
+
+### Money Card (`money-card`)
+
+- Module: `src/money_card/mod.rs` and, under it, `art.rs`, `format.rs`, `sheet.rs` and `transfer.rs`, gallery: `examples/gallery/pages/money_card.rs` (`-- money-card`)
+- Types: `MoneyCard`, `MoneyCardUser`, `Contact`, `Transaction`, `TransferRequest`, `Avatar`, `BuildAvatar`. The default values are available from `default_user`, `default_contacts` and `default_transactions`
+
+Differences from EasyUI:
+
+- `avatar` and `icon` (`ReactNode`) are taken as an `Avatar`: text (an emoji or an image's URL), a Lucide icon, Dribbble's ball (`BallIcon`), or a function that builds an element. A transaction's `date` is a `SystemTime`
+- `onSend` and `onRequest` return a `Task`, whose error becomes the message (`e.message`; `"Something went wrong. Please try again."` when empty). In them, the parent calls `set_balance` and `set_transactions` to change the balance and the transactions
+- Numbers, currency symbols and dates are written in the same form as `Intl` for the languages in the table of `format.rs`, and in the American English form for the others. Times are in the system's time zone on 64-bit Unix (`localtime_r`), and in UTC elsewhere
+- The sizes set by the card's `cqw` (hundredths of its width) are calculated from the width measured in the previous frame. At 480px wide, as on easyui.site, they have the same values as on easyui.site
+- The `scale` on a press (the buttons, the contacts, the close button) is applied to the background, the text and the icon about their center. The `scale` as the sheet opens (0.96) and the `scale` of the info popover (0.95) are not applied; only opacity and position move. The `scale` of the circle on the completion screen (0.6 to 1) is applied to its background and check
+- The radial gradient of the balance panel (`radial-gradient`) is drawn as rings laid over each other with `vector::fill_radial`
+- Blurs (`backdrop-blur-[2px]` of the sheet's backdrop, `blur(3px)` as the last transaction is replaced) are not applied. The Send button's shine (`blur-[9px]`) is drawn with a blurred shadow. The `inset` shadows are drawn as inner borders
+- Letter spacing (`tracking-*`) is drawn with `text::TrackedText` (the last transaction's title is cut with "…" by `truncate()`). The page's `letter-spacing: -0.011em` is not applied, so the text of the "i" popover wraps one word earlier than in the demo. Amounts are written in tabular figures (`tnum`)
+- When the content no longer fits in the sheet's body, the same 6px scrollbar as on easyui.site is drawn with `scrollbar::Scrollbar`, and its bottom right is cut by the sheet's corner (28px)
+- In a narrow window, the sheet is closed by dragging its top down with the mouse (GPUI has no touch). Scrolling of the page under the sheet is not stopped (GPUI has no page scroll)
+- There is no `className` or `style`. `useReducedMotion` is not read; everything always moves

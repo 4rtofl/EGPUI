@@ -1,13 +1,22 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! EasyUI's Speed Warp (<https://easyui.site/components/speed-warp>): stars rushing at the viewer, drawn as streaks
 //! from the center out. Without children it fills its parent as a background; with children it is a box of its
 //! parent's size with the children over the stars.
 //!
-//! # EasyUI との違い
+//! # Differences from EasyUI
 //!
-//! - `<canvas>` の代わりに、`gpui::canvas` の paint で、星の筋を 1 本ずつ path（四角と、両端の半円）で描く
-//! - 星は、元（`requestAnimationFrame` の 1 回ごと）と同じく、描くたびに 1 歩進める（120 Hz の画面では 60 Hz の 2 倍の速さで動く。Chrome の元も同じ）
-//! - 元の `<canvas>` は devicePixelRatio を掛けずに大きさを決めるので Retina でぼやけるが、ここでは画面の細かさで描く
-//! - 画面の外に出たときに止める IntersectionObserver の働きは無い
+//! - In place of a `<canvas>`, the paint of `gpui::canvas` draws the streak of each star as a path of its own (a
+//!   rectangle and a half circle at each end).
+//! - As in the original (once per `requestAnimationFrame`), the stars move one step each time they are drawn (on a 120
+//!   Hz screen they move twice as fast as at 60 Hz, and so does the original in Chrome).
+//! - The original's `<canvas>` sets its size without multiplying by devicePixelRatio, so it is blurry on a Retina
+//!   screen. Here it is drawn at the screen's resolution.
+//! - The IntersectionObserver that stops it when it leaves the screen is not offered.
 
 use crate::canvas_2d::{Mesh, Rng, rgba};
 use gpui::{

@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! The composer's card: the ground, rounded corners and shadow round the chips, the text field and the toolbar, with
 //! the overlay that shows where dragged files can be dropped on it.
 //!

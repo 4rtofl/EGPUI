@@ -1,7 +1,13 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! EasyUI's Wallet Card (<https://easyui.site/components/wallet-card>): a dark wallet card over a blue gradient
 //! surface, its cyan shine following the pointer.
 //!
-//! ## EasyUI との違い
+//! ## Differences from EasyUI
 //!
 //! - The blue surface's radial and linear gradients, its shine and its diagonal sweep are worked out on a canvas,
 //!   in rows 2px tall, each row in pieces 12px wide that each blend between the colors at their ends. Its rounded
@@ -101,7 +107,8 @@ fn over(bottom: [f32; 3], top: Rgba) -> [f32; 3] {
     ]
 }
 
-/// The surface's color at `(x, y)` of its `width` × `height`, with the shine at `shine` if the pointer is over the card.
+/// The surface's color at `(x, y)` of its `width` × `height`, with the shine at `shine` if the pointer is over the
+/// card.
 fn surface_color(width: f32, height: f32, (x, y): (f32, f32), shine: Option<(f32, f32)>) -> [f32; 3] {
     let base = gradient_at(&BASE, linear_share(145., width, height, (x, y)), Mix::Premultiplied);
     let mut color = [base.r, base.g, base.b];

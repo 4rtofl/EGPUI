@@ -1,6 +1,12 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! EasyUI's Activity Heatmap (<https://easyui.site/components/activity-heatmap>).
 //!
-//! # EasyUI との違い
+//! # Differences from EasyUI
 //!
 //! - The SVG cells are drawn on GPUI's `canvas`. Their CSS entrance (`cj-cell`: scale from 0.4 and fade in) is
 //!   computed each frame from the time the heatmap was first drawn; cells added later by a wider layout appear

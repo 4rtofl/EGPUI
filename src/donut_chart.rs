@@ -1,6 +1,12 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! EasyUI's Donut Chart (<https://easyui.site/components/donut-chart>).
 //!
-//! # EasyUI との違い
+//! # Differences from EasyUI
 //!
 //! - The legend row height can be set in pixels instead of the default 2.5rem.
 //! - The SVG arcs are drawn on GPUI's `canvas` as filled outlines of the same round-ended strokes.
@@ -19,6 +25,7 @@ use gpui::{
 
 use crate::chart::{self, Dot, EASE_OUT, P, chart_color, key, key_at, muted, polar, round_arc, strong};
 use crate::focus;
+use crate::hover::{HoverColors, HoverColorsExt};
 use crate::layout::Measured;
 use crate::motion::Spring;
 use crate::motion::{self, Transition, Tween};
@@ -289,6 +296,7 @@ fn hit(arcs: &[PaintedArc], c: P, r: f32, p: P, semi: bool) -> Option<usize> {
 impl RenderOnce for DonutChart {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.theme().clone();
+        let page_outline = focus::chart_outline(cx);
         let id = self.id.clone();
         let now = Instant::now();
         let state = window.use_keyed_state(key(&id, "state"), cx, |_, _| DonutState {
@@ -611,6 +619,7 @@ impl RenderOnce for DonutChart {
         });
         let legend = self.show_legend.then(|| {
             let count = segs.len();
+            let hover_ground = chart::hover_ground(&theme);
             div()
                 .w_full()
                 .map(|el| {
@@ -637,6 +646,7 @@ impl RenderOnce for DonutChart {
                     let focus_visible = focus::is_focus_visible(&row_focus[i], window, cx);
                     div()
                         .id(key_at(&id, "legend", i))
+                        .debug_selector(|| format!("donut-legend-{i}"))
                         .relative()
                         .track_focus(&row_focus[i])
                         .flex()
@@ -650,7 +660,7 @@ impl RenderOnce for DonutChart {
                         .text_size(px(13.))
                         .cursor_pointer()
                         .opacity(opacity)
-                        .hover(|s| s.bg(chart::hover_ground(&theme)))
+                        .hover_colors(HoverColors::default().bg(hover_ground.opacity(0.), hover_ground))
                         .child(Dot::new(seg.color))
                         .child(label.child(TruncatedText::new(seg.label.clone())))
                         .child(
@@ -677,7 +687,7 @@ impl RenderOnce for DonutChart {
                             theme.rounded_xl(),
                             Some(chart::button_ring(&theme)),
                             1.,
-                            &theme,
+                            page_outline,
                         ))
                         .on_hover(move |hovered, _, cx| {
                             hover_state.update(cx, |s, cx| {

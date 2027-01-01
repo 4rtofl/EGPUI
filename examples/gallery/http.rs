@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 //! The demos' photos come from Unsplash's URLs, and GPUI brings no HTTP client (its default fetches nothing).
 //! The gallery fetches them with the system's `curl`, so that EGPUI itself depends on no HTTP client.
 

@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! What the components of EasyUI's data group share (Data Table, Advanced Data Table, Schedule Planner and AI
 //! Response): framer-motion's springs given by `duration` and `bounce`, icons drawn from SVG path data,
 //! buttons that Tab reaches and the rings of their `focus` classes, colors laid over a ground, and a native
@@ -362,13 +368,14 @@ pub(crate) fn focus_ring_color(theme: &Theme) -> Hsla {
 }
 
 /// What a button of radius `radius` shows while [`crate::focus::is_focus_visible`]: its `focus-visible:ring-2` in
-/// `ring`, and the page's `:focus-visible` outline (2px of `indicator_active`, 2px out), which its `outline-none` does
-/// not take away. Put them last in a parent of the button's size.
-pub(crate) fn focus_rings(radius: Pixels, ring: Hsla, theme: &Theme) -> [Div; 2] {
-    [
-        crate::focus::outline(radius, 2., 0., ring),
-        crate::focus::focus_visible(radius, theme.indicator_active),
-    ]
+/// `ring`, and the page's `:focus-visible` outline (2px of `indicator_active`, 2px out) in `page`, which its
+/// `outline-none` does not take away. Put them last in a parent of the button's size.
+pub(crate) fn focus_rings(radius: Pixels, ring: Hsla, page: Hsla) -> Vec<Div> {
+    let mut rings = vec![crate::focus::outline(radius, 2., 0., ring)];
+    if page.a > 0. {
+        rings.push(crate::focus::focus_visible(radius, page));
+    }
+    rings
 }
 
 /// A `<button>` of `radius`: Tab reaches it while `enabled`, Enter and Space click it, it shows its focus rings,
@@ -412,6 +419,14 @@ impl From<Hsla> for Ground {
             border: None,
             ring: None,
         }
+    }
+}
+
+/// The page's outline of an element with the `focus-visible:ring-2` `ring`: with one it has `outline-none` too.
+fn outline_beside(ring: Option<Hsla>, cx: &App) -> Hsla {
+    match ring {
+        Some(_) => crate::focus::chart_outline(cx),
+        None => cx.theme().indicator_active,
     }
 }
 
@@ -514,7 +529,7 @@ impl ButtonLook {
             },
             self.press,
         );
-        let theme = cx.theme().clone();
+        let page_outline = outline_beside(self.ring, cx);
         let Ground { bg, border, ring } = ground(pointer.clone());
         let radius = self.radius;
         let element = div()
@@ -549,7 +564,7 @@ impl ButtonLook {
                 element
                     .children(self.ring.map(|ring| crate::focus::outline(radius, 2., 0., ring)))
                     .when(self.outline, |element| {
-                        element.child(crate::focus::focus_visible(radius, theme.indicator_active))
+                        element.child(crate::focus::focus_visible(radius, page_outline))
                     })
             });
         let element = state.track(element);
@@ -664,6 +679,7 @@ impl ParentElement for NativeSelect {
 impl RenderOnce for NativeSelect {
     fn render(mut self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.theme().clone();
+        let page_outline = outline_beside(self.ring, cx);
         let id = self.id;
         let options = Rc::new(self.options);
         let selected = options.iter().position(|(value, _)| *value == self.value);
@@ -906,13 +922,7 @@ impl RenderOnce for NativeSelect {
                             .map(|ring| crate::focus::outline_with_border(radius, border, 2., 0., ring)),
                     )
                     .when(self.outline, |field| {
-                        field.child(crate::focus::outline_with_border(
-                            radius,
-                            border,
-                            2.,
-                            2.,
-                            theme.indicator_active,
-                        ))
+                        field.child(crate::focus::outline_with_border(radius, border, 2., 2., page_outline))
                     })
             })
             .children(list)

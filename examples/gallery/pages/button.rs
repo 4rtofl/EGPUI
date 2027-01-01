@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! The demo on <https://easyui.site/components/button> (`docs/detail/demos/items/button.demo.tsx`).
 
 use egpui::{ActiveTheme, Button, ButtonSize, ButtonVariant, TailwindText};

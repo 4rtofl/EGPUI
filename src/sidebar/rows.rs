@@ -1,18 +1,26 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! The rows a caller lays in a [`Sidebar`](super::Sidebar) itself ([`SidebarSection::content`](super::SidebarSection::content)):
 //! [`SidebarRow`] is a row of the sidebar that the ground under the pointer and the ground of the open row glide
 //! to, as they glide to its own items.
 //!
 //! The sidebar and its rows share a [`SidebarRows`] that the sidebar keeps (a row is drawn after the sidebar, deeper in
 //! the tree, so it cannot share the sidebar's keyed state): rows write where they were laid out and when the pointer
-//! came over them, and the sidebar reads that in its next frame and moves the grounds.
+//! came over them, and the sidebar reads that in its next frame and moves the grounds. For that frame, only the view the
+//! sidebar is in and those its rows are in are drawn again, not the whole window.
 
 use std::cell::RefCell;
+use std::collections::HashSet;
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, Bounds, ClickEvent, CursorStyle, ElementId, FocusHandle, HoverListenerMode, Hsla, IntoElement,
-    KeyDownEvent, MouseButton, MouseDownEvent, ParentElement, Pixels, Point, RenderOnce, SharedString, Stateful,
-    StyleRefinement, Styled, Window, canvas, div, point, prelude::*, px,
+    AnyElement, App, Bounds, ClickEvent, CursorStyle, ElementId, EntityId, FocusHandle, HoverListenerMode, Hsla,
+    IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, ParentElement, Pixels, Point, RenderOnce, SharedString,
+    Stateful, StyleRefinement, Styled, Window, canvas, div, point, prelude::*, px,
 };
 
 use super::options::{SidebarLook, SidebarPart};
@@ -30,6 +38,8 @@ pub struct SidebarRows {
 
 #[derive(Default)]
 struct RowsState {
+    /// The view the sidebar is in, which draws the grounds and the tooltip.
+    view: Option<EntityId>,
     /// Where the rows were laid out in this frame, and in the last one, in the order they are drawn: a row after
     /// another is over it. Each has the part it is in, its bounds, and the part of them that shows (not clipped by what
     /// scrolls it).
@@ -55,28 +65,39 @@ struct RowsState {
 #[derive(Clone)]
 struct Laid {
     id: SharedString,
+    /// The view the row is in: the sidebar's, or one of the caller's in it.
+    view: EntityId,
     part: SidebarPart,
     bounds: Bounds<Pixels>,
     visible: Bounds<Pixels>,
 }
 
 impl SidebarRows {
-    /// Starts a frame: what was laid out in the last one is where the rows are now.
-    pub(crate) fn next_frame(&self) {
+    /// Starts a frame of the sidebar, in `view`: what was laid out in the last one is where the rows are now.
+    pub(crate) fn next_frame(&self, view: EntityId) {
         let mut state = self.inner.borrow_mut();
+        state.view = Some(view);
         // A frame that laid no row keeps what the last one did.
         if !state.laying.is_empty() {
             state.laid = std::mem::take(&mut state.laying);
         }
     }
 
-    pub(crate) fn lay(&self, id: SharedString, part: SidebarPart, bounds: Bounds<Pixels>, visible: Bounds<Pixels>) {
-        self.inner.borrow_mut().laying.push(Laid {
-            id,
-            part,
-            bounds,
-            visible,
-        });
+    /// Draws again the view the sidebar is in and those its rows are in, which gpui may keep as they were drawn
+    /// (`AnyView::cached`) while the sidebar's is drawn again.
+    pub(crate) fn redraw(&self, cx: &mut App) {
+        let views: HashSet<EntityId> = {
+            let state = self.inner.borrow();
+            let rows = state.laid.iter().chain(&state.laying).map(|row| row.view);
+            state.view.into_iter().chain(rows).collect()
+        };
+        for view in views {
+            cx.notify(view);
+        }
+    }
+
+    fn lay(&self, row: Laid) {
+        self.inner.borrow_mut().laying.push(row);
     }
 
     /// Where the row `id` was laid out in the last frame, in the window, and the part it is in.
@@ -414,7 +435,13 @@ impl RenderOnce for SidebarRow {
                         let id = id.clone();
                         move |bounds, window, _| {
                             let visible = bounds.intersect(&window.content_mask().bounds);
-                            laid_rows.lay(id, part, bounds, visible)
+                            laid_rows.lay(Laid {
+                                id,
+                                view: window.current_view(),
+                                part,
+                                bounds,
+                                visible,
+                            })
                         }
                     },
                     |_, _, _, _| {},
@@ -427,9 +454,9 @@ impl RenderOnce for SidebarRow {
             .hover_listener_mode(HoverListenerMode::InputModalityIndependent)
             .on_hover({
                 let (rows, id) = (rows.clone(), id.clone());
-                move |hovered, window, _| {
+                move |hovered, _, cx| {
                     if rows.over(&id, *hovered, tip.clone()) {
-                        window.refresh();
+                        rows.redraw(cx);
                     }
                 }
             });
@@ -455,9 +482,9 @@ impl RenderOnce for SidebarRow {
         }
         if self.tip_hides_on_press {
             let (rows, id) = (rows.clone(), id.clone());
-            row = row.on_mouse_down(MouseButton::Left, move |event, window, _| {
+            row = row.on_mouse_down(MouseButton::Left, move |event, _, cx| {
                 if rows.is_topmost(&id, event.position) && rows.mute(&id) {
-                    window.refresh();
+                    rows.redraw(cx);
                 }
             });
         }

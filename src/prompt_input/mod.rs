@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! EasyUI's Prompt Input (<https://easyui.site/components/prompt-input>): the chat composer. Its text field grows and
 //! shrinks with a spring as lines come and go; files attach by a button or by dropping them on it, as chips; a small
 //! model picker sits in the toolbar; and the send button turns into a stop button, ringed by a turning arc and a soft
@@ -29,7 +35,7 @@
 //! # }
 //! ```
 //!
-//! # EasyUI との違い
+//! # Differences from EasyUI
 //!
 //! - `onSend` returns whether it took the message: `false` (EasyUI's throw or reject) puts it back in the box. It,
 //!   `onStop` and `onModelChange` run after the composer's own update, so they may call

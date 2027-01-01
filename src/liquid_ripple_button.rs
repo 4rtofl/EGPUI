@@ -1,18 +1,25 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! EasyUI's Liquid Ripple Button (<https://easyui.site/components/liquid-ripple-button>).
 //!
-//! ## EasyUI との違い
+//! ## Differences from EasyUI
 //!
-//! - hover の 1.02 倍と押したときの 0.97 倍は、地・枠・影・波・波紋・フォーカスの枠に掛けて中心を保って大きさを変え、
-//!   文字とアイコンの大きさは変えていません
-//! - 水面の光る線の 3 色のグラデーション（透明・`cyan-300/80`・透明）は、2 色のグラデーションを左右に 2 つ並べて
-//!   描いています
-//! - 文字の `drop-shadow-sm` は付けていません
-//! - `tracking-tight` は、既定の文字（Water Ripple）に付けています。GPUI の字間は子に受け継がれないので、children の文に
-//!   付けるには `TrackedText::new(文, -0.025)` を渡します
-//! - 地の `overflow-hidden` は丸い角の形で中身を切りますが、GPUI の `overflow_hidden` は四角で切ります。波は丸い角の
-//!   内側の形に合わせて `canvas` で描き、上半分の白い光りは上の角を丸めています。押したときの波紋の輪と水面の線の光りは、
-//!   丸い角の外にも少し出ます
-//! - `prefers-reduced-motion`（波と波紋を出さない）はありません
+//! - The 1.02 scale on hover and the 0.97 scale when pressed apply to the background, border, shadow, wave, ripples and
+//!   focus ring, resizing them about the center; the sizes of the text and the icon do not change.
+//! - The three-color gradient of the glowing line on the water's surface (transparent, `cyan-300/80`, transparent) is
+//!   drawn as 2 two-color gradients side by side.
+//! - The text has no `drop-shadow-sm`.
+//! - `tracking-tight` is set on the default text (Water Ripple). GPUI's letter spacing is not inherited by children, so
+//!   to set it on the text of children, pass `TrackedText::new(text, -0.025)`.
+//! - The background's `overflow-hidden` cuts its contents to the shape of the rounded corners, but GPUI's
+//!   `overflow_hidden` cuts to a rectangle. The wave is drawn on a `canvas` to fit the inner shape of the rounded
+//!   corners, and the white sheen of the upper half has its top corners rounded. The rings of the ripples when pressed
+//!   and the glow of the line on the water's surface also show a little outside the rounded corners.
+//! - `prefers-reduced-motion` (no wave and no ripples) is not followed.
 
 use std::time::Instant;
 

@@ -1,10 +1,17 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! EasyUI's Stat Card (<https://easyui.site/components/stat-card>): [`StatCard`] and [`StatGrid`].
 //!
-//! # EasyUI との違い
+//! # Differences from EasyUI
 //!
 //! - A caller may omit the period and the space reserved for a missing sparkline.
 //! - The sparkline is drawn on GPUI's `canvas`; its `pathLength` entrance draws the first part of the line by length.
-//! - The number's `tracking-[-0.035em]`: GPUI has no letter spacing, so it is drawn by `text::TrackedText`, which paints each glyph after the spacing of the characters before it.
+//! - The number's `tracking-[-0.035em]`: GPUI has no letter spacing, so it is drawn by `text::TrackedText`, which
+//!   paints each glyph after the spacing of the characters before it.
 //! - The card's `overflow-hidden` clips the sparkline to the card's round corners. GPUI clips to a square, so the area
 //!   and the line are cut along the corners' curves (`chart::area_in_rounded_bottom`), and the dots that cross them
 //!   are drawn as polygons cut the same way (`chart::circle_in_rounded_box`).

@@ -1,10 +1,16 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! EasyUI's Sheet (<https://easyui.site/components/sheet>): a panel that slides in from a side of the window over a
 //! dimmed backdrop, and that a sheet from the top or the bottom can be dragged away by its grab handle.
 //!
 //! [`Sheet`] is EasyUI's `Sheet` and `SheetContent` in one: its children are the panel's. Lay them out with
 //! [`SheetHeader`] (holding [`SheetTitle`] and [`SheetDescription`]), [`SheetBody`] and [`SheetFooter`].
 //!
-//! # EasyUI との違い
+//! # Differences from EasyUI
 //!
 //! - The parent keeps whether the sheet is open ([`Sheet::open`] and [`Sheet::on_open_change`]): there is no
 //!   `defaultOpen`, `SheetTrigger` or `SheetClose`. Open and close it from your own buttons' clicks.

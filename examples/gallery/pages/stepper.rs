@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 use egpui::TailwindShadow;
 use egpui::TailwindText;
 use egpui::tailwind::{EMERALD_400, EMERALD_600, NEUTRAL_50, NEUTRAL_100, NEUTRAL_800, NEUTRAL_900, WHITE};

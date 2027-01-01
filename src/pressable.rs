@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 //! What the components of EasyUI's Buttons group share: the focus a browser gives them (the keys held on a focused
 //! element, and the outlines and rings of `:focus-visible` with the CSS transitions that move them), and CSS's
 //! `transform: scale()` for their grounds. Whether the pointer is over them or pressing them is

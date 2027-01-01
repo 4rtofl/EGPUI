@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 //! What the effects' `<canvas>` code draws, for GPUI: random numbers as `Math.random()` and mulberry32 give them,
 //! colors from `0xRRGGBB`, polygons (ellipses, rounded rectangles, convex clipping) and their fills, shapes made of
 //! triangles, gradients drawn as bands of solid color, and framer-motion's keyframes. A simulation that EasyUI steps

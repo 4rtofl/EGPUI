@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! EasyUI's Sign Up (<https://easyui.site/components/sign-up>): a registration card with name, email and password
 //! checked on submit, a meter of the password's strength, a second password to match, terms to accept, social
 //! buttons, and an error banner from the server.
@@ -27,7 +33,7 @@
 //! # }
 //! ```
 //!
-//! # EasyUI との違い
+//! # Differences from EasyUI
 //!
 //! - `logo` and `termsText` are functions that build the element ([`SignUp::logo`], [`SignUp::terms_text`]);
 //!   `logo={null}` is [`SignUp::without_logo`].

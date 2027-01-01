@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 //! Icons drawn from SVG path data, for the inline `<svg>`s of Prompt Input, Model Picker and Command Menu (EasyUI's
 //! `Ico`, `ModelBrandGlyph` and `GithubIcon`): GPUI's `svg` element only draws files of the asset source.
 //!

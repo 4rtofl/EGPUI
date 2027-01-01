@@ -1,11 +1,18 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! EasyUI's Traffic Card (<https://easyui.site/components/traffic-card>).
 //!
-//! # EasyUI との違い
+//! # Differences from EasyUI
 //!
 //! - The SVG capsules are drawn on GPUI's `canvas`. Their entrance (`scaleY` from 0.9 at the bottom, and a fade) is
 //!   computed from the time the range was first shown, as React mounts the columns again for each range.
-//! - The number's `tracking-[-0.04em]`: GPUI has no letter spacing, so it is drawn by `text::TrackedText`, which paints each glyph after the spacing of the characters before it. The unit is put on the number's
-//!   baseline with a top margin: GPUI's text gives taffy no baseline. The title's `tracking-[-0.01em]` is drawn by `text::TrackedText` too,
+//! - The number's `tracking-[-0.04em]`: GPUI has no letter spacing, so it is drawn by `text::TrackedText`, which paints
+//!   each glyph after the spacing of the characters before it. The unit is put on the number's baseline with a top
+//!   margin: GPUI's text gives taffy no baseline. The title's `tracking-[-0.01em]` is drawn by `text::TrackedText` too,
 //!   cut with "…" at its box's width. The tooltip's `backdrop-blur` is left out.
 //! - `aria-label`, the live region, the table for screen readers and `className` are left out: EGPUI fills no
 //!   accessibility tree.
@@ -13,7 +20,7 @@
 //!   paint.
 //! - The caller can add a legend below the axis and a ring around the card, change the background and the
 //!   size of the headline number, and set the words shown for fewer than two points.
-//! - `prefers-reduced-motion` is not read: turn the motion off with [`TrafficCard::animated`].
+//! - `prefers-reduced-motion` is not read: pass it on with [`TrafficCard::reduce_motion`].
 
 use std::rc::Rc;
 
@@ -168,6 +175,7 @@ pub struct TrafficCard {
     empty_label: SharedString,
     show_legend: bool,
     animated: bool,
+    reduce_motion: bool,
 }
 
 impl TrafficCard {
@@ -189,6 +197,7 @@ impl TrafficCard {
             empty_label: "Not enough data".into(),
             show_legend: false,
             animated: true,
+            reduce_motion: false,
         }
     }
 
@@ -282,11 +291,13 @@ impl TrafficCard {
                 .text_color(muted())
                 .children(self.channels.iter().enumerate().map(|(i, channel)| {
                     div()
+                        .debug_selector(|| format!("traffic-legend-{i}"))
                         .flex()
+                        .min_w_0()
                         .items_center()
                         .gap_1p5()
                         .child(div().flex_none().size_2().rounded_full().bg(channel.color_at(i)))
-                        .child(channel.label.clone())
+                        .child(div().min_w_0().child(channel.label.clone()))
                 }))
         })
     }
@@ -294,6 +305,13 @@ impl TrafficCard {
     /// Whether the number counts up and the columns rise when shown (by default they do).
     pub fn animated(mut self, animated: bool) -> Self {
         self.animated = animated;
+        self
+    }
+
+    /// Whether the system asks for less motion (`prefers-reduced-motion`, which GPUI does not read):
+    /// nothing counts up or rises, and the ring and the tooltip are at once at the column being read. Fades stay.
+    pub fn reduce_motion(mut self, reduce: bool) -> Self {
+        self.reduce_motion = reduce;
         self
     }
 }
@@ -401,8 +419,10 @@ type PaintedColumn = (f32, f32, Vec<(f32, f32, Hsla)>);
 impl RenderOnce for TrafficCard {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.theme().clone();
+        let page_outline = focus::chart_outline(cx);
         let id = self.id.clone();
-        let anim = self.animated;
+        let reduce = self.reduce_motion;
+        let anim = self.animated && !reduce;
         let first_range = self
             .default_range
             .clone()
@@ -465,10 +485,18 @@ impl RenderOnce for TrafficCard {
             };
             (column.x - 3., column.top - 3., height - column.top + 6., tip)
         });
-        let ring_x = chart::follow(window, cx, key(&id, "ring-x"), target.map(|t| t.0), HOVER_SPRING);
-        let ring_y = chart::follow(window, cx, key(&id, "ring-y"), target.map(|t| t.1), HOVER_SPRING);
-        let ring_h = chart::follow(window, cx, key(&id, "ring-h"), target.map(|t| t.2), HOVER_SPRING);
-        let tip_x = chart::follow(window, cx, key(&id, "tip-x"), target.map(|t| t.3), HOVER_SPRING);
+        let mut glide = |name: &str, to: Option<f32>| {
+            let name = key(&id, name);
+            if reduce {
+                // The first place after none is taken at once.
+                chart::follow(window, cx, name.clone(), None, HOVER_SPRING);
+            }
+            chart::follow(window, cx, name, to, HOVER_SPRING)
+        };
+        let ring_x = glide("ring-x", target.map(|t| t.0));
+        let ring_y = glide("ring-y", target.map(|t| t.1));
+        let ring_h = glide("ring-h", target.map(|t| t.2));
+        let tip_x = glide("tip-x", target.map(|t| t.3));
         let ring_opacity = motion::animate(
             window,
             cx,
@@ -650,6 +678,7 @@ impl RenderOnce for TrafficCard {
             chart::black(0.16)
         };
         let hover_ring = div()
+            .debug_selector(|| "traffic-ring".into())
             .absolute()
             .left(px(ring_x))
             .top(px(ring_y))
@@ -751,6 +780,7 @@ impl RenderOnce for TrafficCard {
             .child(
                 div()
                     .id(key(&id, "chart"))
+                    .debug_selector(|| "traffic-plot".into())
                     .relative()
                     .mt_4()
                     .h(px(height))
@@ -790,7 +820,7 @@ impl RenderOnce for TrafficCard {
                         theme.rounded_md(),
                         Some(chart::plot_ring(&theme)),
                         1.,
-                        &theme,
+                        page_outline,
                     ))
                     .children((n < 2).then(|| {
                         div()
@@ -861,5 +891,65 @@ mod tests {
         assert!((first[0].y - (100. - 10. * scale)).abs() < 1e-4);
         assert!((first[1].y - (100. - 20. * scale - 3.)).abs() < 1e-4);
         assert_eq!(cols[1].x, 70.);
+    }
+
+    #[gpui::test]
+    fn the_ring_is_at_once_around_the_next_column_where_motion_is_reduced(cx: &mut gpui::TestAppContext) {
+        let (_, cx) = cx.add_window_view(|_, _| crate::focus::Holder {
+            draw: Rc::new(|| {
+                let points = ["1", "2", "3", "4"].map(|day| TrafficPoint::new(day).value("a", 10.));
+                let card = TrafficCard::new("traffic")
+                    .channels(vec![TrafficChannel::new("a", "A")])
+                    .ranges(vec![TrafficRange::new("day", "Day", points.to_vec())])
+                    .reduce_motion(true);
+                div().w(px(400.)).child(card).into_any_element()
+            }),
+            keys: Default::default(),
+        });
+        let draw = |cx: &mut gpui::VisualTestContext| {
+            for _ in 0..3 {
+                cx.update(|window, _| window.refresh());
+                cx.run_until_parked();
+            }
+        };
+        draw(cx);
+        let plot = cx.debug_bounds("traffic-plot").expect("drawn");
+        // The middle of the first column's place, then of the last one's.
+        for along in [0.125, 0.875] {
+            let at = gpui::point(plot.left() + plot.size.width * along, plot.center().y);
+            cx.simulate_mouse_move(at, None, gpui::Modifiers::default());
+            cx.update(|window, _| window.refresh());
+            let ring = cx.debug_bounds("traffic-ring").expect("drawn");
+            assert!(ring.left() <= at.x && at.x <= ring.right(), "{ring:?} around {at:?}");
+        }
+    }
+
+    #[gpui::test]
+    fn a_long_name_wraps_in_the_legend_within_the_card(cx: &mut gpui::TestAppContext) {
+        let mut legend = |name: String| {
+            focus::laid_out(cx, ["card", "traffic-legend-0", "traffic-legend-1"], move || {
+                let day = TrafficPoint::new("Mon").value("a", 2.).value("b", 1.);
+                let card = TrafficCard::new("traffic")
+                    .ranges(vec![TrafficRange::new("week", "Week", vec![day.clone(), day])])
+                    .channels(vec![
+                        TrafficChannel::new("a", name.clone()),
+                        TrafficChannel::new("b", "B"),
+                    ])
+                    .show_legend(true)
+                    .animated(false);
+                let holder = div().debug_selector(|| "card".into()).w(px(300.));
+                holder.child(card).into_any_element()
+            })
+        };
+        let [_, short, beside] = legend("Direct".into());
+        assert_eq!(short.size.height, px(18.), "one line");
+        assert_eq!((beside.top(), beside.left()), (short.top(), short.right() + px(16.)));
+        let [card, long, below] = legend("Direct and all the visits without a source ".repeat(3));
+        assert!(
+            long.left() >= card.left() && long.right() <= card.right(),
+            "{long:?} in {card:?}"
+        );
+        assert!(long.size.height >= px(54.), "{long:?}");
+        assert!(below.top() >= long.bottom(), "{below:?} under {long:?}");
     }
 }

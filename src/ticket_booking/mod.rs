@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! EasyUI's Ticket Booking (<https://easyui.site/components/ticket-booking>): a card to choose seats of a cinema or
 //! a show on, which takes as many seats next to each other as there are tickets, and books them.
 //!
@@ -24,7 +30,7 @@
 //! # }
 //! ```
 //!
-//! # EasyUI との違い
+//! # Differences from EasyUI
 //!
 //! - `onBook` returns a [`Task`] of a [`gpui::Result`], where EasyUI takes nothing or a `Promise`; an error is a
 //!   rejected `Promise`.

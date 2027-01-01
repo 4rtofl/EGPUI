@@ -1,7 +1,13 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! EasyUI's VelocityToast (<https://easyui.site/components/velocity-toast>): a toast that comes in from further out and
 //! settles, with a bar that shrinks to its closing a little faster toward the end; the pointer over it stops the bar.
 //!
-//! # EasyUI との違い
+//! # Differences from EasyUI
 //!
 //! - The toast's `scale` (0.94 when it enters, 0.96 when it leaves) is not drawn: GPUI cannot scale a `div` and its
 //!   text. It still fades and moves 22px in and 12px out on `springSnappy`.

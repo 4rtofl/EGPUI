@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! The pixel crystals along the bottom of a [`CrystalPrompt`](super::CrystalPrompt), which EasyUI draws in a
 //! `<canvas>` every frame (`drawCrystalField`): squares 5px apart, lit up to a wave along the bottom, that rise in a
 //! spire under the pointer and spray above it.

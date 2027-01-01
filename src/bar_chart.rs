@@ -1,6 +1,12 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! EasyUI's Bar Chart (<https://easyui.site/components/bar-chart>).
 //!
-//! # EasyUI との違い
+//! # Differences from EasyUI
 //!
 //! - The SVG is drawn on GPUI's `canvas`: the bars are paths of the same shape (a rounded top made of two quadratic
 //!   curves), and the axis labels are text painted at the same places.
@@ -8,7 +14,9 @@
 //!   fills no accessibility tree. `className` is left out too.
 //! - The bars change from their entrance tween to springs at 1.2s, or when the last bar has grown in if that is
 //!   later.
-//! - `prefers-reduced-motion` is not read: turn the motion off with [`BarChart::animated`].
+//! - `prefers-reduced-motion` is not read: pass it on with [`BarChart::reduce_motion`].
+//! - A name in the legend that wraps makes its button taller. EasyUI keeps the button at 32px, and from three lines on
+//!   the text lies over the names under the bars and the next row of the legend.
 //! - The words of the tooltip and the empty state can be set ([`BarChart::labels`]), and the names under the bars can
 //!   lean as Gasho.Web's do ([`BarChart::lean_labels`]). Their defaults are EasyUI's. GPUI turns no text: a leaning
 //!   name is a picture resvg draws, in a font of the system's.
@@ -25,6 +33,7 @@ use crate::chart::{
     self, Anchor, Baseline, Dot, EASE_OUT, TextStyle, Tooltip, chart_color, chart_spring, key, key_at, muted, strong,
 };
 use crate::focus;
+use crate::hover::{HoverColors, HoverColorsExt};
 use crate::layout::Measured;
 use crate::motion::Spring;
 use crate::motion::{self, Transition, Tween};
@@ -146,6 +155,7 @@ pub struct BarChart {
     format_tick: Format,
     show_legend: bool,
     animated: bool,
+    reduce_motion: bool,
     labels: BarChartLabels,
     lean_labels: bool,
 }
@@ -163,6 +173,7 @@ impl BarChart {
             format_tick: Rc::new(chart::compact_format),
             show_legend: true,
             animated: true,
+            reduce_motion: false,
             labels: BarChartLabels::default(),
             lean_labels: false,
         }
@@ -228,6 +239,14 @@ impl BarChart {
     /// Whether the bars grow in when first shown and spring when they change (by default they do).
     pub fn animated(mut self, animated: bool) -> Self {
         self.animated = animated;
+        self
+    }
+
+    /// Whether the system asks for less motion (`prefers-reduced-motion`, which GPUI does not read):
+    /// nothing grows in, the bars are at once where they go, and the band under the pointer is there at once, without
+    /// its fade. The other bars still dim.
+    pub fn reduce_motion(mut self, reduce: bool) -> Self {
+        self.reduce_motion = reduce;
         self
     }
 }
@@ -372,6 +391,7 @@ const GAP_IN: f32 = 3.;
 impl RenderOnce for BarChart {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.theme().clone();
+        let page_outline = focus::chart_outline(cx);
         let id = self.id.clone();
         let state = window.use_keyed_state(key(&id, "state"), cx, |_, cx| BarState {
             hidden: Vec::new(),
@@ -396,7 +416,8 @@ impl RenderOnce for BarChart {
         let measured = size.is_measured(cx);
         let width = size.width(cx, 640.);
         let height = self.height;
-        let anim = self.animated;
+        let reduce = self.reduce_motion;
+        let anim = self.animated && !reduce;
         let (hidden, active, mounted, focus) = {
             let s = state.read(cx);
             (
@@ -478,7 +499,7 @@ impl RenderOnce for BarChart {
         let entered = !anim || mounted.elapsed().as_secs_f32() >= entrance.max(1.2);
         let transition = |i: usize, si: usize| -> Transition {
             if entered {
-                chart_spring().into()
+                Transition::from(chart_spring()).unless(reduce)
             } else {
                 Transition::from(Tween::new(0.8, EASE_OUT)).delay(i as f32 * 0.04 + si as f32 * 0.025)
             }
@@ -571,14 +592,14 @@ impl RenderOnce for BarChart {
             cx,
             key(&id, "band-x"),
             left + step_x * active.unwrap_or(0) as f32,
-            Spring::from_duration(0.3, 0.1),
+            Transition::from(Spring::from_duration(0.3, 0.1)).unless(reduce),
         );
         let band_opacity = motion::animate(
             window,
             cx,
             key(&id, "band-o"),
             if active.is_some() { 1. } else { 0. },
-            Tween::ease_in_out(0.15),
+            Transition::from(Tween::ease_in_out(0.15)).unless(reduce),
         );
 
         let scene = Rc::new(Scene {
@@ -612,9 +633,10 @@ impl RenderOnce for BarChart {
                             .flex()
                             .items_center()
                             .gap_2()
+                            .min_w_0()
                             .text_color(muted())
                             .child(Dot::new(colors[*s]))
-                            .child(series.label.clone()),
+                            .child(div().min_w_0().child(series.label.clone())),
                     )
                     .child(
                         div()
@@ -645,6 +667,8 @@ impl RenderOnce for BarChart {
                     )
             });
             div()
+                .flex()
+                .flex_col()
                 .child(
                     div()
                         .mb_1p5()
@@ -697,6 +721,7 @@ impl RenderOnce for BarChart {
 
         let legend = (self.show_legend && self.series.len() > 1).then(|| {
             let visible_count = visible.len();
+            let hover_ground = chart::hover_ground(&theme);
             div()
                 .mt_3()
                 .flex()
@@ -722,15 +747,19 @@ impl RenderOnce for BarChart {
                         .read(cx)
                         .clone();
                     let chip_visible = focus::is_focus_visible(&chip_focus, window, cx);
-                    let mut chip = div()
+                    // `rounded-full`, of a chip of one line.
+                    let radius = px(16.);
+                    div()
                         .id(key_at(&id, "legend", i))
+                        .debug_selector(|| format!("bar-legend-{i}"))
                         .relative()
                         .track_focus(&chip_focus)
                         .flex()
-                        .h_8()
+                        .min_w_0()
+                        .min_h_8()
                         .items_center()
                         .gap_2()
-                        .rounded_full()
+                        .rounded(radius)
                         .px_3()
                         .text_size(px(12.))
                         .cursor_pointer()
@@ -740,30 +769,32 @@ impl RenderOnce for BarChart {
                         } else {
                             chart::hex(NEUTRAL_400)
                         })
-                        .hover(|s| s.bg(chart::hover_ground(&theme)))
-                        .child(Dot::new(if on { colors[i] } else { chart::hex(NEUTRAL_400) }));
-                    chip = if on {
-                        chip.child(series.label.clone())
-                    } else {
-                        chip.child(div().line_through().child(series.label.clone()))
-                    };
-                    chip.children(chart::focus_outlines(
-                        chip_visible,
-                        px(9999.),
-                        Some(chart::button_ring(&theme)),
-                        1.,
-                        &theme,
-                    ))
-                    .on_click(move |_, _, cx| {
-                        state.update(cx, |s, cx| {
-                            if let Some(index) = s.hidden.iter().position(|k| *k == series_key) {
-                                s.hidden.remove(index);
-                            } else if visible_count > 1 {
-                                s.hidden.push(series_key.clone());
-                            }
-                            cx.notify();
+                        .hover_colors(HoverColors::default().bg(hover_ground.opacity(0.), hover_ground))
+                        .child(Dot::new(if on { colors[i] } else { chart::hex(NEUTRAL_400) }))
+                        .child(
+                            div()
+                                .min_w_0()
+                                .text_center()
+                                .when(!on, |name| name.line_through())
+                                .child(series.label.clone()),
+                        )
+                        .children(chart::focus_outlines(
+                            chip_visible,
+                            radius,
+                            Some(chart::button_ring(&theme)),
+                            1.,
+                            page_outline,
+                        ))
+                        .on_click(move |_, _, cx| {
+                            state.update(cx, |s, cx| {
+                                if let Some(index) = s.hidden.iter().position(|k| *k == series_key) {
+                                    s.hidden.remove(index);
+                                } else if visible_count > 1 {
+                                    s.hidden.push(series_key.clone());
+                                }
+                                cx.notify();
+                            })
                         })
-                    })
                 }))
         });
 
@@ -776,6 +807,7 @@ impl RenderOnce for BarChart {
             .child(
                 div()
                     .id(key(&id, "plot"))
+                    .debug_selector(|| "bar-plot".into())
                     .relative()
                     .h(px(height))
                     .track_focus(&focus)
@@ -813,7 +845,7 @@ impl RenderOnce for BarChart {
                         theme.rounded_lg(),
                         Some(chart::plot_ring(&theme)),
                         1.,
-                        &theme,
+                        page_outline,
                     )),
             )
             .children(legend)
@@ -969,5 +1001,63 @@ mod tests {
     fn a_half_width_letter_is_narrower_than_a_full_width_one() {
         assert_eq!(label_width("Q3"), 12.8);
         assert_eq!(label_width("合計"), 22.);
+    }
+
+    #[gpui::test]
+    fn a_long_name_wraps_in_the_tooltip_within_the_chart(cx: &mut gpui::TestAppContext) {
+        let mut tip = |name: &'static str| {
+            let (_, cx) = cx.add_window_view(|_, _| crate::focus::Holder {
+                draw: Rc::new(move || {
+                    let chart = BarChart::new("bars")
+                        .data(vec![BarDatum::new("1 月").value("a", 2.)])
+                        .series(vec![BarSeries::new("a", name)])
+                        .animated(false);
+                    div().w(px(300.)).child(chart).into_any_element()
+                }),
+                keys: Default::default(),
+            });
+            let draw = |cx: &mut gpui::VisualTestContext| {
+                for _ in 0..4 {
+                    cx.update(|window, _| window.refresh());
+                    cx.run_until_parked();
+                }
+            };
+            draw(cx);
+            let plot = cx.debug_bounds("bar-plot").expect("drawn");
+            cx.simulate_mouse_move(plot.center(), None, gpui::Modifiers::default());
+            draw(cx);
+            let tip = cx.debug_bounds("chart-tooltip").expect("drawn");
+            assert!(tip.size.width <= plot.size.width, "{tip:?} in {plot:?}");
+            tip.size
+        };
+        let short = tip("売上");
+        let long = tip("東京都と神奈川県と千葉県と埼玉県の、店と通信販売を合わせた、税を除いた売上の合計");
+        assert!(long.width > short.width);
+        assert!(long.height >= short.height + px(18.), "{long:?} after {short:?}");
+    }
+
+    #[gpui::test]
+    fn a_long_name_wraps_in_the_legend_within_the_chart(cx: &mut gpui::TestAppContext) {
+        let mut legend = |name: String| {
+            focus::laid_out(cx, ["bar-plot", "bar-legend-0", "bar-legend-1"], move || {
+                let chart = BarChart::new("bars")
+                    .data(vec![BarDatum::new("1 月").value("a", 2.).value("b", 1.)])
+                    .series(vec![BarSeries::new("a", name.clone()), BarSeries::new("b", "B")])
+                    .animated(false);
+                div().w(px(300.)).child(chart).into_any_element()
+            })
+        };
+        let [_, short, beside] = legend("売上".into());
+        assert_eq!(short.size.height, px(32.), "`h-8`");
+        assert_eq!((beside.top(), beside.left()), (short.top(), short.right() + px(4.)));
+        let [plot, long, below] =
+            legend("東京都と神奈川県と千葉県と埼玉県の、店と通信販売を合わせた、税を除いた売上の合計".repeat(3));
+        assert!(
+            long.left() >= plot.left() && long.right() <= plot.right(),
+            "{long:?} in {plot:?}"
+        );
+        // Three lines of 18px at the least, and the next name under all of them.
+        assert!(long.size.height >= px(54.), "{long:?}");
+        assert!(below.top() >= long.bottom(), "{below:?} under {long:?}");
     }
 }

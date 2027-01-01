@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 //! CSS's `:hover` for GPUI elements, with the colors moving over a transition: the colors an element has at rest and
 //! under the pointer ([`HoverColors`]), the colors of what it holds ([`HoverColorsExt::hover_along`]), and styles it
 //! takes at once ([`HoverColorsExt::hover_now`], [`HoverColorsExt::hover_group`], [`GroupHoverExt::group_hover_now`]).

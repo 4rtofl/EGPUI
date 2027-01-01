@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! The list over the composer that offers what the text typed could be: the skills after a "/", the emoji after a ":".
 //! It comes in from below its place and fades; one highlight glides to the row that is picked.
 //!

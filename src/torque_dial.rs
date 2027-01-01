@@ -1,14 +1,23 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! EasyUI's Torque Dial (<https://easyui.site/components/torque-dial>).
 //!
-//! ## EasyUI との違い
+//! ## Differences from EasyUI
 //!
-//! - フォーカスとキー操作（矢印・Home・End）のために、`Entity`（[`Render`]）です。
-//!   `cx.new(|cx| TorqueDial::new(48., cx).unit("%"))` で作ります
-//! - EasyUI の `value` は親だけが持ち、`onChange` で親が書き換えます。ここではダイアルが値を持ち、回すと自分の値を
-//!   変えてから [`TorqueDial::on_change`] で知らせます。親は [`TorqueDial::set_value`] で書き換えられます
-//! - 手を離したあとの惰性は、EasyUI と同じく描くたびに（`requestAnimationFrame` の 1 回ごとに）0.92 倍に弱めます。
-//!   EasyUI と同じく、画面の書き換えの速さ（この Mac では 1 秒に約 120 回）で止まるまでの時間が変わります
-//! - 目盛りの弧とつまみの印は `canvas` で描いています。印の小さな影（`shadow-xs`）はありません
+//! - It is an `Entity` ([`Render`]), for the focus and the keys (the arrows, Home and End). It is made with
+//!   `cx.new(|cx| TorqueDial::new(48., cx).unit("%"))`.
+//! - EasyUI's `value` is kept only by the parent, which changes it in `onChange`. Here the dial keeps the value: when
+//!   it is turned, it changes its own value and then reports it with [`TorqueDial::on_change`]. The parent can change
+//!   it with [`TorqueDial::set_value`].
+//! - The coasting after a release is weakened by a factor of 0.92 each time the dial is drawn, as in EasyUI (once per
+//!   `requestAnimationFrame`). As in EasyUI, the time until it stops depends on how fast the screen is redrawn (about
+//!   120 times a second on the Mac this was made on).
+//! - The arc of ticks and the mark on the knob are drawn with `canvas`. The mark's small shadow (`shadow-xs`) is not
+//!   drawn.
 
 use std::rc::Rc;
 

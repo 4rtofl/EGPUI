@@ -1,6 +1,12 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! EasyUI's Live Line Chart (<https://easyui.site/components/live-line-chart>).
 //!
-//! # EasyUI との違い
+//! # Differences from EasyUI
 //!
 //! - `source(push)` returns a cleanup function in EasyUI; here it gets a [`LivePush`] and returns the [`Task`] that
 //!   feeds it, which is dropped (and so stopped) when the chart goes away.
@@ -273,6 +279,7 @@ struct Scrub {
 impl RenderOnce for LiveLineChart {
     fn render(mut self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.theme().clone();
+        let page_outline = focus::chart_outline(cx);
         let id = self.id.clone();
         let delay = self.interval_ms;
         let win = self.window_seconds * 1000.;
@@ -501,7 +508,7 @@ impl RenderOnce for LiveLineChart {
                             px(9999.),
                             Some(chart::button_ring(&theme)),
                             1.,
-                            &theme,
+                            page_outline,
                         ))
                         .on_click(move |_, _, cx| {
                             toggle.update(cx, |s, cx| {

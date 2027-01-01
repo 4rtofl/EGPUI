@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 //! Where elements are laid out. GPUI works out an element's bounds only once it is laid out, after the components
 //! were rendered, so a component that needs them (to place a popup by its trigger, to fit its parts to its width, to
 //! follow the pointer over it, to move an element to its new place) measures them in one frame and uses them in the

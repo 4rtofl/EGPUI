@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 //! CSS's `truncate` (`overflow: hidden; text-overflow: ellipsis; white-space: nowrap`) for a text whose box takes its
 //! width from the layout.
 //!

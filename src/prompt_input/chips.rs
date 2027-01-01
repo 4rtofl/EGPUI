@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! The chips of the files attached to a composer: the row unfolds by its height as the first file comes and folds as
 //! the last goes; each chip fades in (and, if asked, grows from a smaller size), fades out as it is removed, and the
 //! chips after it glide to where they are laid out anew.

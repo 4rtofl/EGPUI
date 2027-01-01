@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! EasyUI's Waitlist Card (<https://easyui.site/components/waitlist-card>): an early-access pass on a lanyard, with a
 //! name, an email and the terms checked on submit, and a confirmation that takes the form's place.
 //!
@@ -28,11 +34,11 @@
 //! # }
 //! ```
 //!
-//! # EasyUI との違い
+//! # Differences from EasyUI
 //!
 //! - `onSubmit`'s promise is a [`Task`]: one that ends in an error shows "Something went wrong. Please try again.".
-//! - The lanyard is painted from its paths. The ribbon's `filter: drop-shadow` is a picture of the blurred ribbon, which
-//!   stays still while the ribbon turns by its 0.6°.
+//! - The lanyard is painted from its paths. The ribbon's `filter: drop-shadow` is a picture of the blurred ribbon,
+//!   which stays still while the ribbon turns by its 0.6°.
 //! - The submit button's `scale` as it is pressed changes its ground and the size of its label.
 //! - The page's `letter-spacing: -0.011em` is left out, so texts are a little wider (`tracking-*` is drawn).
 //! - Enter clicks a button as it comes up, where a browser does as it goes down.

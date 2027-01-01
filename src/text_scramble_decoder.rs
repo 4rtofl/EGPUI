@@ -1,12 +1,21 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! EasyUI's Text Scramble Decoder (<https://easyui.site/components/text-scramble-decoder>).
 //!
-//! ## EasyUI との違い
+//! ## Differences from EasyUI
 //!
-//! - 解いている間の文字の光り（`drop-shadow-[0_0_8px_rgba(52,211,153,0.35)]`）は無い（GPUI は文字に影を付けられない）
-//! - `tracking-tight` は、`text::TrackedText` で、字を 1 つごとに 0.025em ずつ詰めて描いて代えた
-//! - 解き始めて disabled になった再生ボタンからは、browser と同じくフォーカスが外れる。移る先は、ページの代わりに、
-//!   文字とボタンの行（Tab で止まらない）にした（GPUI は描かれた要素にしかキーを送らないので、行が受けて窓へ送る）
-//! - `prefers-reduced-motion` で解く動きを省く動きは無い
+//! - The glow of the letters while they are decoded (`drop-shadow-[0_0_8px_rgba(52,211,153,0.35)]`) is not drawn (GPUI
+//!   cannot give text a shadow).
+//! - `tracking-tight` is replaced with `text::TrackedText`, which draws the letters one by one, each 0.025em closer to
+//!   the one before.
+//! - The replay button, which is disabled when the decoding starts, loses the focus as in a browser. In place of the
+//!   page, the focus goes to the row of the text and the button (which Tab does not stop at): GPUI sends keys only to
+//!   an element that is drawn, so the row receives them and sends them on to the window.
+//! - Skipping the decoding motion under `prefers-reduced-motion` is not offered.
 
 use std::sync::LazyLock;
 use std::time::{Duration, Instant};

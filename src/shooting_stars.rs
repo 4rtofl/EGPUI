@@ -1,18 +1,30 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! EasyUI's Shooting Stars (<https://easyui.site/components/shooting-stars>): a twinkling night sky with soft
 //! nebulae, crossed now and then by meteors that shed embers. The stars shift with the pointer, and a click sends a
 //! meteor from where it is. It fills its parent; its children are centered over the sky.
 //!
-//! # EasyUI との違い
+//! # Differences from EasyUI
 //!
-//! - `<canvas>` の代わりに、`gpui::canvas` の paint で描く。円は角の丸い quad、星形と流れ星の筋は三角形に分けた path にする
-//! - canvas のグラデーションは、色の違う細い帯を並べて描く。放射状のもの（星雲・流れ星の頭の光・火球の光）は同心の輪、
-//!   流れ星の筋は筋に沿って分けた区間にする
-//! - 星と流れ星は、元と同じく描くたびに 1 歩進める（120 Hz の画面では 60 Hz の 2 倍の速さで動く。Chrome の元も同じ）。
-//!   流れ星を出す間隔（`interval`）は、元と同じく時間で数える
-//! - `background` は、CSS の背景（グラデーションも書ける）の代わりに 1 色で受け、色は CSS の文字列の代わりに `Hsla` で受ける
-//! - `speed` と `trail_length` は、範囲を `(最小, 最大)` で受ける。1 つの値にするには同じ値を 2 つ渡す
-//! - 星は、元と同じく props が変わったとき・大きさが変わったときに作り直す（元は親が描き直すたびに作り直す）
-//! - 画面の外に出たときに止める IntersectionObserver の働きと、`prefers-reduced-motion` で止める働きは無い
+//! - It is drawn by the paint of `gpui::canvas` in place of a `<canvas>`. Circles are quads with rounded corners, and
+//!   the star shapes and the trails of the shooting stars are paths cut into triangles.
+//! - The canvas's gradients are drawn as narrow bands of different colors side by side. The radial ones (the nebulae,
+//!   the light at the head of a shooting star, the light of a fireball) are concentric rings, and the trail of a
+//!   shooting star is segments along the trail.
+//! - As in the original, the stars and the shooting stars move one step each time they are drawn (on a 120 Hz screen
+//!   they move twice as fast as at 60 Hz, and so does the original in Chrome). The interval between shooting stars
+//!   (`interval`) is counted in time, as in the original.
+//! - `background` is taken as one color in place of a CSS background (which can also be a gradient), and colors are
+//!   taken as `Hsla` in place of CSS strings.
+//! - `speed` and `trail_length` take a range as `(min, max)`. For a single value, the same value is passed twice.
+//! - As in the original, the stars are made anew when the props change and when the size changes (the original makes
+//!   them anew each time the parent renders).
+//! - The IntersectionObserver that stops it when it leaves the screen, and stopping under `prefers-reduced-motion`, are
+//!   not offered.
 
 use std::{f32::consts::PI, time::Instant};
 

@@ -1,10 +1,16 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! EasyUI's Badge (<https://easyui.site/components/badge>).
 //!
-//! ## EasyUI との違い
+//! ## Differences from EasyUI
 //!
-//! - EasyUI は children が文字か数のときだけ、変わると上下に入れ替えます。ここでは、入れ替える文字は
-//!   [`Badge::text`] で、入れ替えない中身は `child` で渡します
-//! - 点の `animate-ping` の 2 倍は、点の中心を保って幅と高さを変えています
+//! - EasyUI swaps its children up and down as they change only when they are text or a number. Here, text that is
+//!   swapped is given with [`Badge::text`], and contents that are not swapped with `child`.
+//! - The 2x scale of the dot's `animate-ping` changes the width and height, keeping the dot's center.
 
 use std::rc::Rc;
 use std::sync::Arc;

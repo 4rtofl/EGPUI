@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 //! The color a transition is at part of the way from one color to another, in the space CSS mixes it in.
 
 use gpui::{Hsla, Rgba};

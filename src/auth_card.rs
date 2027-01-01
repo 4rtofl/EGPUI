@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! What [`Login`](crate::login::Login) and [`SignUp`](crate::sign_up::SignUp) share, as EasyUI's `Login.tsx` and
 //! `SignUp.tsx` repeat it: the card with its glow, the header, the error banner, the social buttons and the divider
 //! below them, the submit button, the link under the form, and the checks of the fields.

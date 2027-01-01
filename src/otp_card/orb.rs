@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! The sphere of digits at the top of an [`OtpCard`](super::OtpCard): EasyUI's `<canvas>` simulation, stepped and
 //! painted once a frame.
 

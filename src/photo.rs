@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 //! Pictures made from pixels, and the middle square of a loaded photo: what CSS's `object-fit: cover` shows in a
 //! circle or a box with round corners. GPUI's `img` with `ObjectFit::Cover` rounds the corners of the whole scaled
 //! picture, which reach past the element, so a photo cut to the element's square is drawn whole and rounded instead.

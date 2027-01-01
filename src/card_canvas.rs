@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+//
+// SPDX-License-Identifier: MPL-2.0
+
 //! Drawing the cards group's components share, for what GPUI's elements cannot draw: CSS's 3D transforms seen
 //! through a `perspective`, radial gradients, shapes clipped to rounded corners, turned text, and the bounds an
 //! element was laid out at.

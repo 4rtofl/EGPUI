@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! EasyUI's iOS-style Search Bar (<https://easyui.site/components/ios-search-bar>): a rounded search pill that widens
 //! with a spring while it is focused or holds a query, with a clear button that pops in.
 //!
@@ -27,7 +33,7 @@
 //! # }
 //! ```
 //!
-//! # EasyUI との違い
+//! # Differences from EasyUI
 //!
 //! - `value` and `onChange` are a controlled pair in React; here the bar holds the text in its [`TextInput`] and
 //!   reports each change to [`IOSSearchBar::on_change`]. [`IOSSearchBar::set_value`] puts a value in from outside.

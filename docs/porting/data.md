@@ -1,229 +1,235 @@
-# 群 data の報告
+<!--
+SPDX-FileCopyrightText: 2026 4rtofl
 
-群 data の 4 部品を作り、キーボードの操作とフォーカスの枠を EasyUI に合わせ、見た目と動きを easyui.site の見本と比べて直しました。共通の部分をまとめたあとの build でもう一度比べ、Advanced Data Table の枠のあるボタンの大きさと、4 部品の字間を直しました（「共通の部分をまとめたあとの比較」）。残る違いは主に、文が easyui.site の `body` から受け継ぐ字間（-0.011em）です。統合する側に直してほしい共通の部分は、「共通の部分への提案」の 12 です。
+SPDX-License-Identifier: MPL-2.0
+-->
 
-- ブランチ: `feat/data`（push していません）
-- 確かめたこと: `AGENTS.md` の「確かめる」の 4 コマンドが通り、gallery を部品ごとのページから開いて 5 秒落ちないこと。各ページに `EGPUI_SCRIPT` で部品の上の click と Tab・Enter・Space・Escape を送り、最後まで動いて panic が無いこと。見た目と動きは、gallery の窓の画像（`EGPUI_SHOT`・`EGPUI_SCRIPT`）と、Chrome で開いた easyui.site を比べました（「見本との見た目の比較」）。引っ張る・打つといった操作とキーボードの操作は、手では試していません。Schedule Planner の操作は、動いている gallery の中で一時的なコードから操作の関数を呼んで確かめました（「決めたことと理由」の「Schedule Planner の操作は、一時的なコードで確かめた」）。
+# Report of group data
 
-## 作ったもの
+The 4 components of group data were built, their keyboard operation and focus rings were matched to EasyUI, and their look and motion were compared with easyui.site's demos and fixed. They were compared again in the build made after the shared parts were merged, and the size of Advanced Data Table's bordered buttons and the letter spacing of the 4 components were fixed ("Comparison after merging the shared parts"). What still differs is mainly the letter spacing (-0.011em) that texts inherit from easyui.site's `body`. The change wanted from the integrator in the shared parts is item 12 of "Suggestions for the shared parts".
 
-| EasyUI の名前 | slug | モジュール | 型 |
+- Branch: `feat/data` (not pushed)
+- What was checked: the 4 commands under "Checking" in `AGENTS.md` pass, and the gallery opened on each component's page does not crash for 5 seconds. On each page, clicks on the component and Tab, Enter, Space and Escape were sent with `EGPUI_SCRIPT`, and it ran to the end with no panic. The look and the motion were compared between images of the gallery's window (`EGPUI_SHOT`, `EGPUI_SCRIPT`) and easyui.site opened in Chrome ("Visual comparison with the demo"). Operations such as dragging and typing, and the keyboard operation, were not tried by hand. Schedule Planner's operations were checked by calling the functions behind them from temporary code inside the running gallery ("Schedule Planner's operations were checked with temporary code" in "Decisions and reasons").
+
+## What was built
+
+| Name in EasyUI | slug | Module | Types |
 |---|---|---|---|
 | Data Table | `data-table` | `src/data_table.rs` | `DataTable`, `DataTableRow`, `DataTableColumn`, `RowId`, `CellValue`, `Sort`, `SortDirection`, `ColumnAlign`, `ColumnWidth`, `Density`, `Sparkline`, `SparklineTrend`, `DeltaPill`, `GoodWhen` |
 | Advanced Data Table | `advanced-data-table` | `src/advanced_data_table.rs` | `AdvancedDataTable`, `AdvancedDataTableRow`, `ColumnDef`, `FilterOption`, `ViewMode`, `ColumnAlign`, `SortDirection` |
 | Schedule Planner | `schedule-planner` | `src/schedule_planner.rs` | `SchedulePlanner`, `ScheduleTask`, `ScheduleTaskColor`, `ScheduleViewMode`, `default_schedule_tasks` |
 | AI Response | `ai-response` | `src/ai_response.rs` | `AIResponse`, `AIResponseHeader`, `AIResponseContent`, `AIResponseSources`, `AIResponseToolsSummary`, `AIResponseActions`, `AIResponsePart`, `AIResponseSource`, `AIResponseStatus`, `AIResponseTool`, `ToolStatus`, `Feedback`, `CodeBlock`, `safe_href` |
 
-crate の root（`src/lib.rs` の `pub use`）には、`DataTable`, `DataTableColumn`, `DataTableRow`, `DeltaPill`, `Sparkline`, `AdvancedDataTable`, `AdvancedDataTableRow`, `ColumnDef`, `SchedulePlanner`, `ScheduleTask`, `ScheduleTaskColor`, `ScheduleViewMode`, `AIResponse`, `AIResponseSource`, `AIResponseStatus` を出しました。ほかの型はモジュールの下にあります。Data Table と Advanced Data Table は、どちらも `ColumnAlign`・`SortDirection` を持つ（EasyUI でも別の型）ので、root には出していません。
+The crate root (`pub use` in `src/lib.rs`) exposes `DataTable`, `DataTableColumn`, `DataTableRow`, `DeltaPill`, `Sparkline`, `AdvancedDataTable`, `AdvancedDataTableRow`, `ColumnDef`, `SchedulePlanner`, `ScheduleTask`, `ScheduleTaskColor`, `ScheduleViewMode`, `AIResponse`, `AIResponseSource` and `AIResponseStatus`. The other types are under their modules. Data Table and Advanced Data Table each have a `ColumnAlign` and a `SortDirection` (separate types in EasyUI too), so these are not exposed at the root.
 
-群の中だけで使う共通の部分は `src/data.rs`（crate の外には出しません）です。今の中身は次のとおりです。
+What only this group shares is in `src/data.rs` (not exposed outside the crate). It now contains the following.
 
-- `PathIcon`・`paint_round_stroke`・`paint_fill`: EasyUI が自前で描くアイコンを、線の端と角を丸めて描く（SVG の path は `svg_path` で読む）
-- `tab_button`・`button`・`ButtonLook`・`Ground`・`focus_rings`・`focus_ring_color`: Tab で止まり、押すとフォーカスを取るボタンと、キーで移ったときに出す EasyUI の `focus` の class の輪。無効なボタンは Tab で止まらない。`ButtonLook` は枠を地の箱にだけ描き、ボタンの大きさには入れないので、余白で大きさの決まるボタンは、余白に枠の 1px を足す
-- `over`・`child_id`・`EASE_OUT`: 半透明の色を下の色に重ねた色、部品の id から作る子の id、群の部品が使う ease の曲線
-- `NativeSelect`: ブラウザーの `<select>`。欄を押すと、欄の下に選択肢の一覧を出す。`native_arrow` で、Chrome の矢印と、一番長い選択肢の幅の欄にする
+- `PathIcon`, `paint_round_stroke`, `paint_fill`: draw the icons EasyUI draws itself, with round line ends and joins (the SVG paths are read by `svg_path`)
+- `tab_button`, `button`, `ButtonLook`, `Ground`, `focus_rings`, `focus_ring_color`: buttons that Tab stops at and that take the focus when pressed, and the rings of EasyUI's `focus` classes, shown when the focus arrives by key. Tab does not stop at a disabled button. `ButtonLook` draws the border only on the background's box and does not count it in the button's size, so a button sized by its padding adds the border's 1px to the padding
+- `over`, `child_id`, `EASE_OUT`: a translucent color laid over the color under it, the ids of children made from the component's id, and the ease curve the group's components use
+- `NativeSelect`: the browser's `<select>`. Pressing the field shows a list of the options below it. `native_arrow` gives it Chrome's arrow and makes the field as wide as the longest option
 
-共通の部分をまとめたとき（`docs/porting/merge.md`）に、群の関数のうち次のものが共通のモジュールに移りました: `transition_color`（`motion`）、`parse_path`・`partial`（`svg_path`）、`tab_focus`（`focus::keyed_focus`）、`clicked_by`・`scroll_by_key`（`focus`）、`tabular_nums`（`tailwind`）、`TwShadow`（`tailwind::ShadowSize`）、`hex`（`canvas_2d`）、`Scrollbar`・`watch_overflow`（`scrollbar`）、`truncated`（`truncate::TruncatedText`）。
+When the shared parts were merged (`docs/porting/merge.md`), the following functions of the group moved to shared modules: `transition_color` (`motion`), `parse_path` and `partial` (`svg_path`), `tab_focus` (`focus::keyed_focus`), `clicked_by` and `scroll_by_key` (`focus`), `tabular_nums` (`tailwind`), `TwShadow` (`tailwind::ShadowSize`), `hex` (`canvas_2d`), `Scrollbar` and `watch_overflow` (`scrollbar`), and `truncated` (`truncate::TruncatedText`).
 
-## 部品ごとの「EasyUI との違い」
-
-### Data Table
-
-- セルの文字は折り返さず、「…」で切る。行を GPUI の `uniform_list` で描き、どの行も 1 行目と同じ高さに並ぶため。自分で描くセルも、高さを揃える必要がある。
-- `toolbar`・`emptyState`・`bulkActions` は、要素を毎フレーム作る関数で受ける。GPUI の要素は 1 度しか描けず、表は毎フレーム描くため。
-- `getRowLabel`・`ariaLabel`・スクリーンリーダーへの読み上げは無い（GPUI にアクセシビリティの木が無いため）。`className` も無い。大きさと余白は、表を包む要素で付ける。
-- `onRowClick` は、チェックボックスや表のほかのボタンが受けたクリックでは呼ばない。EasyUI は、セルの中の `<button>`・`<a>`・`<input>`・`<select>`・`<label>` のクリックでも呼ばない。自分で描くセルでは、そのクリックの伝わりを止める必要がある。
-- 表の角丸は行を切らない（GPUI は四角にしか切れないため）。行は hover と選択のときだけ背景を持ち、見出しと最後の行が自分の角を丸める。スクロールの下端で切れた行は、角が四角のまま。
-- 行は見出しの下に潜らず、見出しより下の範囲でスクロールする。そのため、見出しの 90% の背景と `backdrop-blur` から行が透けることは無い。スクロールしたときの見出しの影は、EasyUI と同じく見出しの下に描く。
-- 行のスクロールバーは、easyui.site が `::-webkit-scrollbar` で付ける形を表が描く。右端の 6px（出ている間は行が 6px 狭い）に、`border` の色（つまみの上では `border-hover`）の丸いつまみと `bg` の色の溝を描き、カードの角丸で切る。つまみを引っ張るか溝を押すと行が動く。OS の、重ねて出すスクロールバーや隠す設定には従わない。
-- `min-w-[560px]` と、それで狭い表が横にスクロールする動きは無い。カードに切り替わる幅（既定 640px）より狭いと、行はカードになるため。
-- カードのときの並べ替えの `<select>` は、欄の下に選択肢の一覧を出す。
-- `active:scale-[…]` はボタンの背景だけを縮め、文字の大きさは変えない（GPUI に `transform` が無いため）。
-- hover で変わる文字の色は一度に変わる（`transition-colors` で動くのは背景の色だけ）。
-- 並べ替えで動いている途中で見える範囲から出る行は、出るまで描く。`Sparkline` は、行が見える範囲に戻ったときに線を描き直す（GPUI は見える行だけを作るため）。
-- 日付は UTC の `M/D/YYYY` で出す（`toLocaleDateString()` はブラウザーの地域と時間帯を使う）。並べ替えと検索は EasyUI と同じ。文字の並べ替えは、ラテン文字・数字・空白・記号では `localeCompare(…, { numeric: true, sensitivity: "base" })` と同じ順で、ほかの文字は文字コードの順。
-- 表のスクロールする箱を矢印や PageDown で動かすと、一度に動く（Chrome のように滑らかには動かない）。動く量は Chrome と同じく、矢印で 40px、PageUp・PageDown で箱の高さの 87.5%。
-- 文が easyui.site の `body` から受け継ぐ字間（-0.011em）は付けないので、文は 2% ほど長い。gallery の見本の題の `tracking-[-0.02em]` は `text::TrackedText` で付けた。
-- `useReducedMotion` には従わない（GPUI がシステムの設定を読まないため）。
-
-### Advanced Data Table
-
-- EasyUI の `AdvancedDataTable` の並び（ツールバー、絞り込みの chip、表、ページ送り）だけを作った。`DataTableToolbar`・`DataTableFilters`・`DataTableContent`・`DataTablePagination` を別の順に組むことはできず、`useDataTable` も無い。それらの props は表の builder（`empty_title`・`empty_description`・`page_size_options`）にした。
-- 1 ページの行はすべて描き、`uniform_list` を使わない。1 ページは多くて 50 行（EasyUI の一番大きいページの行数）で、表に自分のスクロールが無く、行の高さが違う（開いた詳細、「New」の印）ため。
-- 列の幅は、ブラウザーの表の決め方（各列を一番広いセルの幅にし、余った幅をその比で分ける）で、前のフレームで測った幅から決める。中身が変わった最初のフレームは、前の中身の幅で描くことがある。
-- チェックボックスと、1 ページの行数の `<select>` は、macOS の Chrome の部品の形と色で、easyui.site がページに付ける配色（暗い色のときは `color-scheme: dark`）に合わせて描く。チェックボックスは白に灰色の縁（暗い色では濃い灰色に明るい灰色の縁）で、ポインターが乗ると縁が濃く（明るく）なり、選ぶと `accent-color`（文字の色）で塗る。`<select>` は一番長い選択肢の幅で、Chrome の矢印を描く。ほかのブラウザーと OS では形が違う。`<select>` は欄の下に選択肢の一覧を出す。
-- 列のメニューは一番上に描き、表の角丸で切れない。GPUI は一番上に描いた要素を Tab の順の最後に置くので、`overlay::popover_tab` で、列のボタンの次にメニューのチェックボックスが来るようにした。ただし、メニューの後ろの要素から Shift+Tab で戻ると、最後のチェックボックスではなく列のボタンに戻る。
-- `whileTap={{ scale: 0.96 }}` はボタンの背景と縁だけを縮め、アイコンと文字の大きさは変えない。
-- `title` のツールチップ、`aria-*`、`accentColor`（EasyUI は CSS の変数に入れるが、どこも読まない）、`priority`（EasyUI はどこも読まない）、`className` は無い。
-- 題の `tracking-tight` は、字間を付けて「…」で切る `text::TrackedText` の `truncate` で描く。文が `body` から受け継ぐ字間（-0.011em）は付けないので、文は 2% ほど長い。
-- `useReducedMotion` には従わない。
-
-### Schedule Planner
-
-- 時間の表の曜日の見出しは、スクロールする範囲の中の `sticky top-0` ではなく、時間の上の別の行にした。見た目は同じ。時間の表は、easyui.site の 6px のスクロールバー（`::-webkit-scrollbar`）を、曜日の見出しの横まで右端に描く。予定の一覧が横に並ぶとき（`xl`）、その一覧のスクロールにはスクロールバーを描かない。
-- 「…」で切る題は、前のフレームの箱の幅で切る。幅が変わった最初のフレームは、前の幅で切る。
-- 月の表示の週は、`grid-rows-6` ではなく、一番タスクの多い日の高さ（96px 以上）に揃える。taffy は、高さの決まらない表の `minmax(0, 1fr)` の行に高さを付けないため。
-- ダイアログの Date・Start・Duration の欄は、`YYYY-MM-DD`・`HH:MM`・数を打つ文字の欄にした（GPUI に日付と時刻を選ぶ部品が無いため）。Duration は、数の欄と同じく ↑ と ↓ で 15 ずつ変わる。読めない値のときは、タスクの値を変えない。
-- `scale` は背景だけに描いた。押したボタン、引っ張っている横の一覧（`agenda`）の行（`whileDrag` の 1.02）、選んだ色の見本は、背景と縁の大きさが変わり、文字の大きさは変わらない。ダイアログの `scale` 0.96 は描かない（薄く出ることと 8px 上がることは描く）。Day・Week・Month の切り替えの `layoutId` の下地は、前のフレームで測ったタブの位置へ動く。
-- 時間の枠の `ring-inset` は、枠に重ねた 1px の縁にした。ダイアログの後ろはぼかさない（`backdrop-blur-xs`）。
-- 週のまとめ（`week_overview`）の棒の縞は、丸い区切りごとに切った多角形で描く。
-- `tracking-*` は、付いている 1 行の文（月の題、曜日、ALL DAY、横の一覧の日付、週のまとめの見出し）に `text::TrackedText` で付けた。ほかの文が `body` から受け継ぐ字間（-0.011em）は付けないので、文は 2% ほど長い。
-- `title` と `aria-*` の属性、`className`、`MotionConfig` の `reducedMotion` は無い。
-- framer-motion の `Reorder.Item` は、離した行が引っ張った速さを引き継いで落ち着くが、ここでは速さ 0 から落ち着く。
-
-### AI Response
-
-- 文字は単語ごとの箱にして、箱の間で行を折り返す。インラインのコード・リンク・太字が、それぞれの書体・大きさ・背景を持てるようにするため（GPUI の 1 つの文字の要素は、大きさが 1 つだけ）。そのため、折り返した行の頭の空白は消えず、行より長い単語ははみ出し、行の中の単語は 1 つの基準線ではなく行の縦の中央に揃う。
-- リンクの下線は GPUI が引く位置に出る（`underline-offset` を指定できないため）。許さないリンクの点線の下線は実線。
-- 表のセルは折り返さない。答えより広い表は横にスクロールする。列の幅は一番広いセルの比で分け、その幅は前のフレームで測る。
-- リストの番号は各項目の前に文字として描き、リストの左の余白の中で右に揃える。`list-disc` の点は、Chrome が描く大きさの丸にする。どちらも項目の 1 行目の縦の真ん中に置く。
-- 表とコードが横にはみ出してスクロールするとき、easyui.site の 6px のスクロールバーは描かない。
-- 字間は単語の箱ごとに `text::TrackedText` で付ける（見出しの `tracking-[-0.02em]`、easyui.site が `p` に付ける -0.011em、本文の `tracking-[-0.003em]` を引用・リスト・表・インラインのコードが受け継ぐ分）。ヘッダーの題の `tracking-[-0.01em]` は、`TrackedText` の `truncate` で付ける。リンク（`TrackedText` は下線を描かない）、コードの箱、出典、ボタンには字間が無く、easyui.site より少し長い。
-- 丸い印の円錐のグラデーションは 120 の扇形で描く。内側の輪は 1px の縁。
-- 「Thinking」の光る文字は 1 文字ずつ色を変える。各文字が、動くグラデーションの、その文字の真ん中の位置の色になる（GPUI に `background-clip: text` が無いため）。
-- `active:scale` はボタンの背景と、アイコンだけのボタンのアイコンを縮める。文字の大きさは変えない。
-- コードの `:focus-visible` の outline は、コードの箱の `overflow-hidden` で上の辺だけが残るので、その辺として描く。コードを ← と → で動かすと、40px ずつ一度に動く（Chrome のように滑らかには動かない）。
-- 横にスクロールする表は Tab で止まらない。Chrome 130 から、中に止まる要素の無いスクロールする箱にも Tab で止まるが、EasyUI の表には `tabIndex` が無く、ブラウザーによって動きが違うため。
-- リンクは `cx.open_url` で開く。`title` のツールチップ、`aria-*`、`sourceType`（EasyUI はどこにも出さない）、`className` は無い。
-- `useReducedMotion` には従わない。
-
-## 見本との見た目の比較
-
-この節は、共通の部分をまとめる前の build での比較です。今の形は「共通の部分をまとめたあとの比較」にあります。
-
-比べ方: gallery の窓を `EGPUI_SHOT`・`EGPUI_SCRIPT` で写し、easyui.site を Chrome で開いて見本の欄を gallery と同じ 916px に広げ、`getBoundingClientRect()`・`getComputedStyle()` の数と、画像の画素の位置を比べました。暗い色と明るい色の両方で比べました。動きは、easyui.site を `prefers-reduced-motion` を差し替えた tab で開き、押してから毎フレームの値を記録して、gallery の `motion` のばねの式の値と比べました。gallery の画像は、押してから 150ms 以内に写すと押す前の形が写ることがあるので、途中の形は 1 か所だけ画像でも比べ、あとは終わりの形を画像で比べました。
+## "Differences from EasyUI" by component
 
 ### Data Table
 
-- 同じだったこと: 検索欄、見出しの行と行の高さ、足元の行、「Show more」の文字、選んだ行と hover の色、Sparkline の色、明るい色の表示。
-- 直したこと:
-  - easyui.site は `index.css` で、スクロールする箱すべてに 6px のスクロールバー（溝は `bg`、つまみは `border` で丸い端、つまみの上では `border-hover`）を出す。行の右端にこのスクロールバーを描き、出ている間は行を 6px 狭くした。つまみの長さは見本と同じ約 338px。
-  - 列の幅が grid の `minmax(0, 1.8fr)` の比になっていなかった（flex の basis 0 に、セルの左右の余白 24px が足されていた）。セルを余白の無い列の箱に入れた。Revenue と Orders の列の右端が見本と 1px 以内で合った（直す前は 8px と 4.6px 左にあった）。
-- 動き: 並べ替えで行が動く様子を、見本で毎フレーム測った。gallery の `Spring::from_duration(0.55, 0.04)`（ソースと同じ値）は、8ms ほどのずれの中で見本と 0.03 以内で合う。
-- 残る違い: 無し（「EasyUI との違い」に書いたものを除く）。
+- Cell text does not wrap and is cut with "…", because the rows are drawn with GPUI's `uniform_list` and every row is laid out as tall as the first. Cells you draw yourself must keep to that height too.
+- `toolbar`, `emptyState` and `bulkActions` are taken as functions that build the element every frame, because a GPUI element can be drawn only once and the table draws every frame.
+- `getRowLabel`, `ariaLabel` and the announcements to screen readers are left out (GPUI has no accessibility tree). So is `className`: size and space the table with an element that wraps it.
+- `onRowClick` is not called for a click that a checkbox or another of the table's buttons took. EasyUI also does not call it for clicks on a `<button>`, `<a>`, `<input>`, `<select>` or `<label>` in a cell; in a cell you draw yourself, that click's propagation has to be stopped.
+- The table's rounded corners do not clip the rows (GPUI can only clip to rectangles). Rows have a background only when hovered or selected, and the header and the last row round their own corners. A row cut at the bottom edge of the scrolled area keeps square corners.
+- Rows do not go under the header but scroll in the area below it. So rows never show through the header's 90% background and `backdrop-blur`. The header's shadow while scrolled is drawn below the header, as in EasyUI.
+- The rows' scrollbar is drawn by the table in the form easyui.site gives with `::-webkit-scrollbar`: in the 6px at the right edge (the rows are 6px narrower while it shows), a round thumb in the color of `border` (`border-hover` over the thumb) and a track in the color of `bg`, cut by the card's rounded corners. Dragging the thumb or pressing the track moves the rows. The OS's overlay scrollbars and its setting to hide them are not followed.
+- `min-w-[560px]`, and the sideways scrolling it gives a narrow table, are left out: narrower than the width at which it switches to cards (640px by default), the rows become cards.
+- The `<select>` for sorting in card mode shows a list of the options below the field.
+- `active:scale-[…]` shrinks only the button's background and does not change the text size (GPUI has no `transform`).
+- Text colors that change on hover change at once (`transition-colors` moves only the background colors).
+- A row that leaves the visible area while it is moving because of a sort is drawn until it is out. `Sparkline` draws its line again when its row comes back into the visible area (GPUI builds only the visible rows).
+- Dates are shown as `M/D/YYYY` in UTC (`toLocaleDateString()` uses the browser's locale and time zone). Sort and search are the same as in EasyUI. Text sorts in the same order as `localeCompare(…, { numeric: true, sensitivity: "base" })` for Latin letters, digits, spaces and symbols, and in character code order for other characters.
+- Moving the table's scrolling box with the arrow keys, PageDown and so on moves it at once (not smoothly as in Chrome). The amounts are the same as in Chrome: 40px for the arrows, 87.5% of the box's height for PageUp and PageDown.
+- The letter spacing texts inherit from easyui.site's `body` (-0.011em) is not applied, so texts are about 2% longer. `tracking-[-0.02em]` of the title in the gallery's demo is applied with `text::TrackedText`.
+- `useReducedMotion` is not followed (GPUI does not read the system's setting).
 
 ### Advanced Data Table
 
-- 同じだったこと: ツールバー、絞り込みの行、行の高さ、列の位置、開いた詳細の欄の高さ 192px、明るい色の表示。
-- 直したこと:
-  - gallery のページを、見本と同じく `mx-auto` で中央に置いた。
-  - チェックボックスと select を、easyui.site が暗い色のときに `<html>` に付ける `color-scheme: dark` の Chrome の色にした（地 #3b3b3b、縁 #858585、ポインターが乗ると #acacac。明るい色では白、#767676、#4f4f4f）。select は一番長い選択肢の幅にし、Chrome の矢印を描いた。大きさは見本と同じ 49.5 × 27.5px。
-  - 表のチェックボックスを、Chrome が置くのと同じ 20.5px の行の上端に置いた。見出しの行が見本と同じ 48.5px になった。
-  - 「Reset」が出ると、絞り込みの chip の間が詰まっていた。taffy 0.9 は、auto の margin が行の余りの幅を取ると、その行の `gap` を置かない。「Reset」を、余りの幅を取って右に寄せる箱に入れた。
-  - 枠のあるチェックボックスと select の輪を、`focus::outline_with_border` で枠の外に描いた。
-- 動き: 詳細の欄の高さ（0 → 192px）と矢印の回転（0 → 90°）を、見本で毎フレーム測った。高さは、ソースと同じばね（stiffness 300、damping 32、mass 0.6）で、16ms ほどのずれの中で合う。矢印も同じばねで、見本では高さより 1 フレームほど遅れて回り出す。
-- 残る違い: 題の `tracking-tight`（GPUI に字間の指定が無い）。チェックボックスと select は macOS の Chrome の形で描くので、ほかのブラウザーの見た目とは違う。
+- Only the arrangement of EasyUI's `AdvancedDataTable` was built (toolbar, filter chips, table, pagination). `DataTableToolbar`, `DataTableFilters`, `DataTableContent` and `DataTablePagination` cannot be put together in another order, and there is no `useDataTable`. Their props became the table's builder methods (`empty_title`, `empty_description`, `page_size_options`).
+- All the rows of a page are drawn, without `uniform_list`: a page has at most 50 rows (EasyUI's largest page size), the table has no scrolling of its own, and the rows differ in height (an opened detail, the "New" mark).
+- Column widths are decided as the browser lays out a table (each column as wide as its widest cell, the width left over shared in proportion to those widths) from the widths measured in the previous frame. The first frame after the content changes may be drawn with the widths of the previous content.
+- The checkboxes and the `<select>` for the rows per page are drawn in the shape and colors of Chrome's controls on macOS, following the color scheme easyui.site gives its page (`color-scheme: dark` in the dark colors). The checkbox is white with a gray edge (dark gray with a light gray edge in the dark colors); its edge gets darker (lighter) under the pointer, and when checked it is filled with `accent-color` (the text color). The `<select>` is as wide as its longest option and has Chrome's arrow. Other browsers and OSes give them a different shape. The `<select>` shows a list of the options below the field.
+- The column menu is drawn on top of everything and is not cut by the table's rounded corners. GPUI puts an element drawn on top at the end of the Tab order, so `overlay::popover_tab` makes the menu's checkboxes come after the column button. However, Shift+Tab from the element after the menu goes back to the column button, not to the last checkbox.
+- `whileTap={{ scale: 0.96 }}` shrinks only the button's background and edge; the sizes of the icon and the text do not change.
+- `title` tooltips, `aria-*`, `accentColor` (EasyUI puts it in a CSS variable that nothing reads), `priority` (EasyUI reads it nowhere) and `className` are left out.
+- The title's `tracking-tight` is drawn with `truncate` of `text::TrackedText`, which applies letter spacing and cuts with "…". The letter spacing texts inherit from `body` (-0.011em) is not applied, so texts are about 2% longer.
+- `useReducedMotion` is not followed.
 
 ### Schedule Planner
 
-- 同じだったこと: 週の表示の時刻の表、タスクの枠の色とグラデーション、曜日の見出し、横の一覧、明るい色の表示。
-- 直したこと:
-  - 時刻の表の右端に、曜日の見出しの横まで 6px のスクロールバーを描き、列を 6px 狭くした。
-  - タスクの題に「…」が付かなかった。GPUI は折り返さない文を、最初に並べるときに渡された幅で切り、flex で幅の決まる箱では `truncate` の「…」を付けない。前のフレームの幅で並べる `data::truncated` にした（週の枠、月の帯、横の一覧）。見本と同じ「Tree qns c…」になった。
-  - 月の表示で週が重なっていた。taffy 0.9 は、高さの決まらない表の `minmax(0, 1fr)` の行に高さを付けない。週を、一番タスクの多い日の高さ（見本と同じ 130.25px）に揃えた。
-  - ツールバーのボタンの間が 1px しかなく、右端も 48px 内側で終わっていた（見出しの `mr-auto` で、taffy が `gap` を置かない）。見出しが余りの幅を取るようにし、見本と同じ 12px の間にした。
-  - 枠のある箱（追加のボタン、ダイアログの欄、Cancel、完了の丸、前の日のボタン）の輪を枠の外に描いた。
-- 動き: Day・Week・Month の選んだ印が動く様子を、見本で毎フレーム測った。gallery の `Spring::SNAPPY`（stiffness 380、damping 30、mass 0.5）を 1 フレーム（17ms）ずらすと 0.03 以内で合う。
-- 残る違い: ボタンの文字の字間が無いので、ツールバーのボタンの位置が数 px 違う。
+- The day headers of the time grid are a separate row above the hours instead of `sticky top-0` inside the scrolled area. It looks the same. The time grid draws easyui.site's 6px scrollbar (`::-webkit-scrollbar`) at its right edge, extending up alongside the day headers. When the agenda is beside the calendar (`xl`), no scrollbar is drawn for the agenda's scrolling.
+- Titles cut with "…" are cut at the width their box had in the previous frame. In the first frame after the width changes, they are cut at the old width.
+- The weeks of the month view are all as tall as the day with the most tasks (at least 96px) instead of `grid-rows-6`, because taffy gives no height to `minmax(0, 1fr)` rows in a grid whose height is not set.
+- The dialog's Date, Start and Duration fields are text fields where `YYYY-MM-DD`, `HH:MM` and a number are typed (GPUI has no components for picking a date or a time). Duration changes by 15 with ↑ and ↓, as the number field does. When a value cannot be read, the task's value is not changed.
+- `scale` is drawn on backgrounds only. A pressed button, a row of the agenda (`agenda`) being dragged (1.02 of `whileDrag`) and the chosen color swatch change the size of their background and edge, not of their text. The dialog's `scale` of 0.96 is not drawn (its fading in and its rise of 8px are). The `layoutId` highlight of the Day, Week and Month switch moves to the tab's position measured in the previous frame.
+- `ring-inset` of the time blocks is a 1px edge laid over the block. What is behind the dialog is not blurred (`backdrop-blur-xs`).
+- The stripes of the bar in the week's overview (`week_overview`) are drawn as polygons clipped to each rounded segment.
+- `tracking-*` is applied with `text::TrackedText` to the one-line texts that have it (the month's title, the days of the week, ALL DAY, the agenda's date, the overview's heading). The letter spacing the other texts inherit from `body` (-0.011em) is not applied, so texts are about 2% longer.
+- The `title` and `aria-*` attributes, `className` and `reducedMotion` of `MotionConfig` are left out.
+- In framer-motion's `Reorder.Item`, a row that is let go settles with the velocity of the drag; here it settles from a velocity of 0.
 
 ### AI Response
 
-- 同じだったこと: 上の状態の切り替えの行、見出しと本文の大きさと色、引用、コードの箱、出典の一覧、下のボタン、明るい色の表示。
-- 直したこと:
-  - gallery のページを中央に置いた（見本は `max-w-2xl mx-auto`）。
-  - 「Used 3 tools」と「Sources」のボタンが幅いっぱいに広がっていた。外の要素を flex にして、中身の幅（`inline-flex`）にした。
-  - `ring-1` を spread の影で描いていた所（インラインのコード、エラーの箱、表、コードの箱、ツールのボタン）を、枠の線で描くようにした。GPUI の影は、半透明の地の下も塗るため。
-  - 箇条書きの点を、Chrome が描く丸（直径 5.5px、行の縦の真ん中）にした。前は `•` の文字で、見本より小さかった。
-- 動き: 「Used 3 tools」を押して一覧が開く高さ（0 → 92.3px）を、見本で毎フレーム測った。gallery の `Spring::from_duration(0.4, 0.)`（ソースの `{ type: "spring", duration: 0.4, bounce: 0 }`）を 16ms 遅らせると 0.02 以内で合う。gallery の画像でも、106ms で 60px 前後（見本 58.3px）、終わりで 92.5px（見本 92.3px）だった。
-- 残る違い: 字間（`p` の -0.011em、h3 の -0.02em）が無いので、1 行に入る文字が少なく、1 段落目の「motion」が次の行に回る。「Used 3 tools」のボタンも 2px 広い。表とコードが横にはみ出したときのスクロールバーは描かない（easyui.site の見本では、はみ出さない）。
+- Text is laid out as one box per word, and lines wrap between the boxes, so that inline code, links and bold can each have their own typeface, size and background (one GPUI text element has only one size). As a result, a space at the start of a wrapped line does not disappear, a word longer than the line overflows it, and the words in a line are aligned to the vertical center of the line instead of to one baseline.
+- A link's underline appears where GPUI draws it (`underline-offset` cannot be set). The dotted underline of a link that is not allowed is solid.
+- Table cells do not wrap. A table wider than the answer scrolls sideways. Column widths are shared in proportion to the widest cells, and those widths are measured in the previous frame.
+- A list's numbers are drawn as text before each item, aligned to the right inside the list's left padding. The discs of `list-disc` are circles of the size Chrome draws. Both are placed at the vertical middle of the item's first line.
+- When a table or code overflows sideways and scrolls, easyui.site's 6px scrollbar is not drawn.
+- Letter spacing is applied to each word's box with `text::TrackedText` (the headings' `tracking-[-0.02em]`, the -0.011em easyui.site gives `p`, and the content's `tracking-[-0.003em]` as inherited by quotes, lists, tables and inline code). `tracking-[-0.01em]` of the header's title is applied with `truncate` of `TrackedText`. Links (`TrackedText` does not draw underlines), the code block, the sources and the buttons have no letter spacing and are a little longer than on easyui.site.
+- The conic gradient of the round mark is drawn as 120 wedges. The ring inside it is a 1px edge.
+- The shimmering "Thinking" text changes color character by character. Each character takes the color of the moving gradient at that character's middle (GPUI has no `background-clip: text`).
+- `active:scale` shrinks a button's background, and the icon of an icon-only button. It does not change the text size.
+- Of the code's `:focus-visible` outline, only the top side is left by the code block's `overflow-hidden`, so it is drawn as that side. Moving the code with ← and → moves it 40px at a time, at once (not smoothly as in Chrome).
+- Tab does not stop at a table that scrolls sideways. Since Chrome 130, Tab also stops at a scrolling box with no focusable element inside, but EasyUI's table has no `tabIndex`, and the behavior differs by browser.
+- Links open with `cx.open_url`. `title` tooltips, `aria-*`, `sourceType` (EasyUI shows it nowhere) and `className` are left out.
+- `useReducedMotion` is not followed.
 
-## 共通の部分をまとめたあとの比較
+## Visual comparison with the demo
 
-`feat/easyui-all` の 63deb53（4 つのセッションが共通の部分をまとめたあと）で、もう一度比べました。
+This section is the comparison in the build made before the shared parts were merged. The present state is in "Comparison after merging the shared parts".
 
-比べ方: gallery の欄（980px、`min-h 440`・`p-8` の真ん中に中身の幅で置く形）と、easyui.site の Preview の欄を JS で 980px にしたものを、欄の左上からの位置で比べました。暗い表示と明るい表示の両方です。動きは、easyui.site を `prefers-reduced-motion` を差し替えた tab で開いて毎フレーム記録し、gallery は一時的なコード（commit していません）で押した時刻と各フレームの値を書き出して、ばねの式と比べました。この間、ほかの群の build で load average が 50〜77 になり、gallery が描く間が 65〜130ms 空いて、押して 120ms の画像が 260ms ほどの形になったためです。
-
-字間の扱い: 元のコードの `tracking-*` を 1 行の文に `text::TrackedText` で付け、AI Response の本文は単語の箱を `TrackedText` にして、`p` の -0.011em も付けました。ほかの文が `body` と `p` から受け継ぐ字間は、merge-text と同じく付けていません（`src/lib.rs` の doc）。取り消し線と下線の付く文は、`TrackedText` が線を描かないので、字間を付けられません。「…」で切る題の 2 つ（Advanced Data Table と AI Response のヘッダー）は、統合する側が `TrackedText::truncate` を足したあと（`0d02144`）に字間を付けました。
+How it was compared: the gallery's window was captured with `EGPUI_SHOT` and `EGPUI_SCRIPT`, easyui.site was opened in Chrome with the demo's panel widened to 916px, the same as in the gallery, and the numbers from `getBoundingClientRect()` and `getComputedStyle()` and the positions of the images' pixels were compared. Both the dark and the light colors were compared. For the motion, easyui.site was opened in a tab where `prefers-reduced-motion` had been replaced, the values of every frame after a press were recorded, and they were compared with the values of the spring formulas in the gallery's `motion`. An image of the gallery captured within 150ms of a press can show the shape from before the press, so a shape partway through was compared by image in only one place, and elsewhere the final shapes were compared by image.
 
 ### Data Table
 
-- 同じだったこと: 題・説明・検索欄・表・列・足元の行の位置と大きさ、暗い・明るい表示の色、スクロールバー。並べ替えの動き: Revenue の降順から Orders を押すと、見本も gallery も、出ていく行が同じ位置で 0.15 秒で消え、入る行が止まった位置に出て、両方に入る行が動く。動く行（Bamboo Shelf、341 → 906.9px）を見本で毎フレーム測り、gallery の `Spring::from_duration(0.55, 0.04)` と 8〜16ms のずれの中で 0.03 以内で合った。
-- 直したこと: gallery のページの題「Top products」に `tracking-[-0.02em]` を付けた。
-- 残る違いと理由: 説明の文とセルの文が `body`・`p` から受け継ぐ字間が無く、説明の文は見本より 10px ほど長い。
+- What was the same: the search field, the heights of the header row and the rows, the footer row, the text of "Show more", the colors of selected rows and of hover, Sparkline's colors, and the light theme.
+- What was fixed:
+  - With `index.css`, easyui.site shows a 6px scrollbar on every scrolling box (the track is `bg`, the thumb is `border` with round ends, `border-hover` over the thumb). This scrollbar is now drawn at the right edge of the rows, and the rows are 6px narrower while it shows. The thumb is about 338px long, the same as in the demo.
+  - The column widths were not in the proportions of the grid's `minmax(0, 1.8fr)` (the 24px of the cells' left and right padding was added to the flex basis of 0). The cells were put in column boxes with no padding. The right edges of the Revenue and Orders columns now match the demo within 1px (before the fix they were 8px and 4.6px to the left).
+- Motion: the rows' motion in a sort was measured at every frame in the demo. The gallery's `Spring::from_duration(0.55, 0.04)` (the same values as in the source) matches the demo within 0.03, allowing for an offset of about 8ms.
+- Remaining differences: none (apart from those written in "Differences from EasyUI").
 
 ### Advanced Data Table
 
-- 同じだったこと: カードの位置（欄の上から 56px）と幅 896px、題・検索欄・列・行の位置（2px 以内）、行の高さ 51px、暗い・明るい表示の色、行を選んだ形、列のメニューの位置と大きさ（718〜908px、117〜302px）、grid の表示。詳細の欄: gallery の中の値は、押してから 8ms で 0、88ms で 0.48、153ms で 0.757 で、ばねの式（stiffness 300、damping 32、mass 0.6）と合う。終わりの高さも前と同じ。
-- 直したこと: `ButtonLook` は枠を地の箱にだけ描くので、余白で大きさの決まるボタンが枠の分だけ小さかった。Export・Delete（見本 26px、gallery 24px）、ページ送り（見本 28px、gallery 26px）、Clear filters の余白に枠の 1px を足した。選んだときの帯が見本と同じ 48px（前は 46px）、カードの高さが見本と同じ 486px になった。題「Component Registry」に `tracking-tight` を `TrackedText::truncate` で付け、題の幅が見本の 128.02px に対して 128.03px になった（前は 134.3px）。
-- 残る違いと理由: 文が `body` から受け継ぐ字間が無い。
+- What was the same: the toolbar, the filter row, the rows' height, the columns' positions, the opened detail area's height of 192px, and the light theme.
+- What was fixed:
+  - The gallery's page was centered with `mx-auto`, as in the demo.
+  - The checkboxes and the select were given the colors Chrome uses with `color-scheme: dark`, which easyui.site puts on `<html>` in the dark colors (background #3b3b3b, edge #858585, #acacac under the pointer; in the light colors white, #767676, #4f4f4f). The select was made as wide as its longest option, with Chrome's arrow. Its size is the same as in the demo, 49.5 × 27.5px.
+  - The table's checkboxes were placed at the top of a 20.5px line, as Chrome places them. The header row became 48.5px, the same as in the demo.
+  - When "Reset" appeared, the gaps between the filter chips closed. When an auto margin takes the leftover width of a row, taffy 0.9 does not apply that row's `gap`. "Reset" was put in a box that takes the leftover width and aligns it to the right.
+  - The rings of the checkboxes and the select, which have a border, are drawn outside the border with `focus::outline_with_border`.
+- Motion: the detail area's height (0 → 192px) and the arrow's rotation (0 → 90°) were measured at every frame in the demo. The height matches with the same spring as in the source (stiffness 300, damping 32, mass 0.6), allowing for an offset of about 16ms. The arrow uses the same spring too, and in the demo it starts turning about 1 frame later than the height.
+- Remaining differences: the title's `tracking-tight` (GPUI has no setting for letter spacing). The checkboxes and the select are drawn in the shape of Chrome on macOS, so they differ from how other browsers look.
 
 ### Schedule Planner
 
-- 同じだったこと: 週の表示の位置と色（暗い・明るい）、時刻の表のスクロールバー、「…」で切る題、Month の表示（週の高さを含む）、横の一覧の行（高さ 57px 前後、間 63px で 0.5px 以内）、週のまとめ。表示のタブの下地（`layout::animate_bounds` に換わった所）: gallery の中の値は、動き出したフレームから `Spring::SNAPPY` の式と 0.0014 以内で合う。
-- 直したこと: `tracking-*` の付いた 1 行の文（月の題 -0.025em、曜日 0.06em、ALL DAY 0.05em、横の一覧の日付と週のまとめの見出し -0.025em）を `TrackedText` で描いた。月の題が見本と同じ 53.5〜197px、「SUN」が 109〜134px になった。
-- 残る違いと理由: ツールバーのボタンが見本より 6px ほど左にある。ボタンの文が `body` から受け継ぐ字間が無く、ボタンが広いため。
+- What was the same: the week view's time grid, the colors and gradients of the task blocks, the day headers, the agenda, and the light theme.
+- What was fixed:
+  - A 6px scrollbar is drawn at the right edge of the time grid, extending up alongside the day headers, and the columns are 6px narrower.
+  - Task titles had no "…". GPUI cuts text that does not wrap at the width it is given when it is first laid out, and does not add the "…" of `truncate` in a box whose width is set by flex. They were changed to `data::truncated`, which lays the text out at the previous frame's width (the week's blocks, the month's bars, the agenda). The text became "Tree qns c…", the same as in the demo.
+  - The weeks overlapped in the month view. taffy 0.9 gives no height to `minmax(0, 1fr)` rows in a grid whose height is not set. The weeks were made as tall as the day with the most tasks (130.25px, the same as in the demo).
+  - The toolbar's buttons were only 1px apart, and their right edge ended 48px inside (because of the heading's `mr-auto`, taffy does not apply the `gap`). The heading was made to take the leftover width, and the gap became 12px, the same as in the demo.
+  - The rings of boxes with a border (the add button, the dialog's fields, Cancel, the completion circle, the previous-day button) are drawn outside the border.
+- Motion: the motion of the selection mark of Day, Week and Month was measured at every frame in the demo. The gallery's `Spring::SNAPPY` (stiffness 380, damping 30, mass 0.5) matches within 0.03 when shifted by 1 frame (17ms).
+- Remaining differences: the buttons' text has no letter spacing, so the positions of the toolbar's buttons differ by a few px.
 
 ### AI Response
 
-- 同じだったこと: 状態の切り替えの行、カード、ヘッダー、見出し、引用、コードの箱、リスト、出典、下のボタンの位置（暗い・明るい）。道具の一覧を開いた形（行の間 30.6px）。動きのコード（`motion::animate_from` と `Spring::from_duration(0.4, 0.)`）は前に比べたときと同じで、`motion::animate` も変わっていない。
-- 直したこと: 本文の字間を、見本と同じ px で単語の箱ごとに付けた（見出し -0.02em、段落 -0.1595px、引用・リスト・表・インラインのコード -0.0435px）。1 段落目の折り返しが見本と同じになり（1 行目に「motion」が入る）、見出し・引用・リストの行の幅が見本と合った。ヘッダーの題「Assistant」に `tracking-[-0.01em]` を `TrackedText::truncate` で付け、幅が見本の 56.05px に対して 56.07px、右の「Claude 3.7 Sonnet」までが見本の 66.05px に対して 66.5px になった（画像は 0.5px 刻みで測った）。
-- 残る違いと理由: リンクの文（下線を親の要素で引くので `TrackedText` にできない）、コードの箱、出典の題と説明、ボタンには字間が無く、出典の説明は見本より 14px 長い。
+- What was the same: the row that switches the state at the top, the sizes and colors of the headings and the body text, the quotes, the code block, the list of sources, the buttons at the bottom, and the light theme.
+- What was fixed:
+  - The gallery's page was centered (the demo is `max-w-2xl mx-auto`).
+  - The "Used 3 tools" and "Sources" buttons stretched to the full width. The element outside them was made a flex, which gave them the width of their content (`inline-flex`).
+  - Where `ring-1` was drawn with a spread shadow (inline code, the error box, the table, the code block, the tool buttons), it is now drawn as a border line, because GPUI's shadow also paints under a translucent background.
+  - The bullets are now the circles Chrome draws (5.5px in diameter, at the vertical middle of the line). Before, they were the character `•` and smaller than in the demo.
+- Motion: the height of the list that opens when "Used 3 tools" is pressed (0 → 92.3px) was measured at every frame in the demo. The gallery's `Spring::from_duration(0.4, 0.)` (`{ type: "spring", duration: 0.4, bounce: 0 }` in the source) matches within 0.02 when delayed by 16ms. In the gallery's images too, it was around 60px at 106ms (58.3px in the demo) and 92.5px at the end (92.3px in the demo).
+- Remaining differences: there is no letter spacing (-0.011em of `p`, -0.02em of h3), so fewer characters fit in a line, and "motion" in the first paragraph goes to the next line. The "Used 3 tools" button is also 2px wider. The scrollbar for a table or code that overflows sideways is not drawn (in easyui.site's demo, they do not overflow).
 
-## 決めたことと理由
+## Comparison after merging the shared parts
 
-- **Data Table は `uniform_list` で描き、Advanced Data Table はページの行をすべて描く**: Data Table は「Show more」で行がいくらでも増えるので、見える行だけを作る `uniform_list` にした。代わりに、セルの文字を折り返せない。Advanced Data Table はページで 50 行までに区切られ、行の高さも違うので、ふつうの要素で並べた。
-- **Tailwind の `sm:`・`xl:` は窓の幅で分けた**: GPUI にメディアクエリが無いので、`window.viewport_size()` の幅で分けた（`sm` は 640px、`xl` は 1280px）。Data Table のカードへの切り替えだけは、窓ではなく表の幅を `card_breakpoint`（既定 640px）と比べる。
-- **Schedule Planner の時間の枠のクリックは、easyui.site の動きのままにした**: easyui.site で時間の枠を動かさずにクリックすると、そのタスクの値が入ったまま、題が「Schedule task」で Delete ボタンの無いダイアログが開く。枠の `pointerup` が編集のダイアログを開いたあと、同じクリックが日の列に伝わって新しいタスクのダイアログに変え、開いているダイアログは最初の欄の値を保つため。Chrome で easyui.site を開いて確かめた（12:30 の「Tree revn」で、Start 12:30、Duration 105 の欄が出た）。GPUI のクリックの伝わり方でも同じ順に起きるので、その結果を写した。保存すると、編集ではなく同じ値の新しいタスクが足される。同じ日の列の中で枠を動かして離したときも、クリックが列に伝わり、新しいタスクのダイアログが開く（これはコードから読んだ動きで、サイトでは試していない）。
-- **Schedule Planner の操作は、一時的なコードで確かめた**: gallery を開いた直後に、0.4 秒おきに操作の関数を呼ぶ一時的なコードを入れ、25 秒動かして書き出した（gallery が最初のフレームを描くまで数秒かかる回があったため）。枠の移動（4px までは動かない、日をまたぐ、15 分刻み）、下端での伸ばし、押しただけのときのダイアログ、保存・空の題での保存（何も起きない）・編集・削除、横の一覧の並べ替え（行の真ん中を過ぎると時間の枠が入れ替わる、離すと spring で落ち着く）、Day・Week・Month の切り替えと前・次・Today が、元のコードの値どおりに変わることを書き出して確かめた。そのとき、Day・Week・Month の下地の位置が 9px ずれていたのを見つけて直した（下の提案 1 と同じ原因）。確かめたコードは消してから commit した。
+They were compared again at 63deb53 of `feat/easyui-all` (after 4 sessions had merged the shared parts).
 
-- **キーのクリックは、群の `tab_button` で止める**: GPUI は、フォーカスのある要素のクリックの処理を、Enter か Space を離したときに呼ぶ。`tab_button` は、離す前に `focus::accepts_click` で、そのキーをこの要素の上で押したかを見て、違えばクリックを止める（ダイアログを閉じた Enter で、フォーカスの戻ったボタンを押さないため）。群のボタンは、どれも `tab_button` を通る。
-- **`<select>` は、押してフォーカスが来たときも輪を出す**: Chrome で easyui.site の Data Table と Advanced Data Table の `<select>` を押すと、`:focus-visible` が true になり、輪が出た。チェックボックスとボタンは、押しても `:focus-visible` が false だった。そのため群の `NativeSelect` は、文字の欄と同じく、フォーカスがあれば輪を出す。
-- **Data Table の表のスクロールする箱は、見出しの前で Tab が止まる**: EasyUI では、見出しと行を入れたスクロールする箱が `tabIndex={0}` を持つ。そのため、見出しと行を包む要素にフォーカスを持たせた。箱の外側の `overflow-hidden` で、`:focus-visible` の outline は下の辺だけが残る（下に足元の行があるとき）ので、その辺だけを描く。
+How it was compared: the gallery's panel (980px, with the content placed at its own width in the center of `min-h 440` and `p-8`) and easyui.site's Preview panel, set to 980px with JS, were compared by position from the panel's top left, in both the dark theme and the light theme. For the motion, easyui.site was opened in a tab where `prefers-reduced-motion` had been replaced and recorded at every frame; the gallery wrote out the time of the press and the values of each frame with temporary code (not committed), and these were compared with the spring formulas. This was because, during this time, the other groups' builds brought the load average to 50 to 77, the gallery's frames came 65 to 130ms apart, and an image meant for 120ms after a press showed the shape of about 260ms.
 
-## 共通の部分への提案
+How letter spacing is handled: the original code's `tracking-*` was applied to one-line texts with `text::TrackedText`, and in AI Response's body the word boxes were made `TrackedText`, with the -0.011em of `p` applied too. The letter spacing the other texts inherit from `body` and `p` is not applied, as in merge-text (the doc of `src/lib.rs`). Texts with a strikethrough or an underline cannot have letter spacing, because `TrackedText` does not draw the lines. The 2 titles cut with "…" (Advanced Data Table's and that of AI Response's header) were given letter spacing after the integrator added `TrackedText::truncate` (`0d02144`).
 
-統合する側で直してほしい点です。群の中では直していません。1〜4 と 6〜11 は、共通の部分をまとめたとき（`docs/porting/merge.md`）に済みました。13 は、`text::TrackedText::truncate` として済みました（`4650dfe`・`0d02144`）。5 は、`test-support` を足さないと決まりました。12 は、写し方の変更（`5673638` まで）のあとも、load average が高いときに押してすぐの画像が遅い形になります。
+### Data Table
 
-1. **`pressable::measure` の canvas に `top_0()`・`left_0()` を**: `absolute()` で位置を付けない子は、GPUI（taffy）では親の左上ではなく、親の余白の内側の流れの位置に置かれる。`size_full()` で大きさは合うが、測った `origin` が親の余白の分ずれる。`liquid_ripple_button` と `magnetic_button` が測った位置を使っている。群の中では、測った位置を使う canvas（Schedule Planner と、群の `NativeSelect`）を直した。`NativeSelect` は、直す前は欄の右端の 12px ほどを押すと一覧が閉じていた。大きさだけを使う canvas は、そのままにした。
-2. **CSS の色の transition を `motion` へ**: `data::transition_color` は、状態が変わったときに今の色から次の色へ、`motion::mix_css` で混ぜながら動かす。`motion::animate` は `motion::mix` で混ぜるので、CSS の `transition-colors` を写すほかの群も使える。
-3. **`vector::parse_path` に円弧（`A`）を**: `data::parse_path` は `A` を含むすべての命令を読む。`vector` に足せば、群のアイコンの読み方を 1 つにできる。
-4. **Tailwind の `tabular-nums` と `shadow-*` を `tailwind` か `theme` へ**: `data::tabular_nums`（数字を同じ幅にする font の機能 `tnum`）と `data::TwShadow`（`shadow-xs`・`shadow-sm`・`shadow-xl` の値）は、ほかの群も使う値。
-5. **操作のテストのために `gpui` の `test-support` を**: GPUI の `TestAppContext` があれば、押す・引っ張る操作をテストで確かめられる。この Mac では、`--offline` で `gpui/test-support` を有効にすると、`Cargo.lock` に無い依存が要って build できなかった。統合する側で dev-dependencies に足すかを決めてほしい。
-6. **リンクとチェックボックスのキーを `focus` へ**: ブラウザーでは、`<a href>` は Enter だけで、`<input type="checkbox">` は Space だけで押せる。GPUI はどちらのキーでもクリックの処理を呼ぶので、群は `data::clicked_by(event, KeyboardButton::Enter)` で分けている。ほかの群のリンクとチェックボックスにも要る。
-7. **キーでスクロールする関数を `focus` へ**: `data::scroll_by_key` は、`tabIndex={0}` のスクロールする箱を、Chrome と同じ量だけキーで動かす（矢印で 40px、PageUp・PageDown で箱の 87.5%、Home・End で端、Space で 1 画面）。GPUI はフォーカスのあるスクロールする箱をキーで動かさないので、ほかの群の `tabIndex={0}` の箱にも要る。
-8. **`overlay::popover_tab` を `focus` へ**: 群 overlays のモジュールの関数だが、群 data の Advanced Data Table も、一番上に描くメニューの Tab の順を直すのに使っている。`deferred` で描くメニューを持つ部品の共通の処理として、`focus` に置くとよい。
-9. **`data::Scrollbar` を共通へ**: easyui.site は、スクロールする箱すべてに `::-webkit-scrollbar` で 6px のスクロールバーを出す。群 inputs の Combobox も自分で描いている。溝とつまみの色、つまみの長さ（箱の高さ²÷中身の高さ、6px 以上）、引っ張る・溝を押す操作、角丸で切る処理を、1 つにできる。
-10. **`data::truncated` を共通へ**: GPUI 0.2.2 の折り返さない文は、最初に並べるときに渡された幅で切るので、flex で幅の決まる箱では `truncate()` の「…」が付かない。`truncated` は前のフレームで測った幅で並べ直す。ほかの群の「…」で切る文にも要る。
-11. **`AGENTS.md` の「GPUI 0.2.2 に無いもの」の表に足す**: (a) taffy 0.9 は、auto の margin（`mr-auto`・`ml-auto`）が行の余りの幅を取ると、その行の `gap` を置かずに並べる。余りの幅を取る `flex_grow` の箱で写す。(b) 高さの決まらない grid の `grid_rows(n)`（`minmax(0, 1fr)`）の行は高さが 0 になり、中身が重なる。(c) `minmax(0, fr)` の列を flex の basis 0 で写すと、各列の左右の余白が basis に足されて比がずれる。セルを余白の無い列の箱に入れる。
-12. **`examples/gallery/shot.rs` の画像**: 78742bb でも、写した画像が真っ白になったことが 1 回、全体が薄い灰色を重ねた色になったことが 1 回あった。写し直すと直った。また、`click` のあと 150ms 以内に写すと、押す前の形が写ることがあった。
+- What was the same: the positions and sizes of the title, the description, the search field, the table, the columns and the footer row, the colors of the dark and light themes, and the scrollbar. The motion of sorting: when Orders is pressed while sorted by Revenue descending, in both the demo and the gallery the rows that leave disappear in place in 0.15 seconds, the rows that enter appear at the positions where they come to rest, and the rows present in both move. A moving row (Bamboo Shelf, 341 → 906.9px) was measured at every frame in the demo, and it matched the gallery's `Spring::from_duration(0.55, 0.04)` within 0.03, allowing for an offset of 8 to 16ms.
+- What was fixed: `tracking-[-0.02em]` was applied to the title "Top products" of the gallery's page.
+- Remaining differences and reasons: the description and the cells' text do not have the letter spacing inherited from `body` and `p`, and the description is about 10px longer than in the demo.
 
-13. **`truncate::TruncatedText` に字間を**: 「…」で切る文に `tracking-*` を付けられない。Advanced Data Table の題（`tracking-tight`）と AI Response のヘッダーの題（`tracking-[-0.01em]`）がこれで字間を持たない。`TruncatedText` が `text::TrackedLine` で並べて切れば、両方を付けられる。
+### Advanced Data Table
+
+- What was the same: the card's position (56px from the top of the panel) and width of 896px, the positions of the title, the search field, the columns and the rows (within 2px), the rows' height of 51px, the colors of the dark and light themes, the look with rows selected, the column menu's position and size (718 to 908px, 117 to 302px), and the grid view. The detail area: the gallery's internal values were 0 at 8ms after the press, 0.48 at 88ms and 0.757 at 153ms, which match the spring formula (stiffness 300, damping 32, mass 0.6). The final height is also the same as before.
+- What was fixed: `ButtonLook` draws the border only on the background's box, so buttons sized by their padding were smaller by the border. The border's 1px was added to the padding of Export and Delete (26px in the demo, 24px in the gallery), the pagination (28px in the demo, 26px in the gallery) and Clear filters. The bar shown while rows are selected became 48px, the same as in the demo (46px before), and the card's height became 486px, the same as in the demo. `tracking-tight` was applied to the title "Component Registry" with `TrackedText::truncate`, and the title's width became 128.03px against the demo's 128.02px (134.3px before).
+- Remaining differences and reasons: texts do not have the letter spacing inherited from `body`.
+
+### Schedule Planner
+
+- What was the same: the week view's positions and colors (dark and light), the time grid's scrollbar, the titles cut with "…", the Month view (including the weeks' height), the agenda's rows (around 57px tall, 63px apart, within 0.5px), and the week's overview. The highlight of the view tabs (which had been switched to `layout::animate_bounds`): from the frame in which it starts to move, the gallery's internal values match the formula of `Spring::SNAPPY` within 0.0014.
+- What was fixed: the one-line texts with `tracking-*` (the month's title -0.025em, the days of the week 0.06em, ALL DAY 0.05em, the agenda's date and the overview's heading -0.025em) are drawn with `TrackedText`. The month's title is now at 53.5 to 197px and "SUN" at 109 to 134px, the same as in the demo.
+- Remaining differences and reasons: the toolbar's buttons are about 6px to the left of the demo's, because the buttons' text does not have the letter spacing inherited from `body` and the buttons are wider.
+
+### AI Response
+
+- What was the same: the positions of the row that switches the state, the card, the header, the headings, the quotes, the code block, the lists, the sources and the buttons at the bottom (dark and light). The look with the list of tools opened (30.6px between rows). The code of the motion (`motion::animate_from` and `Spring::from_duration(0.4, 0.)`) is the same as in the earlier comparison, and `motion::animate` has not changed either.
+- What was fixed: the body's letter spacing was applied to each word's box in the same px as in the demo (headings -0.02em, paragraphs -0.1595px, quotes, lists, tables and inline code -0.0435px). The first paragraph now wraps as in the demo ("motion" fits in the first line), and the widths of the lines of the headings, quotes and lists match the demo. `tracking-[-0.01em]` was applied to the header's title "Assistant" with `TrackedText::truncate`; its width became 56.07px against the demo's 56.05px, and the distance to "Claude 3.7 Sonnet" on its right became 66.5px against the demo's 66.05px (the image was measured in steps of 0.5px).
+- Remaining differences and reasons: the text of links (their underline is drawn by the parent element, so they cannot be `TrackedText`), the code block, the sources' titles and descriptions, and the buttons have no letter spacing, and the sources' descriptions are 14px longer than in the demo.
+
+## Decisions and reasons
+
+- **Data Table is drawn with `uniform_list`, and Advanced Data Table draws all the rows of a page**: in Data Table, "Show more" can add any number of rows, so it uses `uniform_list`, which builds only the visible rows. In exchange, the cells' text cannot wrap. Advanced Data Table is limited to 50 rows by its pages and its rows differ in height, so its rows are laid out as ordinary elements.
+- **Tailwind's `sm:` and `xl:` are decided by the window's width**: GPUI has no media queries, so they are decided by the width of `window.viewport_size()` (`sm` is 640px, `xl` is 1280px). Only Data Table's switch to cards compares the table's width, not the window's, with `card_breakpoint` (640px by default).
+- **A click on a time block of Schedule Planner is left behaving as on easyui.site**: on easyui.site, clicking a time block without moving it opens a dialog that has that task's values filled in but is titled "Schedule task" and has no Delete button. The block's `pointerup` opens the edit dialog, then the same click propagates to the day's column and turns it into the dialog for a new task, while the dialog that is already open keeps its fields' first values. This was checked by opening easyui.site in Chrome (with "Tree revn" at 12:30, the fields showed Start 12:30 and Duration 105). GPUI's click propagation gives the same order, so that result was copied. Saving adds a new task with the same values instead of editing. When a block is moved within the same day's column and let go, the click also propagates to the column and the dialog for a new task opens (this behavior was read from the code and not tried on the site).
+- **Schedule Planner's operations were checked with temporary code**: temporary code that calls the functions behind the operations every 0.4 seconds right after the gallery opens was added, run for 25 seconds, and made to write out the results (because in some runs the gallery took a few seconds to draw its first frame). The output confirmed that the following change as the original code's values say: moving a block (it does not move for the first 4px, it can cross days, it moves in steps of 15 minutes), stretching it at its bottom edge, the dialog when it is only pressed, saving, saving with an empty title (nothing happens), editing, deleting, reordering the agenda (past the middle of a row the time slots are swapped, and when let go the row settles with a spring), switching between Day, Week and Month, and previous, next and Today. In doing so, the highlight of Day, Week and Month was found to be 9px out of place and was fixed (the same cause as suggestion 1 below). The checking code was removed before the commit.
+
+- **A click by key is stopped by the group's `tab_button`**: GPUI runs the click handler of the focused element when Enter or Space is released. Before the release is handled, `tab_button` uses `focus::accepts_click` to see whether that key was pressed on this element, and stops the click if it was not (so that the Enter that closed a dialog does not press the button the focus returns to). All of the group's buttons go through `tab_button`.
+- **`<select>` shows its ring also when the focus came from a press**: when the `<select>` of easyui.site's Data Table and Advanced Data Table was pressed in Chrome, `:focus-visible` became true and the ring showed. For checkboxes and buttons, `:focus-visible` stayed false when they were pressed. So the group's `NativeSelect` shows its ring whenever it has the focus, as text fields do.
+- **Tab stops at Data Table's scrolling box, before the header**: in EasyUI, the scrolling box that holds the header and the rows has `tabIndex={0}`. So the element that wraps the header and the rows was made to hold the focus. The `overflow-hidden` outside the box leaves only the bottom side of the `:focus-visible` outline (when there is a footer row below), so only that side is drawn.
+
+## Suggestions for the shared parts
+
+These are the points the integrator is asked to fix. They were not fixed inside the group. Items 1 to 4 and 6 to 11 were done when the shared parts were merged (`docs/porting/merge.md`). Item 13 was done as `text::TrackedText::truncate` (`4650dfe`, `0d02144`). For item 5, it was decided not to add `test-support`. As for item 12, even after the changes to how the images are captured (up to `5673638`), an image captured right after a press shows a later shape when the load average is high.
+
+1. **Add `top_0()` and `left_0()` to the canvas of `pressable::measure`**: in GPUI (taffy), a child with `absolute()` and no position is placed not at its parent's top left but at its place in the flow, inside the parent's padding. `size_full()` gives it the right size, but the measured `origin` is off by the parent's padding. `liquid_ripple_button` and `magnetic_button` use the measured position. Inside the group, the canvases whose measured position is used (Schedule Planner's and that of the group's `NativeSelect`) were fixed. Before the fix, pressing about the rightmost 12px of a `NativeSelect` field closed its list. Canvases of which only the size is used were left as they were.
+2. **Move the CSS color transition to `motion`**: when a state changes, `data::transition_color` moves from the present color to the next, mixing them with `motion::mix_css`. `motion::animate` mixes with `motion::mix`, so other groups that copy CSS's `transition-colors` can use it too.
+3. **Add arcs (`A`) to `vector::parse_path`**: `data::parse_path` reads every command, including `A`. If this is added to `vector`, there can be one way of reading the group's icons.
+4. **Move Tailwind's `tabular-nums` and `shadow-*` to `tailwind` or `theme`**: `data::tabular_nums` (`tnum`, the font feature that makes digits the same width) and `data::TwShadow` (the values of `shadow-xs`, `shadow-sm` and `shadow-xl`) are values that other groups use too.
+5. **Add `test-support` of `gpui` to test operations**: with GPUI's `TestAppContext`, operations such as pressing and dragging could be checked in tests. On this Mac, enabling `gpui/test-support` with `--offline` needed dependencies that are not in `Cargo.lock`, and the build failed. The integrator should decide whether to add it to dev-dependencies.
+6. **Move the keys of links and checkboxes to `focus`**: in the browser, an `<a href>` is pressed only by Enter, and an `<input type="checkbox">` only by Space. GPUI runs the click handler for either key, so the group tells them apart with `data::clicked_by(event, KeyboardButton::Enter)`. The other groups' links and checkboxes need this too.
+7. **Move the function that scrolls by key to `focus`**: `data::scroll_by_key` moves a scrolling box with `tabIndex={0}` by key, by the same amounts as Chrome (40px for the arrows, 87.5% of the box for PageUp and PageDown, to the ends for Home and End, one screen for Space). GPUI does not move a focused scrolling box by key, so the other groups' boxes with `tabIndex={0}` need this too.
+8. **Move `overlay::popover_tab` to `focus`**: it is a function in group overlays' module, but group data's Advanced Data Table also uses it to correct the Tab order of a menu drawn on top. It would be good to put it in `focus` as shared handling for components that have a menu drawn with `deferred`.
+9. **Move `data::Scrollbar` to the shared parts**: easyui.site shows a 6px scrollbar on every scrolling box with `::-webkit-scrollbar`. Combobox of group inputs draws one itself too. The colors of the track and the thumb, the thumb's length (the box's height² ÷ the content's height, at least 6px), dragging it and pressing the track, and cutting it by the rounded corners can be made one.
+10. **Move `data::truncated` to the shared parts**: in GPUI 0.2.2, text that does not wrap is cut at the width it is given when it is first laid out, so in a box whose width is set by flex, the "…" of `truncate()` is not added. `truncated` lays the text out again at the width measured in the previous frame. The other groups' texts cut with "…" need this too.
+11. **Add to the table "What GPUI 0.2.2 lacks" in `AGENTS.md`**: (a) when an auto margin (`mr-auto`, `ml-auto`) takes the leftover width of a row, taffy 0.9 lays the row out without its `gap`. Copy it with a `flex_grow` box that takes the leftover width. (b) In a grid whose height is not set, the rows of `grid_rows(n)` (`minmax(0, 1fr)`) get a height of 0 and their content overlaps. (c) When `minmax(0, fr)` columns are copied with a flex basis of 0, each column's left and right padding is added to the basis and the proportions are off. Put the cells in column boxes with no padding.
+12. **The images of `examples/gallery/shot.rs`**: at 78742bb too, a captured image came out all white once, and once the whole image had a color as if a light gray were laid over it. Capturing again fixed it. Also, an image captured within 150ms of a `click` sometimes showed the shape from before the press.
+
+13. **Add letter spacing to `truncate::TruncatedText`**: `tracking-*` cannot be applied to texts cut with "…". This is why Advanced Data Table's title (`tracking-tight`) and the title of AI Response's header (`tracking-[-0.01em]`) have no letter spacing. If `TruncatedText` could lay out and cut with `text::TrackedLine`, both could be applied.
 
 ## commit
 
-- `ee07841` Data Table を作る
-- `9aa4834` Advanced Data Table を作る
-- `8cd63e1` AI Response を作る
-- `a8d0d7e` Schedule Planner を作る（群の `ButtonLook` に影の指定を足した変更を含む）
-- `739a633` 群の select が欄の枠を左上から測るようにする
-- `f306c9a` 群のボタンが、キーで移ったときだけフォーカスの枠を出すようにする
-- `8b698ab` Data Table のキーボードの操作とフォーカスの枠を EasyUI に合わせる
-- `1e187cf` Advanced Data Table のキーボードの操作とフォーカスの枠を EasyUI に合わせる
-- `bf32c5f` Schedule Planner のフォーカスの枠を、キーで移ったときだけ出すようにする
-- `6f7086e` AI Response のキーボードの操作とフォーカスの枠を EasyUI に合わせる
-- `b121b60` Data Table の行に easyui.site のスクロールバーを描く
-- `533e1ba` Schedule Planner の見た目を easyui.site の見本に合わせる
-- `5d4186f` Advanced Data Table の見た目を easyui.site の見本に合わせる
-- `642b8de` AI Response の見た目を easyui.site の見本に合わせる
-- `f012448` Schedule Planner のツールバーのボタンの間を見本と同じ 12px にする
-- `9642bbb` Advanced Data Table の絞り込みの行の間を、Reset が出ても詰めないようにする
-- `58a72c4` Data Table の列の幅を grid の minmax(0, fr) と同じ比で分ける
-- `3081cf6` Data Table の見本の題に tracking-[-0.02em] を付ける
-- `c41e391` Advanced Data Table の枠のあるボタンを見本と同じ大きさにする
-- `a1616d1` Schedule Planner の tracking-* を text::TrackedText で描く
-- `4636eed` Advanced Data Table の doc に、題の字間を付けない理由を書く
-- `6693c3a` AI Response の本文に見本と同じ字間を付ける
-- `60562de` Data Table の doc に、body の字間を付けないことを書く
-- `b079c36` 群 data の報告に、共通の部分をまとめたあとの比較を足す
-- `8858e5b` Advanced Data Table の題に tracking-tight を付ける
-- `19beb0f` AI Response のヘッダーの題に tracking-[-0.01em] を付ける
+- `ee07841` Build Data Table
+- `9aa4834` Build Advanced Data Table
+- `8cd63e1` Build AI Response
+- `a8d0d7e` Build Schedule Planner (includes the change that added a shadow setting to the group's `ButtonLook`)
+- `739a633` Make the group's select measure its field's bounds from the top left
+- `f306c9a` Make the group's buttons show the focus ring only when the focus arrives by key
+- `8b698ab` Match Data Table's keyboard operation and focus rings to EasyUI
+- `1e187cf` Match Advanced Data Table's keyboard operation and focus rings to EasyUI
+- `bf32c5f` Show Schedule Planner's focus rings only when the focus arrives by key
+- `6f7086e` Match AI Response's keyboard operation and focus rings to EasyUI
+- `b121b60` Draw easyui.site's scrollbar on Data Table's rows
+- `533e1ba` Match Schedule Planner's look to easyui.site's demo
+- `5d4186f` Match Advanced Data Table's look to easyui.site's demo
+- `642b8de` Match AI Response's look to easyui.site's demo
+- `f012448` Make the gap between Schedule Planner's toolbar buttons 12px, the same as in the demo
+- `9642bbb` Keep the gaps in Advanced Data Table's filter row when Reset appears
+- `58a72c4` Share Data Table's column widths in the same proportions as the grid's minmax(0, fr)
+- `3081cf6` Apply tracking-[-0.02em] to the title of Data Table's demo
+- `c41e391` Make Advanced Data Table's bordered buttons the same size as in the demo
+- `a1616d1` Draw Schedule Planner's tracking-* with text::TrackedText
+- `4636eed` Write in Advanced Data Table's doc why the title has no letter spacing
+- `6693c3a` Apply the same letter spacing as the demo to AI Response's body
+- `60562de` Write in Data Table's doc that body's letter spacing is not applied
+- `b079c36` Add the comparison after merging the shared parts to the report of group data
+- `8858e5b` Apply tracking-tight to Advanced Data Table's title
+- `19beb0f` Apply tracking-[-0.01em] to the title of AI Response's header

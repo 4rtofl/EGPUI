@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! The list of models under (or over) the composer's model button: rows with a name, a pill after it, a line under it
 //! and a check by the one picked; it comes in from a few pixels away as it fades in.
 //!

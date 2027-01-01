@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! EasyUI's Inbox Pulse (<https://easyui.site/components/inbox-pulse>): the mail of a day on a 24-hour clock with the
 //! threads that wait for a reply, next to a card of commands to search, the minutes saved in the week and the
 //! automations' switches.
@@ -27,7 +33,7 @@
 //! # }
 //! ```
 //!
-//! # EasyUI との違い
+//! # Differences from EasyUI
 //!
 //! - The clock is painted on a `canvas`, its arcs as lines. The pointer finds the hour from its angle.
 //! - The cards go side by side from 580px of the component's own width, measured as it is drawn: the first frame of a

@@ -1,14 +1,23 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! EasyUI's Sticky Pages (<https://easyui.site/components/sticky-pages>).
 //!
-//! ## EasyUI との違い
+//! ## Differences from EasyUI
 //!
-//! - GPUI に `position: sticky` は無いので、ページの置き場所の位置を毎フレーム測り、スクロールする要素の上端から
-//!   `top_offset + 番号 × stack_offset` の所で止まるように、ページを下へずらして描く。ページの列の下端を越えては動かない
-//!   （sticky と同じ）。スクロールする要素は [`ScrollHandle`] で受ける。止まる位置は、その要素の枠線の外側から測る。
-//! - `rounded`・`shadow`・`border` は、EasyUI では宣言だけで描かれない。ここでは説明どおりに描く: 上の角を
-//!   `rounded-t-3xl` で丸め、Tailwind の `shadow-2xl` を上向きにした影を付け、上の縁に `white/10` の 1px の線を引く。
-//! - `pageHeight` は CSS の文字列の代わりに px で受け、既定はウィンドウの高さ（`100vh`）。
-//! - `className` は無い。
+//! - GPUI has no `position: sticky`, so the position of each page's place is measured every frame, and the page is
+//!   drawn shifted down so that it stops at `top_offset + index × stack_offset` from the top edge of the scrolled
+//!   element. It does not move past the bottom edge of the column of pages (the same as sticky). The scrolled element
+//!   is taken as a [`ScrollHandle`]. The position where a page stops is measured from the outside of that element's
+//!   border.
+//! - In EasyUI, `rounded`, `shadow` and `border` are only declared and nothing is drawn for them. Here they are drawn
+//!   as their descriptions say: the top corners are rounded with `rounded-t-3xl`, a shadow that is Tailwind's
+//!   `shadow-2xl` turned upward is added, and a 1px line of `white/10` is drawn along the top edge.
+//! - `pageHeight` is taken in px in place of a CSS string, and its default is the window's height (`100vh`).
+//! - `className` is not offered.
 
 use gpui::{
     AnyElement, App, ElementId, FontWeight, Hsla, IntoElement, ParentElement, Pixels, RenderOnce, ScrollHandle,

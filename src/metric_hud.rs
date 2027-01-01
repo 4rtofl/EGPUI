@@ -1,6 +1,12 @@
+// SPDX-FileCopyrightText: 2026 4rtofl
+// SPDX-FileCopyrightText: 2026 Suraj Maurya
+//
+// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MPL-2.0
+
 //! EasyUI's Metric HUD (<https://easyui.site/components/metric-hud>).
 //!
-//! # EasyUI との違い
+//! # Differences from EasyUI
 //!
 //! - The sparkline is drawn on GPUI's `canvas`. EasyUI stretches a 400×120 SVG to the box with
 //!   `preserveAspectRatio="none"`, so its strokes and dots stretch too: the line's outline is built in the 400×120
@@ -378,6 +384,7 @@ fn delta_colors(delta: &MetricDelta) -> (Hsla, Hsla, Hsla) {
 impl RenderOnce for MetricHUD {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.theme().clone();
+        let page_outline = focus::page_outline(cx);
         let id = self.id.clone();
         let first_metric = self.metrics.first().map(|m| m.id.clone());
         let default_range = self.default_time_range.clone();
@@ -636,7 +643,7 @@ impl RenderOnce for MetricHUD {
                                         cx.notify();
                                     })
                                 })
-                                .children(chart::focus_outlines(copy_visible, px(0.), None, 1., &theme))
+                                .children(chart::focus_outlines(copy_visible, px(0.), None, 1., page_outline))
                                 .on_click(move |_, _, cx| {
                                     cx.write_to_clipboard(ClipboardItem::new_string(copy_text.clone()));
                                     copy_state.update(cx, |s, cx| {
@@ -895,5 +902,26 @@ mod tests {
         assert_eq!(outline[1], (10., 1.));
         assert!(outline.iter().any(|p| (p.0 - 11.).abs() < 0.01 && p.1.abs() < 0.3));
         assert!(outline.iter().all(|p| p.1.abs() <= 1.0001));
+    }
+
+    // EasyUI's buttons here have neither `outline-none` nor, but for the names' `focus-ring`, a ring of their own.
+    #[gpui::test]
+    fn outline_none_leaves_the_ranges_and_the_copy_buttons_their_outline(cx: &mut gpui::TestAppContext) {
+        let (_, cx) = cx.add_window_view(|_, _| crate::focus::Holder {
+            draw: std::rc::Rc::new(|| {
+                let delta = MetricDelta::new("1%", MetricTrend::Up);
+                let latency = MetricItem::new("latency", "Latency", "14", delta).series("1h", vec![26., 14.]);
+                MetricHUD::new("hud")
+                    .metrics(vec![latency])
+                    .time_ranges(vec!["1h".into(), "24h".into()])
+                    .into_any_element()
+            }),
+            keys: Default::default(),
+        });
+        // Two ranges, the name, and the button that copies its value.
+        let stops = [(0, 1), (0, 1), (0, 0), (0, 1)];
+        assert_eq!(focus::rings_at_each_stop(cx), stops);
+        cx.update(|_, cx| focus::set_chart_outline_none(true, cx));
+        assert_eq!(focus::rings_at_each_stop(cx), stops);
     }
 }
